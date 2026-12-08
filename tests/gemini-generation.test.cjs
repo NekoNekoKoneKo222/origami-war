@@ -1,0 +1,10 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {generate,normalizeArt}=require('../gemini-generation.cjs');
+const R=require('../rules.cjs');
+const art={palette:['#aabbcc','#112233'],rows:Array.from({length:24},()=>'.'.repeat(5)+'1'.repeat(14)+'.'.repeat(5))};
+const move={abilityType:'melee',name:'test',motion:Array.from({length:3},(_,i)=>({angle:i*10,scaleX:1,scaleY:1,offsetX:i,offsetY:0}))};
+const fighter={name:'test',moveset:Object.fromEntries(R.slots.map(s=>[s,move]))};
+const response=value=>({ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(value)}]}}]})});
+test('art accepts lowercase and zero transparency',()=>assert.ok(normalizeArt({...art,rows:art.rows.map(r=>r.replace(/\./g,'0'))})));
+test('fighter generation retries only malformed art and keeps completed moves',async()=>{let a=0,m=0;const fetcher=async(url,opt)=>{const schema=JSON.parse(opt.body).generationConfig.responseSchema;return schema.properties.art?response({art:++a===1?{palette:[],rows:[]}:art}):(m++,response({fighter}));};const r=await generate({kind:'fighter',prompt:'test'},{key:'dummy',model:'gemini-2.5-flash',fetcher});assert.equal(a,2);assert.equal(m,1);assert.ok(r.fighter.art);assert.equal(Object.keys(r.fighter.moveset).length,8);});
+test('429 displays provider status without retry',async()=>{let n=0;await assert.rejects(generate({kind:'skill',prompt:'test'},{key:'dummy',model:'gemini-2.5-flash',fetcher:async()=>{n++;return {ok:false,status:429};}}),e=>e.status===429&&e.message.includes('HTTP 429'));assert.equal(n,1);});

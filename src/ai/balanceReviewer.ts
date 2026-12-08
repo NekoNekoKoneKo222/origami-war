@@ -296,22 +296,13 @@ export async function generateSkillFromPrompt(
   // Optional server-side AI endpoint (API key stays on server, never in client)
   if ((aiEndpoint || '/api/ai').startsWith('/')) {
     try {
-      const resp = await fetch('/api/ai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'skill', prompt: cleanPrompt, slot, conditionText }),
-      });
-      if (resp.ok) {
-        const json = await resp.json();
-        if (json && json.skill) {
-          return reviewSkillBalance(json.skill as SkillDef);
-        }
-      }
-    } catch {
-      // Explicit failure for real AI mode
-      if(aiEndpoint==='/api/ai')throw new Error('Gemini APIに接続できません。Render Environmentの設定を確認してください。');
+      const resp = await fetch('/api/ai', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ kind: 'skill', prompt: cleanPrompt, slot, conditionText })});
+      const data = await resp.json();
+      if (!resp.ok || !data.skill) throw new Error(data.error || ('AI生成失敗 HTTP '+resp.status));
+      return reviewSkillBalance(data.skill as SkillDef);
+    } catch(e) {
+      if(aiEndpoint==='/api/ai')throw e instanceof Error?e:new Error('AI生成に失敗しました');
     }
-    if(aiEndpoint==='/api/ai')throw new Error('Gemini生成に失敗しました。API設定を確認して再試行してください。');
   }
 
   const seed = hashSeed(cleanPrompt + slot);
@@ -362,22 +353,13 @@ export async function generateFighterFromPrompt(
 
   if ((aiEndpoint || '/api/ai').startsWith('/')) {
     try {
-      const resp = await fetch('/api/ai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'fighter', prompt: clean }),
-      });
-      if (resp.ok) {
-        const json = await resp.json();
-        if (json && json.fighter) {
-          return reviewFighterBalance(json.fighter as FighterDef);
-        }
-      }
-    } catch {
-      // Explicit failure for real AI mode
-      if(aiEndpoint==='/api/ai')throw new Error('Gemini APIに接続できません。Render Environmentの設定を確認してください。');
+      const resp = await fetch('/api/ai', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ kind: 'fighter', prompt: clean })});
+      const data = await resp.json();
+      if (!resp.ok || !data.fighter) throw new Error(data.error || ('AI生成失敗 HTTP '+resp.status));
+      return reviewFighterBalance(data.fighter as FighterDef);
+    } catch(e) {
+      if(aiEndpoint==='/api/ai')throw e instanceof Error?e:new Error('AI生成に失敗しました');
     }
-    if(aiEndpoint==='/api/ai')throw new Error('イラスト・モーション生成に失敗しました。API設定を確認して再試行してください。');
   }
 
   const seed = hashSeed(clean);
