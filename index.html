@@ -6,6 +6,36 @@
   <meta name="pillowfort:mobile-ready">
   <title>ORIGAMI WAR ― 折紙大戦 v1.1</title>
   <link rel="stylesheet" href="src/styles.css">
+  <!-- Keep browser zoom separate from in-game camera controls. -->
+  <style>
+    #game-root, #ui-layer, button, a, [role="button"], input, textarea, select, label {
+      touch-action: manipulation;
+    }
+    #game-canvas { touch-action: none; }
+    @media (any-pointer: coarse) {
+      #game-root input, #game-root textarea, #game-root select {
+        font-size: max(16px, 1em);
+      }
+    }
+  </style>
+  <script>
+    (() => {
+      const inGame = (event) => event.target instanceof Element &&
+        !!event.target.closest('#game-root');
+      const preventBrowserZoom = (event) => {
+        if (inGame(event) && event.cancelable) event.preventDefault();
+      };
+      // Safari gesture events are non-standard; the CSS also covers other browsers.
+      for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+        document.addEventListener(type, preventBrowserZoom, { capture: true, passive: false });
+      }
+      document.addEventListener('dblclick', (event) => {
+        if (event.target instanceof Element &&
+            event.target.closest('input, textarea, [contenteditable="true"]')) return;
+        preventBrowserZoom(event);
+      }, { capture: true, passive: false });
+    })();
+  </script>
 </head>
 <body>
   <div id="game-root">
