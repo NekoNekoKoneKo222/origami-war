@@ -95,24 +95,58 @@ export async function persistSavedData(data: SavedData): Promise<void> {
   }
 }
 
-export const touchKeys=new Set<string>();
+export const touchKeys = new Set<string>();
+const touchPresses = new Set<string>();
+export function consumeTouchPress(key:string):boolean { return touchPresses.delete(key); }
+let disposeTouch: (()=>void)|undefined;
 export function setTouchGamepadActive(active: boolean): void {
-  document.getElementById('local-touch-controls')?.remove();touchKeys.clear();
-  if(!window.pillowfort?.gamepad && active && matchMedia('(pointer:coarse)').matches){
-    const root=document.createElement('div');root.id='local-touch-controls';root.innerHTML='<div class="touch-left"><button data-key="A">◀</button><button data-key="W">▲</button><button data-key="D">▶</button><button data-key="S">▼</button></div><div class="touch-right"><button data-key="J">攻撃</button><button data-key="K">必殺</button><button data-key="L">防御</button><button data-key="SHIFT">ダッシュ</button></div>';document.body.append(root);
-    for(const b of root.querySelectorAll<HTMLButtonElement>('button')){const k=b.dataset.key!;b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);touchKeys.add(k);};const end=()=>touchKeys.delete(k);b.onpointerup=end;b.onpointercancel=end;b.onlostpointercapture=end;}
+  disposeTouch?.(); disposeTouch=undefined;
+  document.getElementById('local-touch-controls')?.remove();
+  touchKeys.clear(); touchPresses.clear();
+  // The Pillowfort bridge can exist on standalone Render without a functioning overlay.
+  // On every touch-capable device use our local controls, not the remote bridge.
+  try { window.pillowfort?.gamepad?.setControls(null); } catch {}
+  if (!active || !(navigator.maxTouchPoints > 0 || matchMedia('(any-pointer:coarse)').matches)) return;
+  const root=document.createElement('div');
+  root.id='local-touch-controls';
+  root.innerHTML='<div class="touch-stick" role="group" aria-label="移動スティック"><span class="touch-knob"></span></div><div class="touch-right"><button type="button" data-key="SPACE">ジャンプ</button><button type="button" data-key="J">攻撃</button><button type="button" data-key="K">必殺</button><button type="button" data-key="L">防御</button><button type="button" data-key="SHIFT">ダッシュ</button></div>';
+  document.body.append(root);
+  const stick=root.querySelector<HTMLElement>('.touch-stick')!;
+  const knob=root.querySelector<HTMLElement>('.touch-knob')!;
+  const held=new Map<number,Set<string>>();
+  const buttons=new Map<number,HTMLButtonElement>();
+  let stickId:number|null=null;
+  const sync=()=>{
+    const next=new Set<string>();for(const keys of held.values())for(const key of keys)next.add(key);
+    for(const key of next)if(!touchKeys.has(key)&&['SPACE','J','K','L'].includes(key))touchPresses.add(key);
+    touchKeys.clear();for(const key of next)touchKeys.add(key);
+  };
+  const finish=(id:number)=>{
+    held.delete(id);
+    const btn=buttons.get(id);buttons.delete(id);
+    if(btn&&!Array.from(buttons.values()).includes(btn))btn.classList.remove('is-held');
+    if(stickId===id){stickId=null;knob.style.transform='translate(-50%,-50%)';}
+    sync();
+  };
+  const clear=()=>{held.clear();buttons.clear();stickId=null;touchKeys.clear();touchPresses.clear();knob.style.transform='translate(-50%,-50%)';root.querySelectorAll('.is-held').forEach(b=>b.classList.remove('is-held'));};
+  const move=(e:PointerEvent)=>{
+    const rect=stick.getBoundingClientRect(), radius=rect.width*.31;
+    let x=(e.clientX-rect.left-rect.width/2)/radius,y=(e.clientY-rect.top-rect.height/2)/radius;
+    const mag=Math.hypot(x,y);if(mag>1){x/=mag;y/=mag;}
+    knob.style.transform='translate(calc(-50% + '+(x*radius)+'px),calc(-50% + '+(y*radius)+'px))';
+    const keys=new Set<string>();if(x<-.28)keys.add('A');if(x>.28)keys.add('D');if(y<-.28)keys.add('W');if(y>.28)keys.add('S');
+    held.set(e.pointerId,keys);sync();
+  };
+  stick.onpointerdown=e=>{if(stickId!==null)return;e.preventDefault();(document.activeElement as HTMLElement|null)?.blur?.();stickId=e.pointerId;stick.setPointerCapture(e.pointerId);move(e);};
+  stick.onpointermove=e=>{if(stickId===e.pointerId){e.preventDefault();move(e);}};
+  for(const b of root.querySelectorAll<HTMLButtonElement>('button')){
+    b.onpointerdown=e=>{e.preventDefault();(document.activeElement as HTMLElement|null)?.blur?.();b.setPointerCapture(e.pointerId);held.set(e.pointerId,new Set([b.dataset.key!]));buttons.set(e.pointerId,b);b.classList.add('is-held');sync();};
   }
-  if (!active) {
-    window.pillowfort?.gamepad?.setControls(null);
-    return;
-  }
-  window.pillowfort?.gamepad?.setControls({
-    dpad: 'wasd',
-    a: { label: '攻撃', key: 'J' },
-    b: { label: '必殺', key: 'K' },
-    x: { label: '防御', key: 'L' },
-    y: { label: 'ダッシュ', key: 'Shift' },
-  });
+  const release=(e:PointerEvent)=>finish(e.pointerId);
+  root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);root.addEventListener('lostpointercapture',release);
+  window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
+  const visibility=()=>{if(document.hidden)clear();};document.addEventListener('visibilitychange',visibility);
+  disposeTouch=()=>{window.removeEventListener('blur',clear);window.removeEventListener('pagehide',clear);document.removeEventListener('visibilitychange',visibility);clear();root.remove();};
 }
 
 export function registerAutoSave(getSnapshot: () => SavedData): () => void {

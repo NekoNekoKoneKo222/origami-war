@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="pillowfort:mobile-ready">
   <title>Infinite Pixel Brawl — 無限ピクセル乱闘</title>
   <style>
@@ -605,6 +605,31 @@
 
     .hidden { display: none !important; }
   #local-touch-controls{position:fixed;bottom:10px;left:10px;right:10px;z-index:19;display:flex;justify-content:space-between;pointer-events:none}#local-touch-controls>div{display:grid;grid-template-columns:repeat(2,66px);gap:6px;pointer-events:auto}#local-touch-controls button{height:56px;border:2px solid #46c9ff;background:#142444e0;color:white;border-radius:12px;font-weight:700;font-size:15px;touch-action:none}#local-touch-controls button:active{background:#226d8f}@media(pointer:coarse){.hud-bottom{bottom:auto;top:62px;padding:0 4px;gap:3px}.hud-card{min-width:0;max-width:24vw}.hud-card-row{gap:3px}}
+
+  /* Touch input: keep browser gestures out of gameplay, but permit editing and menu scrolling. */
+  html,body { overscroll-behavior:none; touch-action:manipulation; }
+  #game-container, #game-container canvas, #local-touch-controls, #local-touch-controls * { touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  .modal-body { touch-action:pan-y; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; min-height:0; }
+  button, .menu-card-btn, .fighter-tile { touch-action:manipulation; }
+  input, textarea, select, [contenteditable="true"] { touch-action:manipulation; -webkit-user-select:text; user-select:text; }
+  #local-touch-controls { bottom:max(12px,env(safe-area-inset-bottom)); left:max(12px,env(safe-area-inset-left)); right:max(12px,env(safe-area-inset-right)); align-items:flex-end; gap:10px; z-index:19; }
+  #local-touch-controls .touch-stick { display:block; position:relative; width:clamp(100px,20vmin,150px); height:clamp(100px,20vmin,150px); border-radius:50%; border:2px solid #46c9ff; background:#142444b8; box-shadow:0 0 12px #00f0ff33; }
+  .touch-stick::before { content:"+"; position:absolute; inset:0; display:grid; place-items:center; font-size:38px; color:#86b2ca; pointer-events:none; }
+  #local-touch-controls .touch-knob { position:absolute; left:50%; top:50%; width:44%; height:44%; border-radius:50%; background:#59d9ffdd; border:2px solid #d5faff; transform:translate(-50%,-50%); pointer-events:none; }
+  #local-touch-controls .touch-right { grid-template-columns:repeat(3,clamp(48px,10vmin,68px)); gap:7px; }
+  #local-touch-controls button { height:clamp(45px,9vmin,62px); padding:0; font-size:clamp(11px,2vmin,15px); }
+  #local-touch-controls button.is-held { background:#226d8f; box-shadow:0 0 9px #46c9ff; }
+  @media (any-pointer:coarse) {
+    input,textarea,select,.arcade-input,.arcade-textarea,.arcade-select { font-size:16px !important; }
+    .hud-bottom { bottom:auto; top:62px; padding:0 4px; gap:3px; }
+    .hud-card { min-width:0; max-width:24vw; }
+    .hud-card-row { gap:3px; }
+  }
+  @media (max-height:450px) and (any-pointer:coarse) {
+    #local-touch-controls .touch-stick { width:100px; height:100px; }
+    #local-touch-controls button { height:44px; }
+  }
+
 </style>
   <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script><script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/phaser@4.2.1/dist/phaser.min.js" crossorigin="anonymous"></script>

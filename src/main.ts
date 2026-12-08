@@ -12,9 +12,21 @@ import { BattleScene } from './scenes/BattleScene';
 import { UIManager } from './ui/UIManager';
 import type { MatchConfig, SavedData } from './types';
 
-// Disable browser gestures that interfere with mobile/iPad platform fighting
-window.addEventListener('contextmenu', (e) => e.preventDefault());
-document.addEventListener('gesturestart', (e) => e.preventDefault());
+// Cancel iOS gesture zoom and accidental double-tap zoom without disabling text editing.
+const editing = (target: EventTarget | null) => target instanceof Element && !!target.closest('input, textarea, select, [contenteditable="true"]');
+const gameplay = (target: EventTarget | null) => target instanceof Element && !!target.closest('#game-container, #local-touch-controls');
+for (const type of ['gesturestart','gesturechange','gestureend']) {
+  document.addEventListener(type, e => { if (e.cancelable) e.preventDefault(); }, {passive:false,capture:true});
+}
+document.addEventListener('dblclick', e => { if (!editing(e.target) && e.cancelable) e.preventDefault(); }, {capture:true});
+document.addEventListener('contextmenu', e => { if (!editing(e.target)) e.preventDefault(); }, {capture:true});
+document.addEventListener('touchmove', e => {
+  if (e.touches.length > 1 && gameplay(e.target) && e.cancelable) e.preventDefault();
+}, {passive:false,capture:true});
+document.addEventListener('touchend', e => {
+  // Pointer controls handle actions directly, so native tap synthesis is unnecessary.
+  if (gameplay(e.target) && e.cancelable) e.preventDefault();
+}, {passive:false,capture:true});
 
 async function bootstrap(): Promise<void> {
   let saveData: SavedData = createDefaultSave();

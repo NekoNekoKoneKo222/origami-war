@@ -1,4 +1,4 @@
-import { touchKeys } from '../platform';
+import { touchKeys, consumeTouchPress } from '../platform';
 import Phaser from 'phaser';
 import type {
   FighterDef,
@@ -420,7 +420,7 @@ export class BattleScene extends Phaser.Scene {
     let spDown = Boolean(this.keys.K?.isDown);
     let shDown = Boolean(this.keys.L?.isDown);
 
-    inp.left ||= touchKeys.has('A');inp.right ||= touchKeys.has('D');inp.up ||= touchKeys.has('W');inp.down ||= touchKeys.has('S');inp.dashHeld ||= touchKeys.has('SHIFT');inp.shieldHeld ||= touchKeys.has('L');jumpDown ||= touchKeys.has('W');atkDown ||= touchKeys.has('J');spDown ||= touchKeys.has('K');shDown ||= touchKeys.has('L');
+    inp.left ||= touchKeys.has('A');inp.right ||= touchKeys.has('D');inp.up ||= touchKeys.has('W');inp.down ||= touchKeys.has('S');inp.dashHeld ||= touchKeys.has('SHIFT');inp.shieldHeld ||= touchKeys.has('L');jumpDown ||= touchKeys.has('SPACE');atkDown ||= touchKeys.has('J');spDown ||= touchKeys.has('K');shDown ||= touchKeys.has('L');
     // Hardware Gamepad support (navigator.getGamepads)
     try {
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -443,10 +443,10 @@ export class BattleScene extends Phaser.Scene {
       // ignore gamepad permission issues
     }
 
-    inp.jumpPressed = jumpDown && !this.prevInputState.jump;
-    inp.attackPressed = atkDown && !this.prevInputState.attack;
-    inp.specialPressed = spDown && !this.prevInputState.special;
-    inp.shieldPressed = shDown && !this.prevInputState.shield;
+    inp.jumpPressed = consumeTouchPress('SPACE') || (jumpDown && !this.prevInputState.jump);
+    inp.attackPressed = consumeTouchPress('J') || (atkDown && !this.prevInputState.attack);
+    inp.specialPressed = consumeTouchPress('K') || (spDown && !this.prevInputState.special);
+    inp.shieldPressed = consumeTouchPress('L') || (shDown && !this.prevInputState.shield);
 
     this.prevInputState.jump = jumpDown;
     this.prevInputState.attack = atkDown;
