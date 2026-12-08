@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: olo
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install --include=dev && npm test && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
