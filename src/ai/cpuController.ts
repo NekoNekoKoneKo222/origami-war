@@ -1,0 +1,587 @@
+import { CpuDifficulty, FighterInput, FighterState } from '../types';
+import { BattleSimulation } from '../sim/simulation';
+import { WEAPONS } from '../data/weapons';
+import { CITY_CROSSING_OBSTACLES } from '../data/mapCityCrossing';
+
+interface CpuBrainMemory {
+  strafeSign: number;
+  strafeTimer: number;
+  decisionTimer: number;
+  targetId: string | null;
+  wantCharge: boolean;
+  switchTimer: number;
+  lastX: number;
+  lastZ: number;
+  stuckTimer: number;
+}
+
+const DIFF_CONFIG: Record<CpuDifficulty, { reaction: number; skillRate: number; dodgeRate: number; aimJitter: number }> = {
+  easy: { reaction: 0.45, skillRate: 0.25, dodgeRate: 0.18, aimJitter: 0.26 },
+  normal: { reaction: 0.24, skillRate: 0.52, dodgeRate: 0.42, aimJitter: 0.13 },
+  hard: { reaction: 0.14, skillRate: 0.78, dodgeRate: 0.68, aimJitter: 0.06 },
+  expert: { reaction: 0.07, skillRate: 0.94, dodgeRate: 0.88, aimJitter: 0.02 },
+};
+
+export class CpuController {
+  private memory = new Map<string, CpuBrainMemory>();
+  public difficulty: CpuDifficulty = 'normal';
+
+  public reset(): void {
+    this.memory.clear();
+  }
+
+  public computeInput(sim: BattleSimulation, f: FighterState, dt: number): FighterInput {
+    const out: FighterInput = {
+      moveX: 0,
+      moveZ: 0,
+      aimX: f.facingX,
+      aimZ: f.facingZ,
+      attackHeld: false,
+      dashPressed: false,
+      skill1Pressed: false,
+      skill2Pressed: false,
+      ultPressed: false,
+      releaseTogglePressed: false,
+      parryPressed: false,
+      switchSlot: -1,
+    };
+
+    if (!f.alive) return out;
+    if (f.cpuBehavior === 'passive') return out;
+
+    const isStationary = f.cpuBehavior === 'stationary_attack';
+
+    let mem = this.memory.get(f.id);
+    if (!mem) {
+      mem = {
+        strafeSign: Math.random() < 0.5 ? 1 : -1,
+        strafeTimer: 1.5 + Math.random() * 2,
+        decisionTimer: Math.random() * 0.2,
+        targetId: null,
+        wantCharge: false,
+        switchTimer: 9 + Math.random() * 10,
+        lastX: f.x,
+        lastZ: f.z,
+        stuckTimer: 0,
+      };
+      this.memory.set(f.id, mem);
+    }
+
+    // Track stuck state so CPUs smoothly detour around cover (mobile CPUs only)
+    if (!isStationary) {
+      const movedDist = Math.hypot(f.x - mem.lastX, f.z - mem.lastZ);
+      if (movedDist < 0.35 * dt) {
+        mem.stuckTimer += dt;
+        if (mem.stuckTimer > 0.45) {
+          mem.strafeSign = -mem.strafeSign;
+          mem.strafeTimer = 1.4;
+          mem.stuckTimer = 0;
+        }
+      } else {
+        mem.stuckTimer = Math.max(0, mem.stuckTimer - dt * 2);
+      }
+    }
+    mem.lastX = f.x;
+    mem.lastZ = f.z;
+
+    const cfg = DIFF_CONFIG[this.difficulty];
+    mem.strafeTimer -= dt;
+    mem.decisionTimer -= dt;
+    mem.switchTimer -= dt;
+
+    if (mem.strafeTimer <= 0) {
+      mem.strafeSign = -mem.strafeSign;
+      mem.strafeTimer = 1.2 + Math.random() * 2.2;
+    }
+
+    // Occasional tactical weapon switch (only for future multi-weapon characters)
+    if (f.weapons.length > 1 && mem.switchTimer <= 0 && f.switchCooldown <= 0) {
+      out.switchSlot = (f.activeSlot + 1) % f.weapons.length;
+      mem.switchTimer = 12 + Math.random() * 12;
+    }
+
+    // Find best target (nearest alive enemy fighter, or a nearby enemy UNKNOWN separated soul)
+    let target: { x: number; z: number } | null = null;
+    let bestScore = Infinity;
+    for (const other of sim.fighters) {
+      if (!other.alive || other.id === f.id || other.team === f.team) continue;
+      const dist = Math.hypot(other.x - f.x, other.z - f.z);
+      const hpWeight = (other.hp / other.maxHp) * 5;
+      const score = dist + hpWeight;
+      if (score < bestScore) {
+        bestScore = score;
+        target = other;
+      }
+    }
+    for (const s of sim.summons) {
+      if (s.kind !== 'unknown_soul' || s.ownerId === f.id || s.hp <= 0) continue;
+      const sOwner = sim.fighters.find((ft) => ft.id === s.ownerId);
+      if (sOwner && sOwner.team === f.team) continue;
+      const dist = Math.hypot(s.x - f.x, s.z - f.z);
+      if (dist <= 10.5) {
+        const score = dist + (s.hp / Math.max(1, s.maxHp)) * 3.5;
+        if (score < bestScore) {
+          bestScore = score;
+          target = s;
+        }
+      }
+    }
+
+    // Special Resonance 「ゲーム実況 — LET'S PLAY」 ally CPU cooperation
+    if (!isStationary && f.characterId === 'editor') {
+      const allyGameWorld = sim.zones.find((z) => {
+        if (z.kind !== 'prog_game_world') return false;
+        const zOwner = sim.fighters.find((ft) => ft.id === z.ownerId);
+        return Boolean(zOwner && zOwner.team === f.team);
+      });
+      if (allyGameWorld) {
+        const dZone = Math.hypot(allyGameWorld.x - f.x, allyGameWorld.z - f.z);
+        if (dZone > allyGameWorld.radius * 0.72) {
+          out.moveX = (allyGameWorld.x - f.x) / (dZone || 1);
+          out.moveZ = (allyGameWorld.z - f.z) / (dZone || 1);
+          out.aimX = out.moveX;
+          out.aimZ = out.moveZ;
+          return out;
+        }
+      }
+    } else if (f.characterId === 'programmer' && f.ultGauge >= 100) {
+      const hasAllyEditor = sim.fighters.some((ft) => ft.alive && ft.team === f.team && ft.characterId === 'editor');
+      const hasActiveWorld = sim.zones.some((z) => z.ownerId === f.id && z.kind === 'prog_game_world');
+      if (hasAllyEditor && !hasActiveWorld && target && Math.hypot(target.x - f.x, target.z - f.z) < 15.0) {
+        out.ultPressed = true;
+      }
+    }
+
+    if (!target) return out;
+
+    const dx = target.x - f.x;
+    const dz = target.z - f.z;
+    const dist = Math.hypot(dx, dz) || 0.001;
+    const dirX = dx / dist;
+    const dirZ = dz / dist;
+
+    // Aim with difficulty-based precision (TAIL FEINT decoy briefly disrupts enemy auto-aim)
+    const decoyJitter = f.cattiaDecoyTimer > 0 ? Math.sin(sim.elapsed * 19.0 + f.z) * 0.72 : 0;
+    const jitter = Math.sin(sim.elapsed * 3.7 + f.x) * cfg.aimJitter + decoyJitter;
+    const baseAng = Math.atan2(dirZ, dirX) + jitter;
+    out.aimX = Math.cos(baseAng);
+    out.aimZ = Math.sin(baseAng);
+
+    const wDef = WEAPONS[f.weaponId];
+    const pref = wDef.combat.preferredRange;
+    const lowHp = f.hp < f.maxHp * 0.28;
+
+    // Movement: approach, kite/retreat, or strafe (skipped entirely for stationary_attack CPUs)
+    if (!isStationary) {
+      let moveX = 0;
+      let moveZ = 0;
+      if (lowHp && dist < 11) {
+        // Tactical retreat when low HP
+        moveX -= dirX * 0.9;
+        moveZ -= dirZ * 0.9;
+      } else if (dist > pref + 1.5) {
+        moveX += dirX;
+        moveZ += dirZ;
+      } else if (dist < pref - 2.4 && pref > 6) {
+        moveX -= dirX * 0.7;
+        moveZ -= dirZ * 0.7;
+      }
+
+      // Strafe perpendicular to target
+      moveX += -dirZ * mem.strafeSign * 0.65;
+      moveZ += dirX * mem.strafeSign * 0.65;
+
+      // Obstacle avoidance steering with tangential slide so CPUs smoothly detour around cover planters
+      for (const ob of CITY_CROSSING_OBSTACLES) {
+        const ox = f.x - ob.x;
+        const oz = f.z - ob.z;
+        const avoidR = Math.max(ob.w, ob.d) * 0.5 + 2.1;
+        const od = Math.hypot(ox, oz);
+        if (od < avoidR && od > 0.01) {
+          const push = (avoidR - od) / avoidR;
+          const nx = ox / od;
+          const nz = oz / od;
+          moveX += nx * push * 2.1 + -nz * mem.strafeSign * push * 1.1;
+          moveZ += nz * push * 2.1 + nx * mem.strafeSign * push * 1.1;
+        }
+      }
+
+      // Keep away from arena edges
+      if (Math.abs(f.x) > 25) moveX -= Math.sign(f.x) * 1.2;
+      if (Math.abs(f.z) > 25) moveZ -= Math.sign(f.z) * 1.2;
+
+      const mLen = Math.hypot(moveX, moveZ);
+      if (mLen > 0.01) {
+        out.moveX = moveX / mLen;
+        out.moveZ = moveZ / mLen;
+      }
+    }
+
+    // Incoming projectile dodge / guard / universal parry check (imperfect timing by design)
+    let incomingThreat = false;
+    let incomingUnparryable = false;
+    for (const p of sim.projectiles) {
+      if (p.ownerId === f.id) continue;
+      const pd = Math.hypot(p.x - f.x, p.z - f.z);
+      if (pd < 5.8) {
+        const dot = (f.x - p.x) * p.vx + (f.z - p.z) * p.vz;
+        if (dot > 0) {
+          incomingThreat = true;
+          if (p.unparryable) incomingUnparryable = true;
+          break;
+        }
+      }
+    }
+
+    if (!isStationary && incomingThreat && Math.random() < cfg.dodgeRate * dt * 8) {
+      if (
+        !incomingUnparryable &&
+        f.universalParryCooldown <= 0 &&
+        Math.random() < (this.difficulty === 'expert' ? 0.42 : this.difficulty === 'hard' ? 0.30 : 0.18)
+      ) {
+        out.parryPressed = true;
+      } else if (f.weaponId === 'umbrella' && f.skill1Cooldown <= 0 && f.imagination >= wDef.combat.skill1Imagination) {
+        out.skill1Pressed = true;
+      } else if (f.dashCooldown <= 0) {
+        out.dashPressed = true;
+      }
+    }
+
+    // Combat decisions
+    if (mem.decisionTimer <= 0) {
+      mem.decisionTimer = cfg.reaction;
+
+      // CLICK right-click menu immediate AI choice
+      if (f.characterId === 'click' && f.clickMenuTimer > 0) {
+        if (lowHp || incomingThreat) out.clickMenuChoice = 'protect';
+        else if (isStationary || dist < 4.5) out.clickMenuChoice = 'attack';
+        else out.clickMenuChoice = 'move';
+        return out;
+      }
+
+      // NULL AI: check fatigue and switch form via 空想転換 (F) instead of repeating fatigued attacks!
+      if (f.characterId === 'null') {
+        const curFatigue = f.nullFatigue[f.nullForm];
+        if (f.releaseCooldown <= 0 && (curFatigue >= 2 || (f.nullForm === 'shot' && dist < 3.5) || (f.nullForm !== 'shot' && dist > 7.5))) {
+          out.releaseTogglePressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'unknown') {
+        // UNKNOWN AI: DREAM LEAK when enemy is within 4.5m and soul is in body; turn off if enemy leaves
+        if (
+          f.unknownSeparatedTimer <= 0 &&
+          !f.imaginationReleased &&
+          f.releaseCooldown <= 0 &&
+          f.imagination >= 45 &&
+          dist < 4.5 &&
+          Math.random() < cfg.skillRate * 0.55
+        ) {
+          out.releaseTogglePressed = true;
+          return out;
+        } else if (f.imaginationReleased && (f.imagination < 12 || dist > 8.5)) {
+          out.releaseTogglePressed = true;
+          return out;
+        }
+      } else {
+        // Situational Imagination Release toggle for other characters
+        if (!f.imaginationReleased && f.releaseCooldown <= 0 && f.imagination >= 55 && dist < pref + 5.5) {
+          if (Math.random() < cfg.skillRate * 0.32) {
+            out.releaseTogglePressed = true;
+            return out;
+          }
+        } else if (f.imaginationReleased && (f.imagination < 14 || dist > 18)) {
+          out.releaseTogglePressed = true;
+          return out;
+        }
+      }
+
+      // Ultimate when ready & in range
+      if (
+        f.ultGauge >= 100 &&
+        dist < 13.5 &&
+        !(f.characterId === 'unknown' && (f.unknownSeparatedTimer > 0 || f.unknownPossessedTimer > 0)) &&
+        Math.random() < cfg.skillRate
+      ) {
+        out.ultPressed = true;
+        return out;
+      }
+
+      // Skills based on character archetype
+      if (f.characterId === 'unknown') {
+        const sep = f.unknownSeparatedTimer > 0;
+        const pos = f.unknownPossessedTimer > 0;
+        if (pos) {
+          // POSSESSED: aggressive rush & enhanced overwrite beam
+          if (!isStationary && f.skill2Cooldown <= 0 && f.imagination >= 20 && dist > 4.2 && dist < 11.5 && Math.random() < cfg.skillRate * 0.72) {
+            out.skill2Pressed = true;
+            return out;
+          }
+          if (f.skill1Cooldown <= 0 && f.imagination >= wDef.combat.skill1Imagination && dist > 3.5 && dist < 16 && Math.random() < cfg.skillRate * 0.6) {
+            out.skill1Pressed = true;
+            return out;
+          }
+        } else if (!sep) {
+          // NORMAL: eject soul for autonomous pressure, or fire Overwrite Beam at mid-range
+          if (f.skill2Cooldown <= 0 && f.imagination >= wDef.combat.skill2Imagination && dist < 11 && Math.random() < cfg.skillRate * 0.45) {
+            out.skill2Pressed = true;
+            return out;
+          }
+          if (f.skill1Cooldown <= 0 && f.imagination >= wDef.combat.skill1Imagination && dist > 4.0 && dist < 16 && Math.random() < cfg.skillRate * 0.55) {
+            out.skill1Pressed = true;
+            return out;
+          }
+        }
+      } else if (f.characterId === 'null') {
+        // NULL AI: Shield against threats, Wing to close/escape when wing fatigue is low
+        if ((incomingThreat || dist < 4.0) && f.skill1Cooldown <= 0 && f.imagination >= wDef.combat.skill1Imagination && f.nullFatigue.shield < 3 && Math.random() < cfg.skillRate * 0.62) {
+          out.skill1Pressed = true;
+          return out;
+        }
+        if (!isStationary && f.skill2Cooldown <= 0 && f.imagination >= wDef.combat.skill2Imagination && f.nullFatigue.wing < 3 && (dist > 6.5 || lowHp) && Math.random() < cfg.skillRate * 0.52) {
+          if (lowHp) {
+            out.aimX = -dirX;
+            out.aimZ = -dirZ;
+          }
+          out.skill2Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'mirror') {
+        // MIRROR AI: spawns Mirror Clone as decoy & swaps (反転) to dodge or ambush!
+        const hasClone = sim.findBestMirrorClone(f) !== null;
+        if (!hasClone && f.skill1Cooldown <= 0 && f.imagination >= wDef.combat.skill1Imagination && dist < 12 && Math.random() < cfg.skillRate * 0.72) {
+          out.skill1Pressed = true;
+          return out;
+        }
+        if (!isStationary && hasClone && f.skill2Cooldown <= 0 && f.imagination >= wDef.combat.skill2Imagination && (incomingThreat || lowHp || dist < 4.5) && Math.random() < cfg.skillRate * 0.65) {
+          out.skill2Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'click') {
+        // CLICK AI: Drag enemies to disrupt positioning & use Right-Click menu
+        if (f.skill1Cooldown <= 0 && f.imagination >= wDef.combat.skill1Imagination && dist > 3.5 && dist < 9.5 && Math.random() < cfg.skillRate * 0.65) {
+          out.skill1Pressed = true;
+          return out;
+        }
+        if (f.skill2Cooldown <= 0 && f.clickMenuTimer <= 0 && f.imagination >= wDef.combat.skill2Imagination && (lowHp || dist < 5.0 || dist > 9.0) && Math.random() < cfg.skillRate * 0.55) {
+          out.skill2Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'programmer') {
+        // NORMAL PROGRAMMER AI:
+        // 1. Evaluate CHAOS/QUALITY balance and enemy density
+        const costMult = f.progChaos >= 80 ? 1.2 : f.progChaos <= 20 ? 0.8 : 1.0;
+        const s1Cost = Math.round(wDef.combat.skill1Imagination * costMult);
+        const s2Cost = Math.round(wDef.combat.skill2Imagination * costMult);
+        const hasOwnBugZone = sim.zones.some((z) => z.ownerId === f.id && z.kind === 'bug_space');
+        const disadvantaged = lowHp || f.slowTimer > 0 || dist < 4.8 || (f.progChaos >= 80 && f.imagination < 45);
+
+        // Use OPTIMIZE when disadvantaged, slowed, or needing imagination recovery from own bug zone
+        if (
+          f.skill2Cooldown <= 0 &&
+          f.imagination >= s2Cost &&
+          (disadvantaged || (hasOwnBugZone && f.imagination < 35)) &&
+          Math.random() < cfg.skillRate * 0.72
+        ) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        // Place BUG IMPLEMENT toward enemy cluster or target at mid-range
+        if (
+          f.skill1Cooldown <= 0 &&
+          f.imagination >= s1Cost &&
+          dist < 11.5 &&
+          f.progChaos < 90 &&
+          Math.random() < cfg.skillRate * 0.68
+        ) {
+          // Aim toward densest nearby enemy cluster if multiple enemies exist
+          let cx = target.x;
+          let cz = target.z;
+          let clusterCount = 1;
+          for (const other of sim.fighters) {
+            if (!other.alive || other.id === f.id) continue;
+            if (Math.hypot(other.x - target.x, other.z - target.z) <= 5.0) {
+              cx += other.x;
+              cz += other.z;
+              clusterCount++;
+            }
+          }
+          cx /= clusterCount;
+          cz /= clusterCount;
+          const cdx = cx - f.x;
+          const cdz = cz - f.z;
+          const cLen = Math.hypot(cdx, cdz) || 1;
+          out.aimX = cdx / cLen;
+          out.aimZ = cdz / cLen;
+          out.skill1Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'editor') {
+        // EDITOR AI: retrieve dropped glasses first, use CUT on escape paths, 1024x into enemies, UPLOAD when stacked
+        if (!isStationary && f.editorGlassesLostTimer > 0) {
+          const gdx = f.editorGlassesX - f.x;
+          const gdz = f.editorGlassesZ - f.z;
+          const gd = Math.hypot(gdx, gdz) || 1;
+          out.moveX = gdx / gd;
+          out.moveZ = gdz / gd;
+          if (gd > 3.5 && f.dashCooldown <= 0) out.dashPressed = true;
+          return out;
+        }
+        if (
+          !isStationary &&
+          f.skill2Cooldown <= 0 &&
+          f.imagination >= wDef.combat.skill2Imagination &&
+          dist >= 3.2 &&
+          dist <= 11.5 &&
+          Math.random() < cfg.skillRate * 0.68
+        ) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        if (
+          f.skill1Cooldown <= 0 &&
+          f.imagination >= wDef.combat.skill1Imagination &&
+          dist >= 3.0 &&
+          dist <= 9.5 &&
+          Math.random() < cfg.skillRate * 0.62
+        ) {
+          out.skill1Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'cattia') {
+        // CATTIA AI: agile melee combos, TAIL FEINT at mid-range, PURR TIME when HP < 72%, NINE LIVES near enemies
+        if (
+          sim.canUseSkill2(f) &&
+          (f.hp < f.maxHp * 0.72 || incomingThreat) &&
+          Math.random() < cfg.skillRate * 0.75
+        ) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        if (
+          sim.canUseSkill1(f) &&
+          dist >= 3.0 &&
+          dist <= 8.2 &&
+          Math.random() < cfg.skillRate * 0.65
+        ) {
+          out.skill1Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'animation') {
+        // ANIMATION AI: Skill 1 blink-in at 3.5..7m, Skill 2 loop replay after recording normal attack
+        if (!isStationary && sim.canUseSkill1(f) && dist >= 3.2 && dist <= 7.2 && Math.random() < cfg.skillRate * 0.68) {
+          out.skill1Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill2(f) && f.animHasRecordedAttack && dist <= 4.8 && Math.random() < cfg.skillRate * 0.6) {
+          out.skill2Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'musician') {
+        // MUSICIAN AI: BASS BOOST against incoming projectiles or close enemies, BPM CHANGE for tempo control
+        if (sim.canUseSkill1(f) && (incomingThreat || dist <= 6.8) && Math.random() < cfg.skillRate * 0.7) {
+          out.skill1Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill2(f) && dist <= 13.0 && Math.random() < cfg.skillRate * 0.52) {
+          out.skill2Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'construction') {
+        // CONSTRUCTION AI: pick build option when menu open, place blocks, assemble turret/shelter, use TITAN skills
+        if (f.constMenuTimer > 0) {
+          const blocks = sim.getConstBlockCount(f.id);
+          if (blocks >= 3) out.constBuildChoice = lowHp ? 'shelter' : 'turret';
+          else if (blocks >= 2) out.constBuildChoice = 'jumppad';
+          return out;
+        }
+        if (f.constTitanTimer > 0) {
+          if (sim.canUseSkill1(f) && dist <= 6.0 && Math.random() < cfg.skillRate * 0.75) {
+            out.skill1Pressed = true;
+            return out;
+          }
+          if (sim.canUseSkill2(f) && (incomingThreat || lowHp) && Math.random() < cfg.skillRate * 0.65) {
+            out.skill2Pressed = true;
+            return out;
+          }
+        } else {
+          const blocks = sim.getConstBlockCount(f.id);
+          if (blocks >= 3 && f.skill2Cooldown <= 0 && f.imagination >= 25 && Math.random() < cfg.skillRate * 0.62) {
+            out.skill2Pressed = true;
+            return out;
+          }
+          if (sim.canUseSkill1(f) && blocks < (f.imaginationReleased ? 10 : 5) && dist <= 10.5 && Math.random() < cfg.skillRate * 0.68) {
+            out.skill1Pressed = true;
+            return out;
+          }
+        }
+      } else if (f.characterId === 'bowler') {
+        // BOWLER AI: place pins in enemy path, aim at own pins to trigger chain, use Curve Shot around cover, bounce in MY LANE
+        const pinCount = sim.getBowlerPinCount(f.id);
+        if (pinCount === 0 && sim.canUseSkill2(f) && dist >= 4.0 && dist <= 10.5 && Math.random() < cfg.skillRate * 0.65) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        if (pinCount > 0) {
+          // Aim toward own standing pins when enemy is near them!
+          const pin = sim.summons.find((s) => s.ownerId === f.id && s.kind === 'bowling_pin' && s.hp > 0);
+          if (pin && Math.hypot(pin.x - target.x, pin.z - target.z) <= 5.2) {
+            const pdx = pin.x - f.x;
+            const pdz = pin.z - f.z;
+            const pl = Math.hypot(pdx, pdz) || 1;
+            out.aimX = pdx / pl;
+            out.aimZ = pdz / pl;
+          }
+        }
+        if (sim.canUseSkill1(f) && dist >= 4.5 && dist <= 14.0 && Math.random() < cfg.skillRate * 0.62) {
+          out.curveSpin = mem.strafeSign * 0.65;
+          out.skill1Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'chronos') {
+        // CHRONOS AI: approach with clock hands, use TIME STOP on nearby/clustered enemies, REWIND after heavy damage (avoiding unsafe spots)
+        const rewindSample = sim.getChronosRewindSample(f);
+        if (
+          sim.canUseSkill2(f) &&
+          rewindSample &&
+          rewindSample.hp - f.hp >= 28 &&
+          f.hp < f.maxHp * 0.68 &&
+          Math.random() < cfg.skillRate * 0.78
+        ) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill1(f) && dist <= 8.5 && Math.random() < cfg.skillRate * 0.68) {
+          out.skill1Pressed = true;
+          return out;
+        }
+      } else if (f.imagination >= 30 && Math.random() < cfg.skillRate * 0.45) {
+        if (f.skill1Cooldown <= 0 && dist < pref + 3.5) {
+          out.skill1Pressed = true;
+          return out;
+        }
+        const isMoveSkill2 = f.characterId === 'shigure' || f.characterId === 'rail';
+        if (!(isStationary && isMoveSkill2) && f.skill2Cooldown <= 0 && dist < pref + 5.0) {
+          out.skill2Pressed = true;
+          return out;
+        }
+      }
+
+      mem.wantCharge = f.imagination > 50 && Math.random() < 0.25;
+    }
+
+    // Normal / charge attack when in engagement range
+    const effectiveRange =
+      f.characterId === 'null' ? (f.nullForm === 'shot' ? 12.5 : f.nullForm === 'blade' ? 4.4 : 3.4) : pref + 2.8;
+    const minImag = f.characterId === 'unknown' && f.unknownPossessedTimer > 0 ? 3 : wDef.combat.normalImagination;
+    if (dist <= effectiveRange && f.imagination >= minImag) {
+      if (mem.wantCharge) {
+        out.attackHeld = f.chargeTimer < wDef.combat.chargeTime + 0.05;
+        if (!out.attackHeld) mem.wantCharge = false;
+      } else {
+        out.attackHeld = f.attackCooldown <= 0 && !f.wasAttackHeld;
+      }
+    }
+
+    return out;
+  }
+}

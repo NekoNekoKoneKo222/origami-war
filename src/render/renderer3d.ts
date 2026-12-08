@@ -1,0 +1,5222 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { BattleSimulation } from '../sim/simulation';
+import {
+  AimPreviewState,
+  CharacterId,
+  FighterState,
+  GameSettings,
+  SlashEffectEvent,
+  SummonEntity,
+  WeaponId,
+  ZoneEntity,
+} from '../types';
+import { WEAPON_LIST, WEAPONS } from '../data/weapons';
+import { CHARACTERS } from '../data/characters';
+import { ARENA_HALF_SIZE, CITY_CROSSING_OBSTACLES } from '../data/mapCityCrossing';
+import { AssetTextureBank, SoulMood } from './assetTextures';
+import { PredictiveAimReticle } from './aimReticle';
+
+interface FighterRig {
+  pelvis: THREE.Object3D | null;
+  torso: THREE.Object3D | null;
+  head: THREE.Object3D | null;
+  armL: THREE.Object3D | null;
+  armR: THREE.Object3D | null;
+  legL: THREE.Object3D | null;
+  legR: THREE.Object3D | null;
+}
+
+interface FighterVisual {
+  root: THREE.Group;
+  bodyGroup: THREE.Group;
+  rig: FighterRig;
+  weaponPivot: THREE.Group;
+  weaponMeshes: Partial<Record<WeaponId, THREE.Object3D>>;
+  weaponReleaseGroups: Partial<Record<WeaponId, THREE.Object3D>>;
+  weaponSoulHalo: THREE.Mesh;
+  soulOrb: THREE.Group;
+  soulBody: THREE.Mesh;
+  soulAura: THREE.Mesh;
+  soulFace: THREE.Sprite;
+  soulMood: SoulMood;
+  soulAccessories: Partial<Record<WeaponId, THREE.Group>>;
+  parryShield: THREE.Mesh;
+  universalParryShield: THREE.Mesh;
+  releaseAuraGroups: Partial<Record<WeaponId, THREE.Group>>;
+  stunRing: THREE.Mesh;
+  chargeRing: THREE.Mesh;
+  rideTrain: THREE.Object3D;
+  hpBarBg: THREE.Mesh;
+  hpBarFill: THREE.Mesh;
+  aimArrow: THREE.Mesh | null;
+  activeWeaponId: WeaponId;
+  koTimer: number;
+  lastDashTrail: number;
+  unknownLeakTimer: number;
+  animTime: number;
+  // Special character dynamic visuals
+  unknownCannon?: THREE.Group;
+  unknownEyeMats?: THREE.MeshBasicMaterial[];
+  unknownGiantFists?: THREE.Mesh[];
+  nullBlade?: THREE.Group;
+  nullFist?: THREE.Group;
+  nullShield?: THREE.Group;
+  nullWings?: THREE.Group;
+  clickShield?: THREE.Mesh;
+  bugGhosts?: THREE.Group;
+  editorSword?: THREE.Group;
+  editorFaceGlasses?: THREE.Object3D;
+  constTitanGroup?: THREE.Group;
+  constTitanShield?: THREE.Mesh;
+  musicBeatRing?: THREE.Mesh;
+}
+
+interface ShardParticle {
+  sprite: THREE.Sprite;
+  vx: number;
+  vy: number;
+  vz: number;
+  rotSpeed: number;
+  life: number;
+  maxLife: number;
+  scale: number;
+  gravity: number;
+}
+
+interface TimedVfx {
+  mesh: THREE.Mesh;
+  life: number;
+  maxLife: number;
+  startScale: number;
+  endScale: number;
+  spinSpeed: number;
+  baseOpacity: number;
+}
+
+const MAX_PARTICLES = 180;
+const MAX_TIMED_VFX = 48;
+
+export class BattleRenderer3D {
+  public renderer: THREE.WebGLRenderer;
+  public scene: THREE.Scene;
+  public camera: THREE.PerspectiveCamera;
+
+  private tex: AssetTextureBank;
+  private highQuality: boolean;
+  private qualityPreset: GameSettings['qualityPreset'];
+  private sunLight: THREE.DirectionalLight;
+  private raycaster = new THREE.Raycaster();
+  private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+  private loader = new GLTFLoader();
+  private fighterTemplate: THREE.Object3D | null = null;
+  private weaponTemplates: Partial<Record<WeaponId, THREE.Object3D>> = {};
+  private propTemplates: Record<string, THREE.Object3D> = {};
+
+  // Urban dynamic references so quality toggles can update normal/roughness maps cleanly
+  private cityPropGroup = new THREE.Group();
+  private roadMat!: THREE.MeshStandardMaterial;
+  private sideMat!: THREE.MeshStandardMaterial;
+  private buildingMat!: THREE.MeshStandardMaterial;
+  private centerEmblem!: THREE.Mesh;
+
+  private fighterVisuals = new Map<string, FighterVisual>();
+  private projMeshes = new Map<string, THREE.Object3D>();
+  private wallMeshes = new Map<string, THREE.Object3D>();
+  private summonMeshes = new Map<string, THREE.Group>();
+  private boxMeshes = new Map<string, THREE.Group>();
+  private padMeshes = new Map<string, THREE.Group>();
+  private trackMeshes = new Map<string, THREE.Group>();
+  private zoneMeshes = new Map<string, THREE.Group>();
+
+  private particles: ShardParticle[] = [];
+  private particleCursor = 0;
+  private timedVfx: TimedVfx[] = [];
+
+  // Shared geometries & materials for optimization
+  private slashPlaneGeo = new THREE.PlaneGeometry(2, 2);
+  private shockPlaneGeo = new THREE.PlaneGeometry(2, 2);
+
+  private camTarget = new THREE.Vector3(0, 0, 8);
+  private camPos = new THREE.Vector3(0, 22, 18);
+  private demoAngle = 0;
+  private resizeHandler: () => void;
+  private aimReticle: PredictiveAimReticle;
+
+  constructor(canvas: HTMLCanvasElement, settings: GameSettings) {
+    this.qualityPreset = settings.qualityPreset ?? (settings.highQuality ? 'high' : 'low');
+    this.highQuality = this.qualityPreset === 'high';
+    this.tex = new AssetTextureBank();
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: this.qualityPreset !== 'low',
+      powerPreference: 'high-performance',
+    });
+    const maxDpr = this.qualityPreset === 'low' ? 1.0 : this.qualityPreset === 'medium' ? 1.15 : 1.5;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.38;
+    this.renderer.shadowMap.enabled = this.qualityPreset === 'high';
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x33476b);
+    this.scene.fog = new THREE.FogExp2(0x33476b, this.qualityPreset === 'low' ? 0.0065 : 0.0045);
+
+    const farDist = this.qualityPreset === 'low' ? 95 : this.qualityPreset === 'medium' ? 135 : 165;
+    this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / Math.max(1, window.innerHeight), 0.5, farDist);
+    this.camera.position.copy(this.camPos);
+
+    // Bright, high-readability anime urban lighting: strong sky hemisphere + warm key sun + cool rim + soft front fill
+    const hemi = new THREE.HemisphereLight(0xf0f6ff, 0x64748b, 2.35);
+    this.scene.add(hemi);
+
+    this.sunLight = new THREE.DirectionalLight(0xfffcf0, 2.95);
+    this.sunLight.position.set(18, 34, 16);
+    this.sunLight.castShadow = this.qualityPreset === 'high';
+    const shadowSize = this.qualityPreset === 'high' ? 1024 : 512;
+    this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+    this.sunLight.shadow.camera.near = 4;
+    this.sunLight.shadow.camera.far = 90;
+    const d = 28;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0005;
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+
+    const rim = new THREE.DirectionalLight(0x93c5fd, 1.35);
+    rim.position.set(-22, 18, -20);
+    this.scene.add(rim);
+
+    const fill = new THREE.DirectionalLight(0xe0f2fe, 0.75);
+    fill.position.set(-12, 22, 24);
+    this.scene.add(fill);
+
+    this.scene.add(this.cityPropGroup);
+    this.buildCityCrossing();
+    this.initParticlePool();
+
+    this.aimReticle = new PredictiveAimReticle();
+    this.scene.add(this.aimReticle.root);
+
+    this.resize();
+    this.resizeHandler = () => this.resize();
+    window.addEventListener('resize', this.resizeHandler);
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+    });
+  }
+
+  public async loadAssets(): Promise<void> {
+    const loadModel = async (path: string, addOutline = false): Promise<THREE.Object3D | null> => {
+      try {
+        const gltf = await this.loader.loadAsync(path);
+        this.tex.applyAnimeCelStyle(gltf.scene, addOutline && this.highQuality, 1.04);
+        return gltf.scene;
+      } catch {
+        return null;
+      }
+    };
+
+    const [
+      fighter,
+      phone,
+      umbrella,
+      stopsign,
+      paintbrush,
+      railway,
+      laptop,
+      glasses,
+      flipbook,
+      headphones,
+      blocks,
+      bowling,
+      pocketwatch,
+      vending,
+      trafficLight,
+      planter,
+      utilityPole,
+      car,
+      trainGiant,
+    ] = await Promise.all([
+      loadModel('assets/models/fighter.glb', true),
+      loadModel(WEAPONS.phone.modelPath, false),
+      loadModel(WEAPONS.umbrella.modelPath, false),
+      loadModel(WEAPONS.stopsign.modelPath, false),
+      loadModel(WEAPONS.paintbrush.modelPath, false),
+      loadModel(WEAPONS.railway.modelPath, false),
+      loadModel(WEAPONS.laptop.modelPath, false),
+      loadModel(WEAPONS.glasses.modelPath, false),
+      loadModel(WEAPONS.flipbook.modelPath, false),
+      loadModel(WEAPONS.headphones.modelPath, false),
+      loadModel(WEAPONS.blocks.modelPath, false),
+      loadModel(WEAPONS.bowling.modelPath, false),
+      loadModel(WEAPONS.pocketwatch.modelPath, false),
+      loadModel('assets/models/prop_vending.glb', false),
+      loadModel('assets/models/prop_traffic_light.glb', false),
+      loadModel('assets/models/prop_planter.glb', false),
+      loadModel('assets/models/prop_utility_pole.glb', false),
+      loadModel('assets/models/prop_car.glb', true),
+      loadModel('assets/models/prop_train_giant.glb', false),
+    ]);
+
+    if (fighter) {
+      const box = new THREE.Box3().setFromObject(fighter);
+      fighter.position.y -= box.min.y;
+      this.fighterTemplate = fighter;
+    }
+
+    const wMap: Array<[WeaponId, THREE.Object3D | null]> = [
+      ['phone', phone],
+      ['umbrella', umbrella],
+      ['stopsign', stopsign],
+      ['paintbrush', paintbrush],
+      ['railway', railway],
+      ['laptop', laptop],
+      ['glasses', glasses],
+      ['flipbook', flipbook],
+      ['headphones', headphones],
+      ['blocks', blocks],
+      ['bowling', bowling],
+      ['pocketwatch', pocketwatch],
+    ];
+    for (const [id, obj] of wMap) {
+      if (obj) this.weaponTemplates[id] = obj;
+    }
+
+    if (vending) this.propTemplates.vending = vending;
+    if (trafficLight) this.propTemplates.traffic_pole = trafficLight;
+    if (planter) this.propTemplates.planter = planter;
+    if (utilityPole) this.propTemplates.utility_pole = utilityPole;
+    if (car) this.propTemplates.car = car;
+    if (trainGiant) this.propTemplates.train_giant = trainGiant;
+
+    // Populate upgraded GLB urban props into City Crossing
+    this.rebuildCityProps();
+  }
+
+  public applySettings(settings: GameSettings): void {
+    this.qualityPreset = settings.qualityPreset ?? (settings.highQuality ? 'high' : 'low');
+    this.highQuality = this.qualityPreset === 'high';
+    const isLow = this.qualityPreset === 'low';
+    const maxDpr = isLow ? 1.0 : this.qualityPreset === 'medium' ? 1.15 : 1.5;
+
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.shadowMap.enabled = this.highQuality;
+    this.sunLight.castShadow = this.highQuality;
+    const targetShadowSize = this.highQuality ? 1024 : 512;
+    if (this.sunLight.shadow.mapSize.width !== targetShadowSize) {
+      this.sunLight.shadow.mapSize.set(targetShadowSize, targetShadowSize);
+      if (this.sunLight.shadow.map) {
+        this.sunLight.shadow.map.dispose();
+        this.sunLight.shadow.map = null;
+      }
+    }
+
+    this.camera.far = isLow ? 95 : this.qualityPreset === 'medium' ? 135 : 165;
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.density = isLow ? 0.0065 : 0.0045;
+    }
+
+    // Quality presets only affect rendering (never hitboxes or gameplay fairness)
+    if (this.roadMat) {
+      this.roadMat.normalMap = this.highQuality ? this.tex.asphaltNormal : null;
+      this.roadMat.roughnessMap = this.highQuality ? this.tex.asphaltRoughness : null;
+      this.roadMat.needsUpdate = true;
+    }
+    if (this.sideMat) {
+      this.sideMat.normalMap = this.highQuality ? this.tex.sidewalkNormal : null;
+      this.sideMat.roughnessMap = this.highQuality ? this.tex.sidewalkRoughness : null;
+      this.sideMat.needsUpdate = true;
+    }
+    if (this.buildingMat) {
+      this.buildingMat.normalMap = this.highQuality ? this.tex.buildingNormal : null;
+      this.buildingMat.roughnessMap = this.highQuality ? this.tex.buildingRoughness : null;
+      this.buildingMat.needsUpdate = true;
+    }
+
+    this.resize();
+  }
+
+  public resize(): void {
+    const w = window.innerWidth;
+    const h = Math.max(1, window.innerHeight);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h, false);
+  }
+
+  public raycastGround(ndcX: number, ndcY: number): { x: number; z: number } | null {
+    this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const pt = new THREE.Vector3();
+    if (this.raycaster.ray.intersectPlane(this.groundPlane, pt)) {
+      return { x: pt.x, z: pt.z };
+    }
+    return null;
+  }
+
+  public resetVisuals(): void {
+    for (const v of this.fighterVisuals.values()) this.scene.remove(v.root);
+    this.fighterVisuals.clear();
+    for (const m of this.projMeshes.values()) this.scene.remove(m);
+    this.projMeshes.clear();
+    for (const m of this.wallMeshes.values()) this.scene.remove(m);
+    this.wallMeshes.clear();
+    for (const m of this.summonMeshes.values()) this.scene.remove(m);
+    this.summonMeshes.clear();
+    for (const m of this.boxMeshes.values()) this.scene.remove(m);
+    this.boxMeshes.clear();
+    for (const m of this.padMeshes.values()) this.scene.remove(m);
+    this.padMeshes.clear();
+    for (const m of this.trackMeshes.values()) this.scene.remove(m);
+    this.trackMeshes.clear();
+    for (const m of this.zoneMeshes.values()) this.scene.remove(m);
+    this.zoneMeshes.clear();
+    for (const p of this.particles) p.sprite.visible = false;
+  }
+
+  /**
+   * Spawn weapon-themed Fantasy Shards (空想の破片) + impact shockwaves/cracks.
+   */
+  public spawnBurst(
+    x: number,
+    y: number,
+    z: number,
+    color: number,
+    count: number,
+    speed = 8,
+    weaponId?: WeaponId,
+    tier: 'light' | 'heavy' | 'ult' = 'light'
+  ): void {
+    const budget = this.highQuality ? count : Math.max(3, Math.ceil(count * 0.6));
+    const maxPool = this.highQuality ? MAX_PARTICLES : 100;
+
+    for (let i = 0; i < budget; i++) {
+      const p = this.particles[this.particleCursor % maxPool];
+      this.particleCursor = (this.particleCursor + 1) % maxPool;
+      p.sprite.visible = true;
+      p.sprite.position.set(x, y, z);
+
+      // Select weapon-themed Fantasy Shard or spark texture
+      let mapTex = this.tex.vfxSpark;
+      let tint = color;
+      if (weaponId) {
+        if (weaponId === 'laptop') {
+          mapTex = this.tex.vfxDigitalNoise;
+          tint = i % 2 === 0 ? 0xa3e635 : 0x38bdf8;
+        } else if (i % 3 !== 0) {
+          mapTex = this.tex.shardByWeapon[weaponId];
+          tint = 0xffffff; // preserve full-color shard art
+        } else if (weaponId === 'umbrella') {
+          mapTex = this.tex.vfxWaterDrop;
+          tint = 0xbae6fd;
+        } else if (weaponId === 'paintbrush') {
+          mapTex = this.tex.vfxInkSplash;
+          const palette = [0xf43f5e, 0xfbbf24, 0x34d399, 0x38bdf8, 0xc084fc];
+          tint = palette[i % palette.length];
+        } else if (weaponId === 'phone') {
+          mapTex = this.tex.vfxDigitalNoise;
+          tint = i % 2 === 0 ? 0x38bdf8 : 0xa3e635;
+        }
+      }
+
+      const smat = p.sprite.material as THREE.SpriteMaterial;
+      smat.map = mapTex;
+      smat.color.setHex(tint);
+      smat.opacity = 1.0;
+
+      const ang = Math.random() * Math.PI * 2;
+      const spd = (0.35 + Math.random() * 0.85) * speed;
+      p.vx = Math.cos(ang) * spd;
+      p.vy = (tier === 'ult' ? 4.5 : 2.6) + Math.random() * 5.2;
+      p.vz = Math.sin(ang) * spd;
+      p.rotSpeed = (Math.random() - 0.5) * 9;
+      p.maxLife = (tier === 'ult' ? 0.55 : tier === 'heavy' ? 0.42 : 0.30) + Math.random() * 0.22;
+      p.life = p.maxLife;
+      p.gravity = weaponId === 'umbrella' ? 14 : 18;
+      p.scale = (tier === 'ult' ? 0.85 : tier === 'heavy' ? 0.62 : 0.44) + Math.random() * 0.28;
+      p.sprite.scale.setScalar(p.scale);
+    }
+
+    // Add textured radial shockwave & spatial crack on heavy/ult impacts
+    if (tier === 'heavy' || tier === 'ult') {
+      this.spawnTimedPlane(
+        this.tex.vfxShockwave,
+        color,
+        x,
+        0.16,
+        z,
+        tier === 'ult' ? 1.5 : 0.9,
+        tier === 'ult' ? 7.5 : 3.8,
+        tier === 'ult' ? 0.42 : 0.26,
+        3.5,
+        0.92
+      );
+      this.spawnTimedPlane(
+        this.tex.vfxSpatialCrack,
+        tier === 'ult' ? 0xffffff : color,
+        x,
+        0.12,
+        z,
+        tier === 'ult' ? 2.2 : 1.3,
+        tier === 'ult' ? 5.2 : 2.6,
+        tier === 'ult' ? 0.52 : 0.32,
+        0.2,
+        0.85
+      );
+    }
+  }
+
+  public spawnSlash(ev: SlashEffectEvent): void {
+    const tex = ev.weaponId === 'paintbrush' ? this.tex.vfxInkSplash : this.tex.vfxSlash;
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      color: ev.color,
+      transparent: true,
+      opacity: ev.isHeavy ? 0.95 : 0.84,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const mesh = new THREE.Mesh(this.slashPlaneGeo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.rotation.z = -ev.angle;
+    mesh.position.set(ev.x, 1.05, ev.z);
+    const baseSize = ev.radius * (ev.isHeavy ? 1.35 : 1.12);
+    mesh.scale.setScalar(baseSize);
+    this.scene.add(mesh);
+    this.pushTimedVfx({
+      mesh,
+      life: ev.isHeavy ? 0.26 : 0.18,
+      maxLife: ev.isHeavy ? 0.26 : 0.18,
+      startScale: baseSize * 0.85,
+      endScale: baseSize * 1.25,
+      spinSpeed: ev.isHeavy ? 2.4 : 1.6,
+      baseOpacity: ev.isHeavy ? 0.95 : 0.84,
+    });
+
+    if (ev.isHeavy) {
+      this.spawnTimedPlane(this.tex.vfxShockwave, ev.color, ev.x, 0.14, ev.z, 0.8, ev.radius * 1.4, 0.24, 2.0, 0.85);
+    }
+  }
+
+  private spawnTimedPlane(
+    texture: THREE.Texture,
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    startScale: number,
+    endScale: number,
+    duration: number,
+    spinSpeed: number,
+    opacity: number
+  ): void {
+    const mat = new THREE.MeshBasicMaterial({
+      map: texture,
+      color,
+      transparent: true,
+      opacity,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const mesh = new THREE.Mesh(this.shockPlaneGeo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.rotation.z = Math.random() * Math.PI * 2;
+    mesh.position.set(x, y, z);
+    mesh.scale.setScalar(startScale);
+    this.scene.add(mesh);
+    this.pushTimedVfx({
+      mesh,
+      life: duration,
+      maxLife: duration,
+      startScale,
+      endScale,
+      spinSpeed,
+      baseOpacity: opacity,
+    });
+  }
+
+  private pushTimedVfx(vfx: TimedVfx): void {
+    // Cap translucent VFX count for 60FPS stability on iPad
+    const cap = this.highQuality ? MAX_TIMED_VFX : 24;
+    while (this.timedVfx.length >= cap) {
+      const oldest = this.timedVfx.shift()!;
+      this.scene.remove(oldest.mesh);
+      (oldest.mesh.material as THREE.Material).dispose();
+    }
+    this.timedVfx.push(vfx);
+  }
+
+  public syncAndRender(
+    sim: BattleSimulation,
+    dt: number,
+    isTitleMode: boolean,
+    aimPreview?: AimPreviewState
+  ): void {
+    // Subtle rotation on center intersection magic circle emblem
+    if (this.centerEmblem) {
+      this.centerEmblem.rotation.z = sim.elapsed * 0.16;
+    }
+
+    this.aimReticle.update(sim, aimPreview, dt, isTitleMode);
+
+    // 1. Sync fighters
+    const activeFighterIds = new Set<string>();
+    for (const f of sim.fighters) {
+      activeFighterIds.add(f.id);
+      let vis = this.fighterVisuals.get(f.id);
+      if (!vis) {
+        vis = this.createFighterVisual(f);
+        this.fighterVisuals.set(f.id, vis);
+        this.scene.add(vis.root);
+      }
+      this.updateFighterVisual(vis, f, sim.elapsed, dt);
+    }
+    for (const [id, vis] of this.fighterVisuals) {
+      if (!activeFighterIds.has(id)) {
+        this.scene.remove(vis.root);
+        this.fighterVisuals.delete(id);
+      }
+    }
+
+    // 2. Sync projectiles
+    const activeProjIds = new Set<string>();
+    for (const p of sim.projectiles) {
+      activeProjIds.add(p.id);
+      let mesh = this.projMeshes.get(p.id);
+      if (!mesh) {
+        mesh = this.createProjectileMesh(p.kind, p.radius, p.color, p.cracked);
+        this.projMeshes.set(p.id, mesh);
+        this.scene.add(mesh);
+      }
+      mesh.position.set(p.x, p.y, p.z);
+      mesh.rotation.y = Math.atan2(p.vx, p.vz);
+    }
+    for (const [id, mesh] of this.projMeshes) {
+      if (!activeProjIds.has(id)) {
+        this.scene.remove(mesh);
+        this.projMeshes.delete(id);
+      }
+    }
+
+    // 3. Sync walls (Paint walls & CLICK Desktop Window obstacles)
+    const activeWallIds = new Set<string>();
+    for (const w of sim.walls) {
+      activeWallIds.add(w.id);
+      let mesh = this.wallMeshes.get(w.id);
+      if (!mesh) {
+        if (w.isMovingPlatform) {
+          const grp = new THREE.Group();
+          const block = new THREE.Mesh(
+            new THREE.BoxGeometry(w.width, 1.5, w.depth),
+            new THREE.MeshToonMaterial({
+              map: this.tex.domainGame,
+              color: 0x38bdf8,
+              emissive: 0x0ea5e9,
+              emissiveIntensity: 0.45,
+              gradientMap: this.tex.toonGradient,
+            })
+          );
+          const trim = new THREE.Mesh(
+            new THREE.BoxGeometry(w.width + 0.08, 0.24, w.depth + 0.08),
+            new THREE.MeshBasicMaterial({ color: 0xa3e635 })
+          );
+          trim.position.y = 0.65;
+          grp.add(block, trim);
+          mesh = grp;
+        } else if (w.isDesktopWindow) {
+          const grp = new THREE.Group();
+          const pane = new THREE.Mesh(
+            new THREE.BoxGeometry(w.width, 2.25, w.depth),
+            new THREE.MeshBasicMaterial({
+              color: 0x0f172a,
+              transparent: true,
+              opacity: 0.72,
+            })
+          );
+          const border = new THREE.Mesh(
+            new THREE.BoxGeometry(w.width + 0.08, 2.32, w.depth + 0.08),
+            new THREE.MeshBasicMaterial({
+              color: 0x22d3ee,
+              wireframe: true,
+              transparent: true,
+              opacity: 0.9,
+            })
+          );
+          const titleBar = new THREE.Mesh(
+            new THREE.BoxGeometry(w.width + 0.04, 0.34, w.depth + 0.06),
+            new THREE.MeshBasicMaterial({ color: 0x0891b2 })
+          );
+          titleBar.position.y = 0.98;
+          const dot1 = new THREE.Mesh(
+            new THREE.SphereGeometry(0.08, 6, 6),
+            new THREE.MeshBasicMaterial({ color: 0xa3e635 })
+          );
+          dot1.position.set(w.width * 0.38, 0.98, w.depth * 0.55);
+          const dot2 = new THREE.Mesh(
+            new THREE.SphereGeometry(0.08, 6, 6),
+            new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+          );
+          dot2.position.set(w.width * 0.28, 0.98, w.depth * 0.55);
+          grp.add(pane, border, titleBar, dot1, dot2);
+          mesh = grp;
+        } else if (w.isConstBlock) {
+          const grp = new THREE.Group();
+          const bMat = new THREE.MeshToonMaterial({
+            color: w.color,
+            emissive: w.color,
+            emissiveIntensity: 0.16,
+            gradientMap: this.tex.toonGradient,
+          });
+          const cube = new THREE.Mesh(new THREE.BoxGeometry(w.width, 1.55, w.depth), bMat);
+          cube.castShadow = this.highQuality;
+          cube.receiveShadow = true;
+          const studGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.18, 8);
+          for (const sx of [-0.32, 0.32]) {
+            for (const sz of [-0.32, 0.32]) {
+              const stud = new THREE.Mesh(studGeo, bMat);
+              stud.position.set(sx, 0.85, sz);
+              grp.add(stud);
+            }
+          }
+          grp.add(cube);
+          mesh = grp;
+        } else {
+          const geo = new THREE.BoxGeometry(w.width, 2.35, w.depth);
+          const mat = new THREE.MeshToonMaterial({
+            map: this.tex.domainPaint,
+            color: 0xffffff,
+            emissive: w.color,
+            emissiveIntensity: 0.25,
+            gradientMap: this.tex.toonGradient,
+          });
+          const m = new THREE.Mesh(geo, mat);
+          m.castShadow = this.highQuality;
+          m.receiveShadow = true;
+          mesh = m;
+        }
+        this.wallMeshes.set(w.id, mesh);
+        this.scene.add(mesh);
+      }
+      mesh.position.set(w.x, w.isMovingPlatform || w.isConstBlock ? 0.78 : 1.18, w.z);
+      mesh.rotation.y = w.angle;
+      const ratio = Math.max(0.25, w.hp / w.maxHp);
+      mesh.scale.y = ratio;
+    }
+    for (const [id, mesh] of this.wallMeshes) {
+      if (!activeWallIds.has(id)) {
+        this.scene.remove(mesh);
+        this.wallMeshes.delete(id);
+      }
+    }
+
+    // 4. Sync summons (Paint creature, UNKNOWN rogue soul, MIRROR 3D clone, NORMAL PROGRAMMER mini CPU, ANIMATION afterimage, CONSTRUCTION turret)
+    const activeSumIds = new Set<string>();
+    for (const s of sim.summons) {
+      activeSumIds.add(s.id);
+      let grp = this.summonMeshes.get(s.id);
+      if (!grp) {
+        grp = this.createSummonMesh(s);
+        this.summonMeshes.set(s.id, grp);
+        this.scene.add(grp);
+      }
+      if (s.kind === 'anim_afterimage') {
+        grp.position.set(s.x, 0, s.z);
+        grp.rotation.y = Math.atan2(s.facingX, s.facingZ);
+        const pulse = 1.0 + Math.sin(sim.elapsed * 26) * 0.08;
+        grp.scale.set(pulse, 1.0, pulse);
+      } else if (s.kind === 'const_turret') {
+        grp.position.set(s.x, 0, s.z);
+        const head = grp.getObjectByName('TurretHead');
+        if (head) head.rotation.y = Math.atan2(s.facingX, s.facingZ);
+        const hpBg = grp.getObjectByName('CpuHpBg');
+        const hpFill = grp.getObjectByName('CpuHpFill');
+        if (hpBg && hpFill) {
+          const r = Math.max(0.01, s.hp / Math.max(1, s.maxHp));
+          hpFill.scale.x = r;
+          hpFill.position.x = -(1 - r) * 0.56;
+          hpBg.quaternion.copy(this.camera.quaternion);
+          hpFill.quaternion.copy(this.camera.quaternion);
+        }
+      } else if (s.kind === 'mirror_clone') {
+        grp.position.set(s.x, 0, s.z);
+        const body = grp.getObjectByName('MirrorCloneBody');
+        if (body) body.rotation.y = Math.atan2(s.facingX, s.facingZ);
+        // Floating HP bar
+        const hpBg = grp.getObjectByName('CloneHpBg');
+        const hpFill = grp.getObjectByName('CloneHpFill');
+        if (hpBg && hpFill) {
+          const r = Math.max(0.01, s.hp / Math.max(1, s.maxHp));
+          hpFill.scale.x = r;
+          hpFill.position.x = -(1 - r) * 0.68;
+          hpBg.quaternion.copy(this.camera.quaternion);
+          hpFill.quaternion.copy(this.camera.quaternion);
+        }
+        // Clear attack telegraph ring when preparing to fire
+        const tele = grp.getObjectByName('CloneTelegraph');
+        if (tele) {
+          tele.visible = s.telegraphTimer > 0;
+          if (s.telegraphTimer > 0) {
+            tele.rotation.z = sim.elapsed * 8;
+            const sc = 1.0 + Math.sin(sim.elapsed * 24) * 0.14;
+            tele.scale.setScalar(sc);
+          }
+        }
+      } else if (s.kind === 'unknown_soul') {
+        grp.position.set(s.x, 1.08 + Math.sin(sim.elapsed * 11) * 0.24, s.z);
+        const body = grp.getObjectByName('RogueSoulBody');
+        if (body) body.rotation.y = Math.atan2(s.facingX || s.vx, s.facingZ || s.vz);
+        const aura = grp.getObjectByName('RogueSoulAura');
+        if (aura) aura.scale.setScalar(1.0 + Math.sin(sim.elapsed * 18) * 0.12);
+        const hpBg = grp.getObjectByName('SoulHpBg');
+        const hpFill = grp.getObjectByName('SoulHpFill');
+        if (hpBg && hpFill) {
+          const r = Math.max(0.01, s.hp / Math.max(1, s.maxHp));
+          hpFill.scale.x = r;
+          hpFill.position.x = -(1 - r) * 0.68;
+          hpBg.quaternion.copy(this.camera.quaternion);
+          hpFill.quaternion.copy(this.camera.quaternion);
+        }
+      } else if (s.kind === 'prog_cpu') {
+        grp.position.set(s.x, 0.72 + Math.abs(Math.sin(sim.elapsed * 8.5 + s.x)) * 0.25, s.z);
+        const body = grp.getObjectByName('ProgCpuBody');
+        if (body) body.rotation.y = Math.atan2(s.facingX || s.vx, s.facingZ || s.vz);
+        const hpBg = grp.getObjectByName('CpuHpBg');
+        const hpFill = grp.getObjectByName('CpuHpFill');
+        if (hpBg && hpFill) {
+          const r = Math.max(0.01, s.hp / Math.max(1, s.maxHp));
+          hpFill.scale.x = r;
+          hpFill.position.x = -(1 - r) * 0.56;
+          hpBg.quaternion.copy(this.camera.quaternion);
+          hpFill.quaternion.copy(this.camera.quaternion);
+        }
+      } else if (s.kind === 'cattia_giant_cat') {
+        const dashBob = (s.dashActiveTimer ?? 0) > 0 ? 0.35 : Math.abs(Math.sin(sim.elapsed * 5.2)) * 0.16;
+        grp.position.set(s.x, dashBob, s.z);
+        const yaw = Math.atan2(s.facingX, s.facingZ);
+        const body = grp.getObjectByName('GiantCatBody');
+        if (body) body.rotation.y = yaw;
+        const tele = grp.getObjectByName('CatTelegraph');
+        if (tele) {
+          tele.visible = s.telegraphTimer > 0;
+          if (tele.visible) {
+            tele.rotation.z = -yaw;
+            tele.position.set(s.facingX * 3.8, 0.14, s.facingZ * 3.8);
+          }
+        }
+        const hpBg = grp.getObjectByName('CpuHpBg');
+        const hpFill = grp.getObjectByName('CpuHpFill');
+        if (hpBg && hpFill) {
+          const r = Math.max(0.01, s.hp / Math.max(1, s.maxHp));
+          hpFill.scale.x = r;
+          hpFill.position.x = -(1 - r) * 0.89;
+          hpBg.quaternion.copy(this.camera.quaternion);
+          hpFill.quaternion.copy(this.camera.quaternion);
+        }
+      } else {
+        grp.position.set(s.x, 0.85 + Math.abs(Math.sin(sim.elapsed * 9)) * 0.48, s.z);
+        grp.rotation.y = Math.atan2(s.vx, s.vz);
+      }
+    }
+    for (const [id, grp] of this.summonMeshes) {
+      if (!activeSumIds.has(id)) {
+        this.scene.remove(grp);
+        this.summonMeshes.delete(id);
+      }
+    }
+
+    // 5. Sync Game World item boxes (retro glowing pixel cubes!)
+    const activeBoxIds = new Set<string>();
+    for (const b of sim.itemBoxes) {
+      activeBoxIds.add(b.id);
+      let grp = this.boxMeshes.get(b.id);
+      if (!grp) {
+        grp = new THREE.Group();
+        const col = b.effect === 'heal' ? 0x34d399 : b.effect === 'speed' ? 0x38bdf8 : 0xf97316;
+        const cube = new THREE.Mesh(
+          new THREE.BoxGeometry(1.15, 1.15, 1.15),
+          new THREE.MeshToonMaterial({
+            map: this.tex.domainGame,
+            color: col,
+            emissive: col,
+            emissiveIntensity: 0.55,
+            gradientMap: this.tex.toonGradient,
+          })
+        );
+        cube.castShadow = this.highQuality;
+        const frame = new THREE.Mesh(
+          new THREE.BoxGeometry(1.26, 1.26, 1.26),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.6 })
+        );
+        grp.add(cube, frame);
+        this.boxMeshes.set(b.id, grp);
+        this.scene.add(grp);
+      }
+      grp.position.set(b.x, 0.95 + Math.sin(sim.elapsed * 4.2 + b.x) * 0.24, b.z);
+      grp.rotation.y = sim.elapsed * 2.1;
+    }
+    for (const [id, grp] of this.boxMeshes) {
+      if (!activeBoxIds.has(id)) {
+        this.scene.remove(grp);
+        this.boxMeshes.delete(id);
+      }
+    }
+
+    // 6. Sync jump pads (glowing cyber pixel spring pad!)
+    const activePadIds = new Set<string>();
+    for (const p of sim.jumpPads) {
+      activePadIds.add(p.id);
+      let grp = this.padMeshes.get(p.id);
+      if (!grp) {
+        grp = new THREE.Group();
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(p.radius, p.radius * 1.15, 0.22, 16),
+          new THREE.MeshToonMaterial({
+            map: this.tex.domainGame,
+            color: 0x38bdf8,
+            emissive: 0x0ea5e9,
+            emissiveIntensity: 0.7,
+            gradientMap: this.tex.toonGradient,
+          })
+        );
+        const halo = new THREE.Mesh(
+          new THREE.PlaneGeometry(p.radius * 2.5, p.radius * 2.5),
+          new THREE.MeshBasicMaterial({
+            map: this.tex.vfxMagicCircle,
+            color: 0xa3e635,
+            transparent: true,
+            opacity: 0.85,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = 0.16;
+        grp.add(base, halo);
+        this.padMeshes.set(p.id, grp);
+        this.scene.add(grp);
+      }
+      grp.position.set(p.x, 0.14, p.z);
+      const pulse = 1 + Math.sin(sim.elapsed * 7) * 0.09;
+      grp.scale.set(pulse, 1, pulse);
+      grp.rotation.y = sim.elapsed * 1.8;
+    }
+    for (const [id, grp] of this.padMeshes) {
+      if (!activePadIds.has(id)) {
+        this.scene.remove(grp);
+        this.padMeshes.delete(id);
+      }
+    }
+
+    // 7. Sync railway tracks (Railway World glowing ballast + twin golden rails + overhead catenary posts!)
+    const activeTrackIds = new Set<string>();
+    for (const t of sim.tracks) {
+      activeTrackIds.add(t.id);
+      let grp = this.trackMeshes.get(t.id);
+      if (!grp) {
+        grp = new THREE.Group();
+        const bed = new THREE.Mesh(
+          new THREE.PlaneGeometry(t.width * 1.25, t.length),
+          new THREE.MeshBasicMaterial({
+            map: this.tex.domainRailway,
+            transparent: true,
+            opacity: 0.92,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          })
+        );
+        bed.rotation.x = -Math.PI / 2;
+        bed.position.y = 0.04;
+
+        const railMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+        const railL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, t.length), railMat);
+        railL.position.set(-t.width * 0.34, 0.08, 0);
+        const railR = railL.clone();
+        railR.position.x = t.width * 0.34;
+        grp.add(bed, railL, railR);
+
+        // Glowing fantasy overhead catenary gates
+        const postMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 });
+        const gateCount = Math.max(2, Math.floor(t.length / 6));
+        for (let i = 0; i < gateCount; i++) {
+          const gz = -t.length * 0.4 + (i / Math.max(1, gateCount - 1)) * (t.length * 0.8);
+          const pL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.8, 0.1), postMat);
+          pL.position.set(-t.width * 0.62, 1.4, gz);
+          const pR = pL.clone();
+          pR.position.x = t.width * 0.62;
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(t.width * 1.32, 0.08, 0.08), postMat);
+          beam.position.set(0, 2.75, gz);
+          grp.add(pL, pR, beam);
+        }
+
+        this.trackMeshes.set(t.id, grp);
+        this.scene.add(grp);
+      }
+      grp.position.set(t.x, 0.06, t.z);
+      grp.rotation.y = Math.atan2(t.dirX, t.dirZ);
+    }
+    for (const [id, grp] of this.trackMeshes) {
+      if (!activeTrackIds.has(id)) {
+        this.scene.remove(grp);
+        this.trackMeshes.delete(id);
+      }
+    }
+
+    // 8. Sync Imaginary Domains & Telegraphs (空想領域・予兆)
+    const activeZoneIds = new Set<string>();
+    for (const z of sim.zones) {
+      activeZoneIds.add(z.id);
+      let grp = this.zoneMeshes.get(z.id);
+      if (!grp) {
+        grp = this.createZoneMesh(z);
+        this.zoneMeshes.set(z.id, grp);
+        this.scene.add(grp);
+      }
+      grp.position.set(z.x, 0.07, z.z);
+      if (z.kind === 'road_line' || z.kind === 'click_select' || z.kind === 'editor_cut_zone' || z.kind === 'bowler_ult_lane' || z.kind === 'bowler_my_lane') {
+        grp.rotation.y = Math.atan2(z.dirX, z.dirZ);
+      } else if (z.kind === 'chronos_clock_break') {
+        const hHand = grp.getObjectByName('ClockHourHand');
+        const mHand = grp.getObjectByName('ClockMinuteHand');
+        const sHand = grp.getObjectByName('ClockSecondHand');
+        if (hHand) hHand.rotation.y = -(z.hourAngle ?? 0);
+        if (mHand) mHand.rotation.y = -(z.minuteAngle ?? 0);
+        if (sHand) sHand.rotation.y = -(z.secondAngle ?? 0);
+      } else if (z.kind === 'chronos_time_dominion') {
+        const g1 = grp.getObjectByName('DominionGearOuter');
+        const g2 = grp.getObjectByName('DominionGearInner');
+        if (g1) g1.rotation.z = sim.elapsed * 0.7;
+        if (g2) g2.rotation.z = -sim.elapsed * 1.3;
+      } else if (z.kind === 'chronos_midnight_bell') {
+        const prog = 1 - Math.max(0, Math.min(1, z.life / Math.max(0.05, z.maxLife)));
+        const sc = 0.25 + prog * 1.05;
+        grp.scale.set(sc, 1, sc);
+      } else if (z.kind === 'editor_dropped_glasses') {
+        const gObj = grp.getObjectByName('DroppedGlassesMesh');
+        if (gObj) {
+          gObj.position.y = 0.55 + Math.sin(sim.elapsed * 7.5) * 0.14;
+          gObj.rotation.y = sim.elapsed * 2.8;
+        }
+        const border = grp.getObjectByName('DomainBorder');
+        if (border) border.rotation.z = -sim.elapsed * 2.4;
+      } else if (z.kind === 'click_strike') {
+        const cursor = grp.getObjectByName('GiantCursor');
+        if (cursor) {
+          const drop = Math.max(0.18, Math.min(2.4, z.life * 7.5));
+          cursor.position.y = drop;
+        }
+        const border = grp.getObjectByName('DomainBorder');
+        if (border) border.rotation.z = sim.elapsed * 2.8;
+      } else if (z.kind === 'prog_fall_telegraph') {
+        const block = grp.getObjectByName('FallingBlock');
+        if (block) {
+          const frac = Math.max(0, Math.min(1, z.life / Math.max(0.1, z.maxLife)));
+          block.position.y = 0.8 + frac * frac * 11.5;
+          block.rotation.y = sim.elapsed * 2.5;
+        }
+        const border = grp.getObjectByName('DomainBorder');
+        if (border) border.rotation.z = -sim.elapsed * 3.2;
+      } else if (z.kind === 'bug_space') {
+        const border = grp.getObjectByName('DomainBorder');
+        if (border) border.rotation.z = sim.elapsed * 1.9;
+        const winGrp = grp.getObjectByName('BugWindows');
+        if (winGrp) {
+          winGrp.rotation.y = sim.elapsed * 1.1;
+          winGrp.position.y = 1.1 + Math.sin(sim.elapsed * 6.5) * 0.2;
+        }
+      } else {
+        const border = grp.getObjectByName('DomainBorder') as THREE.Mesh | undefined;
+        if (border) {
+          border.rotation.z = sim.elapsed * (z.kind === 'dream_leak' ? -1.4 : z.resonanceActive ? 1.55 : 0.45);
+          if (z.kind === 'prog_game_world' && z.resonanceActive) {
+            (border.material as THREE.MeshBasicMaterial).color.setHex(0xc084fc);
+          }
+        }
+      }
+    }
+    for (const [id, grp] of this.zoneMeshes) {
+      if (!activeZoneIds.has(id)) {
+        this.scene.remove(grp);
+        this.zoneMeshes.delete(id);
+      }
+    }
+
+    // 9. Update pooled Fantasy Shard sprites & timed VFX planes
+    for (const p of this.particles) {
+      if (!p.sprite.visible) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.sprite.visible = false;
+        continue;
+      }
+      p.vy -= p.gravity * dt;
+      p.sprite.position.x += p.vx * dt;
+      p.sprite.position.y = Math.max(0.12, p.sprite.position.y + p.vy * dt);
+      p.sprite.position.z += p.vz * dt;
+      const ratio = p.life / p.maxLife;
+      const mat = p.sprite.material as THREE.SpriteMaterial;
+      mat.opacity = Math.min(1, ratio * 1.4);
+      mat.rotation += p.rotSpeed * dt;
+      p.sprite.scale.setScalar(p.scale * (0.45 + ratio * 0.65));
+    }
+
+    for (let i = this.timedVfx.length - 1; i >= 0; i--) {
+      const sv = this.timedVfx[i];
+      sv.life -= dt;
+      if (sv.life <= 0) {
+        this.scene.remove(sv.mesh);
+        (sv.mesh.material as THREE.Material).dispose();
+        this.timedVfx.splice(i, 1);
+      } else {
+        const t = 1 - sv.life / sv.maxLife;
+        const sc = sv.startScale + (sv.endScale - sv.startScale) * t;
+        sv.mesh.scale.setScalar(sc);
+        sv.mesh.rotation.z += sv.spinSpeed * dt;
+        (sv.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * sv.baseOpacity;
+      }
+    }
+
+    // 10. Camera (65-degree overhead tactical camera with smooth tracking + slight aim-shift)
+    if (isTitleMode) {
+      this.demoAngle += dt * 0.22;
+      const r = 24;
+      this.camera.position.set(Math.cos(this.demoAngle) * r, 21, Math.sin(this.demoAngle) * r);
+      this.camera.lookAt(0, 1.5, 0);
+    } else {
+      const player = sim.getPlayer();
+      if (player) {
+        const aimShift = 2.4;
+        const desiredTargetX = player.x + player.facingX * aimShift;
+        const desiredTargetZ = player.z + player.facingZ * aimShift;
+        this.camTarget.x += (desiredTargetX - this.camTarget.x) * Math.min(1, dt * 8.5);
+        this.camTarget.z += (desiredTargetZ - this.camTarget.z) * Math.min(1, dt * 8.5);
+
+        const shakeX = sim.cameraShake > 0 ? (Math.random() - 0.5) * sim.cameraShake * 0.9 : 0;
+        const shakeZ = sim.cameraShake > 0 ? (Math.random() - 0.5) * sim.cameraShake * 0.9 : 0;
+
+        this.camPos.set(this.camTarget.x + shakeX, 23.8, this.camTarget.z + 11.2 + shakeZ);
+        this.camera.position.lerp(this.camPos, Math.min(1, dt * 10));
+        this.camera.lookAt(this.camTarget.x, 0.8, this.camTarget.z);
+
+        this.sunLight.position.set(this.camTarget.x + 18, 34, this.camTarget.z + 16);
+        this.sunLight.target.position.set(this.camTarget.x, 0, this.camTarget.z);
+      }
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private buildCityCrossing(): void {
+    // 1. Base Clean Urban Asphalt Road (with subtle PBR normal/roughness maps for clear figure-ground contrast)
+    this.roadMat = new THREE.MeshStandardMaterial({
+      map: this.tex.asphalt,
+      normalMap: this.highQuality ? this.tex.asphaltNormal : null,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughnessMap: this.highQuality ? this.tex.asphaltRoughness : null,
+      roughness: 0.9,
+      metalness: 0.02,
+      color: 0xdbe4ef,
+    });
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(ARENA_HALF_SIZE * 2 + 6, ARENA_HALF_SIZE * 2 + 6),
+      this.roadMat
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.scene.add(ground);
+
+    // 2. 4 Corner Raised Sidewalks with concrete curbs & pedestrian metal guardrails
+    this.sideMat = new THREE.MeshStandardMaterial({
+      map: this.tex.sidewalk,
+      normalMap: this.highQuality ? this.tex.sidewalkNormal : null,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughnessMap: this.highQuality ? this.tex.sidewalkRoughness : null,
+      roughness: 0.84,
+      color: 0xe2e8f0,
+    });
+    const curbMat = new THREE.MeshStandardMaterial({
+      map: this.tex.concreteWall,
+      roughness: 0.85,
+      color: 0xb6c4d6,
+    });
+    const fenceMat = new THREE.MeshBasicMaterial({
+      map: this.tex.metalFence,
+      transparent: true,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide,
+    });
+
+    const sideSize = 22;
+    const sideOffset = 19.5;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(sideSize, 0.26, sideSize), this.sideMat);
+      slab.position.set(sx * sideOffset, 0.13, sz * sideOffset);
+      slab.receiveShadow = true;
+      this.scene.add(slab);
+
+      // Curb edge strips facing the road
+      const curbX = new THREE.Mesh(new THREE.BoxGeometry(sideSize + 0.12, 0.28, 0.35), curbMat);
+      curbX.position.set(sx * sideOffset, 0.14, sz * (sideOffset - sideSize * 0.5));
+      this.scene.add(curbX);
+
+      const curbZ = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.28, sideSize + 0.12), curbMat);
+      curbZ.position.set(sx * (sideOffset - sideSize * 0.5), 0.14, sz * sideOffset);
+      this.scene.add(curbZ);
+
+      // Japanese metal pedestrian guardrails along outer road approaches (outside crosswalk gaps)
+      const rail1 = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 0.95), fenceMat);
+      rail1.position.set(sx * 19.5, 0.72, sz * 8.65);
+      this.scene.add(rail1);
+
+      const rail2 = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 0.95), fenceMat);
+      rail2.rotation.y = Math.PI / 2;
+      rail2.position.set(sx * 8.65, 0.72, sz * 19.5);
+      this.scene.add(rail2);
+    }
+
+    // 3. Crosswalk Stripes, Stop Lines & Center Lane Dashes
+    const paintMat = new THREE.MeshBasicMaterial({ color: 0xe6edf5, transparent: true, opacity: 0.88 });
+    const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.82 });
+    for (let i = -3; i <= 3; i++) {
+      const sN = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 3.6), paintMat);
+      sN.rotation.x = -Math.PI / 2;
+      sN.position.set(i * 1.9, 0.03, -10.5);
+      this.scene.add(sN);
+
+      const sS = sN.clone();
+      sS.position.z = 10.5;
+      this.scene.add(sS);
+
+      const sE = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.88), paintMat);
+      sE.rotation.x = -Math.PI / 2;
+      sE.position.set(10.5, 0.03, i * 1.9);
+      this.scene.add(sE);
+
+      const sW = sE.clone();
+      sW.position.x = -10.5;
+      this.scene.add(sW);
+    }
+
+    // Stop lines behind each crosswalk + center road lane lines
+    for (const dir of [-1, 1]) {
+      const stopNS = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 0.45), paintMat);
+      stopNS.rotation.x = -Math.PI / 2;
+      stopNS.position.set(dir * 3.6, 0.03, dir * 13.8);
+      this.scene.add(stopNS);
+
+      const stopEW = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 6.8), paintMat);
+      stopEW.rotation.x = -Math.PI / 2;
+      stopEW.position.set(dir * 13.8, 0.03, -dir * 3.6);
+      this.scene.add(stopEW);
+
+      const centerNS = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 14.0), yellowLineMat);
+      centerNS.rotation.x = -Math.PI / 2;
+      centerNS.position.set(0, 0.028, dir * 21.5);
+      this.scene.add(centerNS);
+
+      const centerEW = new THREE.Mesh(new THREE.PlaneGeometry(14.0, 0.24), yellowLineMat);
+      centerEW.rotation.x = -Math.PI / 2;
+      centerEW.position.set(dir * 21.5, 0.028, 0);
+      this.scene.add(centerEW);
+    }
+
+    // 4. Urban Circular Iron Manhole Covers on the asphalt
+    const manholeMat = new THREE.MeshBasicMaterial({
+      map: this.tex.manholeCover,
+      transparent: true,
+      depthWrite: false,
+    });
+    for (const [mx, mz] of [[-4.8, -5.2], [5.4, 4.6], [-5.5, 16.5], [5.2, -17.0]]) {
+      const mh = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 1.45), manholeMat);
+      mh.rotation.x = -Math.PI / 2;
+      mh.position.set(mx, 0.025, mz);
+      this.scene.add(mh);
+    }
+
+    // 5. Subtle Center Intersection Emblem (low opacity so combat VFX and characters always read first)
+    this.centerEmblem = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.6, 5.6),
+      new THREE.MeshBasicMaterial({
+        map: this.tex.vfxMagicCircle,
+        color: 0x818cf8,
+        transparent: true,
+        opacity: 0.13,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    this.centerEmblem.rotation.x = -Math.PI / 2;
+    this.centerEmblem.position.y = 0.032;
+    this.scene.add(this.centerEmblem);
+
+    // 6. Arena Perimeter Glowing Boundary
+    const borderMat = new THREE.MeshBasicMaterial({
+      color: 0x7c3aed,
+      transparent: true,
+      opacity: 0.36,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const full = ARENA_HALF_SIZE * 2;
+    for (const [bx, bz, bw, bd] of [
+      [0, -ARENA_HALF_SIZE, full, 0.28],
+      [0, ARENA_HALF_SIZE, full, 0.28],
+      [-ARENA_HALF_SIZE, 0, 0.28, full],
+      [ARENA_HALF_SIZE, 0, 0.28, full],
+    ]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(bw, 1.0, bd), borderMat);
+      wall.position.set(bx, 0.5, bz);
+      this.scene.add(wall);
+    }
+
+    // 7. Textured Modern Japanese Corner Buildings with Rooftop Details & Shop Signs
+    this.buildingMat = new THREE.MeshStandardMaterial({
+      map: this.tex.buildingFacade,
+      normalMap: this.highQuality ? this.tex.buildingNormal : null,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughnessMap: this.highQuality ? this.tex.buildingRoughness : null,
+      roughness: 0.65,
+      metalness: 0.12,
+      color: 0xdbe5f2, // bright readable architectural concrete/glass
+    });
+    const roofMat = new THREE.MeshStandardMaterial({
+      map: this.tex.concreteWall,
+      roughness: 0.82,
+      color: 0x7b8da6,
+    });
+
+    let bldgIndex = 0;
+    for (const ob of CITY_CROSSING_OBSTACLES) {
+      if (ob.kind !== 'building') continue;
+
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), this.buildingMat);
+      mesh.position.set(ob.x, ob.h * 0.5, ob.z);
+      mesh.castShadow = this.highQuality;
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+
+      // Rooftop parapet & urban HVAC / mechanical penthouse
+      const roofCap = new THREE.Mesh(new THREE.BoxGeometry(ob.w + 0.35, 0.6, ob.d + 0.35), roofMat);
+      roofCap.position.set(ob.x, ob.h + 0.2, ob.z);
+      this.scene.add(roofCap);
+
+      const hvac = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.4, 2.4), roofMat);
+      hvac.position.set(ob.x - 1.5, ob.h + 1.1, ob.z - 1.2);
+      this.scene.add(hvac);
+
+      // Subtle neon roofline accent strip
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(ob.w + 0.42, 0.24, ob.d + 0.42),
+        new THREE.MeshBasicMaterial({ color: ob.accentColor ?? 0x7c3aed })
+      );
+      trim.position.set(ob.x, ob.h - 0.15, ob.z);
+      this.scene.add(trim);
+
+      // Mounted Japanese Shop Sign from 2x2 atlas (facing toward center intersection)
+      const qx = bldgIndex % 2;
+      const qy = Math.floor(bldgIndex / 2) % 2;
+      const signGeo = new THREE.PlaneGeometry(4.4, 2.2);
+      const uv = signGeo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        const u = uv.getX(i);
+        const v = uv.getY(i);
+        uv.setXY(i, qx * 0.5 + u * 0.5, (1 - qy) * 0.5 - 0.5 + v * 0.5 + 0.5);
+      }
+      const signMat = new THREE.MeshBasicMaterial({ map: this.tex.shopSigns, side: THREE.DoubleSide });
+      const sign = new THREE.Mesh(signGeo, signMat);
+      const faceZ = ob.z < 0 ? ob.z + ob.d * 0.5 + 0.12 : ob.z - ob.d * 0.5 - 0.12;
+      sign.position.set(ob.x + (ob.x < 0 ? 1.2 : -1.2), 4.6, faceZ);
+      if (ob.z > 0) sign.rotation.y = Math.PI;
+      this.scene.add(sign);
+
+      bldgIndex++;
+    }
+  }
+
+  private rebuildCityProps(): void {
+    while (this.cityPropGroup.children.length > 0) {
+      this.cityPropGroup.remove(this.cityPropGroup.children[0]);
+    }
+
+    for (const ob of CITY_CROSSING_OBSTACLES) {
+      if (ob.kind === 'building') continue;
+
+      if (ob.kind === 'vending' && this.propTemplates.vending) {
+        const inst = this.propTemplates.vending.clone(true);
+        inst.position.set(ob.x, 0.24, ob.z);
+        // Orient vending machine front toward the intersection
+        if (ob.w < ob.d) {
+          inst.rotation.y = ob.x > 0 ? Math.PI / 2 : -Math.PI / 2;
+        } else {
+          inst.rotation.y = ob.z > 0 ? 0 : Math.PI;
+        }
+        this.cityPropGroup.add(inst);
+      } else if (ob.kind === 'planter' && this.propTemplates.planter) {
+        const inst = this.propTemplates.planter.clone(true);
+        inst.position.set(ob.x, 0.24, ob.z);
+        this.cityPropGroup.add(inst);
+      } else if (ob.kind === 'traffic_pole' && this.propTemplates.traffic_pole) {
+        const inst = this.propTemplates.traffic_pole.clone(true);
+        inst.position.set(ob.x, 0.2, ob.z);
+        // Aim cantilever traffic light arm over the road
+        if (ob.x < 0 && ob.z < 0) inst.rotation.y = 0;
+        else if (ob.x > 0 && ob.z < 0) inst.rotation.y = -Math.PI / 2;
+        else if (ob.x > 0 && ob.z > 0) inst.rotation.y = Math.PI;
+        else inst.rotation.y = Math.PI / 2;
+        this.cityPropGroup.add(inst);
+      }
+    }
+
+    // Add 4 authentic Japanese Concrete Utility Poles with streetlights at outer sidewalk edges
+    if (this.propTemplates.utility_pole) {
+      const poleCoords: Array<[number, number, number]> = [
+        [-10.2, -25.0, Math.PI],
+        [10.2, -25.0, 0],
+        [-10.2, 25.0, Math.PI],
+        [10.2, 25.0, 0],
+      ];
+      for (const [px, pz, rot] of poleCoords) {
+        const inst = this.propTemplates.utility_pole.clone(true);
+        inst.position.set(px, 0.24, pz);
+        inst.rotation.y = rot;
+        this.cityPropGroup.add(inst);
+      }
+    }
+  }
+
+  private createFighterVisual(f: FighterState): FighterVisual {
+    const root = new THREE.Group();
+    const bodyGroup = new THREE.Group();
+    root.add(bodyGroup);
+
+    const rig: FighterRig = {
+      pelvis: null,
+      torso: null,
+      head: null,
+      armL: null,
+      armR: null,
+      legL: null,
+      legR: null,
+    };
+
+    const cDef = CHARACTERS[f.characterId];
+    const app = cDef.appearance;
+
+    if (this.fighterTemplate) {
+      const clone = this.fighterTemplate.clone(true);
+      clone.scale.set(app.scaleX, app.scaleY, app.scaleZ);
+      clone.traverse((obj) => {
+        if (obj.name === 'Pelvis') rig.pelvis = obj;
+        else if (obj.name === 'TorsoPivot') rig.torso = obj;
+        else if (obj.name === 'HeadPivot') rig.head = obj;
+        else if (obj.name === 'ArmLPivot') rig.armL = obj;
+        else if (obj.name === 'ArmRPivot') rig.armR = obj;
+        else if (obj.name === 'LegLPivot') rig.legL = obj;
+        else if (obj.name === 'LegRPivot') rig.legR = obj;
+
+        if ((obj as THREE.Mesh).isMesh && !obj.userData.isOutline) {
+          const m = obj as THREE.Mesh;
+          const orig = m.material as THREE.MeshToonMaterial;
+          if (!orig) return;
+          const mat = orig.clone();
+          if (mat.name.includes('Coat')) {
+            mat.color.setHex(app.coatColor).lerp(new THREE.Color(0xffffff), 0.25);
+          } else if (mat.name.includes('Accent')) {
+            mat.color.setHex(app.accentColor);
+            mat.emissive.setHex(app.accentColor);
+            mat.emissiveIntensity = this.highQuality ? 1.25 : 0.85;
+          } else if (mat.name.includes('Hair')) {
+            mat.color.setHex(app.hairColor);
+          }
+          m.material = mat;
+        }
+      });
+      bodyGroup.add(clone);
+      this.attachCharacterOutfit(rig, bodyGroup, f.characterId);
+    } else {
+      const fallback = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.42, 0.9, 6, 10),
+        new THREE.MeshToonMaterial({ color: app.coatColor, gradientMap: this.tex.toonGradient })
+      );
+      fallback.position.y = 0.9;
+      bodyGroup.add(fallback);
+    }
+
+    // Weapon pivot attached to Right Hand if articulated, else right side of body (NORMAL PROGRAMMER floats laptop in front!)
+    const weaponPivot = new THREE.Group();
+    if (f.characterId === 'programmer') {
+      weaponPivot.position.set(0, 1.16, 0.72);
+      bodyGroup.add(weaponPivot);
+    } else if (rig.armR) {
+      weaponPivot.position.set(0.08, -0.54, 0.14);
+      rig.armR.add(weaponPivot);
+    } else {
+      weaponPivot.position.set(0.54, 0.95, 0.28);
+      bodyGroup.add(weaponPivot);
+    }
+
+    // Subtle soul-light ring orbiting slotted weapon
+    const weaponSoulHalo = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.85, 0.85),
+      new THREE.MeshBasicMaterial({
+        map: this.tex.vfxMagicCircle,
+        color: WEAPONS[f.weaponId].colorHex,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    weaponPivot.add(weaponSoulHalo);
+
+    const weaponMeshes: Partial<Record<WeaponId, THREE.Object3D>> = {};
+    const weaponReleaseGroups: Partial<Record<WeaponId, THREE.Object3D>> = {};
+    for (const wid of WEAPON_LIST) {
+      const tmpl = this.weaponTemplates[wid];
+      const obj = tmpl ? tmpl.clone(true) : this.buildProceduralWeapon(wid);
+      obj.visible = wid === f.weaponId;
+      obj.scale.setScalar(wid === 'phone' ? 0.95 : wid === 'railway' ? 1.08 : wid === 'laptop' ? 1.05 : 0.92);
+      const rel = obj.getObjectByName('ReleaseGroup');
+      if (rel) {
+        rel.visible = false;
+        weaponReleaseGroups[wid] = rel;
+      }
+      weaponPivot.add(obj);
+      weaponMeshes[wid] = obj;
+    }
+
+    // Expressive Translucent Floating Clone Soul Spirit!
+    const soulOrb = new THREE.Group();
+    const wColor =
+      f.characterId === 'unknown' ? 0x1c060c : f.characterId === 'programmer' ? 0x38bdf8 : WEAPONS[f.weaponId].colorHex;
+    const auraColor = f.characterId === 'unknown' ? 0xdc2626 : wColor;
+    const soulBody = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 12, 10),
+      new THREE.MeshBasicMaterial({
+        color: wColor,
+        transparent: true,
+        opacity: f.characterId === 'unknown' ? 0.9 : f.characterId === 'programmer' ? 0.68 : 0.78,
+      })
+    );
+    soulBody.scale.set(1.0, 1.15, 0.95);
+
+    // Floating wispy spirit tail
+    const soulTail = new THREE.Mesh(
+      new THREE.ConeGeometry(0.22, 0.36, 8),
+      new THREE.MeshBasicMaterial({ color: auraColor, transparent: true, opacity: 0.55 })
+    );
+    soulTail.rotation.x = Math.PI;
+    soulTail.position.y = -0.34;
+    soulBody.add(soulTail);
+
+    // Softly glowing spirit rim aura
+    const soulAura = new THREE.Mesh(
+      new THREE.SphereGeometry(0.36, 12, 10),
+      new THREE.MeshBasicMaterial({
+        color: auraColor,
+        transparent: true,
+        opacity: f.characterId === 'unknown' ? 0.42 : 0.25,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+
+    // Expressive anime spirit face billboard
+    const soulFace = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.tex.soulFaces[f.characterId === 'unknown' ? 'fierce' : 'idle'],
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+    soulFace.scale.setScalar(0.46);
+    soulFace.position.set(0, 0.02, 0.26);
+
+    // Weapon-specific hobby accessories for each Clone Soul
+    const soulAccessories: Partial<Record<WeaponId, THREE.Group>> = {};
+    for (const wid of WEAPON_LIST) {
+      const acc = this.buildSoulAccessory(wid);
+      acc.visible = wid === f.weaponId;
+      soulAccessories[wid] = acc;
+      soulOrb.add(acc);
+    }
+
+    soulOrb.add(soulBody, soulAura, soulFace);
+    soulOrb.position.set(-0.85, 1.95, -0.35);
+    // NULL has NO Clone Soul
+    if (f.characterId === 'null') {
+      soulOrb.visible = false;
+    }
+    root.add(soulOrb);
+
+    // Translucent Hexagonal Water Guard Shield (Umbrella Skill 1)
+    const parryShield = new THREE.Mesh(
+      new THREE.SphereGeometry(1.52, 16, 12),
+      new THREE.MeshBasicMaterial({
+        map: this.tex.vfxParryShield,
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    parryShield.position.y = 1.05;
+    parryShield.visible = false;
+    root.add(parryShield);
+
+    // Universal Parry Shield (Frontal translucent imaginary barrier, distinct from Umbrella guard)
+    const universalParryShield = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.32, 1.32, 1.75, 16, 1, true, -Math.PI * 0.42, Math.PI * 0.84),
+      new THREE.MeshBasicMaterial({
+        map: this.tex.vfxParryShield,
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.86,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    universalParryShield.position.set(0, 1.05, 0.2);
+    universalParryShield.visible = false;
+    bodyGroup.add(universalParryShield);
+
+    // Weapon-specific Imagination Release (空想解放) transformation auras
+    const releaseAuraGroups: Partial<Record<WeaponId, THREE.Group>> = {};
+    for (const wid of WEAPON_LIST) {
+      const aura = this.buildReleaseAura(wid);
+      aura.visible = false;
+      releaseAuraGroups[wid] = aura;
+      root.add(aura);
+    }
+
+    // --- Dynamic character-specific attachments (UNKNOWN / NULL / CLICK) ---
+    let unknownCannon: THREE.Group | undefined;
+    let unknownEyeMats: THREE.MeshBasicMaterial[] | undefined;
+    let unknownGiantFists: THREE.Mesh[] | undefined;
+    if (f.characterId === 'unknown') {
+      // Expressive eyes on head (blue normally, glowing crimson in POSSESSED)
+      const headParent = rig.head ?? bodyGroup;
+      const eyeY = rig.head ? 0.14 : 1.66;
+      const eyeMatL = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const eyeMatR = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.04, 0.03), eyeMatL);
+      eyeL.position.set(-0.08, eyeY, 0.215);
+      const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.04, 0.03), eyeMatR);
+      eyeR.position.set(0.08, eyeY, 0.215);
+      headParent.add(eyeL, eyeR);
+      unknownEyeMats = [eyeMatL, eyeMatR];
+
+      // Skill 1 mini fantasy cannon (starts blue, violently erodes into crimson-black before firing)
+      unknownCannon = new THREE.Group();
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.24, 1.05, 10),
+        new THREE.MeshToonMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.9, gradientMap: this.tex.toonGradient })
+      );
+      barrel.name = 'CannonBarrel';
+      barrel.rotation.x = Math.PI / 2;
+      const muzzle = new THREE.Mesh(
+        new THREE.TorusGeometry(0.22, 0.04, 6, 14),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+      );
+      muzzle.name = 'CannonMuzzle';
+      muzzle.position.z = 0.52;
+      unknownCannon.add(barrel, muzzle);
+      unknownCannon.position.set(0.55, 1.35, 0.65);
+      unknownCannon.visible = false;
+      bodyGroup.add(unknownCannon);
+
+      // Giant crimson-black fantasy fists for POSSESSED state
+      const fistMat = new THREE.MeshToonMaterial({
+        color: 0x1c060c,
+        emissive: 0xdc2626,
+        emissiveIntensity: 0.85,
+        gradientMap: this.tex.toonGradient,
+      });
+      const fistL = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.56), fistMat);
+      const fistR = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.56), fistMat);
+      if (rig.armL) {
+        fistL.position.set(0, -0.58, 0.14);
+        rig.armL.add(fistL);
+      } else {
+        fistL.position.set(-0.62, 1.05, 0.35);
+        bodyGroup.add(fistL);
+      }
+      if (rig.armR) {
+        fistR.position.set(0, -0.58, 0.14);
+        rig.armR.add(fistR);
+      } else {
+        fistR.position.set(0.62, 1.05, 0.35);
+        bodyGroup.add(fistR);
+      }
+      fistL.visible = false;
+      fistR.visible = false;
+      unknownGiantFists = [fistL, fistR];
+    }
+
+    let nullBlade: THREE.Group | undefined;
+    let nullFist: THREE.Group | undefined;
+    let nullShield: THREE.Group | undefined;
+    let nullWings: THREE.Group | undefined;
+    if (f.characterId === 'null') {
+      const whiteMat = new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        emissive: 0xe2e8f0,
+        emissiveIntensity: 0.55,
+        gradientMap: this.tex.toonGradient,
+      });
+      const crackMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, wireframe: true });
+
+      // Manifested white blade
+      nullBlade = new THREE.Group();
+      const bMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.45, 0.22), whiteMat);
+      bMesh.position.y = 0.55;
+      const bCrack = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.47, 0.24), crackMat);
+      bCrack.position.y = 0.55;
+      bCrack.name = 'CrackOverlay';
+      bCrack.visible = false;
+      nullBlade.add(bMesh, bCrack);
+      nullBlade.visible = false;
+      weaponPivot.add(nullBlade);
+
+      // Manifested white fist gauntlet
+      nullFist = new THREE.Group();
+      const fMesh = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.54, 0.62), whiteMat);
+      const fCrack = new THREE.Mesh(new THREE.BoxGeometry(0.57, 0.57, 0.65), crackMat);
+      fCrack.name = 'CrackOverlay';
+      fCrack.visible = false;
+      nullFist.add(fMesh, fCrack);
+      nullFist.visible = false;
+      weaponPivot.add(nullFist);
+
+      // Manifested white frontal shield (Skill 1)
+      nullShield = new THREE.Group();
+      const sMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.12, 6), whiteMat);
+      sMesh.rotation.x = Math.PI / 2;
+      const sCrack = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.14, 6), crackMat);
+      sCrack.rotation.x = Math.PI / 2;
+      sCrack.name = 'CrackOverlay';
+      sCrack.visible = false;
+      nullShield.add(sMesh, sCrack);
+      nullShield.position.set(0, 1.1, 0.98);
+      nullShield.visible = false;
+      bodyGroup.add(nullShield);
+
+      // Manifested white wings (Skill 2)
+      nullWings = new THREE.Group();
+      const wL = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.52, 0.08), whiteMat);
+      wL.position.set(-0.72, 0.25, -0.3);
+      wL.rotation.z = 0.28;
+      wL.rotation.y = -0.35;
+      const wR = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.52, 0.08), whiteMat);
+      wR.position.set(0.72, 0.25, -0.3);
+      wR.rotation.z = -0.28;
+      wR.rotation.y = 0.35;
+      const wCrack = new THREE.Group();
+      wCrack.name = 'CrackOverlay';
+      const wcL = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.55, 0.1), crackMat);
+      wcL.position.copy(wL.position);
+      wcL.rotation.copy(wL.rotation);
+      const wcR = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.55, 0.1), crackMat);
+      wcR.position.copy(wR.position);
+      wcR.rotation.copy(wR.rotation);
+      wCrack.add(wcL, wcR);
+      wCrack.visible = false;
+      nullWings.add(wL, wR, wCrack);
+      nullWings.position.set(0, rig.torso ? 0.15 : 1.15, 0);
+      nullWings.visible = false;
+      (rig.torso ?? bodyGroup).add(nullWings);
+    }
+
+    let clickShield: THREE.Mesh | undefined;
+    if (f.characterId === 'click') {
+      clickShield = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(1.32, 1),
+        new THREE.MeshBasicMaterial({
+          color: 0x22d3ee,
+          wireframe: true,
+          transparent: true,
+          opacity: 0.78,
+        })
+      );
+      clickShield.position.y = 1.05;
+      clickShield.visible = false;
+      root.add(clickShield);
+    }
+
+    // Stun Warning Ring
+    const stunRing = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.4, 1.4),
+      new THREE.MeshBasicMaterial({
+        map: this.tex.vfxMagicCircle,
+        color: 0xf43f5e,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    stunRing.rotation.x = -Math.PI / 2;
+    stunRing.position.y = 2.35;
+    stunRing.visible = false;
+    root.add(stunRing);
+
+    // Charge Magic Circle under feet
+    const chargeRing = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 2.6),
+      new THREE.MeshBasicMaterial({
+        map: this.tex.vfxMagicCircle,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.88,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    chargeRing.rotation.x = -Math.PI / 2;
+    chargeRing.position.y = 0.08;
+    chargeRing.visible = false;
+    root.add(chargeRing);
+
+    // Railway Ride Train (uses detailed prop_train_giant.glb scaled to ride size)
+    let rideTrain: THREE.Object3D;
+    if (this.propTemplates.train_giant) {
+      rideTrain = this.propTemplates.train_giant.clone(true);
+      rideTrain.scale.setScalar(0.28);
+      rideTrain.position.y = 0.08;
+    } else {
+      rideTrain = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.75, 2.5),
+        new THREE.MeshToonMaterial({ color: 0xfbbf24, gradientMap: this.tex.toonGradient })
+      );
+      rideTrain.position.y = 0.45;
+    }
+    rideTrain.visible = false;
+    bodyGroup.add(rideTrain);
+
+    // In-world floating HP bar for CPU / enemies (high-contrast border + bright fill)
+    const hpBarBg = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.76, 0.24),
+      new THREE.MeshBasicMaterial({ color: 0x090d1a, side: THREE.DoubleSide })
+    );
+    hpBarBg.position.set(0, 2.66, 0);
+    hpBarBg.renderOrder = 14;
+    const hpBarFill = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.64, 0.15),
+      new THREE.MeshBasicMaterial({ color: f.isPlayer ? 0x34d399 : 0xff3b5c, side: THREE.DoubleSide })
+    );
+    hpBarFill.position.set(0, 2.66, 0.02);
+    hpBarFill.renderOrder = 15;
+    if (f.isPlayer) {
+      hpBarBg.visible = false;
+      hpBarFill.visible = false;
+    }
+    root.add(hpBarBg, hpBarFill);
+
+    // Ground contact shadow disc for every fighter so silhouettes anchor cleanly on the street
+    const contactShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.76, 20),
+      new THREE.MeshBasicMaterial({ color: 0x050814, transparent: true, opacity: 0.42, depthWrite: false })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.032;
+    root.add(contactShadow);
+
+    // Tactical ground base ring (player = bright character/cyan ring, enemies = crisp crimson ring)
+    let aimArrow: THREE.Mesh | null = null;
+    if (f.isPlayer) {
+      aimArrow = new THREE.Mesh(
+        new THREE.RingGeometry(0.84, 1.06, 28),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false })
+      );
+      aimArrow.rotation.x = -Math.PI / 2;
+      aimArrow.position.y = 0.055;
+      root.add(aimArrow);
+    } else {
+      const isAlly = f.team === 0;
+      const enemyRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.74, 0.90, 24),
+        new THREE.MeshBasicMaterial({
+          color: isAlly ? 0x38bdf8 : 0xf43f5e,
+          transparent: true,
+          opacity: isAlly ? 0.85 : 0.72,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      enemyRing.rotation.x = -Math.PI / 2;
+      enemyRing.position.y = 0.048;
+      root.add(enemyRing);
+    }
+
+    // Render Bug fake visual afterimages (does not alter actual hitbox)
+    const bugGhosts = new THREE.Group();
+    const gMat1 = new THREE.MeshBasicMaterial({ color: 0xa3e635, transparent: true, opacity: 0.42, wireframe: true });
+    const gMat2 = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42, wireframe: true });
+    const gh1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.82, 4, 8), gMat1);
+    gh1.position.set(-0.95, 0.92, 0.25);
+    const gh2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.82, 4, 8), gMat2);
+    gh2.position.set(0.95, 0.92, -0.25);
+    bugGhosts.add(gh1, gh2);
+    bugGhosts.visible = false;
+    root.add(bugGhosts);
+
+    // EDITOR manifested Dream Sword (visible during PITCH UP, CUT, 1024x, and MY STUDIO)
+    let editorSword: THREE.Group | undefined;
+    let editorFaceGlasses: THREE.Object3D | undefined;
+    if (f.characterId === 'editor') {
+      editorFaceGlasses = bodyGroup.getObjectByName('EditorFaceGlasses') ?? undefined;
+      editorSword = new THREE.Group();
+      const hilt = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.045, 0.34, 8),
+        new THREE.MeshToonMaterial({ color: 0x0f172a, gradientMap: this.tex.toonGradient })
+      );
+      hilt.position.y = -0.1;
+      const guard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.06, 0.1),
+        new THREE.MeshToonMaterial({ color: 0xf43f5e, emissive: 0xf43f5e, emissiveIntensity: 0.7, gradientMap: this.tex.toonGradient })
+      );
+      guard.position.y = 0.08;
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 1.38, 0.05),
+        new THREE.MeshBasicMaterial({ color: 0xc084fc })
+      );
+      blade.position.y = 0.8;
+      const bladeEdge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 1.44, 0.025),
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending })
+      );
+      bladeEdge.position.y = 0.8;
+      editorSword.add(hilt, guard, blade, bladeEdge);
+      editorSword.rotation.x = Math.PI * 0.42;
+      editorSword.visible = false;
+      weaponPivot.add(editorSword);
+    }
+
+    let constTitanGroup: THREE.Group | undefined;
+    let constTitanShield: THREE.Mesh | undefined;
+    if (f.characterId === 'construction') {
+      // Rideable Giant Block Robot — BLOCK TITAN (20s Ult)
+      constTitanGroup = new THREE.Group();
+      const tOrange = new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: this.tex.toonGradient });
+      const tYellow = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: this.tex.toonGradient });
+      const tDark = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: this.tex.toonGradient });
+      const tVisor = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.5, 1.15), tOrange);
+      torso.position.set(0, 1.9, 0);
+      const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 1.24), tYellow);
+      chestPlate.position.set(0, 1.98, 0.04);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.72, 0.82), tYellow);
+      head.position.set(0, 3.0, 0);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.86), tVisor);
+      visor.position.set(0, 3.04, 0.03);
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.55, 0.62), tOrange);
+      armL.position.set(-1.12, 1.75, 0.28);
+      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.55, 0.62), tOrange);
+      armR.position.set(1.12, 1.75, 0.28);
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.15, 0.68), tDark);
+      legL.position.set(-0.44, 0.58, 0);
+      const legR = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.15, 0.68), tDark);
+      legR.position.set(0.44, 0.58, 0);
+      constTitanGroup.add(torso, chestPlate, head, visor, armL, armR, legL, legR);
+      constTitanGroup.visible = false;
+      bodyGroup.add(constTitanGroup);
+
+      constTitanShield = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 2.2, 0.24),
+        new THREE.MeshToonMaterial({
+          color: 0xfacc15,
+          emissive: 0xf97316,
+          emissiveIntensity: 0.45,
+          transparent: true,
+          opacity: 0.85,
+          gradientMap: this.tex.toonGradient,
+        })
+      );
+      constTitanShield.position.set(0, 1.7, 1.45);
+      constTitanShield.visible = false;
+      bodyGroup.add(constTitanShield);
+    }
+
+    let musicBeatRing: THREE.Mesh | undefined;
+    if (f.characterId === 'musician') {
+      musicBeatRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.95, 1.22, 28),
+        new THREE.MeshBasicMaterial({
+          color: 0x22d3ee,
+          transparent: true,
+          opacity: 0.55,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      musicBeatRing.rotation.x = -Math.PI / 2;
+      musicBeatRing.position.y = 0.08;
+      root.add(musicBeatRing);
+    }
+
+    return {
+      root,
+      bodyGroup,
+      rig,
+      weaponPivot,
+      weaponMeshes,
+      weaponReleaseGroups,
+      weaponSoulHalo,
+      soulOrb,
+      soulBody,
+      soulAura,
+      soulFace,
+      soulMood: f.characterId === 'unknown' ? 'fierce' : 'idle',
+      soulAccessories,
+      parryShield,
+      universalParryShield,
+      releaseAuraGroups,
+      stunRing,
+      chargeRing,
+      rideTrain,
+      hpBarBg,
+      hpBarFill,
+      aimArrow,
+      activeWeaponId: f.weaponId,
+      koTimer: 0,
+      lastDashTrail: 0,
+      unknownLeakTimer: 0,
+      animTime: 0,
+      unknownCannon,
+      unknownEyeMats,
+      unknownGiantFists,
+      nullBlade,
+      nullFist,
+      nullShield,
+      nullWings,
+      clickShield,
+      bugGhosts,
+      editorSword,
+      editorFaceGlasses,
+      constTitanGroup,
+      constTitanShield,
+      musicBeatRing,
+    };
+  }
+
+  private attachCharacterOutfit(rig: FighterRig, fallbackGroup: THREE.Group, charId: CharacterId): void {
+    const cDef = CHARACTERS[charId];
+    const app = cDef.appearance;
+    const headParent = rig.head ?? fallbackGroup;
+    const torsoParent = rig.torso ?? fallbackGroup;
+    const headOffY = rig.head ? 0 : 1.52;
+    const torsoOffY = rig.torso ? 0 : 1.05;
+
+    const toon = (color: number, emissive = 0x000000, emInt = 0) =>
+      new THREE.MeshToonMaterial({
+        color,
+        emissive,
+        emissiveIntensity: emInt,
+        gradientMap: this.tex.toonGradient,
+      });
+
+    if (app.outfitStyle === 'tech_hoodie') {
+      // REI: Cyber hoodie cowl + glowing cyan headset/visor + back tech pouch
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 8, 16, Math.PI), toon(app.accentColor, app.accentColor, 0.8));
+      band.position.set(0, 0.16, 0);
+      const earL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.11), toon(0x0f172a, app.accentColor, 0.45));
+      earL.position.set(-0.24, 0.11, 0.01);
+      const earR = earL.clone();
+      earR.position.x = 0.24;
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.05), toon(0x7dd3fc, 0x38bdf8, 1.0));
+      visor.position.set(0, 0.15, 0.21);
+      headGrp.add(band, earL, earR, visor);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const hood = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.085, 8, 16), toon(app.coatColor));
+      hood.rotation.x = Math.PI * 0.42;
+      hood.position.set(0, 0.46, -0.05);
+      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.14), toon(0x0f172a));
+      pack.position.set(0, 0.24, -0.22);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.03), toon(app.accentColor, app.accentColor, 1.1));
+      strip.position.set(0, 0.32, -0.3);
+      torsoGrp.add(hood, pack, strip);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'rain_coat') {
+      // SHIGURE: High rain collar capelet + aqua trim + raindrop hairpin
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const pin = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), toon(0x38bdf8, 0x38bdf8, 0.9));
+      pin.scale.set(0.7, 1.25, 0.7);
+      pin.position.set(0.22, 0.22, 0.14);
+      headGrp.add(pin);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const cape = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.48, 0.34, 12, 1, true), toon(app.coatColor));
+      cape.position.set(0, 0.34, 0);
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.028, 6, 18), toon(app.accentColor, app.accentColor, 0.75));
+      trim.rotation.x = Math.PI / 2;
+      trim.position.set(0, 0.18, 0);
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.25, 0.14, 12, 1, true), toon(0x274066));
+      collar.position.set(0, 0.48, 0);
+      torsoGrp.add(cape, trim, collar);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'traffic_vest') {
+      // SIGNAL: Traffic warden peaked cap + neon-yellow reflective X-vest + red shoulder pads
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.14, 12), toon(0x1e293b));
+      crown.position.set(0, 0.31, 0);
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.18), toon(0x0f172a));
+      brim.position.set(0, 0.25, 0.18);
+      brim.rotation.x = 0.12;
+      const badge = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.09, 3), toon(app.accentColor, app.accentColor, 0.9));
+      badge.position.set(0, 0.31, 0.22);
+      headGrp.add(crown, brim, badge);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const strapMat = toon(0xfacc15, 0xfacc15, 0.55);
+      const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, 0.32), strapMat);
+      s1.position.set(0, 0.24, 0);
+      s1.rotation.z = 0.55;
+      const s2 = s1.clone();
+      s2.rotation.z = -0.55;
+      const padL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.24), toon(app.accentColor));
+      padL.position.set(-0.32, 0.42, 0);
+      const padR = padL.clone();
+      padR.position.x = 0.32;
+      torsoGrp.add(s1, s2, padL, padR);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'painter_smock') {
+      // IROHA: Tilted artist beret + colorful flowing scarf + paint palette hip pouch
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const beret = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.11, 14), toon(app.accentColor));
+      beret.position.set(-0.04, 0.32, -0.02);
+      beret.rotation.z = 0.24;
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), toon(0xf472b6, 0xf472b6, 0.6));
+      pom.position.set(-0.08, 0.4, -0.02);
+      headGrp.add(beret, pom);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.065, 8, 16), toon(0xf472b6, 0xf472b6, 0.35));
+      scarf.rotation.x = Math.PI / 2;
+      scarf.position.set(0, 0.44, 0);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.05), toon(0x38bdf8, 0x38bdf8, 0.35));
+      tail.position.set(0.14, 0.22, -0.2);
+      tail.rotation.x = 0.22;
+      const pouch = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 10), toon(0xfbbf24));
+      pouch.rotation.z = Math.PI / 2;
+      pouch.position.set(-0.28, 0.06, 0.06);
+      torsoGrp.add(scarf, tail, pouch);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'conductor_jacket') {
+      // RAIL: Conductor peaked cap with gold band + brass epaulettes + amber scarf
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 0.14, 12), toon(0x1e2238));
+      crown.position.set(0, 0.32, 0);
+      const goldBand = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.23, 0.045, 12), toon(app.accentColor, app.accentColor, 0.65));
+      goldBand.position.set(0, 0.27, 0);
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.028, 0.17), toon(0x0f172a));
+      brim.position.set(0, 0.25, 0.18);
+      brim.rotation.x = 0.1;
+      headGrp.add(crown, goldBand, brim);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const epL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.18), toon(app.accentColor, app.accentColor, 0.55));
+      epL.position.set(-0.3, 0.45, 0);
+      const epR = epL.clone();
+      epR.position.x = 0.3;
+      const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.055, 8, 16), toon(0xd97706));
+      scarf.rotation.x = Math.PI / 2;
+      scarf.position.set(0, 0.44, 0);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.38, 0.04), toon(app.accentColor));
+      tail.position.set(-0.12, 0.22, -0.21);
+      tail.rotation.x = 0.26;
+      torsoGrp.add(epL, epR, scarf, tail);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'boy_hoodie') {
+      // UNKNOWN: Casual everyday boy hoodie resting on shoulders + drawstrings (no special battle suit)
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const hoodRest = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.09, 8, 14), toon(app.coatColor));
+      hoodRest.rotation.x = Math.PI * 0.44;
+      hoodRest.position.set(0, 0.44, -0.07);
+      const stringL = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.22, 6), toon(0xe2e8f0));
+      stringL.position.set(-0.08, 0.30, 0.21);
+      const stringR = stringL.clone();
+      stringR.position.x = 0.08;
+      torsoGrp.add(hoodRest, stringL, stringR);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'void_coat') {
+      // NULL: Minimal monochrome black & white attire (NO halo, NO clone soul)
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.27, 0.14, 10, 1, true), toon(0xf8fafc));
+      collar.position.set(0, 0.46, 0);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.44, 0.04), toon(0xf8fafc));
+      trim.position.set(0, 0.24, 0.22);
+      torsoGrp.add(collar, trim);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'prism_cape') {
+      // MIRROR: Silver/white/black symmetric outfit + twin floating reflective glass shards
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.16, 8, 1, true), toon(0xf8fafc, 0x94a3b8, 0.3));
+      collar.position.set(0, 0.45, 0);
+      const padL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.24), toon(0xcbd5e1, 0xe2e8f0, 0.4));
+      padL.position.set(-0.31, 0.43, 0);
+      const padR = padL.clone();
+      padR.position.x = 0.31;
+      const shardL = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), toon(0xe0f2fe, 0x67e8f9, 0.9));
+      shardL.scale.set(0.6, 1.4, 0.3);
+      shardL.position.set(-0.46, 0.52, -0.14);
+      const shardR = shardL.clone();
+      shardR.position.x = 0.46;
+      torsoGrp.add(collar, padL, padR, shardL, shardR);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'cursor_jacket') {
+      // CLICK: Black jacket + cyan & lime-green electronic visor and glowing collar
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.065, 0.05), toon(0x22d3ee, 0x22d3ee, 1.15));
+      visor.position.set(0, 0.15, 0.21);
+      const earDot = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), toon(0xa3e635, 0xa3e635, 1.1));
+      earDot.position.set(0.24, 0.15, 0.04);
+      headGrp.add(visor, earDot);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 6, 14), toon(0x0f172a, 0x22d3ee, 0.75));
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(0, 0.45, 0);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.04), toon(0xa3e635, 0xa3e635, 1.0));
+      stripe.position.set(0, 0.24, 0.22);
+      torsoGrp.add(collar, stripe);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'coder_hoodie') {
+      // NORMAL PROGRAMMER: Black hoodie with lime-green & cyan trim + over-ear headphones
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.036, 8, 16, Math.PI), toon(0x111827, 0xa3e635, 0.65));
+      band.position.set(0, 0.16, 0);
+      const earL = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.07, 12), toon(0x111827, 0x38bdf8, 0.7));
+      earL.rotation.z = Math.PI / 2;
+      earL.position.set(-0.24, 0.11, 0.01);
+      const earR = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.07, 12), toon(0x111827, 0xa3e635, 0.7));
+      earR.rotation.z = Math.PI / 2;
+      earR.position.set(0.24, 0.11, 0.01);
+      headGrp.add(band, earL, earR);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const hood = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.088, 8, 14), toon(0x111827));
+      hood.rotation.x = Math.PI * 0.44;
+      hood.position.set(0, 0.44, -0.06);
+      const strL = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.24, 6), toon(0xa3e635, 0xa3e635, 0.85));
+      strL.position.set(-0.08, 0.3, 0.22);
+      const strR = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.24, 6), toon(0x38bdf8, 0x38bdf8, 0.85));
+      strR.position.set(0.08, 0.3, 0.22);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.04), toon(0xa3e635, 0xa3e635, 0.9));
+      trim.position.set(0, 0.04, 0.21);
+      torsoGrp.add(hood, strL, strR, trim);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'creator_casual') {
+      // EDITOR: Black-rimmed glasses (EditorFaceGlasses) + red/white/purple casual jacket + waist camera/edit rig
+      const glassesGrp = new THREE.Group();
+      glassesGrp.name = 'EditorFaceGlasses';
+      glassesGrp.position.y = headOffY;
+      const frameMat = toon(0x0f172a);
+      const lensMat = new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.72 });
+      const rimL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.095, 0.04), frameMat);
+      rimL.position.set(-0.095, 0.14, 0.22);
+      const rimR = rimL.clone();
+      rimR.position.x = 0.095;
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.04), frameMat);
+      bridge.position.set(0, 0.145, 0.225);
+      const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.065, 0.046), lensMat);
+      lensL.position.set(-0.095, 0.14, 0.222);
+      const lensR = lensL.clone();
+      lensR.position.x = 0.095;
+      glassesGrp.add(rimL, rimR, bridge, lensL, lensR);
+      headParent.add(glassesGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.075, 8, 14), toon(0xf8fafc));
+      collar.rotation.x = Math.PI * 0.44;
+      collar.position.set(0, 0.44, -0.04);
+      const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.04), toon(0xf43f5e, 0xf43f5e, 0.75));
+      stripeL.position.set(-0.14, 0.22, 0.21);
+      const stripeR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.04), toon(0xa855f7, 0xa855f7, 0.75));
+      stripeR.position.set(0.14, 0.22, 0.21);
+      // Waist compact action camera + edit rig
+      const camBody = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.12), toon(0x111827));
+      camBody.position.set(-0.28, 0.04, 0.14);
+      const camLens = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.04, 0.06, 10),
+        toon(0xf43f5e, 0xf43f5e, 0.9)
+      );
+      camLens.rotation.x = Math.PI / 2;
+      camLens.position.set(-0.28, 0.04, 0.21);
+      torsoGrp.add(collar, stripeL, stripeR, camBody, camLens);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'cat_casual') {
+      // CATTIA: White & pale-blue cardigan outfit, cat-ear headband with golden bell, cream bow & paw-print accents
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 8, 18, Math.PI), toon(0xf8fafc));
+      band.position.set(0, 0.25, 0);
+      const earL = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.22, 4), toon(0xfef3c7));
+      earL.position.set(-0.16, 0.44, 0.02);
+      earL.rotation.z = 0.26;
+      const earInL = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.14, 4), toon(0x93c5fd, 0x93c5fd, 0.7));
+      earInL.position.set(-0.155, 0.43, 0.055);
+      earInL.rotation.z = 0.26;
+      const earR = earL.clone();
+      earR.position.x = 0.16;
+      earR.rotation.z = -0.26;
+      const earInR = earInL.clone();
+      earInR.position.x = 0.155;
+      earInR.rotation.z = -0.26;
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), toon(0xfacc15, 0xfacc15, 0.45));
+      bell.position.set(0.2, 0.34, 0.07);
+      headGrp.add(band, earL, earInL, earR, earInR, bell);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const shawl = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 0.18, 12), toon(0x93c5fd));
+      shawl.position.set(0, 0.36, 0);
+      const bow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.06), toon(0xfef3c7, 0xfef3c7, 0.3));
+      bow.position.set(0, 0.34, 0.22);
+      const skirtHem = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.16, 12), toon(0xf8fafc));
+      skirtHem.position.set(0, -0.02, 0);
+      torsoGrp.add(shawl, bow, skirtHem);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'animator_casual') {
+      // ANIMATION: Yellow & black casual hoodie + pocket pencil & flipbook
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.06, 8, 14), toon(0xfacc15));
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 0.42;
+      const pocketPad = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.06), toon(0xfefce8));
+      pocketPad.position.set(0.24, 0.04, 0.18);
+      const pocketPencil = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.36, 6), toon(0xfacc15));
+      pocketPencil.position.set(0.30, 0.14, 0.19);
+      pocketPencil.rotation.z = -0.22;
+      torsoGrp.add(collar, pocketPad, pocketPencil);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'musician_street') {
+      // MUSICIAN: Purple/cyan/black street jacket + over-ear studio headphones on head
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.036, 8, 18, Math.PI), toon(0x0f172a, 0x22d3ee, 0.4));
+      band.position.set(0, 0.22, 0);
+      const cupL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.09, 12), toon(0xa855f7, 0x22d3ee, 0.55));
+      cupL.rotation.z = Math.PI / 2;
+      cupL.position.set(-0.26, 0.14, 0);
+      const cupR = cupL.clone();
+      cupR.position.x = 0.26;
+      headGrp.add(band, cupL, cupR);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.055, 8, 14), toon(0x22d3ee, 0x22d3ee, 0.5));
+      trim.rotation.x = Math.PI / 2;
+      trim.position.y = 0.42;
+      torsoGrp.add(trim);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'builder_workwear') {
+      // CONSTRUCTION: Orange & yellow workwear + yellow builder helmet + waist block pouch
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), toon(0xfacc15));
+      helmet.position.set(0, 0.24, 0);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 14), toon(0xf97316));
+      brim.position.set(0, 0.23, 0.04);
+      headGrp.add(helmet, brim);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.38), toon(0xfacc15));
+      strapL.position.set(-0.14, 0.22, 0);
+      const strapR = strapL.clone();
+      strapR.position.x = 0.14;
+      const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.20, 0.16), toon(0xf97316));
+      pouch.position.set(-0.28, -0.02, 0.14);
+      torsoGrp.add(strapL, strapR, pouch);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'bowling_shirt') {
+      // BOWLER: Red & black sporty bowling shirt + orange racing stripes + athletic headband
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const headband = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.04, 8, 16), toon(0xef4444, 0xf97316, 0.35));
+      headband.rotation.x = Math.PI / 2;
+      headband.position.set(0, 0.2, 0);
+      headGrp.add(headband);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.48, 0.38), toon(0xef4444));
+      stripeL.position.set(-0.15, 0.22, 0);
+      const stripeR = stripeL.clone();
+      stripeR.position.x = 0.15;
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.045, 8, 14), toon(0xf97316));
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(0, 0.44, 0);
+      torsoGrp.add(stripeL, stripeR, collar);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'clockwork_coat') {
+      // CHRONOS: Black & deep-green coat + golden pocket watch chain + floating back clock halo
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const lapel = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.04, 8, 14), toon(0xeab308, 0xfacc15, 0.4));
+      lapel.rotation.x = Math.PI / 2;
+      lapel.position.set(0, 0.43, 0);
+      const chain = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.02, 6, 12, Math.PI), toon(0xfacc15, 0xeab308, 0.45));
+      chain.position.set(0, 0.24, 0.19);
+      chain.rotation.z = Math.PI;
+      const backClock = new THREE.Mesh(
+        new THREE.TorusGeometry(0.42, 0.025, 8, 24),
+        new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.72 })
+      );
+      backClock.position.set(0, 0.36, -0.28);
+      torsoGrp.add(lapel, chain, backClock);
+      torsoParent.add(torsoGrp);
+    }
+  }
+
+  private buildReleaseAura(wid: WeaponId): THREE.Group {
+    const grp = new THREE.Group();
+    const wColor = WEAPONS[wid].colorHex;
+    const baseRing = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.8, 2.8),
+      new THREE.MeshBasicMaterial({
+        map: this.tex.vfxMagicCircle,
+        color: wColor,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    baseRing.name = 'AuraBase';
+    baseRing.rotation.x = -Math.PI / 2;
+    baseRing.position.y = 0.1;
+    grp.add(baseRing);
+
+    const orbit = new THREE.Group();
+    orbit.name = 'AuraOrbit';
+    grp.add(orbit);
+
+    if (wid === 'phone') {
+      // Floating holographic game windows/weapons
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const win = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.7, 0.48),
+          new THREE.MeshBasicMaterial({
+            map: this.tex.domainGame,
+            color: i % 2 === 0 ? 0x38bdf8 : 0xa3e635,
+            transparent: true,
+            opacity: 0.85,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        win.position.set(Math.cos(a) * 1.25, 1.35 + (i % 2) * 0.25, Math.sin(a) * 1.25);
+        win.rotation.y = -a;
+        orbit.add(win);
+      }
+    } else if (wid === 'umbrella') {
+      // Swirling water currents + floating mini raincloud
+      const cloud = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.82, 0.96, 0.26, 12),
+        new THREE.MeshBasicMaterial({
+          color: 0x60a5fa,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false,
+        })
+      );
+      cloud.position.y = 2.65;
+      grp.add(cloud);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const drop = new THREE.Sprite(
+          new THREE.SpriteMaterial({ map: this.tex.vfxWaterDrop, color: 0x7dd3fc, transparent: true, opacity: 0.9 })
+        );
+        drop.position.set(Math.cos(a) * 1.15, 1.15, Math.sin(a) * 1.15);
+        drop.scale.setScalar(0.45);
+        orbit.add(drop);
+      }
+    } else if (wid === 'stopsign') {
+      // Floating orbiting STOP traffic signs
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const sign = new THREE.Sprite(
+          new THREE.SpriteMaterial({ map: this.tex.shardByWeapon.stopsign, transparent: true, opacity: 0.95 })
+        );
+        sign.position.set(Math.cos(a) * 1.3, 1.45, Math.sin(a) * 1.3);
+        sign.scale.setScalar(0.62);
+        orbit.add(sign);
+      }
+    } else if (wid === 'paintbrush') {
+      // Rainbow-glowing orbiting paint orbs
+      const cols = [0xf43f5e, 0xfbbf24, 0x34d399, 0x38bdf8, 0xc084fc];
+      cols.forEach((c, i) => {
+        const a = (i / cols.length) * Math.PI * 2;
+        const orb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.16, 8, 8),
+          new THREE.MeshBasicMaterial({ color: c })
+        );
+        orb.position.set(Math.cos(a) * 1.2, 1.2 + Math.sin(i * 1.5) * 0.25, Math.sin(a) * 1.2);
+        orbit.add(orb);
+      });
+    } else if (wid === 'railway') {
+      // Glowing golden rail ring + electric sparks
+      const railRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.25, 0.06, 8, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+      );
+      railRing.rotation.x = Math.PI / 2;
+      railRing.position.y = 0.24;
+      orbit.add(railRing);
+    } else if (wid === 'enigma') {
+      // UNKNOWN: Crimson-black leaking soul energy shards
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const shard = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.2, 0),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xdc2626 : 0x1c060c, wireframe: i % 2 === 1 })
+        );
+        shard.position.set(Math.cos(a) * 1.35, 1.35 + (i % 2) * 0.25, Math.sin(a) * 1.35);
+        orbit.add(shard);
+      }
+    } else if (wid === 'eraser') {
+      // NULL uses Imagination Switch instead of Release, minimal white rings if ever shown
+      const r1 = new THREE.Mesh(
+        new THREE.TorusGeometry(1.18, 0.04, 6, 24),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      r1.rotation.x = Math.PI / 2;
+      r1.position.y = 0.85;
+      orbit.add(r1);
+    } else if (wid === 'handmirror') {
+      // MIRROR: Orbiting silver-white mirror panes
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const pane = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.56, 0.05),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xf8fafc : 0x67e8f9, transparent: true, opacity: 0.88 })
+        );
+        pane.position.set(Math.cos(a) * 1.25, 1.25, Math.sin(a) * 1.25);
+        pane.rotation.y = -a;
+        orbit.add(pane);
+      }
+    } else if (wid === 'mouse') {
+      // CLICK: Orbiting cyan & lime cursor pointers
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const ptr = new THREE.Mesh(
+          new THREE.ConeGeometry(0.14, 0.38, 4),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x22d3ee : 0xa3e635 })
+        );
+        ptr.position.set(Math.cos(a) * 1.25, 1.3, Math.sin(a) * 1.25);
+        ptr.rotation.x = Math.PI / 2;
+        ptr.rotation.z = -a;
+        orbit.add(ptr);
+      }
+    } else if (wid === 'laptop') {
+      // NORMAL PROGRAMMER VERSION UPDATE v2.0.0: Orbiting glowing terminal/code windows & digital halo
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const win = new THREE.Mesh(
+          new THREE.BoxGeometry(0.56, 0.36, 0.04),
+          new THREE.MeshBasicMaterial({
+            color: i % 2 === 0 ? 0xa3e635 : 0x38bdf8,
+            transparent: true,
+            opacity: 0.78,
+            wireframe: i % 2 === 1,
+          })
+        );
+        win.position.set(Math.cos(a) * 1.32, 1.32 + (i % 2) * 0.25, Math.sin(a) * 1.32);
+        win.rotation.y = -a;
+        orbit.add(win);
+      }
+    } else if (wid === 'glasses') {
+      // EDITOR MY STUDIO: Orbiting warm purple/rose video-editing timeline clips & playhead bars
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const clip = new THREE.Mesh(
+          new THREE.BoxGeometry(0.52, 0.2, 0.04),
+          new THREE.MeshBasicMaterial({
+            color: i % 2 === 0 ? 0xa855f7 : 0xf43f5e,
+            transparent: true,
+            opacity: 0.82,
+          })
+        );
+        clip.position.set(Math.cos(a) * 1.3, 1.25 + (i % 2) * 0.24, Math.sin(a) * 1.3);
+        clip.rotation.y = -a;
+        orbit.add(clip);
+      }
+    }
+    return grp;
+  }
+
+  private buildSoulAccessory(wid: WeaponId): THREE.Group {
+    const grp = new THREE.Group();
+    if (wid === 'phone') {
+      // Floating glowing retro pixel cubes
+      const matC = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const matL = new THREE.MeshBasicMaterial({ color: 0xa3e635 });
+      const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), matL);
+      c1.position.set(-0.26, 0.28, 0);
+      const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.09), matC);
+      c2.position.set(0.26, 0.24, 0.05);
+      grp.add(c1, c2);
+    } else if (wid === 'umbrella') {
+      // Floating aqua water droplets
+      const sp1 = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.vfxWaterDrop, transparent: true }));
+      sp1.position.set(-0.30, 0.22, 0);
+      sp1.scale.setScalar(0.24);
+      const sp2 = sp1.clone();
+      sp2.position.set(0.30, 0.12, 0);
+      sp2.scale.setScalar(0.18);
+      grp.add(sp1, sp2);
+    } else if (wid === 'stopsign') {
+      // Mini floating triangular STOP badge
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.shardByWeapon.stopsign, transparent: true }));
+      sp.position.set(0, 0.42, 0);
+      sp.scale.setScalar(0.34);
+      grp.add(sp);
+    } else if (wid === 'paintbrush') {
+      // Floating rainbow paint droplets
+      const cols = [0xf43f5e, 0xfbbf24, 0x38bdf8, 0xc084fc];
+      cols.forEach((c, i) => {
+        const a = (i / cols.length) * Math.PI * 2;
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 6), new THREE.MeshBasicMaterial({ color: c }));
+        orb.position.set(Math.cos(a) * 0.36, 0.24, Math.sin(a) * 0.36);
+        grp.add(orb);
+      });
+    } else if (wid === 'railway') {
+      // Floating train ticket & golden wheel halo
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.shardByWeapon.railway, transparent: true }));
+      sp.position.set(0.28, 0.26, 0);
+      sp.scale.setScalar(0.30);
+      const wheel = new THREE.Mesh(
+        new THREE.TorusGeometry(0.16, 0.03, 6, 12),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+      );
+      wheel.position.set(0, 0.42, 0);
+      wheel.rotation.x = Math.PI / 2;
+      grp.add(sp, wheel);
+    } else if (wid === 'enigma') {
+      // UNKNOWN rogue soul: jagged crimson energy horns
+      const hornL = new THREE.Mesh(
+        new THREE.ConeGeometry(0.08, 0.26, 5),
+        new THREE.MeshBasicMaterial({ color: 0xdc2626 })
+      );
+      hornL.position.set(-0.18, 0.32, 0);
+      hornL.rotation.z = 0.35;
+      const hornR = hornL.clone();
+      hornR.position.x = 0.18;
+      hornR.rotation.z = -0.35;
+      grp.add(hornL, hornR);
+    } else if (wid === 'eraser') {
+      // NULL has no Clone Soul
+    } else if (wid === 'handmirror') {
+      const crystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.14, 0),
+        new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+      );
+      crystal.scale.set(0.75, 1.35, 0.75);
+      crystal.position.set(0, 0.44, 0);
+      grp.add(crystal);
+    } else if (wid === 'mouse') {
+      const ptr = new THREE.Mesh(
+        new THREE.ConeGeometry(0.11, 0.28, 4),
+        new THREE.MeshBasicMaterial({ color: 0xa3e635 })
+      );
+      ptr.position.set(0, 0.44, 0);
+      ptr.rotation.z = -0.35;
+      grp.add(ptr);
+    } else if (wid === 'laptop') {
+      // NORMAL PROGRAMMER Clone Soul (Lint): Dark-rimmed glasses + floating debug windows!
+      const gMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.03), gMat);
+      lensL.position.set(-0.09, 0.04, 0.29);
+      const lensR = lensL.clone();
+      lensR.position.x = 0.09;
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.03), gMat);
+      bridge.position.set(0, 0.04, 0.29);
+      const dbgWin1 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.18, 0.02),
+        new THREE.MeshBasicMaterial({ color: 0xa3e635, transparent: true, opacity: 0.75 })
+      );
+      dbgWin1.position.set(-0.36, 0.24, 0);
+      dbgWin1.rotation.y = 0.35;
+      const dbgWin2 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.16, 0.02),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 })
+      );
+      dbgWin2.position.set(0.36, 0.14, 0.04);
+      dbgWin2.rotation.y = -0.35;
+      grp.add(lensL, lensR, bridge, dbgWin1, dbgWin2);
+    } else if (wid === 'glasses') {
+      // EDITOR Clone Soul (テロップ): Floating video-editing timeline tracks & red playhead
+      const track1 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.08, 0.02),
+        new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.82 })
+      );
+      track1.position.set(-0.34, 0.26, 0.02);
+      track1.rotation.y = 0.28;
+      const track2 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.08, 0.02),
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.82 })
+      );
+      track2.position.set(0.34, 0.16, 0.04);
+      track2.rotation.y = -0.28;
+      const playhead = new THREE.Mesh(
+        new THREE.BoxGeometry(0.03, 0.28, 0.03),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      playhead.position.set(-0.28, 0.26, 0.05);
+      grp.add(track1, track2, playhead);
+    } else if (wid === 'catheadband') {
+      // CATTIA Cat Clone Soul (ルナ): Glowing translucent pale-blue & white kitten ears + expressive wagging tail
+      const earMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.9 });
+      const inMat = new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.95 });
+      const earL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 4), earMat);
+      earL.name = 'CatSoulEarL';
+      earL.position.set(-0.16, 0.30, 0);
+      earL.rotation.z = 0.28;
+      const earR = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 4), earMat);
+      earR.name = 'CatSoulEarR';
+      earR.position.set(0.16, 0.30, 0);
+      earR.rotation.z = -0.28;
+      const innerL = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 4), inMat);
+      innerL.position.set(-0.155, 0.29, 0.03);
+      innerL.rotation.z = 0.28;
+      const innerR = innerL.clone();
+      innerR.position.x = 0.155;
+      innerR.rotation.z = -0.28;
+      const tailGrp = new THREE.Group();
+      tailGrp.name = 'CatSoulTail';
+      tailGrp.position.set(0, -0.04, -0.24);
+      const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.36, 8), earMat);
+      t1.position.set(0, 0.12, -0.10);
+      t1.rotation.x = -0.65;
+      const tTip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), inMat);
+      tTip.position.set(0, 0.28, -0.20);
+      tailGrp.add(t1, tTip);
+      grp.add(earL, earR, innerL, innerR, tailGrp);
+    } else if (wid === 'flipbook') {
+      // ANIMATION Soul (コマ): Floating cel animation frame & yellow pencil halo
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.34, 0.03),
+        new THREE.MeshBasicMaterial({ color: 0xfefce8, transparent: true, opacity: 0.9 })
+      );
+      frame.position.set(0, 0.32, -0.06);
+      const border = new THREE.Mesh(
+        new THREE.BoxGeometry(0.49, 0.37, 0.04),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: true })
+      );
+      border.position.copy(frame.position);
+      const pencil = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      pencil.position.set(0.30, 0.16, 0.04);
+      pencil.rotation.z = -0.45;
+      grp.add(frame, border, pencil);
+    } else if (wid === 'headphones') {
+      // MUSICIAN Soul (ビート): Floating cyan headphones halo + musical note
+      const arc = new THREE.Mesh(
+        new THREE.TorusGeometry(0.28, 0.03, 6, 16, Math.PI),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+      );
+      arc.position.set(0, 0.14, 0);
+      const noteHead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+      );
+      noteHead.position.set(0.32, 0.24, 0);
+      const noteStem = new THREE.Mesh(
+        new THREE.BoxGeometry(0.035, 0.28, 0.035),
+        new THREE.MeshBasicMaterial({ color: 0xa855f7 })
+      );
+      noteStem.position.set(0.37, 0.38, 0);
+      grp.add(arc, noteHead, noteStem);
+    } else if (wid === 'blocks') {
+      // CONSTRUCTION Soul (タテル): Mini yellow safety helmet + orbiting toy block
+      const helm = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      helm.position.set(0, 0.22, 0);
+      const brim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.28, 0.035, 12),
+        new THREE.MeshBasicMaterial({ color: 0xf97316 })
+      );
+      brim.position.set(0, 0.22, 0.04);
+      const miniBlock = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.16, 0.16),
+        new THREE.MeshBasicMaterial({ color: 0xf97316 })
+      );
+      miniBlock.position.set(0.34, 0.12, 0);
+      grp.add(helm, brim, miniBlock);
+    } else if (wid === 'bowling') {
+      // BOWLER Soul (プロ魂): Translucent orange aura ring + orbiting mini bowling pin
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.3, 0.03, 8, 16),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.78 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      const miniPin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.065, 0.24, 10),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      miniPin.position.set(0.34, 0.12, 0);
+      grp.add(ring, miniPin);
+    } else if (wid === 'pocketwatch') {
+      // CHRONOS Soul (クロノ職人): Translucent golden clockwork gear ring
+      const gearRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.34, 0.035, 8, 16),
+        new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.85 })
+      );
+      const gearInner = new THREE.Mesh(
+        new THREE.TorusGeometry(0.18, 0.025, 6, 12),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.8 })
+      );
+      gearInner.position.set(0.26, 0.18, 0);
+      grp.add(gearRing, gearInner);
+    }
+    return grp;
+  }
+
+  private buildProceduralWeapon(wid: WeaponId): THREE.Object3D {
+    const grp = new THREE.Group();
+    const wDef = WEAPONS[wid];
+    if (wid === 'enigma') {
+      // UNKNOWN's fantasy weapon is his own body (no held item)
+      return grp;
+    }
+    if (wid === 'eraser') {
+      // NULL carries no weapon at idle (manifests white weapons dynamically on action)
+      return grp;
+    }
+    if (wid === 'handmirror') {
+      // MIRROR: Compact silver/white/black symmetric hand mirror with orbiting glass shard
+      const handle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.055, 0.4, 8),
+        new THREE.MeshToonMaterial({ color: 0x0f172a, gradientMap: this.tex.toonGradient })
+      );
+      handle.position.y = -0.24;
+      const frame = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.28, 0.06, 16),
+        new THREE.MeshToonMaterial({ color: 0xe2e8f0, emissive: 0x94a3b8, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient })
+      );
+      frame.rotation.x = Math.PI / 2;
+      frame.position.y = 0.22;
+      const glass = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.22, 0.08, 16),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+      );
+      glass.rotation.x = Math.PI / 2;
+      glass.position.y = 0.22;
+      const rel = new THREE.Group();
+      rel.name = 'ReleaseGroup';
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.44, 0.035, 6, 16),
+        new THREE.MeshBasicMaterial({ color: 0x67e8f9 })
+      );
+      halo.position.y = 0.22;
+      rel.add(halo);
+      rel.visible = false;
+      grp.add(handle, frame, glass, rel);
+      return grp;
+    }
+    if (wid === 'mouse') {
+      // CLICK: Black wireless mouse with glowing cyan & lime-green LED accents
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.15, 0.24, 6, 10),
+        new THREE.MeshToonMaterial({ color: 0x0f172a, emissive: 0x22d3ee, emissiveIntensity: 0.32, gradientMap: this.tex.toonGradient })
+      );
+      body.scale.set(1.0, 1.0, 0.65);
+      const wheel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.042, 0.042, 0.14, 10),
+        new THREE.MeshBasicMaterial({ color: 0xa3e635 })
+      );
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(0, 0.14, 0.1);
+      const rel = new THREE.Group();
+      rel.name = 'ReleaseGroup';
+      const cursorRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.4, 0.035, 6, 16),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+      );
+      rel.add(cursorRing);
+      rel.visible = false;
+      grp.add(body, wheel, rel);
+      return grp;
+    }
+    if (wid === 'laptop') {
+      // NORMAL PROGRAMMER: Floating dark laptop (normal at idle, glowing code terminals on ReleaseGroup!)
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.05, 0.42),
+        new THREE.MeshToonMaterial({ color: 0x111827, gradientMap: this.tex.toonGradient })
+      );
+      const screen = new THREE.Mesh(
+        new THREE.BoxGeometry(0.6, 0.38, 0.035),
+        new THREE.MeshToonMaterial({ color: 0x1e293b, emissive: 0x38bdf8, emissiveIntensity: 0.55, gradientMap: this.tex.toonGradient })
+      );
+      screen.position.set(0, 0.2, -0.2);
+      screen.rotation.x = -0.25;
+      const rel = new THREE.Group();
+      rel.name = 'ReleaseGroup';
+      const w1 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.4, 0.24, 0.02),
+        new THREE.MeshBasicMaterial({ color: 0xa3e635, transparent: true, opacity: 0.78 })
+      );
+      w1.position.set(-0.46, 0.35, -0.05);
+      const w2 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.22, 0.02),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78 })
+      );
+      w2.position.set(0.46, 0.38, -0.05);
+      rel.add(w1, w2);
+      rel.visible = false;
+      grp.add(base, screen, rel);
+      return grp;
+    }
+    if (wid === 'glasses') {
+      // EDITOR fallback glasses
+      const fMat = new THREE.MeshToonMaterial({ color: 0x0f172a, gradientMap: this.tex.toonGradient });
+      const lMat = new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.72 });
+      const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.05), fMat);
+      l1.position.set(-0.15, 0, 0);
+      const l2 = l1.clone();
+      l2.position.x = 0.15;
+      const gl1 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.06), lMat);
+      gl1.position.set(-0.15, 0, 0);
+      const gl2 = gl1.clone();
+      gl2.position.x = 0.15;
+      grp.add(l1, l2, gl1, gl2);
+      return grp;
+    }
+    const fallback = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.72, 0.2),
+      new THREE.MeshToonMaterial({ color: wDef.colorHex, gradientMap: this.tex.toonGradient })
+    );
+    grp.add(fallback);
+    return grp;
+  }
+
+  private updateFighterVisual(vis: FighterVisual, f: FighterState, elapsed: number, dt: number): void {
+    // Handle KO collapse pose cleanly before hiding
+    if (!f.alive) {
+      vis.koTimer += dt;
+      if (f.characterId === 'cattia') {
+        // CATTIA KO: Cat Clone Soul NEVER disappears — it lowers and snuggles gently beside her!
+        vis.root.visible = true;
+        vis.bodyGroup.rotation.x = Math.min(Math.PI / 2, vis.koTimer * 3.0);
+        vis.bodyGroup.position.y = Math.max(-0.35, -vis.koTimer * 0.65);
+        vis.soulOrb.visible = true;
+        vis.soulOrb.position.set(
+          Math.cos(elapsed * 1.4) * 0.32 + 0.55,
+          0.42 + Math.sin(elapsed * 2.8) * 0.08,
+          Math.sin(elapsed * 1.4) * 0.25
+        );
+        return;
+      }
+      if (vis.koTimer < 0.65) {
+        vis.root.visible = true;
+        vis.bodyGroup.rotation.x = Math.min(Math.PI / 2, vis.koTimer * 3.2);
+        vis.bodyGroup.position.y = Math.max(-0.35, -vis.koTimer * 0.7);
+        vis.soulOrb.position.y += dt * 1.4;
+      } else {
+        vis.root.visible = false;
+      }
+      return;
+    }
+
+    vis.koTimer = 0;
+    vis.root.visible = true;
+    vis.bodyGroup.rotation.x = 0;
+    vis.bodyGroup.position.y = 0;
+
+    // Per-character Hit-Stop pauses ONLY this fighter's animation clock!
+    if (f.hitStopTimer <= 0) {
+      vis.animTime += dt;
+    }
+    const animT = vis.animTime;
+
+    vis.root.position.set(f.x, f.y, f.z);
+    const faceAngle = Math.atan2(f.facingX, f.facingZ);
+    vis.bodyGroup.rotation.y = faceAngle;
+
+    const isUnknownPossessed = f.characterId === 'unknown' && f.unknownPossessedTimer > 0;
+    const isUnknownSeparated = f.characterId === 'unknown' && f.unknownSeparatedTimer > 0;
+
+    // Weapon switch & Clone Soul accent sync
+    const wDef = WEAPONS[f.weaponId];
+    if (vis.activeWeaponId !== f.weaponId) {
+      const oldW = vis.weaponMeshes[vis.activeWeaponId];
+      if (oldW) oldW.visible = false;
+      const newW = vis.weaponMeshes[f.weaponId];
+      if (newW) newW.visible = true;
+
+      const oldAcc = vis.soulAccessories[vis.activeWeaponId];
+      if (oldAcc) oldAcc.visible = false;
+      const newAcc = vis.soulAccessories[f.weaponId];
+      if (newAcc) newAcc.visible = true;
+
+      vis.activeWeaponId = f.weaponId;
+      const sCol = f.characterId === 'unknown' ? 0x1c060c : wDef.colorHex;
+      const aCol = f.characterId === 'unknown' ? 0xdc2626 : wDef.colorHex;
+      (vis.soulBody.material as THREE.MeshBasicMaterial).color.setHex(sCol);
+      (vis.soulAura.material as THREE.MeshBasicMaterial).color.setHex(aCol);
+      (vis.weaponSoulHalo.material as THREE.MeshBasicMaterial).color.setHex(wDef.colorHex);
+      if (vis.aimArrow) (vis.aimArrow.material as THREE.MeshBasicMaterial).color.setHex(wDef.colorHex);
+    }
+
+    // --- Procedural Anime Limb Animations (Idle, Run, Dash, Attack, Parry, Hit) ---
+    const speed = Math.hypot(f.vx, f.vz);
+    const isMoving = speed > 0.8;
+    const isDashing = f.dashTimer > 0;
+    const isParrying = f.parryTimer > 0 || f.universalParryTimer > 0 || f.nullShieldTimer > 0;
+    const isAttacking = f.attackAnimTimer > 0;
+    const isHit = f.flashTimer > 0;
+
+    const swing = isAttacking ? Math.sin((f.attackAnimTimer / 0.25) * Math.PI) : 0;
+
+    if (vis.rig.pelvis && vis.rig.torso && vis.rig.legL && vis.rig.legR && vis.rig.armL && vis.rig.armR) {
+      const cid = f.characterId;
+      const runFreq = isUnknownPossessed
+        ? 16.5
+        : cid === 'rail'
+          ? 15.5
+          : cid === 'signal'
+            ? 11.2
+            : cid === 'iroha'
+              ? 14.2
+              : 13.5;
+      const charRunPhase = animT * runFreq;
+      const attackTwist = isUnknownPossessed
+        ? -0.82
+        : cid === 'signal'
+          ? -0.72
+          : cid === 'iroha'
+            ? -0.62
+            : cid === 'shigure'
+              ? -0.55
+              : -0.42;
+
+      if (isDashing || f.nullWingTimer > 0) {
+        vis.rig.torso.rotation.x = isUnknownPossessed ? 0.56 : cid === 'rail' ? 0.52 : 0.42;
+        vis.rig.legL.rotation.x = -0.65;
+        vis.rig.legR.rotation.x = 0.55;
+        vis.rig.armL.rotation.x = 0.7;
+        vis.rig.armR.rotation.x = 0.6;
+      } else if (isParrying) {
+        vis.rig.torso.rotation.x = -0.08;
+        vis.rig.armR.rotation.x = -1.35;
+        vis.rig.armR.rotation.z = -0.35;
+        vis.rig.armL.rotation.x = -0.95;
+        vis.rig.legL.rotation.x = -0.22;
+        vis.rig.legR.rotation.x = 0.22;
+      } else if (isHit) {
+        vis.rig.torso.rotation.x = -0.32;
+        vis.rig.armL.rotation.x = -0.45;
+        vis.rig.armR.rotation.x = -0.35;
+      } else if (isMoving) {
+        // UNKNOWN POSSESSED walks with a menacing hunched predator stride
+        const strideAmp = isUnknownPossessed ? 0.96 : cid === 'signal' ? 0.66 : cid === 'rail' ? 0.88 : 0.78;
+        const stride = Math.sin(charRunPhase) * strideAmp;
+        vis.rig.pelvis.position.y =
+          (isUnknownPossessed ? 0.72 : 0.78) + Math.abs(Math.cos(charRunPhase)) * (cid === 'iroha' ? 0.11 : 0.08);
+        vis.rig.torso.rotation.x = isUnknownPossessed ? 0.34 : cid === 'shigure' ? 0.1 : cid === 'rail' ? 0.24 : 0.16;
+        vis.rig.legL.rotation.x = stride;
+        vis.rig.legR.rotation.x = -stride;
+        vis.rig.armL.rotation.x = isUnknownPossessed && isAttacking ? -1.45 + swing * 1.9 : -stride * 0.65;
+        vis.rig.armR.rotation.x = isAttacking ? -1.45 + swing * 1.9 : stride * 0.45 - (isUnknownPossessed ? 0.55 : 0.35);
+        vis.rig.armR.rotation.z = isUnknownPossessed ? 0.24 : 0;
+      } else {
+        // Character-flavored idle breathing pose
+        const bobAmp = isUnknownPossessed ? 0.04 : cid === 'iroha' ? 0.045 : cid === 'shigure' ? 0.018 : 0.025;
+        const bobFreq = isUnknownPossessed ? 5.2 : cid === 'iroha' ? 4.4 : cid === 'shigure' ? 2.4 : 3.2;
+        vis.rig.pelvis.position.y = (isUnknownPossessed ? 0.73 : 0.78) + Math.sin(animT * bobFreq) * bobAmp;
+        vis.rig.torso.rotation.x =
+          Math.sin(animT * bobFreq) * 0.03 + (isUnknownPossessed ? 0.24 : cid === 'rail' ? 0.06 : 0);
+        vis.rig.legL.rotation.x = cid === 'signal' || isUnknownPossessed ? -0.1 : 0;
+        vis.rig.legR.rotation.x = cid === 'signal' || isUnknownPossessed ? 0.1 : 0;
+        vis.rig.armL.rotation.x =
+          isAttacking && cid === 'unknown' && f.unknownComboStep === 2
+            ? -1.45 + swing * 1.9
+            : isUnknownPossessed
+              ? -0.42
+              : cid === 'rei'
+                ? 0.14
+                : Math.sin(animT * bobFreq + 1) * 0.06;
+        vis.rig.armR.rotation.x = isAttacking
+          ? -1.45 + swing * 1.9
+          : (isUnknownPossessed ? -0.52 : cid === 'shigure' ? -0.4 : -0.25) + Math.sin(animT * bobFreq) * 0.05;
+        vis.rig.armR.rotation.z = isUnknownPossessed ? 0.22 : cid === 'iroha' ? Math.sin(animT * 3.0) * 0.08 : 0;
+      }
+      if (isAttacking) {
+        vis.rig.torso.rotation.y = swing * attackTwist;
+      } else {
+        vis.rig.torso.rotation.y = 0;
+      }
+      // NORMAL PROGRAMMER: Lively typing motion on floating laptop while moving or idle!
+      if (cid === 'programmer' && !isDashing && !isParrying && !isHit) {
+        const typeFreq = isAttacking || f.skillGlowTimer > 0 ? 28 : 15;
+        vis.rig.armL.rotation.x = -0.85 + Math.sin(animT * typeFreq) * 0.16;
+        vis.rig.armR.rotation.x = -0.85 + Math.cos(animT * typeFreq) * 0.16;
+        vis.rig.armL.rotation.z = -0.18;
+        vis.rig.armR.rotation.z = 0.18;
+      }
+    }
+
+    // Render Bug / TAIL FEINT decoy visual afterimages (does not alter actual hitbox)
+    if (vis.bugGhosts) {
+      const showDecoy = f.bugGhostTimer > 0 || f.cattiaDecoyTimer > 0;
+      vis.bugGhosts.visible = showDecoy;
+      if (showDecoy) {
+        vis.bugGhosts.rotation.y = elapsed * (f.cattiaDecoyTimer > 0 ? 6.5 : 4.5);
+        vis.bugGhosts.position.x = Math.sin(elapsed * 32) * 0.18;
+        vis.bugGhosts.position.z = Math.cos(elapsed * 29) * 0.18;
+      }
+    }
+
+    // CATTIA Cat Clone Soul expressive ear & tail mood animation
+    if (f.characterId === 'cattia') {
+      const catAcc = vis.soulAccessories.catheadband;
+      if (catAcc) {
+        const tail = catAcc.getObjectByName('CatSoulTail');
+        const earL = catAcc.getObjectByName('CatSoulEarL');
+        const earR = catAcc.getObjectByName('CatSoulEarR');
+        const mood = f.cattiaMood;
+        if (tail) {
+          const swayFreq = mood === 'alert' || mood === 'fierce' ? 14 : mood === 'happy' ? 7.5 : mood === 'purr' ? 2.4 : 4.0;
+          const swayAmp = mood === 'alert' ? 0.55 : mood === 'happy' ? 0.42 : 0.25;
+          tail.rotation.y = Math.sin(elapsed * swayFreq) * swayAmp;
+          tail.rotation.x = mood === 'alert' ? 0.45 : mood === 'purr' ? -0.2 : 0;
+        }
+        if (earL && earR) {
+          const earTilt = mood === 'alert' ? 0.1 : mood === 'purr' ? 0.48 : 0.28 + Math.sin(elapsed * 3.5) * 0.06;
+          earL.rotation.z = earTilt;
+          earR.rotation.z = -earTilt;
+        }
+      }
+    }
+
+    // ANIMATION: comic squash/stretch & enlarged right arm during normal attack + Overdrive scale pop
+    if (f.characterId === 'animation') {
+      if (f.animSquashTimer > 0) {
+        const t = Math.sin((f.animSquashTimer / 0.28) * Math.PI);
+        vis.bodyGroup.scale.set(1.0 + t * 0.24, 1.0 - t * 0.16, 1.0 + t * 0.24);
+        if (vis.rig.armR) vis.rig.armR.scale.setScalar(1.0 + t * 1.45);
+      } else {
+        const odSc = f.animOverdriveTimer > 0 ? 1.06 : 1.0;
+        vis.bodyGroup.scale.setScalar(odSc);
+        if (vis.rig.armR) vis.rig.armR.scale.setScalar(1.0);
+      }
+    }
+
+    // MUSICIAN: pulsing beat ring synced to personal BPM
+    if (f.characterId === 'musician' && vis.musicBeatRing) {
+      const beatPhase = (elapsed * (f.musicBpm / 60)) % 1.0;
+      const distToBeat = Math.min(beatPhase, 1.0 - beatPhase);
+      const pulse = distToBeat < 0.14 ? 1.24 : 0.96 + (1 - distToBeat) * 0.12;
+      vis.musicBeatRing.scale.setScalar(pulse);
+      const bm = vis.musicBeatRing.material as THREE.MeshBasicMaterial;
+      bm.color.setHex(f.musicClimaxTimer > 0 ? 0xf472b6 : distToBeat < 0.14 ? 0xfacc15 : 0x22d3ee);
+      bm.opacity = distToBeat < 0.14 ? 0.88 : 0.42;
+    }
+
+    // CONSTRUCTION: Rideable giant BLOCK TITAN robot & Block Shield
+    if (f.characterId === 'construction') {
+      const inTitan = f.constTitanTimer > 0;
+      if (vis.constTitanGroup) {
+        vis.constTitanGroup.visible = inTitan;
+        if (inTitan) {
+          vis.constTitanGroup.position.y = Math.abs(Math.sin(elapsed * 5.0)) * 0.08;
+        }
+      }
+      if (vis.constTitanShield) {
+        vis.constTitanShield.visible = inTitan && f.constTitanShieldTimer > 0;
+      }
+    }
+
+    // Dash afterimage trail (crimson-black for UNKNOWN POSSESSED!)
+    if (isDashing && elapsed - vis.lastDashTrail > 0.045) {
+      vis.lastDashTrail = elapsed;
+      const trailCol = isUnknownPossessed ? 0xdc2626 : wDef.colorHex;
+      this.spawnTimedPlane(this.tex.vfxSpark, trailCol, f.x, 0.9, f.z, 1.0, isUnknownPossessed ? 2.2 : 1.8, 0.22, 0, 0.65);
+    }
+
+    // --- UNKNOWN special visual state (Eyes, Giant Fists, Skill 1 Cannon Erosion, Irregular Soul Leak) ---
+    if (f.characterId === 'unknown') {
+      if (vis.unknownEyeMats) {
+        const eyeHex = isUnknownPossessed ? 0xff1f42 : 0x38bdf8;
+        for (const m of vis.unknownEyeMats) m.color.setHex(eyeHex);
+      }
+      if (vis.unknownGiantFists) {
+        for (const fist of vis.unknownGiantFists) fist.visible = isUnknownPossessed;
+      }
+      if (vis.unknownCannon) {
+        vis.unknownCannon.visible = f.unknownCannonTimer > 0;
+        if (f.unknownCannonTimer > 0) {
+          const eroded = f.unknownCannonTimer <= 0.16;
+          const barrel = vis.unknownCannon.getObjectByName('CannonBarrel') as THREE.Mesh | undefined;
+          const muzzle = vis.unknownCannon.getObjectByName('CannonMuzzle') as THREE.Mesh | undefined;
+          if (barrel) {
+            const bm = barrel.material as THREE.MeshToonMaterial;
+            bm.color.setHex(eroded ? 0x1c060c : 0x38bdf8);
+            bm.emissive.setHex(eroded ? 0xdc2626 : 0x0284c7);
+          }
+          if (muzzle) {
+            (muzzle.material as THREE.MeshBasicMaterial).color.setHex(eroded ? 0xff1f42 : 0x7dd3fc);
+          }
+          const sc = eroded ? 1.28 + Math.sin(elapsed * 48) * 0.14 : 1.0;
+          vis.unknownCannon.scale.setScalar(sc);
+        }
+      }
+      if (vis.aimArrow) {
+        (vis.aimArrow.material as THREE.MeshBasicMaterial).color.setHex(
+          isUnknownPossessed || f.imaginationReleased ? 0xdc2626 : 0x38bdf8
+        );
+      }
+      // Irregular crimson-black soul energy leaking from UNKNOWN's body when soul is inside
+      if (!isUnknownSeparated) {
+        vis.unknownLeakTimer -= dt;
+        if (vis.unknownLeakTimer <= 0) {
+          vis.unknownLeakTimer = isUnknownPossessed || f.imaginationReleased ? 0.18 + Math.random() * 0.16 : 0.45 + Math.random() * 0.65;
+          this.spawnBurst(
+            f.x + (Math.random() - 0.5) * 0.5,
+            1.15 + Math.random() * 0.5,
+            f.z + (Math.random() - 0.5) * 0.5,
+            Math.random() < 0.65 ? 0xdc2626 : 0x1c060c,
+            isUnknownPossessed ? 4 : 2,
+            2.6
+          );
+        }
+      }
+    }
+
+    // --- NULL dynamic white weapon manifestation + fatigue cracks ---
+    if (f.characterId === 'null') {
+      if (vis.nullBlade) {
+        vis.nullBlade.visible = f.nullManifestTimer > 0 && f.nullManifestKind === 'blade';
+        const crack = vis.nullBlade.getObjectByName('CrackOverlay');
+        if (crack) crack.visible = f.nullFatigue.blade >= 3;
+      }
+      if (vis.nullFist) {
+        vis.nullFist.visible = f.nullManifestTimer > 0 && f.nullManifestKind === 'fist';
+        const crack = vis.nullFist.getObjectByName('CrackOverlay');
+        if (crack) crack.visible = f.nullFatigue.fist >= 3;
+      }
+      if (vis.nullShield) {
+        vis.nullShield.visible = f.nullShieldTimer > 0;
+        const crack = vis.nullShield.getObjectByName('CrackOverlay');
+        if (crack) crack.visible = f.nullFatigue.shield >= 3;
+      }
+      if (vis.nullWings) {
+        vis.nullWings.visible = f.nullWingTimer > 0;
+        const crack = vis.nullWings.getObjectByName('CrackOverlay');
+        if (crack) crack.visible = f.nullFatigue.wing >= 3;
+      }
+    }
+
+    // --- CLICK PROTECT firewall shield ---
+    if (vis.clickShield) {
+      vis.clickShield.visible = f.clickShieldTimer > 0;
+      if (f.clickShieldTimer > 0) {
+        vis.clickShield.rotation.y = elapsed * 2.5;
+        vis.clickShield.rotation.x = elapsed * 1.3;
+      }
+    }
+
+    // --- EDITOR face glasses passive, manifested Dream Sword, & 1024x purple afterimages ---
+    if (f.characterId === 'editor') {
+      if (vis.editorFaceGlasses) {
+        vis.editorFaceGlasses.visible = f.editorGlassesLostTimer <= 0;
+      }
+      if (vis.editorSword) {
+        const showSword =
+          f.editorGlassesLostTimer <= 0 &&
+          (isAttacking || f.isCharging || f.editorHyperTimer > 0 || f.skillGlowTimer > 0 || f.imaginationReleased);
+        vis.editorSword.visible = showSword;
+      }
+      if (f.editorHyperTimer > 0 && elapsed - vis.lastDashTrail > 0.025) {
+        vis.lastDashTrail = elapsed;
+        this.spawnTimedPlane(this.tex.vfxSlash, 0xa855f7, f.x, 0.95, f.z, 1.3, 2.6, 0.24, 6.0, 0.85);
+      }
+    }
+
+    // --- Weapon Normal vs. Imagination Release (空想解放) State ---
+    const isFantasyRelease = f.imaginationReleased || f.skillGlowTimer > 0 || f.isCharging || isAttacking || isParrying || f.rideTimer > 0;
+    const relGrp = vis.weaponReleaseGroups[f.weaponId];
+    if (relGrp) {
+      relGrp.visible = isFantasyRelease;
+      if (isFantasyRelease) {
+        relGrp.rotation.y = animT * (f.imaginationReleased ? 6.5 : 4.5);
+      }
+    }
+    const hideWeaponHalo = f.characterId === 'null' || (f.characterId === 'unknown' && !isUnknownPossessed);
+    vis.weaponSoulHalo.visible = !hideWeaponHalo;
+    if (!hideWeaponHalo) {
+      vis.weaponSoulHalo.rotation.z = animT * (f.imaginationReleased ? 6.4 : isFantasyRelease ? 5.2 : 1.4);
+      (vis.weaponSoulHalo.material as THREE.MeshBasicMaterial).opacity = f.imaginationReleased ? 0.92 : isFantasyRelease ? 0.72 : 0.28;
+      if (f.imaginationReleased && f.weaponId === 'paintbrush') {
+        const rainbow = [0xf43f5e, 0xfbbf24, 0x34d399, 0x38bdf8, 0xc084fc];
+        (vis.weaponSoulHalo.material as THREE.MeshBasicMaterial).color.setHex(rainbow[Math.floor(elapsed * 8) % rainbow.length]);
+      } else {
+        (vis.weaponSoulHalo.material as THREE.MeshBasicMaterial).color.setHex(isUnknownPossessed ? 0xdc2626 : wDef.colorHex);
+      }
+    }
+
+    // Weapon-specific persistent Imagination Release 3D transformation aura
+    for (const wid of WEAPON_LIST) {
+      const aura = vis.releaseAuraGroups[wid];
+      if (!aura) continue;
+      const show = f.imaginationReleased && wid === f.weaponId;
+      aura.visible = show;
+      if (show) {
+        const orbit = aura.getObjectByName('AuraOrbit');
+        if (orbit) orbit.rotation.y = elapsed * 2.4;
+        const base = aura.getObjectByName('AuraBase');
+        if (base) base.rotation.z = -elapsed * 1.8;
+      }
+    }
+
+    if (f.characterId === 'programmer') {
+      vis.weaponPivot.position.set(0, 1.16 + Math.sin(elapsed * 5.0) * 0.06, 0.72);
+      vis.weaponPivot.rotation.x = 0.12 + swing * 0.15;
+      vis.weaponPivot.rotation.y = Math.sin(elapsed * 2.2) * 0.08;
+    } else {
+      vis.weaponPivot.rotation.x = swing * 1.1;
+      vis.weaponPivot.rotation.y = swing * -0.7;
+    }
+    const glowScale = f.imaginationReleased
+      ? 1.24 + Math.sin(elapsed * 14) * 0.08
+      : f.skillGlowTimer > 0
+        ? 1.32 + Math.sin(elapsed * 22) * 0.10
+        : isFantasyRelease
+          ? 1.12
+          : 1.0;
+    vis.weaponPivot.scale.setScalar(glowScale);
+
+    // --- Clone Soul Spirit Hover & Emotional Expression ---
+    if (f.characterId === 'null' || isUnknownSeparated) {
+      vis.soulOrb.visible = false;
+    } else {
+      vis.soulOrb.visible = true;
+      vis.soulOrb.position.set(
+        -Math.cos(faceAngle) * 0.92,
+        1.92 + Math.sin(elapsed * 4.5 + f.x) * 0.18,
+        Math.sin(faceAngle) * 0.92
+      );
+      vis.soulOrb.rotation.y = Math.sin(elapsed * 2.0) * 0.35;
+
+      let desiredMood: SoulMood = f.characterId === 'unknown' ? 'fierce' : 'idle';
+      if (f.stunTimer > 0 || f.flashTimer > 0 || f.hp < f.maxHp * 0.3) desiredMood = 'dizzy';
+      else if (f.imaginationReleased || isAttacking || f.isCharging || f.skillGlowTimer > 0 || isUnknownPossessed) desiredMood = 'fierce';
+      else if (f.speedBuffTimer > 0) desiredMood = 'happy';
+
+      if (desiredMood !== vis.soulMood) {
+        vis.soulMood = desiredMood;
+        (vis.soulFace.material as THREE.SpriteMaterial).map = this.tex.soulFaces[desiredMood];
+      }
+    }
+
+    // Umbrella guard shield, Universal Parry frontal shield, Stun ring, Charge magic circle, Train ride
+    vis.parryShield.visible = f.parryTimer > 0;
+    if (f.parryTimer > 0) vis.parryShield.rotation.y = elapsed * 3.5;
+
+    vis.universalParryShield.visible = f.universalParryTimer > 0;
+    if (f.universalParryTimer > 0) {
+      const pPulse = 1.0 + Math.sin(elapsed * 40) * 0.06;
+      vis.universalParryShield.scale.setScalar(pPulse);
+      (vis.universalParryShield.material as THREE.MeshBasicMaterial).color.setHex(
+        f.universalParryTriggered ? 0xfef08a : isUnknownPossessed ? 0xef4444 : 0xe0f2fe
+      );
+    }
+
+    vis.stunRing.visible = f.stunTimer > 0;
+    if (f.stunTimer > 0) vis.stunRing.rotation.z = elapsed * 6;
+
+    vis.rideTrain.visible = f.rideTimer > 0;
+
+    if (f.isCharging && f.chargeTimer > 0.12) {
+      const pct = Math.min(1, f.chargeTimer / wDef.combat.chargeTime);
+      vis.chargeRing.visible = true;
+      vis.chargeRing.scale.setScalar(0.75 + pct * 0.75);
+      vis.chargeRing.rotation.z = elapsed * 3.2;
+      (vis.chargeRing.material as THREE.MeshBasicMaterial).color.setHex(pct >= 1 ? 0xffffff : wDef.colorHex);
+    } else {
+      vis.chargeRing.visible = false;
+    }
+
+    // Billboard HP bar for enemies
+    if (!f.isPlayer) {
+      const ratio = Math.max(0.01, f.hp / f.maxHp);
+      vis.hpBarFill.scale.x = ratio;
+      vis.hpBarFill.position.x = -(1 - ratio) * 0.82;
+      vis.hpBarBg.quaternion.copy(this.camera.quaternion);
+      vis.hpBarFill.quaternion.copy(this.camera.quaternion);
+    }
+
+    // Hit squash feedback (plus subtle hit-stop vibrate)
+    if (f.hitStopTimer > 0) {
+      vis.bodyGroup.scale.set(1.06, 0.94, 1.06);
+    } else if (isHit) {
+      vis.bodyGroup.scale.set(1.08, 0.92, 1.08);
+    } else {
+      vis.bodyGroup.scale.set(1, 1, 1);
+    }
+  }
+
+  private createSummonMesh(s: SummonEntity): THREE.Group {
+    const grp = new THREE.Group();
+
+    if (s.kind === 'unknown_soul') {
+      // UNKNOWN's independent rogue soul entity (crimson-black menacing spirit with 500 HP bar!)
+      const bodyGrp = new THREE.Group();
+      bodyGrp.name = 'RogueSoulBody';
+      const core = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(s.radius * 0.82, 1),
+        new THREE.MeshToonMaterial({
+          color: 0x1c060c,
+          emissive: 0xdc2626,
+          emissiveIntensity: 0.9,
+          gradientMap: this.tex.toonGradient,
+        })
+      );
+      const aura = new THREE.Mesh(
+        new THREE.SphereGeometry(s.radius * 1.15, 12, 10),
+        new THREE.MeshBasicMaterial({
+          color: 0xdc2626,
+          transparent: true,
+          opacity: 0.35,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      aura.name = 'RogueSoulAura';
+      const face = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: this.tex.soulFaces.fierce, transparent: true, depthWrite: false })
+      );
+      face.position.set(0, 0.08, s.radius * 0.88);
+      face.scale.setScalar(s.radius * 1.35);
+      const hornL = new THREE.Mesh(
+        new THREE.ConeGeometry(0.16, 0.52, 5),
+        new THREE.MeshBasicMaterial({ color: 0xff1f42 })
+      );
+      hornL.position.set(-0.34, 0.54, 0);
+      hornL.rotation.z = 0.4;
+      const hornR = hornL.clone();
+      hornR.position.x = 0.34;
+      hornR.rotation.z = -0.4;
+      bodyGrp.add(core, aura, face, hornL, hornR);
+
+      // Independent HP bar above separated soul (500 HP)
+      const hpBg = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.48, 0.2),
+        new THREE.MeshBasicMaterial({ color: 0x090d1a, side: THREE.DoubleSide })
+      );
+      hpBg.name = 'SoulHpBg';
+      hpBg.position.set(0, 1.32, 0);
+      hpBg.renderOrder = 14;
+      const hpFill = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.36, 0.12),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+      );
+      hpFill.name = 'SoulHpFill';
+      hpFill.position.set(0, 1.32, 0.02);
+      hpFill.renderOrder = 15;
+
+      grp.add(bodyGrp, hpBg, hpFill);
+      return grp;
+    }
+
+    if (s.kind === 'mirror_clone') {
+      // MIRROR's Mirror Clone: uses MIRROR's actual 3D model + independent HP bar + attack telegraph ring!
+      const bodyGrp = new THREE.Group();
+      bodyGrp.name = 'MirrorCloneBody';
+      const cDef = CHARACTERS.mirror;
+      const app = cDef.appearance;
+      const rig: FighterRig = { pelvis: null, torso: null, head: null, armL: null, armR: null, legL: null, legR: null };
+      if (this.fighterTemplate) {
+        const clone = this.fighterTemplate.clone(true);
+        clone.scale.set(app.scaleX, app.scaleY, app.scaleZ);
+        clone.traverse((obj) => {
+          if (obj.name === 'Pelvis') rig.pelvis = obj;
+          else if (obj.name === 'TorsoPivot') rig.torso = obj;
+          else if (obj.name === 'HeadPivot') rig.head = obj;
+          else if (obj.name === 'ArmLPivot') rig.armL = obj;
+          else if (obj.name === 'ArmRPivot') rig.armR = obj;
+          else if (obj.name === 'LegLPivot') rig.legL = obj;
+          else if (obj.name === 'LegRPivot') rig.legR = obj;
+
+          if ((obj as THREE.Mesh).isMesh && !obj.userData.isOutline) {
+            const m = obj as THREE.Mesh;
+            const orig = m.material as THREE.MeshToonMaterial;
+            if (!orig) return;
+            const mat = orig.clone();
+            if (mat.name.includes('Coat')) mat.color.setHex(app.coatColor).lerp(new THREE.Color(0xe0f2fe), 0.35);
+            else if (mat.name.includes('Accent')) {
+              mat.color.setHex(0x67e8f9);
+              mat.emissive.setHex(0x67e8f9);
+              mat.emissiveIntensity = 1.1;
+            } else if (mat.name.includes('Hair')) mat.color.setHex(app.hairColor);
+            mat.transparent = true;
+            mat.opacity = 0.84;
+            m.material = mat;
+          }
+        });
+        bodyGrp.add(clone);
+        this.attachCharacterOutfit(rig, bodyGrp, 'mirror');
+      } else {
+        const fb = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.4, 0.88, 6, 10),
+          new THREE.MeshToonMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.84, gradientMap: this.tex.toonGradient })
+        );
+        fb.position.y = 0.9;
+        bodyGrp.add(fb);
+      }
+      // Equip handmirror on right arm
+      const wp = new THREE.Group();
+      const mirrorMesh = this.buildProceduralWeapon('handmirror');
+      wp.add(mirrorMesh);
+      if (rig.armR) {
+        rig.armR.rotation.x = -0.35;
+        wp.position.set(0.08, -0.54, 0.14);
+        rig.armR.add(wp);
+      } else {
+        wp.position.set(0.54, 0.95, 0.28);
+        bodyGrp.add(wp);
+      }
+
+      // Base reflective ring
+      const baseRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.72, 0.94, 24),
+        new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      baseRing.rotation.x = -Math.PI / 2;
+      baseRing.position.y = 0.05;
+
+      // Clear attack telegraph ring (visible right before clone fires)
+      const tele = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.3, 2.3),
+        new THREE.MeshBasicMaterial({
+          map: this.tex.vfxMagicCircle,
+          color: 0x67e8f9,
+          transparent: true,
+          opacity: 0.95,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      tele.name = 'CloneTelegraph';
+      tele.rotation.x = -Math.PI / 2;
+      tele.position.y = 0.12;
+      tele.visible = false;
+
+      // Independent HP bar above clone so enemies can counterplay
+      const hpBg = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.48, 0.2),
+        new THREE.MeshBasicMaterial({ color: 0x090d1a, side: THREE.DoubleSide })
+      );
+      hpBg.name = 'CloneHpBg';
+      hpBg.position.set(0, 2.52, 0);
+      hpBg.renderOrder = 14;
+      const hpFill = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.36, 0.12),
+        new THREE.MeshBasicMaterial({ color: 0x67e8f9, side: THREE.DoubleSide })
+      );
+      hpFill.name = 'CloneHpFill';
+      hpFill.position.set(0, 2.52, 0.02);
+      hpFill.renderOrder = 15;
+
+      grp.add(bodyGrp, baseRing, tele, hpBg, hpFill);
+      return grp;
+    }
+
+    if (s.kind === 'prog_cpu') {
+      // GAME START Ally Mini CPU character (retro arcade bot with glowing visor, antenna & HP bar)
+      const bodyGrp = new THREE.Group();
+      bodyGrp.name = 'ProgCpuBody';
+      const mainCol = s.isGoldenCpu ? 0xfbbf24 : 0xa3e635;
+      const torso = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.72, 0.64),
+        new THREE.MeshToonMaterial({ color: 0x111827, emissive: mainCol, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient })
+      );
+      const visor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 0.22, 0.08),
+        new THREE.MeshBasicMaterial({ color: s.isGoldenCpu ? 0xfef08a : 0x38bdf8 })
+      );
+      visor.position.set(0, 0.12, 0.32);
+      const ant = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.03, 0.03, 0.32, 6),
+        new THREE.MeshBasicMaterial({ color: mainCol })
+      );
+      ant.position.set(0, 0.52, 0);
+      const tip = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 8, 8),
+        new THREE.MeshBasicMaterial({ color: mainCol })
+      );
+      tip.position.set(0, 0.7, 0);
+      bodyGrp.add(torso, visor, ant, tip);
+
+      const hpBg = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.22, 0.17),
+        new THREE.MeshBasicMaterial({ color: 0x090d1a, side: THREE.DoubleSide })
+      );
+      hpBg.name = 'CpuHpBg';
+      hpBg.position.set(0, 1.05, 0);
+      hpBg.renderOrder = 14;
+      const hpFill = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.12, 0.1),
+        new THREE.MeshBasicMaterial({ color: mainCol, side: THREE.DoubleSide })
+      );
+      hpFill.name = 'CpuHpFill';
+      hpFill.position.set(0, 1.05, 0.02);
+      hpFill.renderOrder = 15;
+
+      grp.add(bodyGrp, hpBg, hpFill);
+      return grp;
+    }
+
+    if (s.kind === 'cattia_giant_cat') {
+      // CATTIA Ult: 「ナインライブス — NINE LIVES」 Translucent glowing Giant Spirit Cat with ears, tail, HP bar & dash telegraph
+      const bodyGrp = new THREE.Group();
+      bodyGrp.name = 'GiantCatBody';
+      const spiritMat = new THREE.MeshToonMaterial({
+        color: 0xe0f2fe,
+        emissive: 0x93c5fd,
+        emissiveIntensity: 0.65,
+        transparent: true,
+        opacity: 0.86,
+        gradientMap: this.tex.toonGradient,
+      });
+      const creamMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.92 });
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.05, 2.1), spiritMat);
+      torso.position.set(0, 0.72, 0);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 10), spiritMat);
+      head.position.set(0, 1.32, 0.95);
+      const earL = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.56, 4), creamMat);
+      earL.position.set(-0.42, 1.96, 0.92);
+      earL.rotation.z = 0.24;
+      const earR = earL.clone();
+      earR.position.x = 0.42;
+      earR.rotation.z = -0.24;
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), eyeMat);
+      eyeL.position.set(-0.24, 1.38, 1.54);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.24;
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 1.55, 8), spiritMat);
+      tail.position.set(0, 1.25, -1.25);
+      tail.rotation.x = -0.65;
+      bodyGrp.add(torso, head, earL, earR, eyeL, eyeR, tail);
+
+      // Dash telegraph line (lights up when telegraphTimer > 0)
+      const tele = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.6, 6.8),
+        new THREE.MeshBasicMaterial({
+          color: 0xfef3c7,
+          transparent: true,
+          opacity: 0.55,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      tele.name = 'CatTelegraph';
+      tele.rotation.x = -Math.PI / 2;
+      tele.position.set(0, 0.14, 3.8);
+      tele.visible = false;
+
+      const hpBg = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.9, 0.2),
+        new THREE.MeshBasicMaterial({ color: 0x090d1a, side: THREE.DoubleSide })
+      );
+      hpBg.name = 'CpuHpBg';
+      hpBg.position.set(0, 2.55, 0);
+      hpBg.renderOrder = 14;
+      const hpFill = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.78, 0.12),
+        new THREE.MeshBasicMaterial({ color: 0x93c5fd, side: THREE.DoubleSide })
+      );
+      hpFill.name = 'CpuHpFill';
+      hpFill.position.set(0, 2.55, 0.02);
+      hpFill.renderOrder = 15;
+
+      grp.add(bodyGrp, tele, hpBg, hpFill);
+      return grp;
+    }
+
+    if (s.kind === 'anim_afterimage') {
+      // ANIMATION Skill 2 「ループ再生」: reuses fighterTemplate as a translucent yellow hand-drawn afterimage!
+      const ghostMat = new THREE.MeshBasicMaterial({
+        color: 0xfacc15,
+        transparent: true,
+        opacity: 0.52,
+        wireframe: false,
+      });
+      if (this.fighterTemplate) {
+        const clone = this.fighterTemplate.clone(true);
+        clone.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            (obj as THREE.Mesh).material = ghostMat;
+          }
+        });
+        grp.add(clone);
+      } else {
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.9, 6, 10), ghostMat);
+        body.position.y = 1.0;
+        grp.add(body);
+      }
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.65, 0.9, 16),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      grp.add(ring);
+      return grp;
+    }
+
+    if (s.kind === 'const_turret') {
+      // CONSTRUCTION Skill 2 「砲台」: studded orange/yellow block turret with twin barrels & HP bar
+      const baseMat = new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: this.tex.toonGradient });
+      const topMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: this.tex.toonGradient });
+      const darkMat = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: this.tex.toonGradient });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.85, 1.3), baseMat);
+      base.position.y = 0.42;
+      const head = new THREE.Group();
+      head.name = 'TurretHead';
+      head.position.y = 1.05;
+      const core = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.62, 0.95), topMat);
+      const barrelL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.9, 8), darkMat);
+      barrelL.rotation.x = Math.PI / 2;
+      barrelL.position.set(-0.22, 0.05, 0.65);
+      const barrelR = barrelL.clone();
+      barrelR.position.x = 0.22;
+      head.add(core, barrelL, barrelR);
+
+      const hpBg = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.2, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
+      );
+      hpBg.name = 'CpuHpBg';
+      hpBg.position.set(0, 1.95, 0);
+      const hpFill = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.12, 0.09),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide })
+      );
+      hpFill.name = 'CpuHpFill';
+      hpFill.position.set(0, 1.95, 0.01);
+      grp.add(base, head, hpBg, hpFill);
+      return grp;
+    }
+
+    if (s.kind === 'bowling_pin') {
+      // BOWLER Skill 2 「ピンセッティング」: crisp white bowling pin with red neck stripes
+      const whiteMat = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: this.tex.toonGradient });
+      const redMat = new THREE.MeshToonMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.25, gradientMap: this.tex.toonGradient });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 0.95, 12), whiteMat);
+      body.position.y = 0.48;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.34, 12), whiteMat);
+      neck.position.y = 1.08;
+      const stripe1 = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.145, 0.08, 12), redMat);
+      stripe1.position.y = 1.02;
+      const stripe2 = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.132, 0.07, 12), redMat);
+      stripe2.position.y = 1.15;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 8), whiteMat);
+      head.position.y = 1.32;
+      grp.add(body, neck, stripe1, stripe2, head);
+      return grp;
+    }
+
+    // Default: IROHA Paint creature summon
+    const body = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(s.radius, 1),
+      new THREE.MeshToonMaterial({
+        map: this.tex.domainPaint,
+        color: s.color,
+        emissive: s.color,
+        emissiveIntensity: 0.35,
+        gradientMap: this.tex.toonGradient,
+      })
+    );
+    body.castShadow = this.highQuality;
+    const face = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.tex.soulFaces.fierce, transparent: true, depthWrite: false })
+    );
+    face.position.set(0, 0.12, s.radius * 0.9);
+    face.scale.setScalar(s.radius * 1.35);
+    const earL = new THREE.Mesh(
+      new THREE.ConeGeometry(0.18, 0.45, 6),
+      new THREE.MeshToonMaterial({ color: 0xfbbf24, gradientMap: this.tex.toonGradient })
+    );
+    earL.position.set(-0.36, 0.56, 0);
+    earL.rotation.z = 0.35;
+    const earR = earL.clone();
+    earR.position.x = 0.36;
+    earR.rotation.z = -0.35;
+    grp.add(body, face, earL, earR);
+    return grp;
+  }
+
+  private createProjectileMesh(kind: string, radius: number, color: number, cracked = false): THREE.Object3D {
+    if (kind === 'bowling_ball' || kind === 'bowling_curve' || kind === 'bowling_giant') {
+      const grp = new THREE.Group();
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 16, 12),
+        new THREE.MeshToonMaterial({
+          color,
+          emissive: kind === 'bowling_giant' ? 0xfacc15 : 0xf97316,
+          emissiveIntensity: kind === 'bowling_giant' ? 0.55 : 0.32,
+          gradientMap: this.tex.toonGradient,
+        })
+      );
+      const stripe = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * 0.98, Math.max(0.05, radius * 0.1), 8, 16),
+        new THREE.MeshBasicMaterial({ color: kind === 'bowling_curve' ? 0xfacc15 : 0x18181b })
+      );
+      stripe.rotation.x = Math.PI / 2;
+      grp.add(sphere, stripe);
+      return grp;
+    }
+    if (kind === 'music_note') {
+      const grp = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color });
+      const head = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.65, 10, 8), mat);
+      const stem = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.22, radius * 1.75, radius * 0.22), mat);
+      stem.position.set(radius * 0.42, radius * 0.72, 0);
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.75, radius * 0.32, radius * 0.18), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+      flag.position.set(radius * 0.72, radius * 1.42, 0);
+      grp.add(head, stem, flag);
+      return grp;
+    }
+    if (kind === 'const_turret_shot') {
+      return new THREE.Mesh(
+        new THREE.BoxGeometry(radius * 1.35, radius * 1.35, radius * 1.35),
+        new THREE.MeshToonMaterial({ color: 0xfacc15, emissive: 0xf97316, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient })
+      );
+    }
+    if (kind === 'car' && this.propTemplates.car) {
+      const grp = new THREE.Group();
+      const inst = this.propTemplates.car.clone(true);
+      inst.position.y = -0.3;
+      // Red unparryable warning ring around speeding car
+      const warn = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 1.15, radius * 1.38, 24),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+      );
+      warn.rotation.x = -Math.PI / 2;
+      warn.position.y = -0.82;
+      grp.add(inst, warn);
+      return grp;
+    }
+    if (kind === 'giant_train' && this.propTemplates.train_giant) {
+      const grp = new THREE.Group();
+      const inst = this.propTemplates.train_giant.clone(true);
+      inst.position.y = -0.8;
+      // Red unparryable warning aura for giant express train
+      const warn = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 1.05, radius * 1.28, 28),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+      );
+      warn.rotation.x = -Math.PI / 2;
+      warn.position.y = -0.95;
+      grp.add(inst, warn);
+      return grp;
+    }
+    if (kind === 'water_wave') {
+      const grp = new THREE.Group();
+      const wave = new THREE.Mesh(
+        new THREE.PlaneGeometry(radius * 2.4, radius * 1.35),
+        new THREE.MeshBasicMaterial({
+          map: this.tex.vfxSlash,
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.94,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      wave.rotation.x = -Math.PI / 2;
+      grp.add(wave);
+      return grp;
+    }
+    if ((kind === 'train_mini' || kind === 'train_express') && this.weaponTemplates.railway) {
+      const inst = this.weaponTemplates.railway.clone(true);
+      inst.scale.setScalar(kind === 'train_express' ? 2.4 : 1.35);
+      const rel = inst.getObjectByName('ReleaseGroup');
+      if (rel) rel.visible = true;
+      return inst;
+    }
+    if (kind === 'ink') {
+      const grp = new THREE.Group();
+      const drop = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(radius, 1),
+        new THREE.MeshToonMaterial({
+          color,
+          emissive: color,
+          emissiveIntensity: 0.55,
+          gradientMap: this.tex.toonGradient,
+        })
+      );
+      const splash = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.tex.vfxInkSplash,
+          color,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      splash.scale.setScalar(radius * 3.0);
+      grp.add(drop, splash);
+      return grp;
+    }
+    if (kind === 'unknown_beam') {
+      // UNKNOWN Skill 1: Unstable crimson-black overwritten piercing beam
+      const grp = new THREE.Group();
+      const core = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.45, radius * 0.45, radius * 4.4, 8),
+        new THREE.MeshBasicMaterial({ color: 0x1c060c })
+      );
+      core.rotation.x = Math.PI / 2;
+      const aura = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.88, radius * 0.88, radius * 4.8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending })
+      );
+      aura.rotation.x = Math.PI / 2;
+      const wire = new THREE.Mesh(
+        new THREE.OctahedronGeometry(radius * 1.1, 0),
+        new THREE.MeshBasicMaterial({ color: 0xff1f42, wireframe: true })
+      );
+      grp.add(core, aura, wire);
+      return grp;
+    }
+    if (kind === 'null_shot') {
+      // NULL SHOT: Pure white geometric fantasy bolt (with dark crack wireframe if fatigued!)
+      const grp = new THREE.Group();
+      const bolt = new THREE.Mesh(
+        new THREE.ConeGeometry(radius * 0.75, radius * 3.4, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      bolt.rotation.x = Math.PI / 2;
+      grp.add(bolt);
+      if (cracked) {
+        const crack = new THREE.Mesh(
+          new THREE.ConeGeometry(radius * 0.88, radius * 3.6, 6),
+          new THREE.MeshBasicMaterial({ color: 0x0f172a, wireframe: true })
+        );
+        crack.rotation.x = Math.PI / 2;
+        grp.add(crack);
+      }
+      return grp;
+    }
+    if (kind === 'prism_beam') {
+      // MIRROR: Reflective silver-white & cyan straight light beam
+      const grp = new THREE.Group();
+      const beam = new THREE.Mesh(
+        new THREE.BoxGeometry(radius * 0.55, radius * 0.55, radius * 4.6),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+      );
+      const shard = new THREE.Mesh(
+        new THREE.OctahedronGeometry(radius * 1.05, 0),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88 })
+      );
+      grp.add(beam, shard);
+      return grp;
+    }
+    if (kind === 'code_shot' || kind === 'code_pierce' || kind === 'code_mini') {
+      // NORMAL PROGRAMMER: Code/Symbol projectile (3rd shot is elongated piercing cyan/lime bolt!)
+      const grp = new THREE.Group();
+      const isPierce = kind === 'code_pierce';
+      const core = new THREE.Mesh(
+        new THREE.BoxGeometry(radius * (isPierce ? 0.9 : 1.0), radius * (isPierce ? 0.9 : 1.0), radius * (isPierce ? 3.8 : 1.8)),
+        new THREE.MeshBasicMaterial({ color })
+      );
+      const wire = new THREE.Mesh(
+        new THREE.BoxGeometry(radius * (isPierce ? 1.25 : 1.35), radius * (isPierce ? 1.25 : 1.35), radius * (isPierce ? 4.1 : 2.1)),
+        new THREE.MeshBasicMaterial({ color: isPierce ? 0xa3e635 : 0x38bdf8, wireframe: true })
+      );
+      const glyph = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.tex.vfxDigitalNoise,
+          color: isPierce ? 0x38bdf8 : 0xa3e635,
+          transparent: true,
+          opacity: 0.9,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      glyph.scale.setScalar(radius * (isPierce ? 3.4 : 2.5));
+      grp.add(core, wire, glyph);
+      return grp;
+    }
+    if (kind === 'cut_ground' || kind === 'cut_rock') {
+      // EDITOR Skill 1: Cut terrain slab or giant cut rock with glowing video-clip frame
+      const grp = new THREE.Group();
+      const isRock = kind === 'cut_rock';
+      const slab = new THREE.Mesh(
+        isRock ? new THREE.DodecahedronGeometry(radius * 0.95, 0) : new THREE.BoxGeometry(radius * 2.2, 0.35, radius * 1.5),
+        new THREE.MeshToonMaterial({
+          map: isRock ? this.tex.concreteWall : this.tex.asphalt,
+          color: isRock ? 0x94a3b8 : 0x64748b,
+          emissive: 0xa855f7,
+          emissiveIntensity: 0.35,
+          gradientMap: this.tex.toonGradient,
+        })
+      );
+      const frame = new THREE.LineSegments(
+        new THREE.EdgesGeometry(isRock ? new THREE.BoxGeometry(radius * 1.9, radius * 1.9, radius * 1.9) : new THREE.BoxGeometry(radius * 2.3, 0.44, radius * 1.6)),
+        new THREE.LineBasicMaterial({ color: isRock ? 0xf43f5e : 0xc084fc })
+      );
+      grp.add(slab, frame);
+      return grp;
+    }
+    if (kind === 'like_homing') {
+      // EDITOR Ult: Glowing crimson/pink Like orb projectile
+      const grp = new THREE.Group();
+      const core = new THREE.Mesh(
+        new THREE.OctahedronGeometry(radius * 1.15, 0),
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+      );
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * 1.3, 0.06, 6, 14),
+        new THREE.MeshBasicMaterial({ color: 0xfda4af })
+      );
+      grp.add(core, ring);
+      return grp;
+    }
+    if (kind === 'comment_pierce') {
+      // EDITOR Ult: Piercing white/purple speech-bubble comment bar
+      const grp = new THREE.Group();
+      const bubble = new THREE.Mesh(
+        new THREE.BoxGeometry(radius * 1.4, radius * 0.85, radius * 3.2),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+      );
+      const border = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(radius * 1.5, radius * 0.95, radius * 3.3)),
+        new THREE.LineBasicMaterial({ color: 0xa855f7 })
+      );
+      grp.add(bubble, border);
+      return grp;
+    }
+    if (kind === 'cat_feint') {
+      // CATTIA Skill 1: Glowing translucent cat phantom dashing forward
+      const grp = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.85 });
+      const earMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.92 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.85, 10, 8), mat);
+      body.scale.set(0.9, 0.8, 1.45);
+      const earL = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.28, radius * 0.55, 4), earMat);
+      earL.position.set(-radius * 0.35, radius * 0.72, radius * 0.35);
+      const earR = earL.clone();
+      earR.position.x = radius * 0.35;
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, radius * 1.6, 6), earMat);
+      tail.position.set(0, radius * 0.35, -radius * 1.15);
+      tail.rotation.x = -0.7;
+      grp.add(body, earL, earR, tail);
+      return grp;
+    }
+    if (kind === 'cat_claw_wave') {
+      // CATTIA: Triple pale-blue/cream crescent cat-claw slash wave
+      const grp = new THREE.Group();
+      const cMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
+      for (const ox of [-0.36, 0, 0.36]) {
+        const claw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, radius * 2.2), cMat);
+        claw.position.set(ox, 0, 0);
+        grp.add(claw);
+      }
+      return grp;
+    }
+    // Digital pixel shot (Phone)
+    const grp = new THREE.Group();
+    const core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(radius * 1.1, 0),
+      new THREE.MeshBasicMaterial({ color })
+    );
+    const halo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.tex.vfxDigitalNoise,
+        color: 0xa3e635,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    halo.scale.setScalar(radius * 2.8);
+    grp.add(core, halo);
+    return grp;
+  }
+
+  private createZoneMesh(z: ZoneEntity): THREE.Group {
+    const { kind, radius, color } = z;
+    const grp = new THREE.Group();
+    if (kind === 'anim_world') {
+      // ANIMATION Release 「アニメの世界」: yellow/black hand-drawn manga border & speedline ring
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0xfefce8, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.9, radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.04;
+      grp.add(floor, ring);
+      return grp;
+    }
+    if (kind === 'anim_sfx_word') {
+      // Materialized comic sound-effect attack (「ドン！」「バキッ！」) burst ring
+      const burst = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.4, radius, 12),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      burst.rotation.x = -Math.PI / 2;
+      burst.position.y = 0.25;
+      grp.add(burst);
+      return grp;
+    }
+    if (kind === 'music_climax_ring') {
+      // MUSICIAN Ult CLIMAX telegraph ring
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.82, radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.06;
+      grp.add(ring);
+      return grp;
+    }
+    if (kind === 'music_stage') {
+      // MUSICIAN Release 「LIVE STAGE」: glowing stage floor, equalizer ring, and 4 corner speakers
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.9, radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.04;
+      grp.add(floor, ring);
+      const spkMat = new THREE.MeshToonMaterial({ color: 0x1e1b4b, emissive: 0x22d3ee, emissiveIntensity: 0.4, gradientMap: this.tex.toonGradient });
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        const spk = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.8, 0.7), spkMat);
+        spk.position.set(Math.cos(a) * (radius * 0.82), 0.9, Math.sin(a) * (radius * 0.82));
+        spk.lookAt(0, 0.9, 0);
+        grp.add(spk);
+      }
+      return grp;
+    }
+    if (kind === 'const_shelter') {
+      // CONSTRUCTION Skill 2 「防御シェルター」: orange/yellow protective block dome
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, wireframe: true, transparent: true, opacity: 0.55, depthWrite: false })
+      );
+      grp.add(floor, dome);
+      return grp;
+    }
+    if (kind === 'bowler_my_lane') {
+      // BOWLER Release 「マイレーン — MY LANE」: 6m neon bowling alley with glowing bumper ring & neon lane boards
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0x2e1012, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const bumper = new THREE.Mesh(
+        new THREE.TorusGeometry(radius, 0.18, 10, 40),
+        new THREE.MeshBasicMaterial({ color: 0xf97316 })
+      );
+      bumper.rotation.x = Math.PI / 2;
+      bumper.position.y = 0.25;
+      const laneBoard = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.2, radius * 1.85),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
+      );
+      laneBoard.rotation.x = -Math.PI / 2;
+      laneBoard.position.y = 0.03;
+      const neonRim = new THREE.Mesh(
+        new THREE.RingGeometry(radius - 0.25, radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      neonRim.rotation.x = -Math.PI / 2;
+      neonRim.position.y = 0.05;
+      grp.add(floor, bumper, laneBoard, neonRim);
+      return grp;
+    }
+    if (kind === 'bowler_ult_lane') {
+      // BOWLER Ult 「PERFECT GAME 300」: glowing warning bowling lane telegraph
+      const laneW = z.width ?? 2.2;
+      const laneD = z.depth ?? 22.0;
+      const lane = new THREE.Mesh(
+        new THREE.PlaneGeometry(laneW, laneD),
+        new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      lane.rotation.x = -Math.PI / 2;
+      lane.position.z = laneD * 0.42;
+      const edgeL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, laneD), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      edgeL.position.set(-laneW * 0.5, 0.08, laneD * 0.42);
+      const edgeR = edgeL.clone();
+      edgeR.position.x = laneW * 0.5;
+      grp.add(lane, edgeL, edgeR);
+      return grp;
+    }
+    if (kind === 'chronos_time_stop') {
+      // CHRONOS Skill 1 「時間停止 — TIME STOP」: 3.5m glowing golden clock-face freeze zone
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0x14532d, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius - 0.22, radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.04;
+      ring.name = 'DomainBorder';
+      // 12 Roman-style hour ticks around the clock face
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6;
+        const tick = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.42), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        tick.position.set(Math.sin(a) * (radius - 0.45), 0.05, Math.cos(a) * (radius - 0.45));
+        tick.rotation.y = a;
+        grp.add(tick);
+      }
+      grp.add(floor, ring);
+      return grp;
+    }
+    if (kind === 'chronos_clock_break') {
+      // CHRONOS Ult 「時間崩壊 — CLOCK BREAK」: 6m giant golden clock face with 3 independently rotating 3D hands!
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 40),
+        new THREE.MeshBasicMaterial({ color: 0x0f291e, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(radius - 0.3, radius, 40),
+        new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.04;
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6;
+        const tick = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.65), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+        tick.position.set(Math.sin(a) * (radius - 0.65), 0.06, Math.cos(a) * (radius - 0.65));
+        tick.rotation.y = a;
+        grp.add(tick);
+      }
+      const makeHand = (name: string, len: number, width: number, col: number, yOff: number): THREE.Group => {
+        const pivot = new THREE.Group();
+        pivot.name = name;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, width), new THREE.MeshBasicMaterial({ color: col }));
+        blade.position.set(len * 0.5, yOff, 0);
+        pivot.add(blade);
+        return pivot;
+      };
+      const hourHand = makeHand('ClockHourHand', 4.5, 0.55, 0xeab308, 0.22);
+      const minuteHand = makeHand('ClockMinuteHand', 5.5, 0.36, 0xfef08a, 0.34);
+      const secondHand = makeHand('ClockSecondHand', 6.0, 0.18, 0x22c55e, 0.44);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.52, 16), new THREE.MeshBasicMaterial({ color: 0xeab308 }));
+      hub.position.y = 0.28;
+      grp.add(floor, rim, hourHand, minuteHand, secondHand, hub);
+      return grp;
+    }
+    if (kind === 'chronos_time_dominion') {
+      // CHRONOS Release 「時の支配 — TIME DOMINION」: 5m clockwork interior with counter-rotating golden gears
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0x14532d, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const outer = new THREE.Mesh(
+        new THREE.RingGeometry(radius - 0.25, radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      outer.rotation.x = -Math.PI / 2;
+      outer.position.y = 0.04;
+      outer.name = 'DominionGearOuter';
+      const inner = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.48, radius * 0.58, 12),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.y = 0.06;
+      inner.name = 'DominionGearInner';
+      grp.add(floor, outer, inner);
+      return grp;
+    }
+    if (kind === 'chronos_midnight_bell') {
+      // CHRONOS Passive 「12時の鐘 — MIDNIGHT BELL」: expanding golden shockwave ring
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.75, radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.1;
+      grp.add(ring);
+      return grp;
+    }
+    if (kind === 'cattia_purr_zone') {
+      // CATTIA Skill 2: 「ごろごろタイム — PURR TIME」 3.5m soft warm cream & pale-blue comfort dome
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 32),
+        new THREE.MeshBasicMaterial({
+          color: 0xfef3c7,
+          transparent: true,
+          opacity: 0.28,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.88, radius, 32),
+        new THREE.MeshBasicMaterial({
+          color: 0x93c5fd,
+          transparent: true,
+          opacity: 0.78,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.03;
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.45),
+        new THREE.MeshBasicMaterial({
+          color: 0xe0f2fe,
+          transparent: true,
+          opacity: 0.14,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      grp.add(floor, ring, dome);
+      return grp;
+    }
+    if (kind === 'cattia_second_cat') {
+      // CATTIA Release: 「第二の飼いねこ — SECOND CAT」 5m cozy cat sanctuary with paw-print floor, cushions, yarn balls, golden bell & cat tower!
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 36),
+        new THREE.MeshBasicMaterial({
+          color: 0x93c5fd,
+          transparent: true,
+          opacity: 0.26,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const border = new THREE.Mesh(
+        new THREE.PlaneGeometry(radius * 2.08, radius * 2.08),
+        new THREE.MeshBasicMaterial({
+          map: this.tex.vfxMagicCircle,
+          color: 0xfef3c7,
+          transparent: true,
+          opacity: 0.82,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      border.name = 'DomainBorder';
+      border.rotation.x = -Math.PI / 2;
+      border.position.y = 0.04;
+
+      // Paw-print floor motif in center
+      const pawMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+      const mainPad = new THREE.Mesh(new THREE.CircleGeometry(1.1, 18), pawMat);
+      mainPad.rotation.x = -Math.PI / 2;
+      mainPad.position.set(0, 0.03, 0.35);
+      grp.add(mainPad);
+      for (const [px, pz] of [[-1.1, -0.75], [-0.4, -1.25], [0.4, -1.25], [1.1, -0.75]]) {
+        const toe = new THREE.Mesh(new THREE.CircleGeometry(0.42, 14), pawMat);
+        toe.rotation.x = -Math.PI / 2;
+        toe.position.set(px, 0.03, pz);
+        grp.add(toe);
+      }
+
+      // Cozy cushions, yarn balls, golden bell & multi-tier cat tower along perimeter (non-blocking visual props!)
+      const creamToon = new THREE.MeshToonMaterial({ color: 0xfef3c7, gradientMap: this.tex.toonGradient });
+      const blueToon = new THREE.MeshToonMaterial({ color: 0x93c5fd, gradientMap: this.tex.toonGradient });
+      const whiteToon = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: this.tex.toonGradient });
+      const goldToon = new THREE.MeshToonMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient });
+
+      // Cushion 1 & 2
+      const cush1 = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.82, 0.28, 16), creamToon);
+      cush1.position.set(-2.9, 0.14, 1.8);
+      const cush2 = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 0.24, 16), blueToon);
+      cush2.position.set(2.8, 0.12, 1.9);
+
+      // Yarn balls & golden bell
+      const yarn1 = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), blueToon);
+      yarn1.position.set(-2.2, 0.36, -2.5);
+      const yarn2 = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), creamToon);
+      yarn2.position.set(-1.5, 0.28, -2.8);
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), goldToon);
+      bell.position.set(2.4, 0.32, -2.6);
+
+      // Multi-tier Cat Tower
+      const towerBase = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.16, 1.4), creamToon);
+      towerBase.position.set(3.2, 0.08, -1.6);
+      const post1 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.65, 10), whiteToon);
+      post1.position.set(3.2, 0.9, -1.6);
+      const perch1 = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.14, 14), blueToon);
+      perch1.position.set(3.2, 1.72, -1.6);
+      const post2 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.95, 10), whiteToon);
+      post2.position.set(3.45, 2.2, -1.45);
+      const perch2 = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.14, 14), creamToon);
+      perch2.position.set(3.45, 2.7, -1.45);
+
+      grp.add(floor, border, cush1, cush2, yarn1, yarn2, bell, towerBase, post1, perch1, post2, perch2);
+      return grp;
+    }
+    if (kind === 'editor_cut_zone') {
+      // EDITOR Skill 1: Rectangular video-clip cut frame showing temporary cut terrain/wall passage
+      const w = z.width ?? 3.4;
+      const d = z.depth ?? 5.0;
+      const fill = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, d),
+        new THREE.MeshBasicMaterial({
+          color: 0x0f172a,
+          transparent: true,
+          opacity: 0.48,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      fill.rotation.x = -Math.PI / 2;
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.25, d)),
+        new THREE.LineBasicMaterial({ color: z.phase > 0 ? 0xf43f5e : 0xa855f7 })
+      );
+      edges.position.y = 0.14;
+      // Corner cut markers
+      const mMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+      for (const [cx, cz] of [[-w * 0.5, -d * 0.5], [w * 0.5, -d * 0.5], [-w * 0.5, d * 0.5], [w * 0.5, d * 0.5]]) {
+        const mk = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.45, 0.22), mMat);
+        mk.position.set(cx, 0.24, cz);
+        grp.add(mk);
+      }
+      grp.add(fill, edges);
+      return grp;
+    }
+
+    if (kind === 'editor_studio') {
+      // EDITOR Release: 「編集部屋 — MY STUDIO」 5m cozy purple & warm amber editing room with desk, dual monitors, chair, ring light, speakers
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 36),
+        new THREE.MeshBasicMaterial({
+          color: 0x2e1065,
+          transparent: true,
+          opacity: 0.48,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const warmRug = new THREE.Mesh(
+        new THREE.CircleGeometry(radius * 0.65, 28),
+        new THREE.MeshBasicMaterial({
+          color: 0xf59e0b,
+          transparent: true,
+          opacity: 0.18,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      warmRug.rotation.x = -Math.PI / 2;
+      warmRug.position.y = 0.02;
+      const border = new THREE.Mesh(
+        new THREE.PlaneGeometry(radius * 2.08, radius * 2.08),
+        new THREE.MeshBasicMaterial({
+          map: this.tex.vfxMagicCircle,
+          color: 0xa855f7,
+          transparent: true,
+          opacity: 0.85,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      border.name = 'DomainBorder';
+      border.rotation.x = -Math.PI / 2;
+      border.position.y = 0.04;
+
+      // Stylized 3D editing desk + dual monitors + gaming chair + ring light + speakers (non-blocking visual props!)
+      const deskMat = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: this.tex.toonGradient });
+      const deskTop = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 1.0), deskMat);
+      deskTop.position.set(0, 0.95, -3.1);
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.95, 0.85), deskMat);
+      legL.position.set(-1.05, 0.47, -3.1);
+      const legR = legL.clone();
+      legR.position.x = 1.05;
+      const mon1 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.56, 0.06),
+        new THREE.MeshBasicMaterial({ color: 0xc084fc })
+      );
+      mon1.position.set(-0.52, 1.38, -3.25);
+      mon1.rotation.y = 0.15;
+      const mon2 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.56, 0.06),
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+      );
+      mon2.position.set(0.52, 1.38, -3.25);
+      mon2.rotation.y = -0.15;
+      // Speakers
+      const spkMat = new THREE.MeshToonMaterial({ color: 0x0f172a, emissive: 0xa855f7, emissiveIntensity: 0.5, gradientMap: this.tex.toonGradient });
+      const spkL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.52, 0.3), spkMat);
+      spkL.position.set(-1.45, 1.25, -3.1);
+      const spkR = spkL.clone();
+      spkR.position.x = 1.45;
+      // Gaming chair
+      const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.68), deskMat);
+      chairSeat.position.set(0, 0.55, -2.05);
+      const chairBack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.68, 0.95, 0.14),
+        new THREE.MeshToonMaterial({ color: 0xf43f5e, gradientMap: this.tex.toonGradient })
+      );
+      chairBack.position.set(0, 1.08, -1.75);
+      // Warm Ring Light on stand
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 2.2, 8), deskMat);
+      stand.position.set(2.3, 1.1, -2.2);
+      const ringLight = new THREE.Mesh(
+        new THREE.TorusGeometry(0.36, 0.055, 8, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      ringLight.position.set(2.3, 2.35, -2.2);
+      ringLight.rotation.y = -0.5;
+
+      grp.add(floor, warmRug, border, deskTop, legL, legR, mon1, mon2, spkL, spkR, chairSeat, chairBack, stand, ringLight);
+      return grp;
+    }
+
+    if (kind === 'editor_dropped_glasses') {
+      // EDITOR Passive: Dropped glasses on ground with pulsing beacon ring
+      const border = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.72, radius, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0xf43f5e,
+          transparent: true,
+          opacity: 0.9,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      border.name = 'DomainBorder';
+      border.rotation.x = -Math.PI / 2;
+      const gMesh = (this.weaponTemplates.glasses ? this.weaponTemplates.glasses.clone(true) : this.buildProceduralWeapon('glasses'));
+      gMesh.name = 'DroppedGlassesMesh';
+      gMesh.scale.setScalar(1.35);
+      gMesh.position.y = 0.55;
+      grp.add(border, gMesh);
+      return grp;
+    }
+
+    if (kind === 'road_line') {
+      const road = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, radius * 2),
+        new THREE.MeshBasicMaterial({
+          map: this.tex.domainStop,
+          transparent: true,
+          opacity: 0.78,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      road.rotation.x = -Math.PI / 2;
+      grp.add(road);
+      return grp;
+    }
+
+    if (kind === 'paint_puddle') {
+      const puddle = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 24),
+        new THREE.MeshBasicMaterial({
+          map: this.tex.vfxInkSplash,
+          color,
+          transparent: true,
+          opacity: 0.78,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      puddle.rotation.x = -Math.PI / 2;
+      grp.add(puddle);
+      return grp;
+    }
+
+    if (kind === 'dream_leak') {
+      // UNKNOWN Release: 4m crimson-black leaking soul zone
+      const darkDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 32),
+        new THREE.MeshBasicMaterial({
+          color: 0x1c060c,
+          transparent: true,
+          opacity: 0.52,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      darkDisc.rotation.x = -Math.PI / 2;
+      const border = new THREE.Mesh(
+        new THREE.PlaneGeometry(radius * 2.1, radius * 2.1),
+        new THREE.MeshBasicMaterial({
+          map: this.tex.vfxMagicCircle,
+          color: 0xdc2626,
+          transparent: true,
+          opacity: 0.92,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      border.name = 'DomainBorder';
+      border.rotation.x = -Math.PI / 2;
+      border.position.y = 0.04;
+      grp.add(darkDisc, border);
+      return grp;
+    }
+
+    if (kind === 'click_strike') {
+      // CLICK Normal Attack: Circular telegraph + giant 3D mouse cursor slamming down
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0x22d3ee,
+          transparent: true,
+          opacity: 0.34,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      disc.rotation.x = -Math.PI / 2;
+      const border = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.86, radius, 28),
+        new THREE.MeshBasicMaterial({
+          color: 0xa3e635,
+          transparent: true,
+          opacity: 0.95,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      border.name = 'DomainBorder';
+      border.rotation.x = -Math.PI / 2;
+      border.position.y = 0.03;
+
+      // Giant 3D cursor arrow hovering above the impact point
+      const cursor = new THREE.Group();
+      cursor.name = 'GiantCursor';
+      const tip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.42, 1.05, 4),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+      );
+      tip.rotation.x = Math.PI;
+      tip.position.y = 0.52;
+      const outline = new THREE.Mesh(
+        new THREE.ConeGeometry(0.48, 1.12, 4),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, wireframe: true })
+      );
+      outline.rotation.x = Math.PI;
+      outline.position.y = 0.52;
+      cursor.add(tip, outline);
+      cursor.position.y = 2.0;
+
+      grp.add(disc, border, cursor);
+      return grp;
+    }
+
+    if (kind === 'click_select') {
+      // CLICK Ult: Giant rectangular drag-selection marquee with forward displacement arrow
+      const w = z.width ?? 6.8;
+      const d = z.depth ?? 5.6;
+      const boxFill = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, d),
+        new THREE.MeshBasicMaterial({
+          color: 0x22d3ee,
+          transparent: true,
+          opacity: 0.28,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      boxFill.rotation.x = -Math.PI / 2;
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.06, d)),
+        new THREE.LineBasicMaterial({ color: 0xa3e635 })
+      );
+      edges.position.y = 0.06;
+      // Forward pull direction arrow
+      const arrow = new THREE.Mesh(
+        new THREE.ConeGeometry(0.55, 1.3, 4),
+        new THREE.MeshBasicMaterial({ color: 0xa3e635 })
+      );
+      arrow.rotation.x = Math.PI / 2;
+      arrow.position.set(0, 0.24, d * 0.5 + 0.85);
+      grp.add(boxFill, edges, arrow);
+      return grp;
+    }
+
+    if (kind === 'desktop_world') {
+      // CLICK Release: Glowing cyan/lime desktop grid circle
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 32),
+        new THREE.MeshBasicMaterial({
+          map: this.tex.domainGame,
+          color: 0x22d3ee,
+          transparent: true,
+          opacity: 0.36,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      disc.rotation.x = -Math.PI / 2;
+      const border = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.96, radius, 40),
+        new THREE.MeshBasicMaterial({
+          color: 0xa3e635,
+          transparent: true,
+          opacity: 0.85,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      border.name = 'DomainBorder';
+      border.rotation.x = -Math.PI / 2;
+      border.position.y = 0.04;
+      grp.add(disc, border);
+      return grp;
+    }
+
+    if (kind === 'bug_space') {
+      // NORMAL PROGRAMMER Skill 1: Abnormal game space (glitching lime/magenta circle + floating error windows!)
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 28),
+        new THREE.MeshBasicMaterial({
+          map: this.tex.vfxDigitalNoise,
+          color: z.chaosMode === 'CHAOS' ? 0xf43f5e : 0xa3e635,
+          transparent: true,
+          opacity: 0.44,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      disc.rotation.x = -Math.PI / 2;
+      const border = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.92, radius, 32),
+        new THREE.MeshBasicMaterial({
+          color: z.chaosMode === 'CHAOS' ? 0xef4444 : 0x38bdf8,
+          transparent: true,
+          opacity: 0.92,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      border.name = 'DomainBorder';
+      border.rotation.x = -Math.PI / 2;
+      border.position.y = 0.04;
+
+      const winGrp = new THREE.Group();
+      winGrp.name = 'BugWindows';
+      winGrp.position.y = 1.1;
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const panel = new THREE.Mesh(
+          new THREE.BoxGeometry(0.95, 0.58, 0.04),
+          new THREE.MeshBasicMaterial({
+            color: i % 2 === 0 ? 0xf43f5e : 0xa3e635,
+            transparent: true,
+            opacity: 0.72,
+            wireframe: i === 1,
+          })
+        );
+        panel.position.set(Math.cos(a) * (radius * 0.65), (i % 2) * 0.35, Math.sin(a) * (radius * 0.65));
+        panel.rotation.y = -a;
+        winGrp.add(panel);
+      }
+      grp.add(disc, border, winGrp);
+      return grp;
+    }
+
+    if (kind === 'prog_fall_telegraph') {
+      // GAME START Giant Falling Object: bright orange-red telegraph ring + descending pixel block!
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0xf97316,
+          transparent: true,
+          opacity: 0.34,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      disc.rotation.x = -Math.PI / 2;
+      const border = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.85, radius, 28),
+        new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          transparent: true,
+          opacity: 0.95,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      border.name = 'DomainBorder';
+      border.rotation.x = -Math.PI / 2;
+      border.position.y = 0.04;
+
+      const block = new THREE.Mesh(
+        new THREE.BoxGeometry(2.1, 2.1, 2.1),
+        new THREE.MeshToonMaterial({
+          map: this.tex.domainGame,
+          color: 0xf97316,
+          emissive: 0xef4444,
+          emissiveIntensity: 0.5,
+          gradientMap: this.tex.toonGradient,
+        })
+      );
+      block.name = 'FallingBlock';
+      block.position.y = 12.0;
+      grp.add(disc, border, block);
+      return grp;
+    }
+
+    if (kind === 'prog_minigame_aoe') {
+      // GAME START Mini-Game AoE warning ring
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 24),
+        new THREE.MeshBasicMaterial({
+          map: this.tex.domainGame,
+          color: 0xa3e635,
+          transparent: true,
+          opacity: 0.36,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      disc.rotation.x = -Math.PI / 2;
+      const border = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.88, radius, 28),
+        new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.95,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      border.name = 'DomainBorder';
+      border.rotation.x = -Math.PI / 2;
+      border.position.y = 0.04;
+      grp.add(disc, border);
+      return grp;
+    }
+
+    // Select dedicated Imaginary Domain ground texture
+    let domainTex = this.tex.domainDream;
+    if (kind === 'game_world' || kind === 'prog_game_world') domainTex = this.tex.domainGame;
+    else if (kind === 'paint_world') domainTex = this.tex.domainPaint;
+    else if (kind === 'stop_field' || kind === 'intersection') domainTex = this.tex.domainStop;
+    else if (kind === 'rain_storm') domainTex = this.tex.domainDream;
+
+    // Ground circle transforming urban asphalt into the Imaginary Domain
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(radius, 32),
+      new THREE.MeshBasicMaterial({
+        map: domainTex,
+        transparent: true,
+        opacity: 0.76,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    disc.rotation.x = -Math.PI / 2;
+
+    // Glowing Magic Circle Domain Boundary (visually separates normal city from Imaginary Domain)
+    const border = new THREE.Mesh(
+      new THREE.PlaneGeometry(radius * 2.08, radius * 2.08),
+      new THREE.MeshBasicMaterial({
+        map: this.tex.vfxMagicCircle,
+        color,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    border.name = 'DomainBorder';
+    border.rotation.x = -Math.PI / 2;
+    border.position.y = 0.04;
+
+    grp.add(disc, border);
+
+    if (kind === 'rain_storm') {
+      // Dream/Rain World floating storm cloud + glowing water ripple canopy
+      const cloud = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.72, radius * 0.85, 0.8, 16),
+        new THREE.MeshBasicMaterial({
+          map: this.tex.domainDream,
+          color: 0x60a5fa,
+          transparent: true,
+          opacity: 0.52,
+          depthWrite: false,
+        })
+      );
+      cloud.position.y = 6.2;
+      grp.add(cloud);
+    } else if (kind === 'intersection') {
+      // Crossroad glowing lanes
+      const b1 = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, radius * 2),
+        new THREE.MeshBasicMaterial({
+          map: this.tex.domainStop,
+          transparent: true,
+          opacity: 0.65,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      b1.rotation.x = -Math.PI / 2;
+      b1.position.y = 0.05;
+      const b2 = b1.clone();
+      b2.rotation.z = Math.PI / 2;
+      grp.add(b1, b2);
+    }
+    return grp;
+  }
+
+  private initParticlePool(): void {
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: this.tex.vfxSpark,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 1,
+        depthWrite: false,
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.visible = false;
+      this.scene.add(sprite);
+      this.particles.push({
+        sprite,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        rotSpeed: 0,
+        life: 0,
+        maxLife: 0.3,
+        scale: 0.4,
+        gravity: 18,
+      });
+    }
+  }
+
+  public getWeaponTemplate(id: WeaponId): THREE.Object3D | null {
+    return this.weaponTemplates[id] ?? null;
+  }
+
+  /** Build a full 3D DREAMER model with custom outfit, primary DREAM WEAPON, and floating Clone Soul for Character Select preview */
+  public createCharacterPreviewGroup(charId: CharacterId): THREE.Group {
+    const cDef = CHARACTERS[charId];
+    const wid = cDef.weapons[0];
+    const wDef = WEAPONS[wid];
+    const app = cDef.appearance;
+    const root = new THREE.Group();
+
+    const rig: FighterRig = {
+      pelvis: null,
+      torso: null,
+      head: null,
+      armL: null,
+      armR: null,
+      legL: null,
+      legR: null,
+    };
+
+    if (this.fighterTemplate) {
+      const clone = this.fighterTemplate.clone(true);
+      clone.scale.set(app.scaleX, app.scaleY, app.scaleZ);
+      clone.traverse((obj) => {
+        if (obj.name === 'Pelvis') rig.pelvis = obj;
+        else if (obj.name === 'TorsoPivot') rig.torso = obj;
+        else if (obj.name === 'HeadPivot') rig.head = obj;
+        else if (obj.name === 'ArmLPivot') rig.armL = obj;
+        else if (obj.name === 'ArmRPivot') rig.armR = obj;
+        else if (obj.name === 'LegLPivot') rig.legL = obj;
+        else if (obj.name === 'LegRPivot') rig.legR = obj;
+
+        if ((obj as THREE.Mesh).isMesh && !obj.userData.isOutline) {
+          const m = obj as THREE.Mesh;
+          const orig = m.material as THREE.MeshToonMaterial;
+          if (!orig) return;
+          const mat = orig.clone();
+          if (mat.name.includes('Coat')) {
+            mat.color.setHex(app.coatColor).lerp(new THREE.Color(0xffffff), 0.18);
+          } else if (mat.name.includes('Accent')) {
+            mat.color.setHex(app.accentColor);
+            mat.emissive.setHex(app.accentColor);
+            mat.emissiveIntensity = 1.05;
+          } else if (mat.name.includes('Hair')) {
+            mat.color.setHex(app.hairColor);
+          }
+          m.material = mat;
+        }
+      });
+      root.add(clone);
+      this.attachCharacterOutfit(rig, root, charId);
+    } else {
+      const fallback = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.42, 0.9, 6, 10),
+        new THREE.MeshToonMaterial({ color: app.coatColor, gradientMap: this.tex.toonGradient })
+      );
+      fallback.position.y = 0.9;
+      root.add(fallback);
+    }
+
+    // Equip primary DREAM WEAPON on right hand (or floating in front for NORMAL PROGRAMMER)
+    const weaponPivot = new THREE.Group();
+    if (charId === 'programmer') {
+      if (rig.armL) rig.armL.rotation.x = -0.82;
+      if (rig.armR) rig.armR.rotation.x = -0.82;
+      weaponPivot.position.set(0, 1.16, 0.72);
+      root.add(weaponPivot);
+    } else if (rig.armR) {
+      rig.armR.rotation.x = -0.35;
+      weaponPivot.position.set(0.08, -0.54, 0.14);
+      rig.armR.add(weaponPivot);
+    } else {
+      weaponPivot.position.set(0.54, 0.95, 0.28);
+      root.add(weaponPivot);
+    }
+    const wTmpl = this.weaponTemplates[wid];
+    if (wTmpl) {
+      const wClone = wTmpl.clone(true);
+      const rel = wClone.getObjectByName('ReleaseGroup');
+      if (rel) rel.visible = false;
+      wClone.scale.setScalar(wid === 'phone' ? 1.0 : wid === 'railway' ? 1.12 : wid === 'laptop' ? 1.05 : 0.96);
+      weaponPivot.add(wClone);
+    } else {
+      const proc = this.buildProceduralWeapon(wid);
+      const rel = proc.getObjectByName('ReleaseGroup');
+      if (rel) rel.visible = false;
+      weaponPivot.add(proc);
+    }
+
+    // Floating Clone Soul beside shoulder (omitted for NULL, crimson-black for UNKNOWN, cyan for PROGRAMMER)
+    if (charId !== 'null') {
+      const soulOrb = new THREE.Group();
+      soulOrb.name = 'PreviewSoulOrb';
+      const soulBody = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 12, 10),
+        new THREE.MeshBasicMaterial({
+          color: charId === 'unknown' ? 0x1c060c : charId === 'programmer' ? 0x38bdf8 : wDef.colorHex,
+          transparent: true,
+          opacity: charId === 'unknown' ? 0.9 : charId === 'programmer' ? 0.68 : 0.78,
+        })
+      );
+      const soulFace = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.tex.soulFaces[charId === 'unknown' ? 'fierce' : 'happy'],
+          transparent: true,
+          depthWrite: false,
+        })
+      );
+      soulFace.scale.setScalar(0.4);
+      soulFace.position.set(0, 0.02, 0.22);
+      const soulAcc = this.buildSoulAccessory(wid);
+      soulOrb.add(soulBody, soulFace, soulAcc);
+      soulOrb.position.set(-0.78, 1.75, 0.08);
+      root.add(soulOrb);
+    }
+
+    // Subtle pedestal magic circle ring
+    const ring = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.75, 1.75),
+      new THREE.MeshBasicMaterial({
+        map: this.tex.vfxMagicCircle,
+        color: cDef.colorHex,
+        transparent: true,
+        opacity: 0.7,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    ring.name = 'PreviewPedestal';
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    root.add(ring);
+
+    return root;
+  }
+
+  public dispose(): void {
+    window.removeEventListener('resize', this.resizeHandler);
+    this.renderer.dispose();
+  }
+}
+
+/**
+ * Lightweight rotating 3D preview renderer for the Character Select screen (DREAMER + DREAM WEAPON + Clone Soul).
+ */
+export class WeaponPreview3D {
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private holder = new THREE.Group();
+  private currentObj: THREE.Object3D | null = null;
+  private dragging = false;
+  private lastX = 0;
+  private rotY = 0.35;
+  private elapsed = 0;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.setSize(260, 170, false);
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(36, 260 / 170, 0.1, 30);
+    this.camera.position.set(0, 1.32, 3.95);
+    this.camera.lookAt(0, 1.05, 0);
+
+    this.scene.add(new THREE.HemisphereLight(0xe0e7ff, 0x312e81, 2.05));
+    const key = new THREE.DirectionalLight(0xffffff, 2.4);
+    key.position.set(3, 5, 4);
+    this.scene.add(key);
+    const rim = new THREE.DirectionalLight(0x818cf8, 1.1);
+    rim.position.set(-3, 3, -3);
+    this.scene.add(rim);
+    this.scene.add(this.holder);
+
+    canvas.addEventListener('pointerdown', (e) => {
+      this.dragging = true;
+      this.lastX = e.clientX;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!this.dragging) return;
+      this.rotY += (e.clientX - this.lastX) * 0.015;
+      this.lastX = e.clientX;
+    });
+    window.addEventListener('pointerup', () => {
+      this.dragging = false;
+    });
+  }
+
+  public setCharacterGroup(group: THREE.Object3D): void {
+    if (this.currentObj) {
+      this.holder.remove(this.currentObj);
+      this.currentObj = null;
+    }
+    this.currentObj = group;
+    this.holder.add(group);
+  }
+
+  public setWeapon(template: THREE.Object3D | null, colorHex: number): void {
+    if (this.currentObj) {
+      this.holder.remove(this.currentObj);
+      this.currentObj = null;
+    }
+    if (template) {
+      const clone = template.clone(true);
+      const rel = clone.getObjectByName('ReleaseGroup');
+      if (rel) rel.visible = false;
+      const box = new THREE.Box3().setFromObject(clone);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.1);
+      const scale = 1.65 / maxDim;
+      clone.scale.setScalar(scale);
+      clone.position.set(-center.x * scale, 1.0 - center.y * scale, -center.z * scale);
+      this.currentObj = clone;
+    } else {
+      this.currentObj = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.6, 0),
+        new THREE.MeshToonMaterial({ color: colorHex })
+      );
+      this.currentObj.position.y = 1.0;
+    }
+    this.holder.add(this.currentObj);
+  }
+
+  public render(dt: number): void {
+    this.elapsed += dt;
+    if (!this.dragging) this.rotY += dt * 0.65;
+    this.holder.rotation.y = this.rotY;
+    this.holder.rotation.x = 0;
+    if (this.currentObj) {
+      const orb = this.currentObj.getObjectByName('PreviewSoulOrb');
+      if (orb) orb.position.y = 1.75 + Math.sin(this.elapsed * 3.6) * 0.1;
+      const ped = this.currentObj.getObjectByName('PreviewPedestal');
+      if (ped) ped.rotation.z = this.elapsed * 0.6;
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+}

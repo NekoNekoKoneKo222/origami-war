@@ -1,23 +1,26 @@
 {
-  "name": "no-rules-athletic",
+  "name": "phantom-vessel",
   "version": "1.0.0",
-  "description": "NO RULES ― ルールのないアスレチック (Hidden Rule 2D Multiplayer Action Platformer)",
-  "type": "module",
-  "engines": {
-    "node": ">=20.0.0"
-  },
+  "private": true,
+  "description": "PHANTOM VESSEL \u2014 3D action battle web game",
   "scripts": {
-    "build:client": "esbuild src/main.ts --bundle --format=iife --sourcemap=inline --alias:phaser=./src/phaser-global.ts --outfile=dist/bundle.js",
-    "build:server-shared": "esbuild src/shared/serverEntry.ts --bundle --format=esm --platform=node --outfile=dist/server-shared.mjs",
-    "build": "npm run build:client && npm run build:server-shared",
-    "start": "node server/index.mjs"
+    "build": "node scripts/build.mjs && node server/rebuild-engine.cjs",
+    "typecheck": "tsc --noEmit",
+    "preview": "node pv-host.cjs",
+    "start": "node pv-host.cjs",
+    "verify": "node --check dist/bundle.js && node --check src/online.js && node --check server/online.cjs && node server/rebuild-engine.cjs"
   },
   "dependencies": {
-    "express": "^4.21.2",
-    "ws": "^8.18.0"
+    "eventemitter3": "^5.0.4"
   },
   "devDependencies": {
-    "esbuild": "^0.24.2",
-    "typescript": "^5.7.2"
-  }
+    "@types/three": "0.186.0",
+    "esbuild": "^0.28.2",
+    "three": "0.186.1",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module"
 }

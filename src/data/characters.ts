@@ -1,0 +1,1708 @@
+import { CharacterDef, CharacterId, WeaponId } from '../types';
+
+export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos'];
+
+export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
+  phone: 'rei',
+  umbrella: 'shigure',
+  stopsign: 'signal',
+  paintbrush: 'iroha',
+  railway: 'rail',
+  enigma: 'unknown',
+  eraser: 'null',
+  handmirror: 'mirror',
+  mouse: 'click',
+  laptop: 'programmer',
+  glasses: 'editor',
+  catheadband: 'cattia',
+  flipbook: 'animation',
+  headphones: 'musician',
+  blocks: 'construction',
+  bowling: 'bowler',
+  pocketwatch: 'chronos',
+};
+
+export const CHARACTERS: Record<CharacterId, CharacterDef> = {
+  rei: {
+    id: 'rei',
+    name: 'REI',
+    jpName: 'レイ',
+    codename: 'DREAMER-01',
+    role: '多機能・中距離アタッカー',
+    summary: 'クールで合理的な都市のゲーマー。デジタル弾・光剣・アイテム召喚を切り替え、隙のない中距離戦を組み立てる。',
+    personality: '冷静沈着で効率主義。無駄な動きを嫌うが、熱い読み合いでは内心楽しんでいる。',
+    affinityNote: 'ゲーム好きのクローン魂「ピコ」とはプレイスタイルの波長が抜群。クールなREIとハイテンションなピコの温度差が名コンビ。',
+    color: '#38bdf8',
+    colorHex: 0x38bdf8,
+    accentHex: 0x0ea5e9,
+    weapons: ['phone'],
+    passive: {
+      name: 'コンボクロック',
+      shortTag: '加速',
+      desc: 'スキル命中または敵KO時、空想力を12回復し3秒間移動速度が上昇する。',
+    },
+    normalDesc: 'デジタル弾を発射。空想解放時は3WAYデジタルバーストへ強化。',
+    chargeDesc: '貫通する3WAY強化デジタル弾（解放時は5WAY）を放つ。',
+    releaseDesc: 'ホログラム武装を展開し、通常弾3WAY化・光剣に斬撃波追加・アイテムボックス2個召喚。',
+    appearance: {
+      coatColor: 0x162038,
+      accentColor: 0x38bdf8,
+      secondaryColor: 0x0f172a,
+      hairColor: 0x1e293b,
+      scaleX: 1.0,
+      scaleY: 1.0,
+      scaleZ: 1.0,
+      outfitStyle: 'tech_hoodie',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「最小手数で終わらせる。準備はいいか、ピコ。」',
+          soulLine: '「おっ、RTAチャートで行く感じ？ノッてきたぜ！」',
+        },
+        {
+          dreamerLine: '「相手の動きはパターン化できる。焦るな。」',
+          soulLine: '「了解っ！でも隠しアイテム見つけたら寄り道させてな！」',
+        },
+        {
+          dreamerLine: '「スマホの充電は満タン。空想リンクも安定してる。」',
+          soulLine: '「よしっ、この街ステージ、俺たちでハイスコア更新だ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「戦闘ログ開始。最短ルートで制圧する。」',
+          soulLine: '「ロード完了！コンボ繋いでいこうぜ、REI！」',
+        },
+        {
+          dreamerLine: '「周囲の地形確認よし。行くぞ。」',
+          soulLine: '「開幕ダッシュ決めるぜ！俺の操作感、最高だろ？」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「計算通り。ここで切る。」',
+          soulLine: '「ゲームブレード召喚！ヒット確認ヨシ！」',
+        },
+        {
+          dreamerLine: '「リソース投下。拾えるうちに拾え。」',
+          soulLine: '「アイテムボックス出現！当たりを引けよ〜！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「リミッター解除。空想解放、起動。」',
+          soulLine: '「オーバークロック全開！3WAY弾幕ぶっ放すぜ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「空間を上書きする——GAME WORLD。」',
+          soulLine: '「ルールは俺たちが決める！ボーナスステージ開始だ！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「ターゲット撃破。次へ移る。」',
+          soulLine: '「ナイスKO！コンボクロック加速中だぜ！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「……読みを外したか。修正する。」',
+          soulLine: '「どんまいREI！5秒後にコンティニューだ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「再起動完了。敵の癖は把握した。」',
+          soulLine: '「リベンジマッチ開始！次はノーミスで行くぜ！」',
+        },
+      ],
+    },
+  },
+
+  shigure: {
+    id: 'shigure',
+    name: 'SHIGURE',
+    jpName: 'シグレ',
+    codename: 'DREAMER-02',
+    role: '防御・カウンターファイター',
+    summary: '落ち着いた雨好きの守護者。傘の反射防御と水流突進で敵の攻勢を受け流し、的確な反撃で戦線を支える。',
+    personality: '穏やかで思慮深く、仲間や街の静けさを守ることに誇りを持つ。雨音を聞くと集中力が高まる。',
+    affinityNote: '雨好きのクローン魂「アメ」とは言葉少なに分かり合える静かな信頼関係。二人が揃うと乾いた街にも雨の気配が満ちる。',
+    color: '#60a5fa',
+    colorHex: 0x60a5fa,
+    accentHex: 0x2563eb,
+    weapons: ['umbrella'],
+    passive: {
+      name: '雨宿りの返礼',
+      shortTag: '反撃回復',
+      desc: 'パリィまたは傘防御の成功時、HPを14回復し周囲へ小ダメージ＆ノックバックの水波紋を放つ。',
+    },
+    normalDesc: '傘による鋭い近接連撃。空想解放時は貫通する高圧水流の斬撃波を追加。',
+    chargeDesc: '周囲360度をなぎ払う大回転水流スラッシュ（解放時は水流波も発射）。',
+    releaseDesc: '雨雲と水流を纏い、通常攻撃に水流波追加・防御成功時に大衝撃波を発生。',
+    appearance: {
+      coatColor: 0x1c3152,
+      accentColor: 0x60a5fa,
+      secondaryColor: 0x334155,
+      hairColor: 0x94a3b8,
+      scaleX: 0.98,
+      scaleY: 1.04,
+      scaleZ: 0.98,
+      outfitStyle: 'rain_coat',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「雲行きが少し変わってきたね。……落ち着く匂いだ。」',
+          soulLine: '「ふふ、シグレと一緒だと、晴れの日でも雨音が聞こえるみたい。」',
+        },
+        {
+          dreamerLine: '「慌てて攻める必要はない。相手の勢いを返せばいい。」',
+          soulLine: '「うん。水たまりみたいに、静かに受け止めて跳ね返そう。」',
+        },
+        {
+          dreamerLine: '「傘の調子はどうだい、アメ。」',
+          soulLine: '「ばっちりだよ。いつでも開ける準備はできてる。」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「静かに始めよう。傘はもう開いている。」',
+          soulLine: '「雨が降れば、ここは私たちの領域だね。」',
+        },
+        {
+          dreamerLine: '「無理はしない。流れを読んで返すだけだ。」',
+          soulLine: '「うん、シグレの背中と正面、どっちも守るよ。」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「ここからは通さない。」',
+          soulLine: '「傘、全開！そのまま跳ね返してあげる。」',
+        },
+        {
+          dreamerLine: '「水流に乗る——一気に詰めるよ。」',
+          soulLine: '「しぶきを上げて、一気に駆け抜けよう！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「空想解放。……雨雲を呼ぶよ、アメ。」',
+          soulLine: '「静かな豪雨、みんなに見せてあげようね。」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「空を覆い、洗い流す——局地的な豪雨。」',
+          soulLine: '「傘のない人には、ちょっと冷たい雨になるよ。」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「良い流れだった。少し休むといい。」',
+          soulLine: '「きれいな反撃だったね、シグレ。」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「……傘が押し切られたか。見事だ。」',
+          soulLine: '「大丈夫、すぐ乾くよ。5秒後にまた開こうね。」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「雨足が戻ってきた。仕切り直そう。」',
+          soulLine: '「おかえりシグレ。次は全部、弾き返そう。」',
+        },
+      ],
+    },
+  },
+
+  signal: {
+    id: 'signal',
+    name: 'SIGNAL',
+    jpName: 'シグナル',
+    codename: 'DREAMER-03',
+    role: '妨害・エリアコントロール',
+    summary: '几帳面でルール重視の交通監視役。重い標識の一撃・一時停止スタン・空想車両の突進で戦場の流れを完全に制御する。',
+    personality: '実直で責任感が強く、街の秩序と安全確認を何より重んじる。違反行動を見ると黙っていられない。',
+    affinityNote: '交通標識好きのクローン魂「トマル」とは価値観が完全一致。二人で真面目に安全確認を始めてしまうこともしばしば。',
+    color: '#f43f5e',
+    colorHex: 0xf43f5e,
+    accentHex: 0xe11d48,
+    weapons: ['stopsign'],
+    passive: {
+      name: '安全規制プロトコル',
+      shortTag: '規制強化',
+      desc: '敵をスローまたはスタンにするたび、3.5秒間被ダメージを20%軽減しスキルCDを0.8秒短縮。',
+    },
+    normalDesc: '重い一時停止標識で敵を殴りつけ鈍足を付与。解放時は広範囲化＆一時停止領域を同時展開。',
+    chargeDesc: '周囲を吹き飛ばし強い鈍足を与える重撃スマッシュ。',
+    releaseDesc: '周囲に規制標識を展開し、通常・チャージの範囲拡大＆攻撃ごとに一時停止ゾーンを生成。',
+    appearance: {
+      coatColor: 0x3b1724,
+      accentColor: 0xf43f5e,
+      secondaryColor: 0xfacc15,
+      hairColor: 0x334155,
+      scaleX: 1.08,
+      scaleY: 1.04,
+      scaleZ: 1.08,
+      outfitStyle: 'traffic_vest',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「左右確認、標識の角度確認——異常なし。行くぞ、トマル。」',
+          soulLine: '「安全確認ヨシ！今日の交差点も完璧に規制してみせるぜ！」',
+        },
+        {
+          dreamerLine: '「無秩序な乱戦は危険だ。まずは速度を落とさせる。」',
+          soulLine: '「その通り！一時停止を守らない奴には厳正に対処だ！」',
+        },
+        {
+          dreamerLine: '「反射ベストの視認性も良好。秩序を保つのが私の務めだ。」',
+          soulLine: '「さすがシグナル！俺の魂も赤信号なみに燃えてきたぜ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「交通規制を開始する。違反者は停止せよ。」',
+          soulLine: '「止まれと言ったら止まるんだ！出撃だシグナル！」',
+        },
+        {
+          dreamerLine: '「交差点の安全は私が確保する。」',
+          soulLine: '「標識よし、信号よし！全力で取り締まるぜ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「そこ、一時停止だ。」',
+          soulLine: '「停止線オーバー確認！強制ストップ発動だ！」',
+        },
+        {
+          dreamerLine: '「臨時車線を展開。車両に注意しろ。」',
+          soulLine: '「空想車両、発進！横断歩道の飛び出し厳禁だぜ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「これより全区域、緊急交通規制モードへ移行する。」',
+          soulLine: '「空想解放！周囲の標識よ集え、完全封鎖だ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「全方向赤信号——巨大交差点、具現化！」',
+          soulLine: '「交通ルールの重み、しっかり味わってもらうぜ！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「違反行為を確認、制圧完了。」',
+          soulLine: '「違反切符、切らせてもらったぜ！完璧な取り締まりだ！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「くっ……死角の確認が甘かったか……！」',
+          soulLine: '「シグナル、無理すんな！5秒後に再配置して取り返すぜ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「パトロール再開。次は見落とさない。」',
+          soulLine: '「安全確認よし！今度こそ全員止めてみせる！」',
+        },
+      ],
+    },
+  },
+
+  iroha: {
+    id: 'iroha',
+    name: 'IROHA',
+    jpName: 'イロハ',
+    codename: 'DREAMER-04',
+    role: '創造・地形操作テクニシャン',
+    summary: '自由奔放なストリートペインター。実体化するペイント壁と追跡する空想生物を描き出し、戦場そのものをキャンバスへ変える。',
+    personality: '好奇心旺盛で直感派。退屈な灰色の景色を鮮やかな色で塗り替えるのが大好き。',
+    affinityNote: '絵を描くことが好きなクローン魂「パレット」とは感性が共鳴。二人で勝手に街の壁へ落書きを始めてSIGNALに怒られがち。',
+    color: '#c084fc',
+    colorHex: 0xc084fc,
+    accentHex: 0x9333ea,
+    weapons: ['paintbrush'],
+    passive: {
+      name: '彩りのアトリエ',
+      shortTag: '領域回復',
+      desc: '自身のペイント領域・ペイント壁・空想生物の近くにいる間、空想力自然回復が+55%上昇しHPも微回復。',
+    },
+    normalDesc: '鮮やかなインク弾を発射。空想解放時は着弾先付近に鈍足＆継続ダメージのペイント領域を生成。',
+    chargeDesc: '5色の拡散インクスプラッシュを放つ（解放時は大きなペイント領域を生成）。',
+    releaseDesc: '虹色のインスピレーションを展開し、攻撃でペイント領域生成・壁強化・空想生物を2体同時召喚。',
+    appearance: {
+      coatColor: 0x2e154c,
+      accentColor: 0xc084fc,
+      secondaryColor: 0xf472b6,
+      hairColor: 0x4c1d95,
+      scaleX: 0.94,
+      scaleY: 0.94,
+      scaleZ: 0.94,
+      outfitStyle: 'painter_smock',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「今日の交差点、ちょっとグレーすぎない？派手に塗っちゃおっか！」',
+          soulLine: '「賛成〜♪ まずは紫と水色でアクセント入れたいなっ。」',
+        },
+        {
+          dreamerLine: '「壁もモンスターも、描いたそばから動き出すのが最高だよね！」',
+          soulLine: '「イロハの筆さばき、ほんと自由で気持ちいいよ〜。」',
+        },
+        {
+          dreamerLine: '「パレット、絵の具の補充はオッケー？」',
+          soulLine: '「虹色フルセット準備完了！さあ、街ごとキャンバスにしちゃお！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「よーし、最高の一枚を描き上げるよっ！」',
+          soulLine: '「どんな色から始めよっか？わくわくするね♪」',
+        },
+        {
+          dreamerLine: '「さあて、退屈なアスファルトを塗り替えよう！」',
+          soulLine: '「イロハ、思いっきり描いちゃっていいからね！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「ここに壁を描いちゃおっと！」',
+          soulLine: '「ぷるんと実体化！いい感じの構図だね♪」',
+        },
+        {
+          dreamerLine: '「いけっ、ペイントちゃん！あの子を追いかけな！」',
+          soulLine: '「元気いっぱいに飛び出したよ〜！カラフルにドカンとね！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「ひらめき全開！空想解放、いっくよー！」',
+          soulLine: '「虹色のインスピレーション爆発っ！街じゅう塗っちゃお♪」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「世界を私の色で染めるよ——PAINT WORLD！」',
+          soulLine: '「真っ白なキャンバスなんていらない！全部アートにしちゃお！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「はい完成！色鮮やかにフィニッシュ！」',
+          soulLine: '「すっごくいい構図だったよ、イロハ♪」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「あーっ、せっかく描いたのにこぼれちゃった……！」',
+          soulLine: '「だいじょうぶ、上から塗り直せば傑作になるよ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「よし、第2稿スタート！もっと派手に行くよ！」',
+          soulLine: '「筆はもう洗ったよ〜！次のキャンバスへ行こう！」',
+        },
+      ],
+    },
+  },
+
+  rail: {
+    id: 'rail',
+    name: 'RAIL',
+    jpName: 'レイル',
+    codename: 'DREAMER-05',
+    role: '設置・高機動スカウト',
+    summary: '時刻表に厳しい鉄道マニアの青年。自ら線路を敷設して高速移動し、小型列車と超巨大特急で戦場を縦断する。',
+    personality: '時間厳守・秒単位で行動する生真面目な青年。列車の話になると早口で熱くなる一面も。',
+    affinityNote: '鉄道好きのクローン魂「ダイヤ」とは秒単位で息が合う。二人で「定刻通り」を連呼しながら戦場を爆走する。',
+    color: '#fbbf24',
+    colorHex: 0xfbbf24,
+    accentHex: 0xd97706,
+    weapons: ['railway'],
+    passive: {
+      name: '定刻オーバーラン',
+      shortTag: '定刻加速',
+      desc: '線路上またはダッシュ直後(2.2秒)は移動速度+15%＆次の通常攻撃が高速・高威力の強化弾になる。',
+    },
+    normalDesc: '小型列車を発射（線路上・パッシブ時は強化）。空想解放時は3両連結編成で連射。',
+    chargeDesc: '敵を貫通する高速エクスプレス列車を一直線に発射。',
+    releaseDesc: '全線電化＆連結モード起動。通常攻撃が3両連結列車になり、線路長とトレインライド速度が上昇。',
+    appearance: {
+      coatColor: 0x1e2238,
+      accentColor: 0xfbbf24,
+      secondaryColor: 0x78350f,
+      hairColor: 0x1e1b4b,
+      scaleX: 0.98,
+      scaleY: 1.02,
+      scaleZ: 0.98,
+      outfitStyle: 'conductor_jacket',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「出発まで残り3秒。遅延は一切認めないぞ、ダイヤ。」',
+          soulLine: '「了解！全車両点検完了、定刻通りに出発進行だ！」',
+        },
+        {
+          dreamerLine: '「線路さえ敷けば、この交差点の主導権はこちらのものだ。」',
+          soulLine: '「うおお、直通特急ルート開通だな！最高速で行こうぜレイル！」',
+        },
+        {
+          dreamerLine: '「懐中時計の誤差は0.0秒。完璧な運行計画だ。」',
+          soulLine: '「さすがレイル！俺のダイヤグラムも完璧に同期してるぜ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「定刻通り、発車する。遅れるなよ。」',
+          soulLine: '「出発進行！一番列車、ノンストップで駆け抜けるぜ！」',
+        },
+        {
+          dreamerLine: '「運行スケジュール開始。全線クリアだ。」',
+          soulLine: '「ダイヤ通りに片付けようぜ、レイル！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「ここに新設路線を敷く。」',
+          soulLine: '「線路敷設完了！加速区間に入るぞ！」',
+        },
+        {
+          dreamerLine: '「特急乗車。進路を空けろ！」',
+          soulLine: '「トレインライド発進！振り落とされるなよ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「全線電化・空想解放。特急連結モードへ切り替える。」',
+          soulLine: '「3両編成フルパワーだ！最高速でぶっちぎるぜ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「白線の内側へお下がりください——超巨大列車通過！」',
+          soulLine: '「超巨大特急、定刻通り通過しまーす！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「予定時刻通り。次の区間へ進む。」',
+          soulLine: '「定刻通りの勝利だ！次の停車駅はリスポーン地点だぜ！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「くっ……運行に乱れが生じた……！」',
+          soulLine: '「落ち着けレイル！5秒後に振替輸送で即復帰するぜ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「ダイヤ復旧。これより遅延を取り戻す。」',
+          soulLine: '「復帰完了！全力の回復運転、行くぞ！」',
+        },
+      ],
+    },
+  },
+
+  unknown: {
+    id: 'unknown',
+    name: 'UNKNOWN',
+    jpName: 'アンノウン',
+    codename: 'DREAMER-06',
+    role: '近接・妨害・形態変化',
+    summary: '普通の少年と、暴れることが大好きな実験体の魂が一つの身体に同居する不安定な特殊存在。状況に応じて魂の分離・支配・漏出を切り替えて戦う。',
+    personality: '少年は少し疲れた普通の少年で魂に出ていってほしいと願っているが、魂は破壊衝動のまま居座り続けている。',
+    affinityNote: '本来の空想武器の適合条件を満たしていない不適合ペア。少年自身の身体を器とし、青色の空想エネルギーと赤黒い魂エネルギーが常にせめぎ合う。',
+    color: '#3b82f6',
+    colorHex: 0x3b82f6,
+    accentHex: 0x991b1b,
+    weapons: ['enigma'],
+    passive: {
+      name: '不適合',
+      shortTag: '形態変化',
+      desc: 'NORMAL／SEPARATED／POSSESSED／DREAM LEAKの4状態を切り替えて戦う。強制退去と魂支配は同時発生せず、空想漏出は魂が身体にいる時のみ発動可能。KO時は全特殊状態を解除。',
+    },
+    normalDesc: '【抵抗】空想を使わない純粋な物理3連撃（右拳→左拳→強打＆ノックバック）。空想消費0・空想無効化の影響を受けない。魂支配時は巨大な空想の拳による連撃へ変化。',
+    chargeDesc: '【抵抗・強打】力を込めた物理強打（空想消費0）。魂支配時は巨大な空想の拳で広範囲を粉砕する。',
+    releaseDesc: '【空想漏出 — DREAM LEAK】半径4mに赤黒い空想領域を生成し、範囲内の敵の被ダメージ+20%＆移動速度-25%（最大12秒・初回15＆毎秒5消費・魂分離中は使用不可）。',
+    appearance: {
+      coatColor: 0x334155,
+      accentColor: 0x3b82f6,
+      secondaryColor: 0x1e293b,
+      hairColor: 0x1e293b,
+      scaleX: 0.96,
+      scaleY: 0.97,
+      scaleZ: 0.96,
+      outfitStyle: 'boy_hoodie',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「……頼むから、いい加減僕の身体から出ていってよ。」',
+          soulLine: '「やーだね！お前の身体、暴れるのにちょうどいいんだよ！」',
+        },
+        {
+          dreamerLine: '「また赤黒いのが漏れてる……普通に過ごしたいだけなのに。」',
+          soulLine: '「もっとだ！もっと破壊するんだ！じっとしてられるかよ！」',
+        },
+        {
+          dreamerLine: '「空想武器の適合条件も満たしてないのに、なんで戦う羽目に……」',
+          soulLine: '「細かいことはどうでもいい！目の前の奴らを全部ぶっ飛ばそうぜ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「はぁ……なるべく巻き込まれたくないんだけど……」',
+          soulLine: '「ヒャッハー！始まったな！もっとだ！もっと破壊するんだ！」',
+        },
+        {
+          dreamerLine: '「勝手に身体を動かさないでくれよ……」',
+          soulLine: '「うるせぇ！お前がビビってる間に俺が暴れてやるよ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「これくらいなら……」',
+          soulLine: '「そんな威力じゃ足りねぇよ！！」',
+        },
+        {
+          dreamerLine: '「やっと出ていった……」',
+          soulLine: '「ヒャッハー！！ 自由だぁ！！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「抑えられない……！」',
+          soulLine: '「もっとだ！もっと破壊するんだ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「っ……意識が……！」',
+          soulLine: '「お前は寝てろ。ここからは俺の時間だ！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「……やりすぎだよ、ほんとに。」',
+          soulLine: '「まだまだ足りねぇな！次だ次ぃ！！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うっ……だから無理だって言ったのに……」',
+          soulLine: '「チッ、調子に乗ったか……5秒後に倍返ししてやる！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「……また始まるのか。気が重いよ。」',
+          soulLine: '「待たせたな！こっからが本番だ、全部ぶっ壊すぞ！」',
+        },
+      ],
+    },
+  },
+
+  null: {
+    id: 'null',
+    name: 'NULL',
+    jpName: 'ヌル',
+    codename: 'DREAMER-07',
+    role: '純粋空想・多形態アタッカー',
+    summary: 'クローン魂を一切使わず、自分自身の純粋な空想だけで戦う孤高の使い手。剣・弾・拳・盾・翼を状況に応じて具現化するが、同じ空想を繰り返すと疲労する。',
+    personality: '合理的でマイペース。魂に頼る戦いを嫌い、飽きっぽく常に違う発想へ切り替えながら戦う。',
+    affinityNote: '空想武器・クローン魂は非所持。必要な瞬間にだけ純白の空想武装を生成する。疲労が溜まると生成物にひびが入る。',
+    color: '#e2e8f0',
+    colorHex: 0xe2e8f0,
+    accentHex: 0x94a3b8,
+    weapons: ['eraser'],
+    passive: {
+      name: '空想疲労',
+      shortTag: '疲労管理',
+      desc: 'BLADE／SHOT／FIST／SHIELD／WINGごとに独立した疲労を管理（100%→85%→65%→40%→20%）。未使用の能力は時間経過で回復（切り替え即回復は不可）。',
+    },
+    normalDesc: '【空想転換】FキーでBLADE(剣・近接扇形)→SHOT(弾・遠距離直線)→FIST(拳・短射程強打)を切替（CD1秒）。疲労で威力・射程が低下。',
+    chargeDesc: '選択中の空想形態に応じた強化攻撃を放つ（疲労の影響を受ける）。',
+    releaseDesc: '【空想転換（空想解放置換）】空想解放の代わりにBLADE→SHOT→FISTを切り替える（CD1秒）。未使用の空想を休ませて疲労を回復させる。',
+    appearance: {
+      coatColor: 0x0f172a,
+      accentColor: 0xf8fafc,
+      secondaryColor: 0xffffff,
+      hairColor: 0xe2e8f0,
+      scaleX: 0.96,
+      scaleY: 1.02,
+      scaleZ: 0.96,
+      outfitStyle: 'void_coat',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「空想するのに、魂なんて必要ない。」',
+          soulLine: '',
+        },
+        {
+          dreamerLine: '「同じことばっかり考えてられないんだよ。」',
+          soulLine: '',
+        },
+        {
+          dreamerLine: '「剣、弾、拳、盾、翼……必要な時に必要な形だけ出せばいい。」',
+          soulLine: '',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「空想するのに、魂なんて必要ない。一人で行く。」',
+          soulLine: '',
+        },
+        {
+          dreamerLine: '「同じことばっかり考えてられないんだよ。次々切り替える。」',
+          soulLine: '',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「正面に空想盾——防いで返す。」',
+          soulLine: '',
+        },
+        {
+          dreamerLine: '「空想翼、展開。障害物ごと越えていく。」',
+          soulLine: '',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「空想転換。同じ形は飽きた。」',
+          soulLine: '',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「全部まとめて具現化する——連続空想、IMAGINATION COMBO！」',
+          soulLine: '',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「魂がなくても、これで十分だ。」',
+          soulLine: '',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「……空想が摩耗したか。少し頭を休める。」',
+          soulLine: '',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「思考リセット完了。次は別の組み立てで行く。」',
+          soulLine: '',
+        },
+      ],
+    },
+  },
+
+  mirror: {
+    id: 'mirror',
+    name: 'MIRROR',
+    jpName: 'ミラー',
+    codename: 'DREAMER-08',
+    role: '鏡像・反射タクティシャン',
+    summary: '銀・白・黒の左右対称な装いで手鏡を操る戦術家。本体と同じ姿の鏡像を生成して通常攻撃を模倣・反射させ、瞬時の位置交換で敵を翻弄する。',
+    personality: '自信家で策略家。魂と完全に同じ思考回路を持ち、同じタイミングで同じことを言っては言い争う。',
+    affinityNote: '手鏡に宿る魂「カガミ」とは完全に同一人格。息が合いすぎて同時に同じ台詞を発しては「真似すんな！」とツッコみ合う。',
+    color: '#cbd5e1',
+    colorHex: 0xcbd5e1,
+    accentHex: 0x38bdf8,
+    weapons: ['handmirror'],
+    passive: {
+      name: '同一人格',
+      shortTag: '同期人格',
+      desc: '本人と魂が同じタイミングで同じ台詞を発することがある（直接的な攻撃力増加なし）。鏡像との連携と位置交換で戦場を支配する。',
+    },
+    normalDesc: '【反射光】手鏡から直線状の光線を発射。専用の鏡像で光線を反射できる（通常の壁では反射しない・反射上限あり）。',
+    chargeDesc: '【収束反射光】高出力の直線反射光線を放つ（鏡像で反射可能）。',
+    releaseDesc: '【多重反射】通常攻撃の光線が鏡像で多重反射し、鏡像が本人の通常攻撃を同期模倣する（再帰複製なし・最大12秒）。',
+    appearance: {
+      coatColor: 0x1e293b,
+      accentColor: 0xe2e8f0,
+      secondaryColor: 0xffffff,
+      hairColor: 0xf1f5f9,
+      scaleX: 0.96,
+      scaleY: 1.0,
+      scaleZ: 0.96,
+      outfitStyle: 'prism_cape',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「俺の作戦は完璧だ！」',
+          soulLine: '「俺の作戦は完璧だ！」 ……二人「真似すんな！」',
+        },
+        {
+          dreamerLine: '「左右対称こそ至高の美しさだろ。」',
+          soulLine: '「左右対称こそ至高の美しさだろ。」 ……二人「ハモるな！」',
+        },
+        {
+          dreamerLine: '「どっちが本物か、相手には一生見抜けないさ。」',
+          soulLine: '「どっちが本物か、相手には一生見抜けないさ。」 ……二人「だから真似すんな！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「俺の作戦は完璧だ！」',
+          soulLine: '「俺の作戦は完璧だ！」 ……二人「真似すんな！」',
+        },
+        {
+          dreamerLine: '「鏡像を置いて、一気に翻弄してやる。」',
+          soulLine: '「鏡像を置いて、一気に翻弄してやる。」 ……二人「被せるなよ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「鏡像生成——そっちが本物に見えるだろ？」',
+          soulLine: '「鏡像生成——そっちが本物に見えるだろ？」 ……二人「真似すんな！」',
+        },
+        {
+          dreamerLine: '「反転！位置を入れ替える！」',
+          soulLine: '「反転！位置を入れ替える！」 ……二人「タイミングまで一緒かよ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「空想解放——多重反射、展開！」',
+          soulLine: '「空想解放——多重反射、展開！」 ……二人「真似すんな！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「鏡の世界 — MIRROR WORLD！」',
+          soulLine: '「鏡の世界 — MIRROR WORLD！」 ……二人「ここだけは揃ってもいいか！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「鏡の向こう側まで計算通りだ。」',
+          soulLine: '「鏡の向こう側まで計算通りだ。」 ……二人「真似すんな！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「くそっ、鏡が割れたか……！」',
+          soulLine: '「くそっ、鏡が割れたか……！」 ……二人「今くらい黙ってろ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「鏡を貼り直した。仕切り直しだ。」',
+          soulLine: '「鏡を貼り直した。仕切り直しだ。」 ……二人「だから真似すんな！」',
+        },
+      ],
+    },
+  },
+
+  click: {
+    id: 'click',
+    name: 'CLICK',
+    jpName: 'クリック',
+    codename: 'DREAMER-09',
+    role: '位置操作・戦場制御テクニシャン',
+    summary: '黒ジャケットにシアン＆黄緑の電子装飾を纏い、ワイヤレスマウスで戦場そのものをUIのように操作するテクニカル型。ドラッグ引き寄せ・右クリックメニュー・ウィンドウ配置で盤面を制圧する。',
+    personality: '手先が器用で合理的な操作オタク。魂が勝手にカーソルを動かすたびに言い合いになる。',
+    affinityNote: 'ワイヤレスマウスに宿る魂「ポインタ」とは操作権を巡っていつも口喧嘩。とはいえ盤面制御のコンビネーションは抜群。',
+    color: '#22d3ee',
+    colorHex: 0x22d3ee,
+    accentHex: 0xa3e635,
+    weapons: ['mouse'],
+    passive: {
+      name: 'ポインター',
+      shortTag: '盤面操作',
+      desc: '照準時にカーソルと指定範囲を明確に表示。敵の位置操作・範囲制御・ウィンドウ障害物配置で戦うテクニカル型（直接火力は控えめ）。',
+    },
+    normalDesc: '【クリック】指定位置に巨大カーソルを出現させ、短い円形予兆の後に小衝撃でダメージ。',
+    chargeDesc: '【ロングクリック】指定位置へ広めのクリック衝撃波を発生させる。',
+    releaseDesc: '【デスクトップ — DESKTOP WORLD】周囲をデスクトップ化し、独立耐久力のウィンドウ型障害物を最大3枚生成（ドラッグで移動可・終了時消去）。',
+    appearance: {
+      coatColor: 0x0f172a,
+      accentColor: 0x22d3ee,
+      secondaryColor: 0xa3e635,
+      hairColor: 0x1e293b,
+      scaleX: 0.97,
+      scaleY: 1.0,
+      scaleZ: 0.97,
+      outfitStyle: 'cursor_jacket',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「勝手に操作すんな！」',
+          soulLine: '「じゃあ自分でクリックしろよ！ダブルクリックじゃないって！」',
+        },
+        {
+          dreamerLine: '「カーソル位置は俺が合わせる。勝手にドラッグするなよ。」',
+          soulLine: '「ほらほら、そこ引っ張れば一発だろ？ダブルクリックじゃないって！」',
+        },
+        {
+          dreamerLine: '「ウィンドウ配置も右クリックも、全部ショートカット通りに行く。」',
+          soulLine: '「了解っ！戦場まるごとデスクトップ化してやろうぜ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「勝手に操作すんな！……よし、カーソル接続完了。」',
+          soulLine: '「じゃあ自分でクリックしろよ！盤面コントロール開始だ！」',
+        },
+        {
+          dreamerLine: '「位置取りがすべてだ。敵の配置を崩す。」',
+          soulLine: '「ダブルクリックじゃないって！的確にドラッグしてやるぜ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「そこ、ドラッグで動かす！」',
+          soulLine: '「はい選択完了！こっちへ引っ張るぜ！」',
+        },
+        {
+          dreamerLine: '「右クリックメニュー展開——即座に選ぶ！」',
+          soulLine: '「MOVEかPROTECTかATTACKか、早く決めろよ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「空想解放——デスクトップ展開！」',
+          soulLine: '「DESKTOP WORLD起動！ウィンドウ並べて封鎖するぜ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「まとめて選択する——範囲選択、SELECT ALL！」',
+          soulLine: '「ダブルクリックじゃないって！一気にドラッグ移動だ！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「タスク完了。配置通りだ。」',
+          soulLine: '「ナイス操作！ほら、俺の言った通りだろ？」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「くっ、誤クリックしたか……！」',
+          soulLine: '「だからダブルクリックじゃないって！5秒後にやり直しだ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「カーソル再接続。次はミスらない。」',
+          soulLine: '「勝手に操作すんなって言うなよ、ちゃんと合わせるから！」',
+        },
+      ],
+    },
+  },
+
+  programmer: {
+    id: 'programmer',
+    name: 'NORMAL PROGRAMMER',
+    jpName: 'ノーマルプログラマー',
+    codename: 'DREAMER-10',
+    role: '設置・妨害・召喚・支援',
+    summary: '混沌としたゲーム作りが大好きな中学生と、品質と軽量化を愛するクローン魂のコンビ。浮遊するノートPCでコード弾・バグ領域・最適化・自作ゲーム世界を現実で実行する。',
+    personality: '自由奔放で楽しそうな中学生。面白さや新機能優先で突っ走るが、ゲーム作りへの情熱では厳格な魂と完全に意気投合している。',
+    affinityNote: 'ノートPCに宿るメガネのクローン魂「リント」は品質・バランス・バグ修正重視。方向性は真逆でも「ゲームを作るのが大好き」という一点で最強のタッグ。',
+    color: '#a3e635',
+    colorHex: 0xa3e635,
+    accentHex: 0x38bdf8,
+    weapons: ['laptop'],
+    passive: {
+      name: 'CHAOS & QUALITY',
+      shortTag: '品質均衡',
+      desc: '合計100%の専用ゲージ（初期50:50）。スキル1でCHAOS+20、スキル2でQUALITY+20。CHAOS 80%以上でバグ強化＆空想消費増、QUALITY 80%以上で攻撃安定＆空想消費減＆バグ弱化。',
+    },
+    normalDesc: '【HELLO WORLD】ノートPCからコード弾を3連射（1,2発目は通常、3発目は敵を貫通）。命中時に文字・記号の断片が飛び散る。',
+    chargeDesc: '【COMPILATION BURST】貫通する3WAYコード弾を一斉送信する。',
+    releaseDesc: '【アップデート — VERSION UPDATE】v2.0.0通知を表示し12秒間強化。通常弾が命中時分裂（再分裂なし）・バグ領域が敵へ追尾移動・最適化を周囲の味方にも半分付与・必殺技に専用ギミック追加。',
+    appearance: {
+      coatColor: 0x111827,
+      accentColor: 0xa3e635,
+      secondaryColor: 0x38bdf8,
+      hairColor: 0x1e293b,
+      scaleX: 0.96,
+      scaleY: 0.96,
+      scaleZ: 0.96,
+      outfitStyle: 'coder_hoodie',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「カオスなゲーム作ろうぜ！」',
+          soulLine: '「まず仕様書を書け」',
+        },
+        {
+          dreamerLine: '「とりあえず動いた！」',
+          soulLine: '「動けばいいってもんじゃない！」',
+        },
+        {
+          dreamerLine: '「新機能10個くらいぶち込んでもいい？」',
+          soulLine: '「フレームレートとバランスを考えろ。……だが、面白い案なら通す」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「カオスなゲーム作ろうぜ！」',
+          soulLine: '「まず仕様書を書け」',
+        },
+        {
+          dreamerLine: '「ビルド通った！実戦テスト開始だ！」',
+          soulLine: '「テストなしで本番に出すなと言ったはずだ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「仕様ってことにしよう！」',
+          soulLine: '「バグを仕様にするな！！」',
+        },
+        {
+          dreamerLine: '「えっ、面白いところまで消してない？」',
+          soulLine: '「無駄な処理を全部消したぞ」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「v2.0.0アップデート公開！新機能追加したよ！」',
+          soulLine: '「既知のバグが3件残ってるんだが……まあ、今だけ許可する」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「新作公開！！ 俺の新作ゲーム、プレイしてくれ！」',
+          soulLine: '「まだ完成してない！まだベータ版なんだけど！？」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「神ゲー完成！」',
+          soulLine: '「まだ改善点がある」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「クラッシュした……」',
+          soulLine: '「エラーログを確認しろ」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「再起動完了！ホットフィックス当てたよ！」',
+          soulLine: '「今度こそ再現手順を潰して戦うぞ」',
+        },
+      ],
+    },
+  },
+
+  editor: {
+    id: 'editor',
+    name: 'EDITOR',
+    jpName: 'エディター',
+    codename: 'DREAMER-11',
+    role: '高機動・近接攻撃・地形操作',
+    summary: '黒縁メガネが本体の動画投稿者と、動画編集の達人クローン魂のコンビ。倍速の空想剣・地形カット・1024倍速突進・動画投稿弾幕で現実世界を編集して戦う。',
+    personality: '明るくノリの良い動画投稿者。面白い企画と撮れ高が大好きだが、メガネが落ちると極端に目が悪くなる。',
+    affinityNote: 'メガネに宿る紫の魂「テロップ」は構成と分かりやすさ重視。ボケる使用者へ「ここのネタわかりにくいんじゃない？」と冷静にツッコみつつ完璧に編集を仕上げる。',
+    color: '#a855f7',
+    colorHex: 0xa855f7,
+    accentHex: 0xef4444,
+    weapons: ['glasses'],
+    passive: {
+      name: 'メガネが本体',
+      shortTag: '本体管理',
+      desc: '大きなノックバックを受けるとメガネが地面に落ちることがある（内部CD20秒）。紛失中は通常射程低下・一部能力不可・照準精度低下。近づいて回収、または5秒後に魂が呼び戻す。',
+    },
+    normalDesc: '【ピッチ変更 — PITCH UP】空想剣で3連続近接斬撃。連続攻撃するほど速度＆攻撃音ピッチが上昇（1.0→1.15→1.3→1.5→最大2.0倍）。コンボ命中でいいね+1。',
+    chargeDesc: '【タイムラインスラッシュ】広範囲の空想剣一閃を放つ。',
+    releaseDesc: '【編集部屋 — MY STUDIO】半径5m・最大12秒の編集部屋を設置。領域内で空想力回復+5/s・通常攻撃速度+30%・CD進行+25%・いいね/コメント獲得1.5倍（敵も侵入可）。',
+    appearance: {
+      coatColor: 0x3b1254,
+      accentColor: 0xef4444,
+      secondaryColor: 0xf8fafc,
+      hairColor: 0x1e293b,
+      scaleX: 0.97,
+      scaleY: 1.0,
+      scaleZ: 0.97,
+      outfitStyle: 'creator_casual',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「はいどうも皆さんこんにちは！今日も撮れ高いくよー！」',
+          soulLine: '「挨拶長いからカットね。ここのネタわかりにくいんじゃない？」',
+        },
+        {
+          dreamerLine: '「メガネのレンズにタイムライン映るの、めっちゃ便利じゃない？」',
+          soulLine: '「落とすなよ。お前、本当にメガネが本体なんだからな」',
+        },
+        {
+          dreamerLine: '「1024倍速で駆け抜けたら神動画になるって！」',
+          soulLine: '「視聴者が追いつけないだろ……まあ、テロップでフォローしてやる」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「はいどうも皆さんこんにちは！」',
+          soulLine: '「挨拶長いからカットね」',
+        },
+        {
+          dreamerLine: '「カメラよし、編集ソフトよし！撮影スタート！」',
+          soulLine: '「ここのネタわかりにくいんじゃない？……ま、行き当たりばったりで行くか」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「ここ尺長いからカットで！」',
+          soulLine: '「地形までカットするなよ！」',
+        },
+        {
+          dreamerLine: '「尺の都合で1024倍速です！」',
+          soulLine: '「何も見えないんだけど！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「編集部屋、オープン！ここから本気編集いくよ！」',
+          soulLine: '「タイムライン同期完了。効率1.5倍で素材を稼ぐぞ」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「投稿完了！ 高評価とコメントよろしく！」',
+          soulLine: '「サムネ作ってないぞ！ ここのネタわかりにくいんじゃない？」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「チャンネル登録よろしく！」',
+          soulLine: '「最後まで見てくれてありがとう」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「今回はここまでです」',
+          soulLine: '「エンディング早すぎるだろ」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「Take 2 いきまーす！次はノーカットで決めるよ！」',
+          soulLine: '「さっきのミスは綺麗にカットしておいたぞ」',
+        },
+      ],
+    },
+  },
+
+  cattia: {
+    id: 'cattia',
+    name: 'CATTIA',
+    jpName: 'キャティア',
+    codename: 'DREAMER-12',
+    role: '近接スピード・回復支援・霊猫召喚',
+    summary: '白と淡い青の装いに猫耳カチューシャを纏う少女と、小さな半透明の猫のクローン魂「ルナ」。猫爪3連撃・しっぽフェイント・ごろごろ安心領域・巨大霊猫ナインライブスで戦う。',
+    personality: '優しくて少しおっとりしているが、猫魂のルナと息を合わせた瞬間の身のこなしはとても軽やか。',
+    affinityNote: '半透明の猫魂「ルナ」は気まぐれに甘えたり警戒したりしながら、ピンチでもKO時でも必ずキャティアのそばに寄り添い続ける。',
+    color: '#93c5fd',
+    colorHex: 0x93c5fd,
+    accentHex: 0xfef3c7,
+    weapons: ['catheadband'],
+    passive: {
+      name: 'ねこはきまぐれ — CAT INSTINCT',
+      shortTag: '気まぐれ本能',
+      desc: 'じゃれる（3連コンボ成功で小追撃）・警戒（背後接近でHUD警告）・甘える（非戦闘時に空想力回復）・飛びつく（ダッシュ後初撃補助）。各内部CDあり。',
+    },
+    normalDesc: '「キャットラッシュ」空想の猫爪で3連続ひっかき（右→左→飛びかかり＋軽ノックバック）。コンボ途中でも回避可。',
+    chargeDesc: '大きく踏み込んで両手の猫爪で交差斬りし、淡い青い猫爪波を飛ばす。',
+    releaseDesc: '「第二の飼いねこ」半径5m・最大12秒の猫の心地いい領域（クッション・毛糸玉・鈴・キャットタワー・肉球床）を設置！敵移動-25%、自分移動+20%、通常攻撃に猫爪追加＆猫魂追撃強化。',
+    appearance: {
+      coatColor: 0xf8fafc,
+      accentColor: 0x93c5fd,
+      secondaryColor: 0xfef3c7,
+      hairColor: 0xfef3c7,
+      scaleX: 0.94,
+      scaleY: 0.96,
+      scaleZ: 0.94,
+      outfitStyle: 'cat_casual',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「ルナ、今日もいっしょに遊ぼうね。カチューシャ、ずれてないかな？」',
+          soulLine: '「にゃっ♪（まだあそぶ）」',
+        },
+        {
+          dreamerLine: '「無理しすぎちゃだめだよ。疲れたら、ごろごろタイムにしようね。」',
+          soulLine: '「ごろごろ……（あんしん）」',
+        },
+        {
+          dreamerLine: '「ふふ、しっぽがぴーんって立ってる。やる気満々だね！」',
+          soulLine: '「みゃっ！（いっしょ）」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「それじゃあ行こうね、ルナ！ 爪はちゃんとしまわずにねっ。」',
+          soulLine: '「にゃっ！（まだあそぶ）」',
+        },
+        {
+          dreamerLine: '「軽やかにいくよ！ 後ろはルナが見ててくれるから安心だね。」',
+          soulLine: '「みゃ〜（まかせて）」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「こっちだよ〜！ しっぽフェイント！」',
+          soulLine: '「にゃんっ！（ひっかかった）」',
+        },
+        {
+          dreamerLine: '「ちょっとひと休み……ごろごろタイムだよ♪」',
+          soulLine: '「ごろごろ……（なでて）」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「ここが私たちの特等席——第二の飼いねこ、オープン♪」',
+          soulLine: '「にゃっ♪（ここ、すき）」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「お願いルナ、大きな姿を見せて！ ナインライブス！！」',
+          soulLine: '「にゃああっ！！（まもる！）」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「やったねルナ！ よしよし、よくがんばったね♪」',
+          soulLine: '「ごろごろ♪（なでて）」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うぅ……ちょっと転んじゃった……ルナ、ありがとう、そばにいてくれて……」',
+          soulLine: '「みゅぅ……（そばにいるよ）」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「もう大丈夫！ ルナもずっと寄り添ってくれたから、また行けるよ！」',
+          soulLine: '「にゃっ！（まだあそぶ）」',
+        },
+      ],
+    },
+  },
+
+  animation: {
+    id: 'animation',
+    name: 'ANIMATION',
+    jpName: 'アニメーション',
+    codename: 'DREAMER-13',
+    role: '近接・動作編集・コンボ',
+    summary: '落書きが好きな中学生と、アニメーション制作が大好きなクローン魂「コマ」のペア。誇張表現の巨大腕連撃・中割り省略の瞬間接近・ループ再生残像で手描きアクションを繰り広げる。',
+    personality: '面白い動きや奇抜なポーズを考えるのが大好きな自由人。コマに「もっと丁寧に描こうよ」と注意されつつも息はぴったり。',
+    affinityNote: '黄色と黒のカジュアル衣装のポケットに鉛筆とパラパラ漫画を常備。攻撃時に集中線やコマ番号・手描き残像が空間へ実体化する。',
+    color: '#facc15',
+    colorHex: 0xfacc15,
+    accentHex: 0x18181b,
+    weapons: ['flipbook'],
+    passive: {
+      name: '作画枚数',
+      shortTag: '12/24/60コマ',
+      desc: '攻撃命中で作画ゲージが上昇し、12コマ(低消費・低速)→24コマ(標準)→60コマ(高消費・攻撃速度＆移動上昇)の3段階が変化。非戦闘時に緩やかに減少（実FPSやシム速度は不変）。',
+    },
+    normalDesc: '【誇張表現】腕を漫画のように巨大化させ伸縮アニメーション付き3連続近接攻撃。3段目は踏み込み＋軽いノックバック。',
+    chargeDesc: '【原画フルパワー】大きく腕を振りかぶる誇張強打で広範囲を吹き飛ばす。',
+    releaseDesc: '【アニメの世界】最大12秒間、周囲を手描きアニメ空間へ変化。攻撃時に「ドン！」「バキッ！」等の文字が小型空想攻撃として実体化（内部CDあり・解除後CD25秒）。',
+    appearance: {
+      coatColor: 0x18181b,
+      accentColor: 0xfacc15,
+      secondaryColor: 0xfef08a,
+      hairColor: 0x1e293b,
+      scaleX: 0.96,
+      scaleY: 0.97,
+      scaleZ: 0.96,
+      outfitStyle: 'animator_casual',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「ねえコマ、次は腕を3倍くらいビヨーンって伸ばして殴ろうよ！」',
+          soulLine: '「そこはもう少し丁寧に描こうよ！ ……でも面白そうだから原画切っとくね。」',
+        },
+        {
+          dreamerLine: '「移動の中割りは全部カット！ 一瞬で詰めればカッコいいでしょ！」',
+          soulLine: '「アニメーター泣かせだなぁ……せめて残像くらいは綺麗に描かせてよ！」',
+        },
+        {
+          dreamerLine: '「パラパラ漫画のページ、まだまだ余ってるよ。描きまくろう！」',
+          soulLine: '「よしっ、60コマの神作画を目指して仕上げよう！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「よーし、今日のバトルは派手なアクション回にしよう！」',
+          soulLine: '「そこはもう少し丁寧に描こうよ！ ……第1カット、スタート！」',
+        },
+        {
+          dreamerLine: '「鉛筆よし、パラパラ漫画よし！ 描いた通りに動くよ！」',
+          soulLine: '「作画枚数しっかり上げていこうね！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「途中のコマは全部省略っ！ 瞬間接近！」',
+          soulLine: '「中割り省略！？ まあカッコいいからヨシ！」',
+        },
+        {
+          dreamerLine: '「今の動き良かったでしょ？ 3回ループ再生しよ！」',
+          soulLine: '「残像のタイミング、きっちり合わせておくよ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「ここからは手描き空間！ 効果音も全部飛ばすよ！」',
+          soulLine: '「アニメの世界、展開！ ドンッもバキッも実体化だ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「本気出すよコマ！ 作画解放 — ANIMATION OVERDRIVE！！」',
+          soulLine: '「リミッター解除！ 全力の手描きエフェクトで行くよ！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「やった！ 今のキメポーズ最高だったでしょ！」',
+          soulLine: '「完璧なフィニッシュカットだったね！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うわっ、線がぐちゃぐちゃになっちゃった……！」',
+          soulLine: '「そこはもう少し丁寧に描こうよ！ 5秒で描き直すからね！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「リテイク完了！ 今度はもっと面白い動きで決めるよ！」',
+          soulLine: '「よし、第2テイク開始！ 作画は万全だよ！」',
+        },
+      ],
+    },
+  },
+
+  musician: {
+    id: 'musician',
+    name: 'MUSICIAN',
+    jpName: 'ミュージシャン',
+    codename: 'DREAMER-14',
+    role: '中距離・リズム・範囲攻撃',
+    summary: '音楽を聴くことが大好きな少女と、作曲家だったクローン魂「ビート」のペア。リズム判定「JUST BEAT」で強化される音符弾と低音衝撃波、BPM切替、サビ突入で戦場をライブ会場へ変える。',
+    personality: '音楽を聴くと自然に身体が揺れる明るい少女。好きなジャンルはビートと違うが、音楽そのものへの愛で深く通じ合っている。',
+    affinityNote: '紫・水色・黒のストリート衣装と大型ヘッドホンがトレードマーク。攻撃時に音符・音声波形・イコライザーが空間へ浮かび上がる。',
+    color: '#a855f7',
+    colorHex: 0xa855f7,
+    accentHex: 0x22d3ee,
+    weapons: ['headphones'],
+    passive: {
+      name: 'JUST BEAT',
+      shortTag: 'リズム判定',
+      desc: 'HUDに視覚的リズムゲージを表示（無音でも判定可能）。拍に合わせて通常攻撃するとPERFECT(120%)／GOOD(110%)／NORMAL(100%)へ強化。外しても攻撃は正常に発動。',
+    },
+    normalDesc: '【NOTE】音符型の空想弾を発射（最低間隔0.85秒）。JUST BEATのリズム判定で威力が最大120%へ上昇。',
+    chargeDesc: '【CHORD BURST】3連音符の和音バーストを前方へ拡散発射。',
+    releaseDesc: '【LIVE STAGE】最大12秒間、周囲をライブ会場へ変化。PERFECT受付拡大・通常攻撃+10%・味方移動+10%・定期的な音楽衝撃波を発生（解除後CD25秒）。',
+    appearance: {
+      coatColor: 0x1e1b4b,
+      accentColor: 0xa855f7,
+      secondaryColor: 0x22d3ee,
+      hairColor: 0x312e81,
+      scaleX: 0.94,
+      scaleY: 0.96,
+      scaleZ: 0.94,
+      outfitStyle: 'musician_street',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「ねえビート、今日はこのプレイリストで行こうよ！ 絶対ノれるって！」',
+          soulLine: '「趣味は合わないけど良いビートだね。ほら、そこリズムずれてるよ！」',
+        },
+        {
+          dreamerLine: '「重低音マックスにして、敵の弾ごと吹き飛ばしちゃおう♪」',
+          soulLine: '「イコライザー調整は任せて。音割れしないギリギリまで上げるよ！」',
+        },
+        {
+          dreamerLine: '「ヘッドホンの音量オッケー！ さあライブ始めよっか！」',
+          soulLine: '「カウント入れるよ。ワン、ツー、スリー、フォー！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「再生ボタン、オン♪ 最高のビートを聴かせてあげる！」',
+          soulLine: '「チューニング完了！ そこ、リズムずれてるよ！」',
+        },
+        {
+          dreamerLine: '「この交差点、今日だけのライブ会場にしちゃおう！」',
+          soulLine: '「拍を外さないでね。まずは120BPMから！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「重低音、ぶち上げるよ！ BASS BOOST！」',
+          soulLine: '「低音衝撃波、発射！ 小さい弾なら消せるよ！」',
+        },
+        {
+          dreamerLine: '「テンポ変えちゃおっか！ BPM CHANGE！」',
+          soulLine: '「リズム切り替え完了！ ちゃんとついてきてね！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「照明オン！ スピーカー全開！ LIVE STAGE！！」',
+          soulLine: '「最高のステージだね！ PERFECT狙いやすいよ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「ここからが一番盛り上がるよ——サビ突入、CLIMAX！！」',
+          soulLine: '「全パート最大出力！ リズムに合わせて衝撃波連打だ！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「イエーイ♪ 完璧なフィナーレだったね！」',
+          soulLine: '「今のタイミング、文句なしのPERFECTだよ！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「あぅっ、ヘッドホンずれちゃった……！」',
+          soulLine: '「そこ、リズムずれてるよ！ 5秒後にアンコールで行こう！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「次のトラック再生！ 今度は絶対ミスらないよ♪」',
+          soulLine: '「ビート再同期完了！ いくよ！」',
+        },
+      ],
+    },
+  },
+
+  construction: {
+    id: 'construction',
+    name: 'CONSTRUCTION',
+    jpName: 'コンストラクション',
+    codename: 'DREAMER-15',
+    role: '近接・建築・防御',
+    summary: '建築ゲームが大好きな中学生と、元建築士のクローン魂「タテル」のペア。巨大ブロックハンマー・ブロック設置・砲台/ジャンプ台/防御シェルターの組み立て・巨大ブロックロボ操縦で戦場を要塞化する。',
+    personality: '自由で奇抜な建築を思いつくのが大好きな少年。構造や安全性を重視するタテルと漫才のように言い合いながら最強の拠点を築く。',
+    affinityNote: 'オレンジと黄色の作業服風衣装と腰のブロックポーチが特徴。ブロックを隣接させると構造強化で耐久力が最大+30%上昇する。',
+    color: '#f97316',
+    colorHex: 0xf97316,
+    accentHex: 0xfacc15,
+    weapons: ['blocks'],
+    passive: {
+      name: '構造強化',
+      shortTag: '隣接強化+30%',
+      desc: '隣接するブロックが多いほど建築物の耐久力が上昇（最大+30%・無限重複不可）。リスポーン封鎖・場外建築・完全閉じ込めは自動防止。',
+    },
+    normalDesc: '【BLOCK HAMMER】ブロックで構成された巨大ハンマーで前方を扇形に叩き潰す（最低間隔0.95秒・小ブロック飛散演出）。ロボ操縦時は巨大なブロックの拳へ変化。',
+    chargeDesc: '【HEAVY DEMOLISH】力を込めた巨大ハンマー叩きつけで周囲を吹き飛ばす。',
+    releaseDesc: '【クリエイティブモード】最大12秒間、最大ブロック設置数6→12個・建築物耐久+20%・設置速度上昇・空想消費軽減（スキル最低10秒CD維持・解除時超過分は古い順に消去・CD25秒）。',
+    appearance: {
+      coatColor: 0xea580c,
+      accentColor: 0xfacc15,
+      secondaryColor: 0x1e293b,
+      hairColor: 0x334155,
+      scaleX: 1.06,
+      scaleY: 1.02,
+      scaleZ: 1.06,
+      outfitStyle: 'builder_workwear',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「ねえタテル、ここに超巨大な空中タワー建てちゃおうよ！」',
+          soulLine: '「耐震性も考えて作れ！ まずは基礎のブロックを並べるぞ！」',
+        },
+        {
+          dreamerLine: '「砲台とジャンプ台を組み合わせたら絶対面白いって！」',
+          soulLine: '「ふむ……動線と構造強度を計算すれば、悪くない案だな。」',
+        },
+        {
+          dreamerLine: '「腰のポーチ、ブロック満タン！ どんどん組み立てようぜ！」',
+          soulLine: '「よし、安全確認ヨシ！ 現場へ出動だ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「建築バトル開始！ 俺のオリジナル要塞、見せてやるぜ！」',
+          soulLine: '「耐震性も考えて作れ！ まずは足場を固めるぞ！」',
+        },
+        {
+          dreamerLine: '「ハンマーよし、ブロックよし！ 好きに作り変えてやる！」',
+          soulLine: '「構造計算は俺に任せろ。しっかり組むぞ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「ここへブロックをポンポンッと設置！」',
+          soulLine: '「よし、隣接ブロックで構造強化ヨシ！」',
+        },
+        {
+          dreamerLine: '「集めたブロックで一気に組み立てるぜ！」',
+          soulLine: '「設計図通りだな！ 耐震基準クリアだ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「材料無制限気分！ クリエイティブモード、オン！！」',
+          soulLine: '「最大12個まで展開可能だ！ 構造強化も忘れるなよ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「全部合体だ！ 巨大建築 — BLOCK TITAN、出撃！！」',
+          soulLine: '「耐震構造フル稼働！ 行くぞ、巨大ブロックロボ！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「やったぜ！ 俺の建築センスの勝ちだな！」',
+          soulLine: '「基礎工事と耐震設計の勝利だ！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うわーっ、せっかく組んだのに崩れちゃった……！」',
+          soulLine: '「だから耐震性も考えて作れと言っただろ！ 5秒で建て直すぞ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「設計図アップデート完了！ 次はもっと頑丈に作るぜ！」',
+          soulLine: '「いい心がけだ。さあ現場復帰だ！」',
+        },
+      ],
+    },
+  },
+
+  bowler: {
+    id: 'bowler',
+    name: 'BOWLER',
+    jpName: 'ボウラー',
+    codename: 'DREAMER-16',
+    role: '中距離・重量級・反射攻撃',
+    summary: 'ボウリングで高得点を狙う少年とプロボウラーのクローン魂。貫通する重量球、自在なカーブショット、10本ピンの連鎖攻撃、バンパー反射領域「MY LANE」で300点を目指す。',
+    personality: '力任せに投げたがる熱血少年と、回転とコントロールを重視するプロ魂。ボウリング愛で意気投合する名コンビ。',
+    affinityNote: '空想武器はボウリング球。オレンジ色の半透明の魂がフォームを指導し、ストライク時は一緒に喜び、ガター時は厳しくツッコむ。',
+    color: '#ef4444',
+    colorHex: 0xef4444,
+    accentHex: 0xf97316,
+    weapons: ['bowling'],
+    passive: {
+      name: 'STRIKE & SPARE',
+      shortTag: 'スコア連動',
+      desc: 'スキル2のピン10本を1投目で全倒し→STRIKE(次通常+30%)、2投目まで→SPARE(空想+15)。3連続ストライクでTURKEY(次通常球が巨大化＆範囲/ノックバック増・発動後リセット)。1フレーム最大2投・必殺技除外。',
+    },
+    normalDesc: '【ローリングボール】地面を転がる最大3体貫通球（命中ごと威力-20%・攻撃間隔1.2秒）。至近距離では球を直接振り回す近接攻撃へ変化（間隔共通）。',
+    chargeDesc: '【パワーロール】回転と重みを乗せた強化ボウリング球を転がす（最大3体貫通・間隔1.2秒）。',
+    releaseDesc: '【マイレーン — MY LANE】半径6mにバンパー付きネオンボウリング場を展開（最大12秒・初回15/毎秒5・CD25秒）。球速+30%・球威力+15%・移動+15%・バンパー最大2回反射。',
+    appearance: {
+      coatColor: 0x18181b,
+      accentColor: 0xef4444,
+      secondaryColor: 0xf97316,
+      hairColor: 0x18181b,
+      scaleX: 1.04,
+      scaleY: 1.0,
+      scaleZ: 1.04,
+      outfitStyle: 'bowling_shirt',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「全部まとめてストライクだ！」',
+          soulLine: '「ボウリングは力じゃない！ コントロールだ！」',
+        },
+        {
+          dreamerLine: '「思いっきり投げればピンなんて全部吹っ飛ぶって！」',
+          soulLine: '「フォームを意識しろよ。回転と軌道が命だ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「全部まとめてストライクだ！」',
+          soulLine: '「フォームを意識しろよ」',
+        },
+        {
+          dreamerLine: '「おりゃあ！ 300点叩き出してやるぜ！」',
+          soulLine: '「力みすぎだ！ ボウリングは力じゃない！ コントロールだ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「全部倒せばいいんでしょ？」',
+          soulLine: '「力じゃない！ 回転だ！」',
+        },
+        {
+          dreamerLine: '「おりゃあ！ カーブかけて曲げてやる！」',
+          soulLine: '「ちゃんと狙え！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「ここからは俺たちのマイレーンだ！」',
+          soulLine: '「バンパー反射まで計算して投げろ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「目指すは300点だ！！」',
+          soulLine: '「最後まで集中しろ！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「よっしゃあ！！」',
+          soulLine: '「今のは完璧だ！」',
+        },
+        {
+          dreamerLine: '「もう1ゲーム！」',
+          soulLine: '「付き合ってやるよ」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「ガターだ……」',
+          soulLine: '「練習不足だな」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「次のフレームで取り返すぜ！」',
+          soulLine: '「落ち着いてアプローチから立て直せ。」',
+        },
+      ],
+    },
+  },
+
+  chronos: {
+    id: 'chronos',
+    name: 'CHRONOS',
+    jpName: 'クロノス',
+    codename: 'DREAMER-17',
+    role: '近接・時間操作',
+    summary: '時計集めが好きな少年と時間に厳しい時計職人のクローン魂。時針・分針・秒針の3種空想剣、局所時間停止、3秒前巻き戻し、巨大時計盤「時間崩壊」で戦場の時を操る。',
+    personality: '時間にルーズで遅刻しがちだが時計の構造を愛する少年と、秒単位の規律を重んじる落ち着いた時計職人の魂。',
+    affinityNote: '空想武器は金色の懐中時計。金色の半透明の魂の周囲に歯車が浮遊し、時間操作時には背後に巨大な時計盤が具現化する。',
+    color: '#eab308',
+    colorHex: 0xeab308,
+    accentHex: 0x14532d,
+    weapons: ['pocketwatch'],
+    passive: {
+      name: '12時の鐘 — MIDNIGHT BELL',
+      shortTag: '12時鐘',
+      desc: '通常攻撃命中ごとに時計ゲージが1時間進行（1攻撃最大1回・最大12時間）。12時到達で次の通常攻撃に金色の鐘の衝撃波（追加範囲ダメージ＋短時間スロー）を発生し0へリセット。',
+    },
+    normalDesc: '【時針・分針・秒針】3種の時計の針を順番に空想剣として具現化。時針(0.95s・高威力強KB)→分針(0.65s・広扇形)→秒針(0.45s・高速突き)。',
+    chargeDesc: '【クロノスラスト】現在の針に応じた強化一撃を放つ（12時の鐘と連動）。',
+    releaseDesc: '【時の支配 — TIME DOMINION】半径5mに時計内部空間を展開（最大12秒・初回15/毎秒5・CD25秒）。自身は移動+20%・攻撃速度+25%・CD進行+30%(最低10秒維持)、敵は移動-25%・攻撃速度-15%。',
+    appearance: {
+      coatColor: 0x14532d,
+      accentColor: 0xeab308,
+      secondaryColor: 0x18181b,
+      hairColor: 0x14291d,
+      scaleX: 0.96,
+      scaleY: 1.0,
+      scaleZ: 0.96,
+      outfitStyle: 'clockwork_coat',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「まだ間に合うでしょ？」',
+          soulLine: '「既に遅刻している！ 時間は有限なんだからな！」',
+        },
+        {
+          dreamerLine: '「この懐中時計の歯車、ほんと綺麗だよね〜。」',
+          soulLine: '「眺めるのもいいが、まず集合時間を守れ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「まだ間に合うでしょ？」',
+          soulLine: '「既に遅刻している！」',
+        },
+        {
+          dreamerLine: '「時間の問題だね！」',
+          soulLine: '「無駄な動きが多い！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「ちょっと待ってて！」',
+          soulLine: '「2秒だけだぞ！」',
+        },
+        {
+          dreamerLine: '「やり直し！」',
+          soulLine: '「反省も忘れるな！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「ここからは僕の時間だ！」',
+          soulLine: '「時間は有限なんだからな！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「時間を使いこなす！」',
+          soulLine: '「時計の力を見せてやろう！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「まだ時間あるし、もう一戦！」',
+          soulLine: '「予定を確認しろ！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うわっ、ちょっと今の巻き戻せないの……？」',
+          soulLine: '「時間は戻らない時もある！ 5秒後に立て直せ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「よし、今度こそオンタイムで行くよ！」',
+          soulLine: '「その言葉を信じて待つとしよう。」',
+        },
+      ],
+    },
+  },
+};
+
+export function getCharacterPrimaryWeapon(charId: CharacterId): WeaponId {
+  return CHARACTERS[charId].weapons[0];
+}

@@ -1,15 +1,8 @@
 services:
   - type: web
-    name: no-rules-athletic
+    name: phantom-vessel
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build
-    startCommand: npm start
-    healthCheckPath: /health
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+    buildCommand: npm run verify
+    startCommand: node pv-host.cjs
+    healthCheckPath: /healthz

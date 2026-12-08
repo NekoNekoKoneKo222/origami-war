@@ -1,381 +1,870 @@
-export type GameMode =
-  | 'CLASSIC'
-  | 'RULE_MASTER'
-  | 'CHAOS'
-  | 'SURVIVAL'
-  | 'COOP'
-  | 'AI_CHALLENGE';
+export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch';
+export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos';
+export type ProgBalanceMode = 'CHAOS' | 'BALANCED' | 'QUALITY';
+export type CattiaMood = 'idle' | 'happy' | 'alert' | 'purr' | 'fierce' | 'snuggle';
+export type AnimFrameTier = 12 | 24 | 60;
+export type MusicBpm = 90 | 120 | 180;
+export type MusicBeatRating = 'PERFECT' | 'GOOD' | 'NORMAL';
+export type ConstBuildOption = 'turret' | 'jumppad' | 'shelter';
+export type BowlerBonusKind = 'none' | 'strike' | 'turkey';
+export type ChronosHandKind = 0 | 1 | 2;
+export type SpecialResonanceKind =
+  | 'lets_play'
+  | 'god_mad'
+  | 'music_video'
+  | 'sandbox_game'
+  | 'opening_op'
+  | 'cat_tower'
+  | 'time_strike'
+  | 'curve_edit'
+  | 'hyper_bowling'
+  | 'custom_alley'
+  | 'timeline_edit'
+  | 'frame_stop'
+  | 'time_rhythm';
 
-export type FloorColor =
-  | 'red'
-  | 'blue'
-  | 'yellow'
-  | 'green'
-  | 'purple'
-  | 'white'
-  | 'black'
-  | 'neutral';
+export type GameMode = 'soul_battle' | 'team_battle' | 'duel' | 'sandbox';
+export type CpuDifficulty = 'easy' | 'normal' | 'hard' | 'expert';
+export type CpuBehavior = 'passive' | 'stationary_attack' | 'mobile_attack';
+export type ScreenState = 'title' | 'loadout' | 'playing' | 'gameover';
 
-export type ScreenState =
-  | 'title'
-  | 'lobby'
-  | 'rule_editor'
-  | 'playing'
-  | 'gameover';
+export interface SandboxSettings {
+  infiniteImagination: boolean;
+  noCooldowns: boolean;
+  playerInvincible: boolean;
+  autoRespawnCpu: boolean;
+}
 
-export type RuleConditionType =
-  | 'forbidden_color'
-  | 'max_consecutive_jumps'
-  | 'no_air_direction_change'
-  | 'no_overtake'
-  | 'max_idle_seconds'
-  | 'no_dash_on_color'
-  | 'forbidden_coin_parity'
-  | 'no_pass_above_player'
-  | 'forbidden_color_transition'
-  | 'no_dash_after_jump'
-  | 'no_crouch_on_color'
-  | 'no_wall_kick'
-  | 'no_trampoline'
-  | 'no_warp'
-  | 'no_ladder'
-  | 'no_dash_in_air'
-  | 'no_ice_dash'
-  | 'no_consecutive_same_color';
+export interface BanterExchange {
+  dreamerLine: string;
+  soulLine: string;
+}
 
-export interface StructuredRule {
-  id: number; // 1..3
-  authorName: string;
-  originalText: string; // Secret during match!
-  type: RuleConditionType;
-  params: {
-    color?: FloorColor;
-    fromColor?: FloorColor;
-    toColor?: FloorColor;
-    count?: number;
-    seconds?: number;
-    parity?: 'even' | 'odd';
+export interface CharacterPassiveDef {
+  name: string;
+  shortTag: string;
+  desc: string;
+}
+
+export type UnknownPassiveState = 'NORMAL' | 'SEPARATED' | 'POSSESSED' | 'DREAM_LEAK';
+
+export interface CharacterAppearance {
+  coatColor: number;
+  accentColor: number;
+  secondaryColor: number;
+  hairColor: number;
+  scaleX: number;
+  scaleY: number;
+  scaleZ: number;
+  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat';
+}
+
+export interface CharacterDef {
+  id: CharacterId;
+  name: string;
+  jpName: string;
+  codename: string;
+  role: string;
+  summary: string;
+  personality: string;
+  affinityNote: string;
+  color: string;
+  colorHex: number;
+  accentHex: number;
+  /** Array structure allows future unique characters with multiple weapons; current 5 have 1 weapon each */
+  weapons: WeaponId[];
+  passive: CharacterPassiveDef;
+  normalDesc: string;
+  chargeDesc: string;
+  releaseDesc: string;
+  appearance: CharacterAppearance;
+  banter: {
+    lobby: BanterExchange[];
+    start: BanterExchange[];
+    skill: BanterExchange[];
+    release: BanterExchange[];
+    ult: BanterExchange[];
+    ko: BanterExchange[];
+    defeated: BanterExchange[];
+    respawn: BanterExchange[];
   };
 }
 
-export interface RuleValidationResult {
-  valid: boolean;
-  rule?: Omit<StructuredRule, 'id' | 'authorName'>;
-  reason?: string;
-  normalizedSummary?: string;
+export interface SoulProfile {
+  id: string;
+  code: string;
+  name: string;
+  personality: string;
+  hobby: string;
+  favorite: string;
+  dislike: string;
+  catchphrase: string;
+  quotes: {
+    start: string[];
+    skill: string[];
+    ult: string[];
+    ko: string[];
+    defeated: string[];
+    release: string[];
+    revert: string[];
+  };
 }
 
-export interface PlayerInputState {
-  left: boolean;
-  right: boolean;
-  up: boolean;
-  down: boolean;
-  jump: boolean;
-  jumpJustPressed: boolean;
-  dash: boolean;
-  dashJustPressed: boolean;
-  crouch: boolean;
+export interface WeaponDef {
+  id: WeaponId;
+  name: string;
+  enName: string;
+  role: string;
+  summary: string;
+  color: string;
+  colorHex: number;
+  accentHex: number;
+  modelPath: string;
+  soul: SoulProfile;
+  stats: {
+    range: number;      // 1-5 display
+    power: number;      // 1-5 display
+    mobility: number;   // 1-5 display
+    control: number;    // 1-5 display
+  };
+  combat: {
+    preferredRange: number;
+    moveSpeedMult: number;
+    normalCooldown: number;
+    normalDamage: number;
+    normalImagination: number;
+    chargeTime: number;
+    chargeDamage: number;
+    chargeImagination: number;
+    skill1Name: string;
+    skill1Desc: string;
+    skill1Cooldown: number;
+    skill1Imagination: number;
+    skill2Name: string;
+    skill2Desc: string;
+    skill2Cooldown: number;
+    skill2Imagination: number;
+    ultName: string;
+    ultDesc: string;
+    ultCooldown?: number;
+  };
 }
 
-export interface PlayerSimState {
+export type NullForm = 'blade' | 'shot' | 'fist';
+export type NullFatigueKey = 'blade' | 'shot' | 'fist' | 'shield' | 'wing';
+export type ClickMenuOption = 'move' | 'protect' | 'attack';
+
+export interface AutoAimTarget {
+  id: string;
+  x: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
+  dist: number;
+}
+
+/** Unified input format shared by both human player and CPU AI (multiplayer-ready) */
+export interface FighterInput {
+  moveX: number;      // -1..1
+  moveZ: number;      // -1..1
+  aimX: number;       // normalized direction X
+  aimZ: number;       // normalized direction Z
+  attackHeld: boolean;
+  dashPressed: boolean;
+  skill1Pressed: boolean;
+  skill2Pressed: boolean;
+  ultPressed: boolean;
+  releaseTogglePressed: boolean;
+  parryPressed: boolean;
+  switchSlot: number; // -1 = no switch, 0..N = switch for future multi-weapon characters
+  clickMenuChoice?: ClickMenuOption | null;
+  constBuildChoice?: ConstBuildOption | null;
+  curveSpin?: number; // -1..1 for BOWLER Curve Shot left/right curve control
+  aimTargetDist?: number;
+  autoAimUsed?: boolean;
+}
+
+export type AimActionKind = 'normal' | 'charge' | 'skill1' | 'skill2' | 'ult';
+export type QualityPreset = 'low' | 'medium' | 'high';
+export type HitStopTier = 'light' | 'normal' | 'heavy' | 'parry' | 'ult';
+
+export interface AimPreviewState {
+  active: boolean;
+  strong: boolean;
+  action: AimActionKind;
+  dirX: number;
+  dirZ: number;
+  chargeRatio: number;
+  curveSpin?: number;
+  autoAimLocked?: boolean;
+  targetX?: number;
+  targetZ?: number;
+}
+
+export interface FighterState {
   id: string;
   name: string;
-  isBot: boolean;
-  isSpectator: boolean;
-  colorHex: number;
+  characterId: CharacterId;
+  isPlayer: boolean;
+  cpuBehavior: CpuBehavior;
+  sandboxHomeX?: number;
+  sandboxHomeZ?: number;
+  team: number;
   x: number;
   y: number;
+  z: number;
   vx: number;
+  vz: number;
   vy: number;
-  w: number;
-  h: number;
-  facing: 1 | -1;
-  onGround: boolean;
-  onWall: -1 | 0 | 1;
-  onLadder: boolean;
-  onIce: boolean;
-  crouching: boolean;
-  dashing: boolean;
+  facingX: number;
+  facingZ: number;
+  radius: number;
+
+  hp: number;
+  maxHp: number;
+  imagination: number;
+  maxImagination: number;
+  ultGauge: number; // 0..100
+
+  /** Future-proof weapon array; current DREAMERs each carry 1 dedicated DREAM WEAPON */
+  weapons: WeaponId[];
+  activeSlot: number;
+  weaponId: WeaponId;
+  switchCooldown: number;
+
+  // Combat timers
+  attackCooldown: number;
+  nextAttackAllowedTime: number;       // strict 60Hz timestamp for next allowed normal/charge attack
+  attackAnimTimer: number;
+  attackRecoveryTimer: number;
+  rangedAttackSlowTimer: number;       // 30% slow during ranged normal attack + 0.3s after
+  normalFatigueStacks: number;         // common normal-attack imagination fatigue (0..4)
+  normalFatigueIdleTimer: number;      // seconds since last imagination normal attack (recovers after 2s)
+  deflectCooldown: number;             // melee Imagination Deflect (空想弾き) 1.5s internal CD
+  chargeTimer: number;
+  isCharging: boolean;
+  wasAttackHeld: boolean;
+
   dashTimer: number;
   dashCooldown: number;
-  coyoteTimer: number;
-  jumpBufferTimer: number;
-  wallKickLockTimer: number;
-  graceTimer: number; // Invulnerable to rule violations right after respawn
-  respawnFlashTimer: number;
-  checkpointId: number;
-  checkpointX: number;
-  checkpointY: number;
-  coins: number;
-  collectedCoinIds: number[];
-  violations: number;
-  eliminated: boolean;
-  finished: boolean;
-  finishTime: number | null;
-  // Rule tracking fields
-  currentFloorColor: FloorColor;
-  lastNonNeutralColor: FloorColor;
-  consecutiveJumps: number;
-  airInitialDir: -1 | 0 | 1;
-  idleTime: number;
-  timeSinceJump: number;
-  warpCooldown: number;
-  // Bot AI state
-  botRoute: number;
-  botJumpTimer: number;
-  botPauseTimer: number;
+  dashDirX: number;
+  dashDirZ: number;
+
+  skill1Cooldown: number;
+  skill2Cooldown: number;
+  ultCooldown: number;
+  skill1PendingCd: boolean;   // duration skill active -> starts S1 CD when effect ends
+  skill2PendingCd: boolean;   // duration skill active -> starts S2 CD when effect ends
+  ultPendingCd: boolean;      // duration ult active -> starts Ult CD when effect ends
+  skillGlowTimer: number;
+
+  // Imagination Release (空想解放) independent toggle state
+  imaginationReleased: boolean;
+  releaseTimer: number;       // remaining duration (max 12s)
+  releaseCooldown: number;    // 10s after deactivation (1s for NULL 空想転換)
+
+  // Universal Parry Shield (全キャラ共通パリィ)
+  universalParryTimer: number;         // active 0.2s window
+  universalParryCooldown: number;      // 4.0s cooldown
+  universalParryTriggered: boolean;    // ensures +10 imagination only once per activation
+  universalParryRecoveryTimer: number; // 0.5s end-lag on whiff
+
+  // Character-specific Passive state
+  passiveBuffTimer: number;
+  passiveReady: boolean;
+  passiveProcCooldown: number;
+
+  // UNKNOWN-specific state (固有パッシブ「不適合」4状態)
+  unknownState: UnknownPassiveState;
+  unknownSeparatedTimer: number;       // 10s soul separation
+  unknownPossessedTimer: number;       // 30s BODY HIJACK
+  unknownComboStep: number;            // 0, 1, 2
+  unknownComboResetTimer: number;
+  unknownCannonTimer: number;          // Skill 1 blue->crimson erosion windup
+  unknownCannonDirX: number;
+  unknownCannonDirZ: number;
+  unknownCannonEnhanced: boolean;
+  unknownRushTimer: number;            // POSSESSED Skill 2 rush
+  unknownRushDirX: number;
+  unknownRushDirZ: number;
+  inDreamLeakZone: boolean;            // non-stacking DREAM LEAK debuff flag
+
+  // NULL-specific state (空想転換 & 空想疲労 & 空想盾 & 空想翼 & 連続空想)
+  nullForm: NullForm;
+  nullFatigue: Record<NullFatigueKey, number>;       // usage stacks 0..5
+  nullFatigueDelay: Record<NullFatigueKey, number>;  // delay before recovery
+  nullShieldTimer: number;
+  nullShieldMaxTimer: number;
+  nullShieldHp: number;
+  nullShieldMaxHp: number;
+  nullWingTimer: number;
+  nullWingDirX: number;
+  nullWingDirZ: number;
+  nullWingSpeed: number;
+  nullUltComboTimer: number;
+  nullUltComboStep: number;
+  nullManifestTimer: number;
+  nullManifestKind: 'none' | 'blade' | 'shot' | 'fist' | 'shield' | 'wing';
+
+  // CLICK-specific state (右クリックメニュー & PROTECTシールド)
+  clickMenuTimer: number;              // >0 while 2s context menu is open
+  clickShieldTimer: number;
+  clickShieldHp: number;
+
+  // NORMAL PROGRAMMER-specific state (CHAOS & QUALITY / HELLO WORLD burst / OPTIMIZE / Bug debuffs)
+  progChaos: number;                   // 0..100 (QUALITY = 100 - progChaos), starts at 50
+  progOptimizeTimer: number;           // 8s self optimize (+20% spd, +25% atk spd, +30% CD except S2)
+  progAllyOptimizeTimer: number;       // 8s half-strength optimize shared with allies during Release
+  progBurstLeft: number;               // remaining shots in 3-round HELLO WORLD burst
+  progBurstTimer: number;              // delay until next burst shot
+  progBurstDirX: number;
+  progBurstDirZ: number;
+  progBurstAttackId: string;
+  bugHitboxTimer: number;              // non-stacking Hitbox Bug (+damage taken)
+  bugHitboxMult: number;               // 1.15 normal, 1.22 CHAOS, 1.10 QUALITY
+  bugGhostTimer: number;               // Render Bug visual fake afterimages (does not alter hitbox)
+  progHitQuoteCooldown: number;        // throttle hit banter
+
+  // EDITOR-specific state (PITCH UP / 1024x HYPER PLAYBACK / UPLOAD / MY STUDIO / メガネが本体)
+  editorPitchStep: number;             // 0..4 (1.0 -> 1.15 -> 1.3 -> 1.5 -> 2.0x)
+  editorPitchResetTimer: number;       // resets pitch back to 0 when idle
+  editorComboStep: number;             // 0, 1, 2
+  editorHyperTimer: number;            // 1024x dash duration (0.30s -> 12m)
+  editorHyperDirX: number;
+  editorHyperDirZ: number;
+  editorHyperHits: Record<string, number>; // per-enemy hit cap (max 5)
+  editorHyperHitTimers: Record<string, number>; // per-enemy min interval to prevent same-frame multi-hit bug
+  editorLikes: number;                 // 0..30
+  editorComments: number;              // 0..20
+  editorUploadLikesLeft: number;       // queued sequential like shots
+  editorUploadCommentsLeft: number;    // queued sequential comment shots
+  editorUploadTimer: number;           // interval between sequential upload shots
+  editorUploadHitCounts: Record<string, number>; // anti-focus scaling per enemy
+  editorGlassesLostTimer: number;      // >0 while glasses are dropped (max 5s auto-recall)
+  editorGlassesDropCd: number;         // 20s internal cooldown between drops
+  editorGlassesX: number;
+  editorGlassesZ: number;
+  editorInStudio: boolean;             // true while inside own MY STUDIO 5m domain
+  editorLowHpQuoteCd: number;          // throttle low-HP banter
+
+  // Special Resonance 「ゲーム実況 — LET'S PLAY」 (separate from normal UPLOAD likes/comments!)
+  resonanceGauge: number;              // 0..100 (shared trigger threshold >= 60)
+  editorResLikesLeft: number;          // separate queued resonance follow-up likes (cap 16)
+  editorResCommentsLeft: number;       // separate queued resonance follow-up comments (cap 10)
+  editorResTimer: number;              // interval between sequential resonance follow-up shots
+
+  // CATTIA-specific state (キャットラッシュ / しっぽフェイント / ごろごろタイム / ナインライブス / 第二の飼いねこ / ねこはきまぐれ)
+  cattiaComboStep: number;             // 0: right claw, 1: left claw, 2: pounce claw + light knockback
+  cattiaComboResetTimer: number;
+  cattiaDecoyTimer: number;            // 1.5s fake afterimage on hit enemies (disrupts auto-aim)
+  cattiaPurrBuffTimer: number;         // non-stacking PURR TIME damage reduction timer
+  cattiaPurrDrMult: number;            // 0.85 for self (15% DR), 0.925 for allies (7.5% DR)
+  cattiaInSecondCat: boolean;          // true while inside own SECOND CAT 5m domain
+  cattiaBehindAlertTimer: number;      // HUD behind-approach alert icon timer
+  cattiaBehindAlertCd: number;         // internal CD for 警戒
+  cattiaPlayfulCd: number;             // internal CD for じゃれる 3-hit follow-up
+  cattiaWaveCd: number;                // internal CD preventing infinite cat-soul follow-up combos
+  cattiaPounceReadyTimer: number;      // dash -> next normal attack lunge assist window
+  cattiaPounceCd: number;              // internal CD for 飛びつく
+  cattiaAffectionTimer: number;        // out-of-combat timer for 甘える
+  cattiaMood: CattiaMood;              // drives cat clone soul ear/tail animation
+  cattiaSoulWord: string;              // short cat soul text cue (e.g. 「まだあそぶ」)
+  cattiaSoulWordTimer: number;
+
+  // ANIMATION-specific state (誇張表現 / 中割り省略 / ループ再生 / ANIMATION OVERDRIVE / アニメの世界 / 作画枚数)
+  animComboStep: number;               // 0, 1, 2
+  animComboResetTimer: number;
+  animFrameGauge: number;              // 0..100 (<35: 12コマ, 35..74: 24コマ, >=75: 60コマ)
+  animOverdriveTimer: number;          // 20s ANIMATION OVERDRIVE buff
+  animWordCd: number;                  // internal CD for 「ドン！」「バキッ！」 word attacks
+  animSquashTimer: number;             // visual squash & stretch + enlarged arm timer
+  animLastAttackDirX: number;
+  animLastAttackDirZ: number;
+  animLastAttackDmg: number;
+  animLastAttackRange: number;
+  animLastAttackStep: number;
+  animHasRecordedAttack: boolean;
+
+  // MUSICIAN-specific state (NOTE / BASS BOOST / BPM CHANGE / CLIMAX / LIVE STAGE / JUST BEAT)
+  musicBpm: MusicBpm;                  // 90 | 120 | 180
+  musicBpmTimer: number;               // 8s duration for BPM CHANGE
+  musicClimaxTimer: number;            // 15s CLIMAX shockwave aura
+  musicClimaxBeatTimer: number;        // countdown to next rhythmic shockwave
+  musicClimaxTelegraph: number;        // 0.35s telegraph before pulse
+  musicClimaxHitTimers: Record<string, number>; // per-target multi-hit limiter
+  musicInLiveStage: boolean;           // true while inside own/ally LIVE STAGE
+  musicLastRating: MusicBeatRating | '';
+  musicLastRatingTimer: number;
+
+  // CONSTRUCTION-specific state (BLOCK HAMMER / ブロック設置 / 組み立て / BLOCK TITAN / クリエイティブモード / 構造強化)
+  constMenuTimer: number;              // >0 while non-pausing build menu is open (opening alone doesn't trigger CD/cost)
+  constTitanTimer: number;             // 20s rideable giant block robot
+  constTitanHp: number;                // independent robot durability (no full heal on transform)
+  constTitanMaxHp: number;
+  constTitanShieldTimer: number;       // 3s Block Titan Skill 2 shield
+
+  // BOWLER-specific state (ローリングボール / カーブショット / ピンセッティング / PERFECT GAME 300 / MY LANE / STRIKE & SPARE)
+  bowlerFrameThrow: number;            // 0..2 throws used in current pin frame (max 2)
+  bowlerPinsKnockedThisFrame: number;  // 0..10 pins knocked by BOWLER (excludes enemy-destroyed pins)
+  bowlerStrikeStreak: number;          // consecutive STRIKE count (3 = TURKEY)
+  bowlerNextBonus: BowlerBonusKind;    // 'none' | 'strike' (+30% dmg) | 'turkey' (giant ball)
+  bowlerBannerText: string;            // STRIKE / SPARE / TURKEY / OPEN FRAME / PERFECT GAME
+  bowlerBannerTimer: number;
+  bowlerUltTimer: number;              // 15s PERFECT GAME 300 duration
+  bowlerUltThrowsLeft: number;         // 12 sequential giant balls
+  bowlerUltThrowTimer: number;         // cadence between lane telegraph & giant ball
+  bowlerUltScore: number;              // 0..300 scoreboard progression
+  bowlerUltOriginX: number;
+  bowlerUltOriginZ: number;
+  bowlerUltDirX: number;
+  bowlerUltDirZ: number;
+  bowlerInMyLane: boolean;             // true while inside own 6m MY LANE domain
+  bowlerCurveSpin: number;             // -1..1 current curve amount for HUD/reticle
+
+  // CHRONOS-specific state (時計の針 / 時間停止 / 巻き戻し / 時間崩壊 / 時の支配 / 12時の鐘)
+  chronosHandStep: ChronosHandKind;    // 0: 時針, 1: 分針, 2: 秒針
+  chronosClockHours: number;           // 0..12 passive MIDNIGHT BELL gauge
+  chronosHistory: Array<{ t: number; x: number; z: number; hp: number; slowTimer: number; stunTimer: number }>;
+  chronosHistoryTimer: number;
+  chronosTimeStopTimer: number;        // >0 while THIS fighter is frozen by an enemy TIME STOP
+  chronosTimeStopImmunity: number;     // 4s immunity after TIME STOP ends
+  chronosInTimeDominion: boolean;      // true while inside own 5m TIME DOMINION
+  chronosSlowedByDominion: boolean;    // true while inside enemy 5m TIME DOMINION (-25% move, -15% atk spd)
+  chronosAfterimageTimer: number;      // clock afterimage trail timer after REWIND
+  chronosAfterimageX: number;
+  chronosAfterimageZ: number;
+
+  // General Special Resonance active buff timers (capped, non-stacking)
+  resonanceKind: SpecialResonanceKind | null;
+  resonanceBuffTimer: number;
+  resonanceProcCd: number;
+  resonanceProcsLeft: number;
+
+  // Per-character Hit-Stop & input buffering
+  hitStopTimer: number;
+  lastHitStopAttackId: string;
+  recentHitAttackIds: Map<string, number>; // attackId -> timestamp to guarantee no duplicate multi-hit damage
+  bufferedDash: boolean;
+  bufferedSkill1: boolean;
+  bufferedSkill2: boolean;
+  bufferedUlt: boolean;
+  bufferedParry: boolean;
+  bufferedRelease: boolean;
+  bufferedSwitchSlot: number;
+
+  // Status effects & anti-lock immunities
+  invulnTimer: number;
+  stunTimer: number;
+  stunImmunityTimer: number;           // prevents permanent stun-lock
+  positionControlImmunityTimer: number; // prevents CLICK permanent drag/select lock
+  kbRecentHits: number;                // diminishing returns counter for rapid knockbacks
+  kbDiminishTimer: number;             // decays kbRecentHits
+  slowTimer: number;
+  slowFactor: number;       // 0.55 default, 0.70 for 30% slow, etc.
+  speedBuffTimer: number;
+  imaginationNullTimer: number; // imagination nullification interference
+  parryTimer: number;       // Umbrella skill 1 longer-duration reflect shield
+  rideTimer: number;        // Railway skill 2 train ride
+  rideDirX: number;
+  rideDirZ: number;
+
+  // Regen lockout
+  combatLockTimer: number;  // blocks HP regen after dealing/taking damage
+  attackingFlag: boolean;   // slows imagination regen
+
+  // KO / Respawn
+  alive: boolean;
+  respawnTimer: number;
+  kos: number;
+  deaths: number;
+  damageDealt: number;
+  lastHitBy: string | null;
+  lastHitTimer: number;
+
+  // Visual / personality accents
+  coatColor: number;
+  accentColor: number;
+  flashTimer: number;
+  autoAimTargetDist: number | null;
 }
 
-export interface ViolationEvent {
-  id: number;
-  playerId: string;
-  playerName: string;
-  ruleNumbers: number[]; // Only numbers! Never reveal rule text!
-  x: number;
-  y: number;
-  timestamp: number;
-}
-
-export interface StagePlatform {
+export interface ProjectileEntity {
   id: string;
+  attackId: string;
+  ownerId: string;
+  weaponId: WeaponId;
+  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly';
   x: number;
   y: number;
-  w: number;
-  h: number;
-  color: FloorColor;
-  kind:
-    | 'static'
-    | 'moving'
-    | 'disappearing'
-    | 'rotating'
-    | 'conveyor'
-    | 'falling'
-    | 'ice'
-    | 'one_way_wall'
-    | 'door';
-  // Optional motion / gimmick properties
-  moveAxis?: 'x' | 'y';
-  moveRange?: number;
-  moveSpeed?: number;
-  phase?: number;
-  conveyorSpeed?: number;
-  oneWayDir?: 1 | -1; // 1 = pass left-to-right only, -1 = right-to-left
-  doorId?: string;
-  // Runtime dynamic state
-  currX: number;
-  currY: number;
-  prevX: number;
-  prevY: number;
-  angle: number;
-  active: boolean;
-  fallState?: 'idle' | 'shaking' | 'fallen';
-  fallTimer?: number;
-}
-
-export interface StageTrampoline {
-  id: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  power: number;
-  bounceAnim: number;
-}
-
-export interface StageSpike {
-  id: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-export interface StageLaser {
-  id: string;
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  period: number;
-  onDuration: number;
-  phase: number;
-  active: boolean;
-  warning: boolean;
-}
-
-export interface StageLadder {
-  id: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-export interface StageCoin {
-  id: number;
-  x: number;
-  y: number;
-  r: number;
-}
-
-export interface StageWarp {
-  id: string;
-  x: number;
-  y: number;
-  targetX: number;
-  targetY: number;
-  colorHex: number;
-}
-
-export interface StageSwitch {
-  id: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  doorId: string;
-  pressed: boolean;
-}
-
-export interface StageCrate {
-  id: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
+  z: number;
   vx: number;
-  vy: number;
-  spawnX: number;
-  spawnY: number;
+  vz: number;
+  radius: number;
+  damage: number;
+  knockback: number;
+  life: number;
+  maxLife: number;
+  pierce: boolean;
+  reflectable: boolean;
+  unparryable: boolean;
+  color: number;
+  hitIds: Set<string>;
+  slowDuration?: number;
+  slowFactor?: number;
+  bouncesLeft?: number;
+  reflectedCloneIds?: Set<string>;
+  cracked?: boolean;
+  isMimic?: boolean;
+  isSplitChild?: boolean;
+  noUltCharge?: boolean;
+  homing?: boolean;
+  maxPierceHits?: number;
+  spawnX?: number;
+  spawnZ?: number;
+  deflectable?: boolean;
+  applyOptimalRange?: boolean;
+  beatRating?: MusicBeatRating;
+  curveAccel?: number;
+  pierceDmgDecay?: number;
+  perEnemyHitCooldown?: Record<string, number>;
+  isBowlerFrameThrow?: boolean;
+  isBowlerTurkey?: boolean;
+  isBowlerUltBall?: boolean;
+  timeFrozenTimer?: number;
+  frozenVx?: number;
+  frozenVz?: number;
+  spinAngle?: number;
+  wallBounceable?: boolean;
 }
 
-export interface StageCheckpoint {
-  id: number;
-  x: number;
-  y: number;
-  label: string;
-}
-
-export interface StageSaw {
+export interface WallEntity {
   id: string;
+  ownerId: string;
   x: number;
-  y: number;
-  r: number;
-  moveAxis?: 'x' | 'y';
-  moveRange?: number;
-  moveSpeed?: number;
-  phase?: number;
-  currX: number;
-  currY: number;
+  z: number;
   angle: number;
-  isPartyPart?: boolean;
+  width: number;
+  depth: number;
+  hp: number;
+  maxHp: number;
+  life: number;
+  maxLife: number;
+  color: number;
+  isDesktopWindow?: boolean;
+  isMovingPlatform?: boolean;
+  isConstBlock?: boolean;
+  createdAt?: number;
+  structBonusPct?: number;
+  moveBaseX?: number;
+  moveBaseZ?: number;
+  moveAxisX?: number;
+  moveAxisZ?: number;
+  moveRange?: number;
+  movePhase?: number;
+  sourceZoneId?: string;
 }
 
-export type PartyPartType =
-  | 'saw'
-  | 'trampoline'
-  | 'conveyor'
-  | 'ice_bridge'
-  | 'disappearing'
-  | 'crate'
-  | 'laser'
-  | 'warp';
-
-export interface PartyPartSlot {
+export interface SummonEntity {
   id: string;
-  label: string;
+  ownerId: string;
+  kind: 'paint_creature' | 'unknown_soul' | 'mirror_clone' | 'prog_cpu' | 'cattia_giant_cat' | 'anim_afterimage' | 'const_turret' | 'bowling_pin';
   x: number;
-  y: number;
-  route: 'upper' | 'mid' | 'lower';
+  z: number;
+  vx: number;
+  vz: number;
+  facingX: number;
+  facingZ: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  life: number;
+  maxLife: number;
+  color: number;
+  attackCooldown: number;
+  telegraphTimer: number;
+  isUltClone?: boolean;
+  mimicQueue?: Array<{ delay: number; dirX: number; dirZ: number; damage: number }>;
+  sourceZoneId?: string;
+  isGoldenCpu?: boolean;
+  dashesLeft?: number;
+  dashTargetId?: string;
+  dashCooldowns?: Record<string, number>;
+  dashDirX?: number;
+  dashDirZ?: number;
+  dashActiveTimer?: number;
+  // ANIMATION afterimage replay data (only normal attack, 3 replays at 35% dmg, never spawns clones)
+  replayCountLeft?: number;
+  replayDmg?: number;
+  replayRange?: number;
+  replayStep?: number;
+  // BOWLER pin & CHRONOS time-stop data
+  pinIndex?: number;
+  timeFrozenTimer?: number;
 }
 
-export interface PartyPartPlacement {
-  slotId: string;
-  partType: PartyPartType;
-  placedBy?: string;
+export interface ItemBoxEntity {
+  id: string;
+  ownerId: string;
+  x: number;
+  z: number;
+  radius: number;
+  effect: 'heal' | 'speed' | 'bomb';
+  life: number;
+  maxLife: number;
+  sourceZoneId?: string;
 }
 
-export type StageId = 'sky_athletic' | 'gear_castle' | 'panic_circuit';
-
-export interface StageGoal {
+export interface JumpPadEntity {
+  id: string;
+  ownerId: string;
   x: number;
-  y: number;
+  z: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  sourceZoneId?: string;
+  isConstJumpPad?: boolean;
+}
+
+export interface TrackEntity {
+  id: string;
+  ownerId: string;
+  x: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
+  length: number;
+  width: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface ZoneEntity {
+  id: string;
+  ownerId: string;
+  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell';
+  x: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
+  radius: number;
+  width?: number;
+  depth?: number;
+  life: number;
+  maxLife: number;
+  tickTimer: number;
+  phase: number;
+  color: number;
+  sourceZoneId?: string;
+  chaosMode?: ProgBalanceMode;
+  enhancedV2?: boolean;
+  resonanceActive?: boolean;
+  resonanceEditorId?: string;
+  resLikes?: number;
+  resComments?: number;
+  resGimmickSpeedMult?: number;
+  resEditTimer?: number;
+  originX?: number;
+  originZ?: number;
+  applyOptimalRange?: boolean;
+  sfxText?: string;
+  telegraphTimer?: number;
+  hourAngle?: number;
+  minuteAngle?: number;
+  secondAngle?: number;
+  handHitCooldowns?: Record<string, number>;
+  laneIndex?: number;
+  timeStopTriggered?: boolean;
+}
+
+export interface SlashEffectEvent {
+  x: number;
+  z: number;
+  angle: number;
+  radius: number;
+  arc: number;
+  color: number;
+  weaponId: WeaponId;
+  isHeavy: boolean;
+}
+
+export interface StaticObstacle {
+  id: string;
+  kind: 'building' | 'pillar' | 'vending' | 'planter' | 'traffic_pole';
+  x: number;
+  z: number;
   w: number;
+  d: number;
   h: number;
+  color: number;
+  accentColor?: number;
 }
 
-export interface WorldSnapshot {
-  tick: number;
-  timeRemaining: number;
-  matchDuration: number;
+export interface GameSettings {
+  qualityPreset: QualityPreset;
+  fps30Mode: boolean;
+  highQuality: boolean;
+  difficulty: CpuDifficulty;
+  bgmVolume: number;   // 0..1
+  sfxVolume: number;   // 0..1
+  muted: boolean;
+  touchMode: 'auto' | 'on' | 'off';
+  pcAutoAim: boolean;
+}
+
+export interface SaveData {
+  schemaVersion: number;
+  selectedCharacter: CharacterId;
+  loadout?: [WeaponId, WeaponId, WeaponId];
   mode: GameMode;
-  phase: 'lobby' | 'rule_editor' | 'playing' | 'gameover';
-  stageId: StageId;
-  roomCode: string;
-  isOnline: boolean;
-  isPublic: boolean;
-  cpuEnabled: boolean;
-  hostId: string;
-  ruleMakerId: string;
-  roundNumber: number;
-  scores: Record<string, number>;
-  roundWinnerId: string | null;
-  seriesFinished: boolean;
-  draftRemaining: number;
-  ruleCount: number;
-  ruleProgressCount: number;
-  readyPlayerIds: string[];
-  partyPlacements: PartyPartPlacement[];
-  players: PlayerSimState[];
-  platforms: Array<{
-    id: string;
-    currX: number;
-    currY: number;
-    angle: number;
-    active: boolean;
-    fallState?: 'idle' | 'shaking' | 'fallen';
-  }>;
-  saws: Array<{
-    id: string;
-    currX: number;
-    currY: number;
-    angle: number;
-  }>;
-  lasers: Array<{ id: string; active: boolean; warning: boolean }>;
-  switches: Array<{ id: string; pressed: boolean }>;
-  crates: Array<{ id: string; x: number; y: number }>;
-  trampolines: Array<{ id: string; bounceAnim: number }>;
-  recentViolations: ViolationEvent[];
-  ruleViolationCounts: Record<number, number>;
-  // Only populated for rule author OR when phase === 'gameover'
-  revealedRules: StructuredRule[] | null;
+  settings: GameSettings;
+  records: {
+    matchesPlayed: number;
+    wins: number;
+    totalKOs: number;
+    bestKOs: number;
+  };
 }
 
-export interface DeductionNote {
-  ruleId: number;
+export interface KillFeedEntry {
+  id: number;
+  killerName: string;
+  victimName: string;
+  weaponName: string;
+  color: string;
+  time: number;
+}
+
+export interface SoulQuoteEvent {
+  fighterId: string;
+  dreamerName: string;
+  dreamerLine: string;
+  soulName: string;
+  soulLine: string;
   text: string;
-  confidence: 'guess' | 'likely' | 'sure';
+  color: string;
+}
+
+export interface CutInEvent {
+  fighterName: string;
+  soulName: string;
+  ultName: string;
+  weaponName: string;
+  color: string;
+  isPlayer: boolean;
 }
 
 export interface GameHandle {
   state: {
     screen: ScreenState;
+    mode: GameMode;
     score: number;
     lives: number;
-    mode: GameMode;
-    stageId: StageId;
-    roomCode: string;
-    isOnline: boolean;
     timeRemaining: number;
-    violations: number;
-    player: { x: number; y: number; coins: number; finished: boolean } | null;
+    qualityPreset: QualityPreset;
+    autoAimEnabled: boolean;
+    player: {
+      characterId: CharacterId;
+      x: number;
+      y: number;
+      z: number;
+      hp: number;
+      maxHp: number;
+      imagination: number;
+      ultGauge: number;
+      weaponId: WeaponId;
+      imaginationReleased: boolean;
+      releaseTimer: number;
+      releaseCooldown: number;
+      universalParryTimer: number;
+      universalParryCooldown: number;
+      attackCooldown: number;
+      normalFatigueMult: number;
+      deflectCooldown: number;
+      passiveActive: boolean;
+      hitStopTimer: number;
+      unknownState: UnknownPassiveState;
+      unknownSeparatedTimer: number;
+      unknownPossessedTimer: number;
+      skill1Cooldown: number;
+      skill2Cooldown: number;
+      ultCooldown: number;
+      skill1Active: boolean;
+      skill2Active: boolean;
+      ultActive: boolean;
+      unknownSoulHp: number | null;
+      nullForm: NullForm;
+      clickMenuTimer: number;
+      progChaos: number;
+      progMode: ProgBalanceMode;
+      progOptimizeTimer: number;
+      editorLikes: number;
+      editorComments: number;
+      editorPitchMult: number;
+      editorGlassesLost: boolean;
+      editorInStudio: boolean;
+      animFrameTier: AnimFrameTier;
+      animOverdriveTimer: number;
+      musicBpm: MusicBpm;
+      musicLastRating: string;
+      musicClimaxTimer: number;
+      constBlockCount: number;
+      constMenuTimer: number;
+      constTitanTimer: number;
+      constTitanHp: number;
+      bowlerPinsStanding: number;
+      bowlerFrameThrow: number;
+      bowlerStrikeStreak: number;
+      bowlerNextBonus: BowlerBonusKind;
+      bowlerUltScore: number;
+      bowlerInMyLane: boolean;
+      bowlerCurveSpin: number;
+      chronosHandStep: ChronosHandKind;
+      chronosClockHours: number;
+      chronosTimeStopTimer: number;
+      chronosInTimeDominion: boolean;
+      team: number;
+      resonanceGauge: number;
+      resonanceActive: boolean;
+      resonanceKind: SpecialResonanceKind | null;
+      resonanceLikes: number;
+      resonanceComments: number;
+      resonanceGimmickSpeed: number;
+      kos: number;
+      deaths: number;
+      alive: boolean;
+    };
+    fighterCount: number;
+    activeProjectiles: number;
+    activeZones: number;
+    sandbox: SandboxSettings;
+    cpus: Array<{
+      id: string;
+      name: string;
+      characterId: CharacterId;
+      cpuBehavior: CpuBehavior;
+      x: number;
+      z: number;
+      hp: number;
+      alive: boolean;
+    }>;
   };
   sim(seconds: number): void;
   pause(): void;
   resume(): void;
-  startQuickMatch?(mode?: GameMode): void;
-  enterLobby?(): void;
-  openNotebook?(): void;
+  startMatch(mode?: GameMode): void;
+  selectCharacter(charId: CharacterId): void;
+  selectWeapon(slot: number): void;
+  setTouchMode?(mode: 'auto' | 'on' | 'off'): void;
+  setAutoAim?(enabled: boolean): void;
+  setQualityPreset?(preset: QualityPreset): void;
+  toggleRelease?(): void;
+  triggerParry?(): void;
+  spawnSandboxCpu?(behavior: CpuBehavior, charId?: CharacterId | 'random'): boolean;
+  removeSandboxCpu?(id: string): boolean;
+  clearSandboxCpus?(): void;
+  setSandboxSettings?(partial: Partial<SandboxSettings>): void;
+  fillSandboxUlt?(): void;
 }
 
 declare global {
@@ -386,17 +875,14 @@ declare global {
         get<T = unknown>(key: string, defaultValue?: T): Promise<T | null>;
         set<T>(key: string, value: T): Promise<T>;
         delete(key: string): Promise<void>;
-        clear(): Promise<void>;
-        keys(): Promise<string[]>;
         onAutoSave?(
-          callback: (reason: string) => unknown,
+          callback: (reason: string) => Record<string, unknown> | unknown | void,
           options?: { intervalMs?: number; key?: string }
         ): () => void;
       };
       gamepad?: {
-        setControls(controls: Record<string, unknown> | null): void;
+        setControls(controls: unknown): void;
       };
-      multiplayer?: unknown;
     };
   }
 }

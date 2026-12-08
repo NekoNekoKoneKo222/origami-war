@@ -1,0 +1,1006 @@
+import { AimActionKind, AimPreviewState, AutoAimTarget, ClickMenuOption, ConstBuildOption, FighterInput, FighterState } from '../types';
+import { WEAPONS } from '../data/weapons';
+import type { BattleSimulation } from '../sim/simulation';
+
+type AimableSkill = 'skill1' | 'skill2' | 'ult';
+
+const TOUCH_DRAG_THRESHOLD_PX = 14;
+
+/**
+ * Unified Human Input Manager:
+ * - PC: WASD + Mouse aim (default) + Auto-Aim toggle / Shift+Attack/Skill + Left Click + Space + Q/E/R/F + 1/2/3
+ * - Mobile / iPad: Twin-stick virtual controls + Quick-Tap Auto-Aim / Drag-to-Aim right stick & skill buttons
+ * - Hardware Gamepad: Standard Gamepad API support
+ */
+export class InputManager {
+  private keys = new Set<string>();
+  private mouseDown = false;
+  private wasPcAttackHeld = false;
+  private hasMouseMoved = false;
+  private mouseNdcX = 0;
+  private mouseNdcY = 0;
+  private lastAimX = 0;
+  private lastAimZ = -1;
+
+  // PC Auto-Aim setting (off by default; Shift+Attack/Skill also triggers auto-aim anytime)
+  public pcAutoAim = false;
+
+  // One-shot queued triggers
+  private dashQueued = false;
+  private skill1Queued = false;
+  private skill2Queued = false;
+  private ultQueued = false;
+  private releaseToggleQueued = false;
+  private parryQueued = false;
+  private switchSlotQueued = -1;
+  private clickMenuChoiceQueued: ClickMenuOption | null = null;
+  private constBuildChoiceQueued: ConstBuildOption | null = null;
+  private curveSpin = 0.5;
+  private prevPadButtons: boolean[] = [];
+
+  // Touch / tablet state
+  public isTouchDevice = false;
+  private touchControlsVisible = false;
+  private touchMode: 'auto' | 'on' | 'off' = 'auto';
+
+  private touchMoveX = 0;
+  private touchMoveZ = 0;
+  private touchAimX = 0;
+  private touchAimZ = 0;
+  private touchFiring = false;
+  private touchAttackSeenBySim = false;
+  private pendingTapAttack = false;
+  private oneShotAimX: number | null = null;
+  private oneShotAimZ: number | null = null;
+  private oneShotAimDist: number | undefined = undefined;
+  private oneShotAutoAim = false;
+  private preserveFacingOnNextSample = false;
+
+  // Simultaneous multi-touch pointer tracking
+  private leftStickPointerId: number | null = null;
+  private rightStickPointerId: number | null = null;
+  private rightStickMoved = false;
+  private leftOrigin = { x: 0, y: 0 };
+  private rightOrigin = { x: 0, y: 0 };
+  private rightStickDownPos = { x: 0, y: 0 };
+
+  // Drag-to-aim / quick-tap skill button tracking (Q / E / R)
+  private skillPointerId: number | null = null;
+  private activeSkillAim: AimableSkill | null = null;
+  private activeSkillBtn: HTMLButtonElement | null = null;
+  private skillOrigin = { x: 0, y: 0 };
+  private skillDownPos = { x: 0, y: 0 };
+  private skillAimX = 0;
+  private skillAimZ = 0;
+  private skillMoved = false;
+
+  private canvas: HTMLCanvasElement;
+  private onPauseToggle: () => void;
+  private onUserGesture: () => void;
+  private aimResolver: (ndcX: number, ndcY: number) => { x: number; z: number } | null;
+  private autoAimResolver: (action: AimActionKind) => AutoAimTarget | null;
+
+  // Touch UI refs
+  private touchLayer: HTMLElement | null = null;
+  private leftKnob: HTMLElement | null = null;
+  private rightKnob: HTMLElement | null = null;
+  private rightBase: HTMLElement | null = null;
+  private btnS1: HTMLButtonElement | null = null;
+  private btnS2: HTMLButtonElement | null = null;
+  private btnUlt: HTMLButtonElement | null = null;
+  private btnDash: HTMLButtonElement | null = null;
+  private btnRelease: HTMLButtonElement | null = null;
+  private btnParry: HTMLButtonElement | null = null;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    aimResolver: (ndcX: number, ndcY: number) => { x: number; z: number } | null,
+    onPauseToggle: () => void,
+    onUserGesture: () => void,
+    autoAimResolver?: (action: AimActionKind) => AutoAimTarget | null
+  ) {
+    this.canvas = canvas;
+    this.aimResolver = aimResolver;
+    this.onPauseToggle = onPauseToggle;
+    this.onUserGesture = onUserGesture;
+    this.autoAimResolver = autoAimResolver ?? (() => null);
+    this.isTouchDevice = this.detectTouchDevice();
+
+    this.bindKeyboardAndMouse();
+    this.buildTouchControls();
+  }
+
+  public setPcAutoAim(enabled: boolean): void {
+    this.pcAutoAim = enabled;
+  }
+
+  private isPcAutoAimActive(): boolean {
+    return this.pcAutoAim || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+  }
+
+  private detectTouchDevice(): boolean {
+    const ua = navigator.userAgent || '';
+    const maxTouch = navigator.maxTouchPoints ?? 0;
+    const isIPadDesktopUA = /Macintosh/i.test(ua) && maxTouch > 1;
+    const isMobileUA = /iPad|iPhone|iPod|Android|Tablet|Mobile/i.test(ua);
+    const hasCoarse =
+      typeof window.matchMedia === 'function' &&
+      (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: coarse)').matches);
+    const hasTouch = 'ontouchstart' in window || maxTouch > 1;
+    return isIPadDesktopUA || isMobileUA || hasCoarse || hasTouch;
+  }
+
+  public setTouchVisibility(visible: boolean, mode: 'auto' | 'on' | 'off'): void {
+    this.touchControlsVisible = visible;
+    this.touchMode = mode;
+    this.applyTouchVisibility();
+  }
+
+  private applyTouchVisibility(): void {
+    if (!this.touchLayer) return;
+    const show = this.touchControlsVisible && (this.touchMode === 'on' || (this.touchMode === 'auto' && this.isTouchDevice));
+    this.touchLayer.style.display = show ? 'block' : 'none';
+    document.body.classList.toggle('touch-ui-active', show);
+  }
+
+  public isTouchVisible(): boolean {
+    return this.touchLayer !== null && this.touchLayer.style.display !== 'none';
+  }
+
+  public getAimPreview(player: FighterState | undefined): AimPreviewState {
+    if (!player || !player.alive) {
+      return { active: false, strong: false, action: 'normal', dirX: 0, dirZ: -1, chargeRatio: 0 };
+    }
+
+    const wDef = WEAPONS[player.weaponId];
+    const chargeRatio = player.isCharging
+      ? Math.max(0, Math.min(1, player.chargeTimer / Math.max(0.1, wDef.combat.chargeTime)))
+      : 0;
+
+    if (this.activeSkillAim) {
+      if (this.skillMoved && Math.hypot(this.skillAimX, this.skillAimZ) > 0.1) {
+        return {
+          active: true,
+          strong: true,
+          action: this.activeSkillAim,
+          dirX: this.skillAimX,
+          dirZ: this.skillAimZ,
+          chargeRatio: 0,
+        };
+      }
+      const target = this.autoAimResolver(this.activeSkillAim);
+      return {
+        active: true,
+        strong: true,
+        action: this.activeSkillAim,
+        dirX: target ? target.dirX : player.facingX,
+        dirZ: target ? target.dirZ : player.facingZ,
+        chargeRatio: 0,
+        autoAimLocked: target !== null,
+        targetX: target?.x,
+        targetZ: target?.z,
+      };
+    }
+
+    if (this.rightStickPointerId !== null) {
+      const action: AimActionKind = chargeRatio >= 1 ? 'charge' : 'normal';
+      if (this.rightStickMoved && Math.hypot(this.touchAimX, this.touchAimZ) > 0.1) {
+        return {
+          active: true,
+          strong: true,
+          action,
+          dirX: this.touchAimX,
+          dirZ: this.touchAimZ,
+          chargeRatio,
+        };
+      }
+      const target = this.autoAimResolver(action);
+      return {
+        active: true,
+        strong: true,
+        action,
+        dirX: target ? target.dirX : player.facingX,
+        dirZ: target ? target.dirZ : player.facingZ,
+        chargeRatio,
+        autoAimLocked: target !== null,
+        targetX: target?.x,
+        targetZ: target?.z,
+      };
+    }
+
+    const pcAuto = this.isPcAutoAimActive();
+    if (this.mouseDown || player.isCharging) {
+      const action: AimActionKind = chargeRatio >= 1 ? 'charge' : 'normal';
+      if (pcAuto) {
+        const target = this.autoAimResolver(action);
+        if (target) {
+          return {
+            active: true,
+            strong: true,
+            action,
+            dirX: target.dirX,
+            dirZ: target.dirZ,
+            chargeRatio,
+            autoAimLocked: true,
+            targetX: target.x,
+            targetZ: target.z,
+          };
+        }
+      }
+      return {
+        active: true,
+        strong: true,
+        action,
+        dirX: this.lastAimX || player.facingX,
+        dirZ: this.lastAimZ || player.facingZ,
+        chargeRatio,
+      };
+    }
+
+    if (!this.isTouchDevice && (this.hasMouseMoved || pcAuto)) {
+      if (pcAuto) {
+        const target = this.autoAimResolver('normal');
+        if (target) {
+          return {
+            active: true,
+            strong: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'),
+            action: 'normal',
+            dirX: target.dirX,
+            dirZ: target.dirZ,
+            chargeRatio: 0,
+            autoAimLocked: true,
+            targetX: target.x,
+            targetZ: target.z,
+          };
+        }
+      }
+      return {
+        active: true,
+        strong: false,
+        action: 'normal',
+        dirX: this.lastAimX || player.facingX,
+        dirZ: this.lastAimZ || player.facingZ,
+        chargeRatio: 0,
+      };
+    }
+
+    return { active: false, strong: false, action: 'normal', dirX: player.facingX, dirZ: player.facingZ, chargeRatio: 0 };
+  }
+
+  public updateTouchHUD(player: FighterState | undefined, sim?: BattleSimulation): void {
+    if (!player || !this.isTouchVisible()) return;
+    const w = WEAPONS[player.weaponId];
+    const unknownSep = player.characterId === 'unknown' && player.unknownSeparatedTimer > 0;
+    const unknownPos = player.characterId === 'unknown' && player.unknownPossessedTimer > 0;
+    const editorNoGlasses = player.characterId === 'editor' && player.editorGlassesLostTimer > 0;
+    const isNull = player.characterId === 'null';
+    const hasMirrorClone = sim ? sim.findBestMirrorClone(player) !== null : true;
+
+    if (this.rightBase) {
+      this.rightBase.style.borderColor = this.rightStickPointerId !== null ? w.color : `${w.color}aa`;
+    }
+
+    if (this.btnS1) {
+      const locked = unknownSep || editorNoGlasses;
+      const active = sim ? sim.isSkill1Active(player) : player.skill1PendingCd;
+      const ready = sim ? sim.canUseSkill1(player) : !locked && !active && player.skill1Cooldown <= 0;
+      this.btnS1.classList.toggle('locked', locked);
+      this.btnS1.classList.toggle('skill-active', active);
+      this.btnS1.classList.toggle('on-cd', !ready && !active);
+      const sub = this.btnS1.querySelector('small');
+      if (sub) {
+        if (editorNoGlasses) sub.textContent = 'メガネ紛失';
+        else if (locked) sub.textContent = '🔒ロック';
+        else if (active) sub.textContent = 'ACTIVE';
+        else if (player.skill1Cooldown > 0) sub.textContent = `${player.skill1Cooldown.toFixed(1)}s`;
+        else sub.textContent = w.combat.skill1Name.slice(0, 5);
+      }
+    }
+    if (this.btnS2) {
+      const mirrorLocked = player.characterId === 'mirror' && !hasMirrorClone;
+      const locked = unknownSep || editorNoGlasses || mirrorLocked;
+      const active = sim ? sim.isSkill2Active(player) : player.skill2PendingCd;
+      const ready = sim ? sim.canUseSkill2(player) : !locked && !active && player.skill2Cooldown <= 0;
+      this.btnS2.classList.toggle('locked', locked);
+      this.btnS2.classList.toggle('skill-active', active);
+      this.btnS2.classList.toggle('on-cd', !ready && !active);
+      const sub = this.btnS2.querySelector('small');
+      if (sub) {
+        if (editorNoGlasses) sub.textContent = 'メガネ紛失';
+        else if (unknownSep) sub.textContent = '🔒ロック';
+        else if (mirrorLocked) sub.textContent = '鏡像なし';
+        else if (active) sub.textContent = 'ACTIVE';
+        else if (player.skill2Cooldown > 0) sub.textContent = `${player.skill2Cooldown.toFixed(1)}s`;
+        else if (unknownPos) sub.textContent = '破壊突進';
+        else sub.textContent = w.combat.skill2Name.slice(0, 5);
+      }
+    }
+    if (this.btnUlt) {
+      const locked = unknownSep || editorNoGlasses;
+      const active = sim ? sim.isUltActive(player) : player.ultPendingCd;
+      const ready = sim ? sim.canUseUlt(player) : !locked && !active && player.ultCooldown <= 0 && player.ultGauge >= 100;
+      this.btnUlt.classList.toggle('locked', locked);
+      this.btnUlt.classList.toggle('skill-active', active);
+      this.btnUlt.classList.toggle('on-cd', !ready && !active);
+      this.btnUlt.classList.toggle('ult-ready', ready);
+      const sub = this.btnUlt.querySelector('small');
+      if (sub) {
+        if (editorNoGlasses) sub.textContent = 'メガネ紛失';
+        else if (locked) sub.textContent = '🔒ロック';
+        else if (active) sub.textContent = unknownPos ? `支配${player.unknownPossessedTimer.toFixed(0)}s` : 'ACTIVE';
+        else if (player.ultCooldown > 0) sub.textContent = `CD ${player.ultCooldown.toFixed(1)}s`;
+        else sub.textContent = ready ? '発動!' : `${Math.floor(player.ultGauge)}%`;
+      }
+    }
+    if (this.btnDash) {
+      this.btnDash.classList.toggle('on-cd', player.dashCooldown > 0);
+    }
+    if (this.btnRelease) {
+      const title = this.btnRelease.querySelector('span');
+      const sub = this.btnRelease.querySelector('small');
+      if (isNull) {
+        const onCd = player.releaseCooldown > 0;
+        this.btnRelease.classList.toggle('locked', false);
+        this.btnRelease.classList.toggle('release-active', false);
+        this.btnRelease.classList.toggle('on-cd', onCd);
+        this.btnRelease.style.borderColor = '#e2e8f0';
+        const formLabel = player.nullForm === 'blade' ? '剣' : player.nullForm === 'shot' ? '弾' : '拳';
+        if (title) title.textContent = `転換:${formLabel}`;
+        if (sub) sub.textContent = onCd ? `${player.releaseCooldown.toFixed(1)}s` : '空想転換';
+      } else {
+        const locked = unknownSep || editorNoGlasses;
+        const active = player.imaginationReleased;
+        const minCost = player.characterId === 'programmer' || player.characterId === 'editor' ? 15 : 30;
+        const canActivate = !locked && !active && player.releaseCooldown <= 0 && player.imagination >= minCost;
+        this.btnRelease.classList.toggle('locked', locked);
+        this.btnRelease.classList.toggle('release-active', active);
+        this.btnRelease.classList.toggle('on-cd', !active && !canActivate);
+        this.btnRelease.style.borderColor = locked ? '#64748b' : active ? w.color : canActivate ? '#c084fc' : 'rgba(148,163,184,0.35)';
+        if (title) title.textContent = locked ? '🔒 解放' : active ? '✦ 解放中' : '✦ 解放';
+        if (sub) {
+          if (locked) sub.textContent = 'ロック';
+          else if (active) sub.textContent = `${player.releaseTimer.toFixed(1)}s`;
+          else if (player.releaseCooldown > 0) sub.textContent = `CD ${player.releaseCooldown.toFixed(1)}s`;
+          else if (player.imagination < minCost) sub.textContent = `空想${minCost}+`;
+          else sub.textContent = '空想解放';
+        }
+      }
+    }
+    if (this.btnParry) {
+      const active = player.universalParryTimer > 0;
+      const onCd = player.universalParryCooldown > 0;
+      this.btnParry.classList.toggle('parry-active', active);
+      this.btnParry.classList.toggle('on-cd', !active && onCd);
+      const sub = this.btnParry.querySelector('small');
+      if (sub) {
+        sub.textContent = active ? '展開!' : onCd ? `${player.universalParryCooldown.toFixed(1)}s` : 'READY';
+      }
+    }
+  }
+
+  public sampleInput(playerX: number, playerZ: number, fallbackAimX: number, fallbackAimZ: number): FighterInput {
+    let moveX = 0;
+    let moveZ = 0;
+
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ -= 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
+
+    if (Math.hypot(this.touchMoveX, this.touchMoveZ) > 0.08) {
+      moveX = this.touchMoveX;
+      moveZ = this.touchMoveZ;
+    }
+
+    let aimX = fallbackAimX;
+    let aimZ = fallbackAimZ;
+    let aimTargetDist: number | undefined = undefined;
+    let autoAimUsed = false;
+
+    const justEmittedPendingTap = this.pendingTapAttack;
+    let attackHeld = this.mouseDown || this.touchFiring;
+    if (justEmittedPendingTap) {
+      attackHeld = true;
+      this.pendingTapAttack = false;
+    } else if (this.touchFiring) {
+      this.touchAttackSeenBySim = true;
+    }
+
+    const resolveMouseAim = (): void => {
+      const worldPt = this.aimResolver(this.mouseNdcX, this.mouseNdcY);
+      if (worldPt) {
+        const dx = worldPt.x - playerX;
+        const dz = worldPt.z - playerZ;
+        const len = Math.hypot(dx, dz);
+        if (len > 0.1) {
+          aimX = dx / len;
+          aimZ = dz / len;
+        }
+      }
+    };
+
+    if (this.oneShotAimX !== null && this.oneShotAimZ !== null) {
+      aimX = this.oneShotAimX;
+      aimZ = this.oneShotAimZ;
+      aimTargetDist = this.oneShotAimDist;
+      autoAimUsed = this.oneShotAutoAim;
+      if (!justEmittedPendingTap) {
+        this.oneShotAimX = null;
+        this.oneShotAimZ = null;
+        this.oneShotAimDist = undefined;
+        this.oneShotAutoAim = false;
+      }
+    } else if (this.preserveFacingOnNextSample) {
+      // Quick tap with no enemy in range: fire in character's current facing direction
+      aimX = fallbackAimX;
+      aimZ = fallbackAimZ;
+      if (!justEmittedPendingTap) {
+        this.preserveFacingOnNextSample = false;
+      }
+    } else if (this.activeSkillAim && this.skillMoved && Math.hypot(this.skillAimX, this.skillAimZ) > 0.1) {
+      aimX = this.skillAimX;
+      aimZ = this.skillAimZ;
+    } else if (this.rightStickPointerId !== null && this.rightStickMoved && Math.hypot(this.touchAimX, this.touchAimZ) > 0.1) {
+      aimX = this.touchAimX;
+      aimZ = this.touchAimZ;
+    } else if (this.rightStickPointerId !== null || this.activeSkillAim !== null) {
+      const target = this.autoAimResolver(this.activeSkillAim ?? 'normal');
+      if (target) {
+        aimX = target.dirX;
+        aimZ = target.dirZ;
+        aimTargetDist = target.dist;
+        autoAimUsed = true;
+      }
+    } else if (!this.isTouchDevice || this.hasMouseMoved) {
+      const pcAuto = this.isPcAutoAimActive();
+      const pcAction: AimActionKind = this.ultQueued
+        ? 'ult'
+        : this.skill1Queued
+          ? 'skill1'
+          : this.skill2Queued
+            ? 'skill2'
+            : 'normal';
+      const pcTriggering =
+        this.mouseDown ||
+        this.wasPcAttackHeld ||
+        this.skill1Queued ||
+        this.skill2Queued ||
+        this.ultQueued;
+      if (pcAuto && (this.pcAutoAim || pcTriggering || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'))) {
+        const target = this.autoAimResolver(pcAction);
+        if (target) {
+          aimX = target.dirX;
+          aimZ = target.dirZ;
+          aimTargetDist = target.dist;
+          autoAimUsed = true;
+        } else if (this.hasMouseMoved) {
+          resolveMouseAim();
+        }
+      } else if (this.hasMouseMoved) {
+        resolveMouseAim();
+      }
+    } else if (Math.hypot(moveX, moveZ) > 0.15) {
+      const mLen = Math.hypot(moveX, moveZ);
+      aimX = moveX / mLen;
+      aimZ = moveZ / mLen;
+    }
+
+    this.wasPcAttackHeld = this.mouseDown;
+
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pad = pads && pads[0];
+    if (pad) {
+      if (Math.hypot(pad.axes[0] ?? 0, pad.axes[1] ?? 0) > 0.2) {
+        moveX = pad.axes[0];
+        moveZ = pad.axes[1];
+      }
+      if (Math.hypot(pad.axes[2] ?? 0, pad.axes[3] ?? 0) > 0.25) {
+        aimX = pad.axes[2];
+        aimZ = pad.axes[3];
+      }
+      if (pad.buttons[7]?.pressed || pad.buttons[0]?.pressed) attackHeld = true;
+      const justPressed = (idx: number): boolean => {
+        const cur = Boolean(pad.buttons[idx]?.pressed);
+        const prev = Boolean(this.prevPadButtons[idx]);
+        this.prevPadButtons[idx] = cur;
+        return cur && !prev;
+      };
+      if (justPressed(1)) this.dashQueued = true;
+      if (justPressed(4)) this.skill1Queued = true;
+      if (justPressed(5)) this.skill2Queued = true;
+      if (justPressed(3)) this.ultQueued = true;
+      if (justPressed(6)) this.parryQueued = true;
+      if (justPressed(2)) this.releaseToggleQueued = true;
+    } else if (this.prevPadButtons.length > 0) {
+      this.prevPadButtons = [];
+    }
+
+    const aLen = Math.hypot(aimX, aimZ);
+    if (aLen > 0.05) {
+      this.lastAimX = aimX / aLen;
+      this.lastAimZ = aimZ / aLen;
+    }
+
+    const input: FighterInput = {
+      moveX,
+      moveZ,
+      aimX: this.lastAimX,
+      aimZ: this.lastAimZ,
+      attackHeld,
+      dashPressed: this.dashQueued,
+      skill1Pressed: this.skill1Queued,
+      skill2Pressed: this.skill2Queued,
+      ultPressed: this.ultQueued,
+      releaseTogglePressed: this.releaseToggleQueued,
+      parryPressed: this.parryQueued,
+      switchSlot: this.switchSlotQueued,
+      clickMenuChoice: this.clickMenuChoiceQueued,
+      constBuildChoice: this.constBuildChoiceQueued,
+      curveSpin: this.curveSpin,
+      aimTargetDist,
+      autoAimUsed,
+    };
+
+    this.dashQueued = false;
+    this.skill1Queued = false;
+    this.skill2Queued = false;
+    this.ultQueued = false;
+    this.releaseToggleQueued = false;
+    this.parryQueued = false;
+    this.switchSlotQueued = -1;
+    this.clickMenuChoiceQueued = null;
+    this.constBuildChoiceQueued = null;
+
+    return input;
+  }
+
+  public clearState(): void {
+    this.keys.clear();
+    this.mouseDown = false;
+    this.wasPcAttackHeld = false;
+    this.touchFiring = false;
+    this.touchAttackSeenBySim = false;
+    this.pendingTapAttack = false;
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
+    this.touchAimX = 0;
+    this.touchAimZ = 0;
+    this.oneShotAimX = null;
+    this.oneShotAimZ = null;
+    this.oneShotAimDist = undefined;
+    this.oneShotAutoAim = false;
+    this.preserveFacingOnNextSample = false;
+    this.leftStickPointerId = null;
+    this.rightStickPointerId = null;
+    this.rightStickMoved = false;
+    this.skillPointerId = null;
+    this.activeSkillAim = null;
+    if (this.activeSkillBtn) {
+      this.activeSkillBtn.classList.remove('aiming');
+      this.activeSkillBtn.style.setProperty('--aim-x', '0px');
+      this.activeSkillBtn.style.setProperty('--aim-y', '0px');
+      this.activeSkillBtn = null;
+    }
+    if (this.leftKnob) this.leftKnob.style.transform = 'translate(0px, 0px)';
+    if (this.rightKnob) this.rightKnob.style.transform = 'translate(0px, 0px)';
+    this.dashQueued = false;
+    this.skill1Queued = false;
+    this.skill2Queued = false;
+    this.ultQueued = false;
+    this.releaseToggleQueued = false;
+    this.parryQueued = false;
+    this.switchSlotQueued = -1;
+    this.clickMenuChoiceQueued = null;
+    this.constBuildChoiceQueued = null;
+    this.prevPadButtons = [];
+  }
+
+  public triggerSwitch(slot: number): void {
+    this.switchSlotQueued = slot;
+  }
+
+  public triggerReleaseToggle(): void {
+    this.releaseToggleQueued = true;
+  }
+
+  public triggerParry(): void {
+    this.parryQueued = true;
+  }
+
+  public triggerClickMenuChoice(choice: ClickMenuOption): void {
+    this.clickMenuChoiceQueued = choice;
+  }
+
+  public triggerConstBuildChoice(choice: ConstBuildOption): void {
+    this.constBuildChoiceQueued = choice;
+  }
+
+  private bindKeyboardAndMouse(): void {
+    window.addEventListener('keydown', (e) => {
+      this.onUserGesture();
+      if (e.code === 'Escape') {
+        this.onPauseToggle();
+        return;
+      }
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (!e.repeat) {
+        if (e.code === 'Space') this.dashQueued = true;
+        if (e.code === 'KeyQ') this.skill1Queued = true;
+        if (e.code === 'KeyE') this.skill2Queued = true;
+        if (e.code === 'KeyR') this.ultQueued = true;
+        if (e.code === 'KeyF') this.releaseToggleQueued = true;
+        if (e.code === 'Digit1') {
+          this.clickMenuChoiceQueued = 'move';
+          this.constBuildChoiceQueued = 'turret';
+        }
+        if (e.code === 'Digit2') {
+          this.clickMenuChoiceQueued = 'protect';
+          this.constBuildChoiceQueued = 'jumppad';
+        }
+        if (e.code === 'Digit3') {
+          this.clickMenuChoiceQueued = 'attack';
+          this.constBuildChoiceQueued = 'shelter';
+        }
+        if (e.code === 'KeyZ') {
+          this.curveSpin = Math.max(-1, Math.round((this.curveSpin - 0.25) * 100) / 100);
+        }
+        if (e.code === 'KeyC') {
+          this.curveSpin = Math.min(1, Math.round((this.curveSpin + 0.25) * 100) / 100);
+        }
+      }
+      this.keys.add(e.code);
+    });
+
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (Math.abs(e.deltaY) > 2) {
+          const delta = e.deltaY > 0 ? 0.2 : -0.2;
+          this.curveSpin = Math.max(-1, Math.min(1, Math.round((this.curveSpin + delta) * 100) / 100));
+        }
+      },
+      { passive: true }
+    );
+
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+    });
+
+    window.addEventListener('blur', () => {
+      this.clearState();
+    });
+
+    // Dynamically enable touch controls on the first real touch on hybrid devices (e.g. iPad + keyboard)
+    window.addEventListener(
+      'touchstart',
+      () => {
+        if (!this.isTouchDevice) {
+          this.isTouchDevice = true;
+          this.applyTouchVisibility();
+        }
+      },
+      { passive: true }
+    );
+
+    this.canvas.addEventListener('mousemove', (e) => {
+      this.hasMouseMoved = true;
+      const rect = this.canvas.getBoundingClientRect();
+      this.mouseNdcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.mouseNdcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    });
+
+    this.canvas.addEventListener('mousedown', (e) => {
+      this.onUserGesture();
+      const rect = this.canvas.getBoundingClientRect();
+      this.mouseNdcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.mouseNdcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.hasMouseMoved = true;
+      if (e.button === 0) {
+        this.mouseDown = true;
+      } else if (e.button === 2) {
+        e.preventDefault();
+        this.parryQueued = true;
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouseDown = false;
+    });
+
+    // Prevent context menu / pinch zoom / double-tap zoom on iPadOS & iOS Safari
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
+    document.addEventListener('gesturechange', (e) => e.preventDefault());
+    document.addEventListener('gestureend', (e) => e.preventDefault());
+  }
+
+  private buildTouchControls(): void {
+    const layer = document.createElement('div');
+    layer.id = 'touch-controls';
+    layer.className = 'touch-controls';
+    layer.style.display = 'none';
+    layer.innerHTML = `
+      <div class="stick-zone stick-left" id="tc-left">
+        <div class="stick-base"><div class="stick-knob" id="tc-left-knob"></div></div>
+        <span class="stick-label">移動</span>
+      </div>
+      <div class="touch-actions-right">
+        <div class="touch-btn-row">
+          <button type="button" class="tc-btn tc-btn-release" data-act="release"><span>✦ 解放</span><small>空想解放</small></button>
+          <button type="button" class="tc-btn tc-btn-q" data-act="s1"><span>Q</span><small>スキル1</small><i class="tc-aim-dot"></i></button>
+          <button type="button" class="tc-btn tc-btn-e" data-act="s2"><span>E</span><small>スキル2</small><i class="tc-aim-dot"></i></button>
+          <button type="button" class="tc-btn tc-btn-r" data-act="ult"><span>R</span><small>必殺技</small><i class="tc-aim-dot"></i></button>
+        </div>
+        <div class="touch-bottom-row">
+          <div class="touch-utility-col">
+            <button type="button" class="tc-btn tc-btn-parry" data-act="parry"><span>パリィ</span><small>READY</small></button>
+            <button type="button" class="tc-btn tc-btn-dash" data-act="dash"><span>回避</span><small>DASH</small></button>
+          </div>
+          <div class="stick-zone stick-right" id="tc-right">
+            <div class="stick-base stick-base-atk" id="tc-right-base"><div class="stick-knob stick-knob-atk" id="tc-right-knob"></div></div>
+            <span class="stick-label">タップ自動 / ドラッグ照準</span>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(layer);
+    this.touchLayer = layer;
+    this.leftKnob = layer.querySelector('#tc-left-knob');
+    this.rightKnob = layer.querySelector('#tc-right-knob');
+    this.rightBase = layer.querySelector('#tc-right-base');
+    this.btnS1 = layer.querySelector('.tc-btn-q');
+    this.btnS2 = layer.querySelector('.tc-btn-e');
+    this.btnUlt = layer.querySelector('.tc-btn-r');
+    this.btnDash = layer.querySelector('.tc-btn-dash');
+    this.btnRelease = layer.querySelector('.tc-btn-release');
+    this.btnParry = layer.querySelector('.tc-btn-parry');
+
+    const leftZone = layer.querySelector('#tc-left') as HTMLElement;
+    const rightZone = layer.querySelector('#tc-right') as HTMLElement;
+    const maxR = 46;
+    const skillMaxR = 40;
+
+    // Prevent iPad Safari scrolling/zooming/selection on touch events inside controls
+    const blockTouchScroll = (e: TouchEvent) => {
+      e.preventDefault();
+    };
+    layer.addEventListener('touchstart', blockTouchScroll, { passive: false });
+    layer.addEventListener('touchmove', blockTouchScroll, { passive: false });
+    layer.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Left Movement Stick (Pointer Events for simultaneous multi-touch on iPad + mouse fallback)
+    leftZone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (e.pointerType === 'touch') this.isTouchDevice = true;
+      this.onUserGesture();
+      if (this.leftStickPointerId !== null) return;
+      this.leftStickPointerId = e.pointerId;
+      const rect = leftZone.getBoundingClientRect();
+      this.leftOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      this.updateLeftStick(e.clientX, e.clientY, maxR);
+    });
+
+    // Right Aim & Attack Stick (drag to aim predictive reticle, release to fire; quick tap auto-aims)
+    rightZone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (e.pointerType === 'touch') this.isTouchDevice = true;
+      this.onUserGesture();
+      if (this.rightStickPointerId !== null) return;
+      this.rightStickPointerId = e.pointerId;
+      this.rightStickMoved = false;
+      this.touchAttackSeenBySim = false;
+      const rect = rightZone.getBoundingClientRect();
+      this.rightOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      this.rightStickDownPos = { x: e.clientX, y: e.clientY };
+      this.touchFiring = true;
+    });
+
+    // Skill, Release, Parry & Dash buttons
+    layer.querySelectorAll<HTMLButtonElement>('.tc-btn').forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (e.pointerType === 'touch') this.isTouchDevice = true;
+        this.onUserGesture();
+        const act = btn.dataset.act;
+        if (act === 'dash') {
+          this.dashQueued = true;
+          return;
+        }
+        if (act === 'release') {
+          if (btn.classList.contains('locked')) return;
+          if (btn.classList.contains('on-cd') && !btn.classList.contains('release-active')) return;
+          this.releaseToggleQueued = true;
+          return;
+        }
+        if (act === 'parry') {
+          this.parryQueued = true;
+          return;
+        }
+        if (this.skillPointerId !== null) return;
+        // Block aiming and activation while on cooldown, locked, or currently active
+        if (
+          btn.classList.contains('on-cd') ||
+          btn.classList.contains('locked') ||
+          btn.classList.contains('skill-active')
+        ) {
+          return;
+        }
+        const mapped: AimableSkill | null =
+          act === 's1' ? 'skill1' : act === 's2' ? 'skill2' : act === 'ult' ? 'ult' : null;
+        if (!mapped) return;
+
+        this.skillPointerId = e.pointerId;
+        this.activeSkillAim = mapped;
+        this.activeSkillBtn = btn;
+        this.skillMoved = false;
+        const rect = btn.getBoundingClientRect();
+        this.skillOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        this.skillDownPos = { x: e.clientX, y: e.clientY };
+        btn.classList.add('aiming');
+      });
+    });
+
+    // Global pointermove / pointerup / pointercancel so fast multi-touch drags never drop on iPad
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerId === this.leftStickPointerId) {
+        e.preventDefault();
+        this.updateLeftStick(e.clientX, e.clientY, maxR);
+      } else if (e.pointerId === this.rightStickPointerId) {
+        e.preventDefault();
+        this.updateRightStick(e.clientX, e.clientY, maxR);
+      } else if (e.pointerId === this.skillPointerId) {
+        e.preventDefault();
+        this.updateSkillAim(e.clientX, e.clientY, skillMaxR);
+      }
+    }, { passive: false });
+
+    const finishPointer = (e: PointerEvent, cancelled: boolean) => {
+      if (e.pointerId === this.leftStickPointerId) {
+        this.leftStickPointerId = null;
+        this.touchMoveX = 0;
+        this.touchMoveZ = 0;
+        if (this.leftKnob) this.leftKnob.style.transform = 'translate(0px, 0px)';
+      } else if (e.pointerId === this.rightStickPointerId) {
+        this.rightStickPointerId = null;
+        if (!cancelled) {
+          if (this.rightStickMoved && Math.hypot(this.touchAimX, this.touchAimZ) > 0.1) {
+            this.oneShotAimX = this.touchAimX;
+            this.oneShotAimZ = this.touchAimZ;
+            this.oneShotAimDist = undefined;
+            this.oneShotAutoAim = false;
+            this.preserveFacingOnNextSample = false;
+          } else {
+            // Quick tap without drag: auto-aim at nearest valid enemy, or current facing if none in range
+            const target = this.autoAimResolver('normal');
+            if (target) {
+              this.oneShotAimX = target.dirX;
+              this.oneShotAimZ = target.dirZ;
+              this.oneShotAimDist = target.dist;
+              this.oneShotAutoAim = true;
+              this.preserveFacingOnNextSample = false;
+            } else {
+              this.oneShotAimX = null;
+              this.oneShotAimZ = null;
+              this.oneShotAimDist = undefined;
+              this.oneShotAutoAim = false;
+              this.preserveFacingOnNextSample = true;
+            }
+          }
+          // Ensure ultra-fast taps that press & release within one simulation frame still fire
+          if (!this.touchAttackSeenBySim) {
+            this.pendingTapAttack = true;
+          }
+        }
+        this.touchFiring = false;
+        this.rightStickMoved = false;
+        this.touchAimX = 0;
+        this.touchAimZ = 0;
+        if (this.rightKnob) this.rightKnob.style.transform = 'translate(0px, 0px)';
+      } else if (e.pointerId === this.skillPointerId) {
+        const skill = this.activeSkillAim;
+        const btnBlocked =
+          this.activeSkillBtn !== null &&
+          (this.activeSkillBtn.classList.contains('on-cd') ||
+            this.activeSkillBtn.classList.contains('locked') ||
+            this.activeSkillBtn.classList.contains('skill-active'));
+        if (!cancelled && skill && !btnBlocked) {
+          if (this.skillMoved && Math.hypot(this.skillAimX, this.skillAimZ) > 0.1) {
+            this.oneShotAimX = this.skillAimX;
+            this.oneShotAimZ = this.skillAimZ;
+            this.oneShotAimDist = undefined;
+            this.oneShotAutoAim = false;
+            this.preserveFacingOnNextSample = false;
+          } else {
+            // Quick tap on skill button: auto-aim at nearest valid enemy, or current facing if none in range
+            const target = this.autoAimResolver(skill);
+            if (target) {
+              this.oneShotAimX = target.dirX;
+              this.oneShotAimZ = target.dirZ;
+              this.oneShotAimDist = target.dist;
+              this.oneShotAutoAim = true;
+              this.preserveFacingOnNextSample = false;
+            } else {
+              this.oneShotAimX = null;
+              this.oneShotAimZ = null;
+              this.oneShotAimDist = undefined;
+              this.oneShotAutoAim = false;
+              this.preserveFacingOnNextSample = true;
+            }
+          }
+          if (skill === 'skill1') this.skill1Queued = true;
+          else if (skill === 'skill2') this.skill2Queued = true;
+          else if (skill === 'ult') this.ultQueued = true;
+        }
+        this.skillPointerId = null;
+        this.activeSkillAim = null;
+        this.skillMoved = false;
+        if (this.activeSkillBtn) {
+          this.activeSkillBtn.classList.remove('aiming');
+          this.activeSkillBtn.style.setProperty('--aim-x', '0px');
+          this.activeSkillBtn.style.setProperty('--aim-y', '0px');
+          this.activeSkillBtn = null;
+        }
+      }
+    };
+
+    window.addEventListener('pointerup', (e) => finishPointer(e, false));
+    window.addEventListener('pointercancel', (e) => finishPointer(e, true));
+  }
+
+  private updateLeftStick(cx: number, cy: number, maxR: number): void {
+    const dx = cx - this.leftOrigin.x;
+    const dy = cy - this.leftOrigin.y;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, maxR);
+    const ang = Math.atan2(dy, dx);
+    const ox = Math.cos(ang) * clamped;
+    const oy = Math.sin(ang) * clamped;
+    this.touchMoveX = ox / maxR;
+    this.touchMoveZ = oy / maxR;
+    if (this.leftKnob) this.leftKnob.style.transform = `translate(${ox}px, ${oy}px)`;
+  }
+
+  private updateRightStick(cx: number, cy: number, maxR: number): void {
+    const dragDx = cx - this.rightStickDownPos.x;
+    const dragDy = cy - this.rightStickDownPos.y;
+    const dragDist = Math.hypot(dragDx, dragDy);
+    if (dragDist > TOUCH_DRAG_THRESHOLD_PX) {
+      this.rightStickMoved = true;
+    }
+    if (!this.rightStickMoved) return;
+
+    const dx = cx - this.rightStickDownPos.x;
+    const dy = cy - this.rightStickDownPos.y;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, maxR);
+    const ang = Math.atan2(dy, dx);
+    const ox = Math.cos(ang) * clamped;
+    const oy = Math.sin(ang) * clamped;
+    this.touchAimX = Math.cos(ang);
+    this.touchAimZ = Math.sin(ang);
+    if (this.rightKnob) this.rightKnob.style.transform = `translate(${ox}px, ${oy}px)`;
+  }
+
+  private updateSkillAim(cx: number, cy: number, maxR: number): void {
+    const dragDx = cx - this.skillDownPos.x;
+    const dragDy = cy - this.skillDownPos.y;
+    const dragDist = Math.hypot(dragDx, dragDy);
+    if (dragDist > TOUCH_DRAG_THRESHOLD_PX) {
+      this.skillMoved = true;
+    }
+    if (!this.skillMoved) return;
+
+    const clamped = Math.min(dragDist, maxR);
+    const ang = Math.atan2(dragDy, dragDx);
+    const ox = Math.cos(ang) * clamped;
+    const oy = Math.sin(ang) * clamped;
+    this.skillAimX = Math.cos(ang);
+    this.skillAimZ = Math.sin(ang);
+    if (this.activeSkillBtn) {
+      this.activeSkillBtn.style.setProperty('--aim-x', `${ox * 0.55}px`);
+      this.activeSkillBtn.style.setProperty('--aim-y', `${oy * 0.55}px`);
+    }
+  }
+}

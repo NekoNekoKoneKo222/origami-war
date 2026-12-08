@@ -1,55 +1,141 @@
-const memoryFallback = new Map<string, unknown>();
+import { CharacterId, GameSettings, SaveData, WeaponId } from './types';
+import { CHARACTER_LIST, WEAPON_TO_CHARACTER } from './data/characters';
 
-export const Platform = {
-  async loadData<T>(key: string, defaultValue: T): Promise<T> {
-    try {
-      if (window.pillowfort?.storage) {
-        const res = await Promise.race([
-          window.pillowfort.storage.get<T>(key, defaultValue),
-          new Promise<T>((resolve) => setTimeout(() => resolve(defaultValue), 600)),
-        ]);
-        return res ?? defaultValue;
-      }
-      const raw = window.localStorage.getItem(`norules_${key}`);
-      if (raw !== null) {
-        return JSON.parse(raw) as T;
-      }
-    } catch {
-      if (memoryFallback.has(key)) {
-        return memoryFallback.get(key) as T;
-      }
-    }
-    return defaultValue;
-  },
+const STORAGE_KEY = 'phantom_vessel_save_v2';
+const VALID_CHARACTERS: Set<CharacterId> = new Set(CHARACTER_LIST);
 
-  async saveData<T>(key: string, value: T): Promise<void> {
-    memoryFallback.set(key, value);
-    try {
-      if (window.pillowfort?.storage) {
-        await window.pillowfort.storage.set(key, value);
-        return;
-      }
-      window.localStorage.setItem(`norules_${key}`, JSON.stringify(value));
-    } catch {
-      // Safe fallback in sandboxed iframes
-    }
-  },
+export const DEFAULT_SETTINGS: GameSettings = {
+  qualityPreset: 'high',
+  fps30Mode: false,
+  highQuality: true,
+  difficulty: 'normal',
+  bgmVolume: 0.45,
+  sfxVolume: 0.65,
+  muted: false,
+  touchMode: 'auto',
+  pcAutoAim: false,
+};
 
-  setTouchControls(active: boolean): void {
-    try {
-      if (!window.pillowfort?.gamepad) return;
-      if (!active) {
-        window.pillowfort.gamepad.setControls(null);
-        return;
-      }
-      window.pillowfort.gamepad.setControls({
-        dpad: 'wasd',
-        a: { label: 'ジャンプ', key: 'Space' },
-        b: { label: 'ダッシュ', key: 'Shift' },
-        x: { label: 'しゃがむ', key: 'S' },
-      });
-    } catch {
-      // Ignore if gamepad SDK not loaded
-    }
+export const DEFAULT_SAVE: SaveData = {
+  schemaVersion: 2,
+  selectedCharacter: 'rei',
+  mode: 'soul_battle',
+  settings: { ...DEFAULT_SETTINGS },
+  records: {
+    matchesPlayed: 0,
+    wins: 0,
+    totalKOs: 0,
+    bestKOs: 0,
   },
 };
+
+const memFallback = new Map<string, string>();
+
+function sanitizeSave(raw: unknown): SaveData {
+  if (!raw || typeof raw !== 'object') {
+    return structuredClone(DEFAULT_SAVE);
+  }
+  const obj = raw as Partial<SaveData>;
+  let selectedCharacter: CharacterId = 'rei';
+  if (obj.selectedCharacter && VALID_CHARACTERS.has(obj.selectedCharacter)) {
+    selectedCharacter = obj.selectedCharacter;
+  } else if (Array.isArray(obj.loadout) && obj.loadout[0] && obj.loadout[0] in WEAPON_TO_CHARACTER) {
+    selectedCharacter = WEAPON_TO_CHARACTER[obj.loadout[0] as WeaponId];
+  }
+
+  const rawSettings = (obj.settings && typeof obj.settings === 'object' ? obj.settings : {}) as Partial<GameSettings>;
+  const inferredPreset: GameSettings['qualityPreset'] = ['low', 'medium', 'high'].includes(String(rawSettings.qualityPreset))
+    ? (rawSettings.qualityPreset as GameSettings['qualityPreset'])
+    : rawSettings.fps30Mode || rawSettings.highQuality === false
+      ? 'low'
+      : 'high';
+  const settings: GameSettings = {
+    qualityPreset: inferredPreset,
+    fps30Mode: inferredPreset === 'low' ? true : Boolean(rawSettings.fps30Mode),
+    highQuality: inferredPreset === 'high',
+    difficulty: ['easy', 'normal', 'hard', 'expert'].includes(String(rawSettings.difficulty))
+      ? (rawSettings.difficulty as GameSettings['difficulty'])
+      : 'normal',
+    bgmVolume: Number.isFinite(rawSettings.bgmVolume) ? Math.max(0, Math.min(1, Number(rawSettings.bgmVolume))) : DEFAULT_SETTINGS.bgmVolume,
+    sfxVolume: Number.isFinite(rawSettings.sfxVolume) ? Math.max(0, Math.min(1, Number(rawSettings.sfxVolume))) : DEFAULT_SETTINGS.sfxVolume,
+    muted: Boolean(rawSettings.muted),
+    touchMode: ['auto', 'on', 'off'].includes(String(rawSettings.touchMode))
+      ? (rawSettings.touchMode as GameSettings['touchMode'])
+      : 'auto',
+    pcAutoAim: Boolean(rawSettings.pcAutoAim),
+  };
+  const rawRec = (obj.records && typeof obj.records === 'object' ? obj.records : {}) as Partial<SaveData['records']>;
+  return {
+    schemaVersion: 2,
+    selectedCharacter,
+    mode: ['soul_battle', 'team_battle', 'duel', 'sandbox'].includes(String(obj.mode)) ? (obj.mode as SaveData['mode']) : 'soul_battle',
+    settings,
+    records: {
+      matchesPlayed: Number.isFinite(rawRec.matchesPlayed) ? Number(rawRec.matchesPlayed) : 0,
+      wins: Number.isFinite(rawRec.wins) ? Number(rawRec.wins) : 0,
+      totalKOs: Number.isFinite(rawRec.totalKOs) ? Number(rawRec.totalKOs) : 0,
+      bestKOs: Number.isFinite(rawRec.bestKOs) ? Number(rawRec.bestKOs) : 0,
+    },
+  };
+}
+
+export async function loadSaveData(): Promise<SaveData> {
+  try {
+    const pfStorage = window.pillowfort?.storage;
+    if (pfStorage) {
+      const raw = await Promise.race([
+        pfStorage.get<SaveData>(STORAGE_KEY, undefined),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 600)),
+      ]);
+      if (raw) return sanitizeSave(raw);
+    } else {
+      const text = tryLocalStorageGet(STORAGE_KEY) ?? memFallback.get(STORAGE_KEY);
+      if (text) return sanitizeSave(JSON.parse(text));
+    }
+  } catch {
+    // fallback to default
+  }
+  return structuredClone(DEFAULT_SAVE);
+}
+
+export async function persistSaveData(data: SaveData): Promise<void> {
+  const clean = sanitizeSave(data);
+  try {
+    const pfStorage = window.pillowfort?.storage;
+    if (pfStorage) {
+      await pfStorage.set(STORAGE_KEY, clean);
+      return;
+    }
+  } catch {
+    // fallback below
+  }
+  const serialized = JSON.stringify(clean);
+  memFallback.set(STORAGE_KEY, serialized);
+  tryLocalStorageSet(STORAGE_KEY, serialized);
+}
+
+export function registerAutoSave(getSave: () => SaveData): () => void {
+  const pfStorage = window.pillowfort?.storage;
+  if (pfStorage?.onAutoSave) {
+    return pfStorage.onAutoSave(() => ({ [STORAGE_KEY]: sanitizeSave(getSave()) }), {
+      intervalMs: 15000,
+    });
+  }
+  return () => {};
+}
+
+function tryLocalStorageGet(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function tryLocalStorageSet(key: string, val: string): void {
+  try {
+    window.localStorage.setItem(key, val);
+  } catch {
+    // ignore SecurityError in sandboxed iframe
+  }
+}

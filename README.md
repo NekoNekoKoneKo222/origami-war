@@ -1,29 +1,17 @@
-# NO RULES ― ルールのないアスレチック
+# PHANTOM VESSEL — ONLINE 17 / LOW LAG
 
-「このゲームにルールはありません。」── しかし実際には、10個の隠しルールが潜んでいる2D横視点アクション×推理マルチプレイアスレチックゲームです。
+17キャラクター対応。クイックマッチ、6桁ルームコード、CPU補充（ホスト設定）、最大8人のオンライン戦。ソロ・実験場も維持。
 
-## 主な特徴 / Features
+## 起動
+Node.js 22以上で `npm start` または `node pv-host.cjs`。事前ビルド済みのため npm install 不要。Windows は START_HOST.bat。 http://localhost:3035/ または /WW/ 。Tailscale Funnel は PUBLISH_WW.bat。
 
-- **2D横視点フルステージカメラ**: 複数ルートと18種類のギミック（7色床、動く足場、消える足場、回転足場、トランポリン、ベルトコンベア、トゲ、レーザー、はしご、コイン、ワープポータル、一方通行の壁、スイッチ＆開閉扉、押せる箱、落下床、氷の床、チェックポイント、ゴール）を搭載。
-- **隠しルール＆構造化判定エンジン (`eval()`不使用)**: 自由な日本語文章から安全なJSONルールへ変換・攻略可能性を審査。試合中は挑戦者に番号 (`RULE 01`〜`RULE 10`) のみを通知し、試合終了後に全ルールを公開します。
-- **推理ノート (Tab)**: 試合を止めずにリアルタイムで違反ログを確認しながら、各ルールの仮説メモと確信度を記録可能。
-- **6つのゲームモード**: `AI CHALLENGE` / `CLASSIC` / `RULE MASTER` / `CHAOS` / `SURVIVAL` / `COOP`（ソロでもCPUボットと即プレイ可能）。
-- **PC・iPad・スマートフォン対応**: キーボード (`A/D`, `Space`, `Shift`, `S`, `Tab`)、ゲームパッド、タッチ操作に対応。
-- **フルスタック Node.js + Express + WebSocket (`ws`)**: サーバー権威30Hz同期、自動 `ws:`/`wss:` 切替、再接続、`GET /health` ヘルスチェック、サーバー側 Gemini API (`GEMINI_API_KEY`) 連携（未設定時はローカル日本語パーサーへ自動フォールバック）。
+## Render
+Static Site ではなく Web Service (Node) を選ぶ。Build Command: `npm run verify`、Start Command: `npm start`、Health Check Path: `/healthz`。PORT は Render が設定。GitHubから自動デプロイ可能。既存サービスが別のゲームなら設定変更が必要。サーバーの停止でルームは消える。無料プランはスリープや起動待ちがあり、低遅延を保証しない。
 
-## ローカル起動 / Local Setup
+## 通信
+WebSocket / WSS、サーバー60Hz、状態同期10/20/30Hz、差分、定期完全同期、ACKは受信確認用、移動予測・補間、PING/FPS/SYNC表示。巻き戻し履歴と多重ヒット判定データを通信対象外にした。HUDの更新頻度を抑え、中画質以下の影を停止。
 
-```bash
-npm install
-npm run build
-npm start
-```
+## 検証
+`npm run verify`、`node server/test-balance.cjs`。サーバー起動中に別端末で `node server/test-online.cjs` / `node server/test-latency.cjs`、`node server/test-performance.cjs`（Node22）。実機の通信と3D表示は別途確認が必要。
 
-ブラウザで `http://localhost:3000` を開いてプレイできます。
-
-## Render へのデプロイ / Deploy to Render
-
-1. このリポジトリを GitHub にプッシュします。
-2. Render で **New + → Blueprint** を選択し、`render.yaml` を読み込みます。
-3. 必要に応じて環境変数 `GEMINI_API_KEY`（任意）と `GEMINI_MODEL`（既定: `gemini-2.5-flash`）を設定します。
-4. デプロイ完了後、`GET /health` が `{"status":"ok"}` を返し、HTTPS / WSS 経由でリアルタイム対戦が可能になります。
+ソースから再ビルドする場合は `npm install` と `npm run build`。Three.js の読み込みには CDN 接続が必要。
