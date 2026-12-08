@@ -1,1 +1,11 @@
-{"name":"origami-war","version":"1.1.0","private":true,"type":"module","engines":{"node":"22.x"},"scripts":{"build":"node scripts/build.mjs","start":"node server/index.mjs","test":"node --test tests/*.test.mjs"},"dependencies":{"three":"0.180.0","ws":"^8.18.3"},"devDependencies":{"esbuild":"^0.25.0"}}
+{
+  "name": "anything-secret-rule",
+  "version": "1.1.0",
+  "private": true,
+  "engines": {"node": "22.x"},
+  "scripts": {
+    "test": "python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt && .venv/bin/python -m unittest -v test_game test_gemini_funnel",
+    "build": "python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt",
+    "start": "HOST=0.0.0.0 .venv/bin/python server.py"
+  }
+}

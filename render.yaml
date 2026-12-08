@@ -1,9 +1,12 @@
 services:
   - type: web
     name: olo
-    runtime: node
+    runtime: python
     plan: free
     region: singapore
-    buildCommand: npm install --include=dev && npm test && npm run build
-    startCommand: npm start
+    buildCommand: pip install -r requirements.txt && python -m unittest -v test_game test_gemini_funnel
+    startCommand: python server.py
     healthCheckPath: /healthz
+    envVars:
+      - key: HOST
+        value: 0.0.0.0

@@ -1,6 +1,10 @@
-node_modules/
-dist/
+.venv/
+ai_config.bat
+__pycache__/
+
+private_config.json
+
 .env
 .env.*
-!.env.example
-*.log
+node_modules/
+*.pyc
