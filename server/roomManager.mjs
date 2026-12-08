@@ -63,8 +63,9 @@ export class RoomManager {
     const safeName = (name || `P${this.playerSeq}`).slice(0, 12);
 
     room.clients.set(id, ws);
-    room.sim.addPlayer(id, safeName, false, false);
-    if (room.sim.cpuEnabled && room.sim.players.length < 4) {
+    const inSeries = room.sim.roundNumber > 0 && !room.sim.seriesFinished;
+    room.sim.addPlayer(id, safeName, false, inSeries);
+    if (!inSeries && room.sim.cpuEnabled && room.sim.players.length < 4) {
       room.sim.fillBots(4);
     }
 
@@ -95,7 +96,7 @@ export class RoomManager {
     if (msg.type === 'input' && msg.input) {
       room.sim.setInput(playerId, msg.input);
     } else if (msg.type === 'update_room_settings') {
-      if (playerId === room.sim.hostId || !room.sim.hostId) {
+      if (room.sim.phase === 'lobby' && (playerId === room.sim.hostId || !room.sim.hostId)) {
         room.sim.updateRoomSettings({
           stageId: msg.stageId,
           isPublic: msg.isPublic,
@@ -106,22 +107,22 @@ export class RoomManager {
     } else if (msg.type === 'toggle_ready') {
       room.sim.toggleReady(playerId);
     } else if (msg.type === 'set_rule_progress') {
-      room.sim.setRuleProgress(Number(msg.count ?? 0));
+      if (playerId === room.sim.ruleMakerId && (room.sim.phase === 'lobby' || (room.sim.phase === 'rule_editor' && msg.round === room.sim.roundNumber))) {
+        room.sim.setRuleProgress(Number(msg.count ?? 0));
+      }
     } else if (msg.type === 'return_lobby') {
-      room.sim.returnToLobby();
+      if (playerId === room.sim.hostId && room.sim.seriesFinished) room.sim.returnToLobby();
     } else if (msg.type === 'start_match') {
-      const mode = msg.mode || room.sim.mode || 'CLASSIC';
-      const p = room.sim.players.find((pl) => pl.id === playerId);
-      if (p) {
-        if (msg.name) p.name = String(msg.name).slice(0, 12);
-        p.isSpectator = mode === 'RULE_MASTER';
-      }
-      if (room.sim.cpuEnabled && room.sim.players.filter((pl) => !pl.isSpectator).length < 2) {
-        room.sim.fillBots(4);
-      }
-      const rules = Array.isArray(msg.rules) && msg.rules.length > 0 ? msg.rules : undefined;
-      const stageId = msg.stageId || room.sim.stageId;
-      room.sim.startMatch(mode, rules, stageId);
+      if (msg.round !== room.sim.roundNumber) return;
+      const p = room.sim.players.find(pl => pl.id === playerId);
+      if (!p || p.isBot) return;
+      if (room.sim.phase === 'lobby' && playerId === room.sim.hostId && room.sim.cpuEnabled && room.sim.players.length < 2) room.sim.fillBots(4);
+      if (msg.name) p.name = String(msg.name).slice(0, 12);
+      const validTypes = new Set(['forbidden_color','max_consecutive_jumps','no_air_direction_change','no_overtake','max_idle_seconds','no_dash_on_color','forbidden_coin_parity','no_pass_above_player','forbidden_color_transition','no_dash_after_jump','no_crouch_on_color','no_wall_kick','no_trampoline','no_warp','no_ladder','no_dash_in_air','no_ice_dash','no_consecutive_same_color']);
+      const rules = Array.isArray(msg.rules) && msg.rules.length === 3 && msg.rules.every(r => r && validTypes.has(r.type) && typeof r.originalText === 'string' && r.originalText.length <= 300 && r.params && typeof r.params === 'object' && !Array.isArray(r.params))
+        ? msg.rules.map((r, i) => ({ id: i+1, type: r.type, originalText: r.originalText, params: r.params, authorName: p.name }))
+        : undefined;
+      room.sim.requestStart(playerId, rules, room.sim.stageId);
     }
   }
 

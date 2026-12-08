@@ -122,7 +122,7 @@ async function boot(): Promise<void> {
       stageId: 'sky_athletic',
       roomCode: ui.roomCode,
       isOnline: false,
-      timeRemaining: 300,
+      timeRemaining: 60,
       violations: 0,
       player: null,
     },

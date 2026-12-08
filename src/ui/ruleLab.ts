@@ -47,7 +47,7 @@ export class RuleLabController {
   }
 
   public resetAll(): void {
-    for (let i = 1; i <= 10; i++) {
+    for (let i = 1; i <= 3; i++) {
       this.pages[i] = {
         ruleId: i,
         confidence: 'unknown',
@@ -62,7 +62,7 @@ export class RuleLabController {
   }
 
   public open(ruleId?: number): void {
-    if (ruleId && ruleId >= 1 && ruleId <= 10) {
+    if (ruleId && ruleId >= 1 && ruleId <= 3) {
       this.activeRuleId = ruleId;
       this.activeClipIndex = 0;
       this.playhead = 0;
@@ -98,7 +98,7 @@ export class RuleLabController {
   }
 
   private updateTabBadgesOnly(): void {
-    for (let i = 1; i <= 10; i++) {
+    for (let i = 1; i <= 3; i++) {
       const btn = this.container.querySelector<HTMLElement>(`.rl-tab[data-rule="${i}"]`);
       if (!btn) continue;
       const cnt = this.recorder.clipsByRule.get(i)?.length ?? 0;
@@ -250,7 +250,7 @@ export class RuleLabController {
       </div>
 
       <div class="rl-tabs">
-        ${Array.from({ length: 10 }, (_, i) => {
+        ${Array.from({ length: 3 }, (_, i) => {
           const n = i + 1;
           const cnt = this.recorder.clipsByRule.get(n)?.length ?? 0;
           const active = n === this.activeRuleId ? 'active' : '';

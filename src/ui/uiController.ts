@@ -25,10 +25,10 @@ export class UIController {
   public roomCode = 'POP01';
 
   // Free-text 10-rule slots (RULE 01..10)
-  public ruleInputs: string[] = Array.from({ length: 10 }, () => '');
-  public validatedRules: Array<StructuredRule | null> = Array.from({ length: 10 }, () => null);
+  public ruleInputs: string[] = Array.from({ length: 3 }, () => '');
+  public validatedRules: Array<StructuredRule | null> = Array.from({ length: 3 }, () => null);
   public ruleStatuses: Array<{ ok: boolean; msg: string; summary?: string }> = Array.from(
-    { length: 10 },
+    { length: 3 },
     () => ({ ok: false, msg: '' })
   );
   private focusedRuleSlot = 0;
@@ -48,6 +48,7 @@ export class UIController {
   private bannerTimeout: number | null = null;
   private toastTimeout: number | null = null;
   private lastGameoverShown = false;
+  private seenRound = 0;
   private stagePreviewOpen = false;
 
   constructor(net: ClientNet, root: HTMLElement, recorder: ReplayRecorder) {
@@ -83,7 +84,7 @@ export class UIController {
         <button class="nr-lb-btn" id="lb-stage-btn">🗺 ステージ</button>
         <button class="nr-lb-btn" id="lb-pub-btn">🌐 公開</button>
         <button class="nr-lb-btn" id="lb-cpu-btn">🤖 CPU:ON</button>
-        <button class="nr-lb-btn nr-lb-rule-btn" id="lb-rule-btn">✏ ルール作成 (0/10)</button>
+        <button class="nr-lb-btn nr-lb-rule-btn" id="lb-rule-btn">✏ ルール作成 (0/3)</button>
         <button class="nr-lb-btn nr-lb-ready-btn" id="lb-ready-btn">✓ 準備OK</button>
         <button class="nr-lb-btn nr-lb-start-btn" id="lb-start-btn">▶ 試合開始</button>
       </div>
@@ -98,7 +99,7 @@ export class UIController {
     this.lobbyWidgetsEl.className = 'nr-lobby-widgets hidden';
     this.lobbyWidgetsEl.innerHTML = `
       <div class="nr-lw-players" id="lw-players-box"></div>
-      <div class="nr-lw-status" id="lw-status-box">RULES READY 0 / 10</div>
+      <div class="nr-lw-status" id="lw-status-box">RULES READY 0 / 3</div>
     `;
     this.root.appendChild(this.lobbyWidgetsEl);
 
@@ -131,11 +132,11 @@ export class UIController {
     this.hudEl.innerHTML = `
       <div class="nr-hud-left">
         <div class="nr-hud-logo">NO RULES</div>
-        <div class="nr-timer" id="nr-timer">05:00</div>
+        <div class="nr-timer" id="nr-timer">01:00</div><div id="nr-round-label" style="font-weight:bold">ROUND 1/5</div>
         <div class="nr-viol-pill" id="nr-viol-pill">違反 ×0</div>
       </div>
       <div class="nr-rule-strip" id="nr-rule-strip">
-        ${Array.from({ length: 10 }, (_, i) => {
+        ${Array.from({ length: 3 }, (_, i) => {
           const n = i + 1;
           const pad = String(n).padStart(2, '0');
           return `<button class="nr-rule-chip" data-rule="${n}" title="RULE ${pad} をRULE LABで開く">${pad}</button>`;
@@ -171,7 +172,7 @@ export class UIController {
       <div class="nr-title-card">
         <h1 class="nr-title-logo">NO RULES</h1>
         <p class="nr-title-sub">― ルールのないアスレチック ―</p>
-        <p class="nr-tagline">10個の隠しルールを推理しながらゴールを目指せ！</p>
+        <p class="nr-tagline">3個の隠しルールを推理しながらゴールを目指せ！</p>
 
         <div class="nr-lobby-inputs">
           <label class="nr-field">
@@ -208,8 +209,8 @@ export class UIController {
       <div class="nr-modal nr-editor-modal">
         <div class="nr-modal-header">
           <div>
-            <h2>✏ 隠しルール作成（RULE 01〜10）</h2>
-            <p class="nr-muted">自由な日本語で10個のルールを入力。AI審査で判定可能性をチェックします。</p>
+            <h2>✏ 隠しルール作成（RULE 01〜03）</h2>
+            <p class="nr-muted">自由な日本語で3個のルールを入力。AI審査で判定可能性をチェックします。</p>
           </div>
           <button class="nr-btn-sm" id="nr-editor-back">← ロビーへ</button>
         </div>
@@ -227,7 +228,7 @@ export class UIController {
           </div>
         </div>
         <div class="nr-modal-footer">
-          <span class="nr-editor-count" id="nr-editor-count">審査通過：0 / 10</span>
+          <span class="nr-editor-count" id="nr-editor-count">審査通過：0 / 3</span>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="nr-btn-secondary" id="nr-rule-clear">🗑 全消去</button>
             <button class="nr-btn-sunny" id="nr-rule-autofill">🎲 自動生成</button>
@@ -344,7 +345,7 @@ export class UIController {
     this.lobbyBarEl.querySelector('#lb-start-btn')?.addEventListener('click', () => {
       soundManager.play('click');
       const readyRules = this.validatedRules.filter((r): r is StructuredRule => r !== null);
-      this.startMatchNow(readyRules.length === 10 ? readyRules : undefined);
+      this.startMatchNow(readyRules.length === 3 ? readyRules : undefined);
     });
 
     // In-game HUD
@@ -377,18 +378,20 @@ export class UIController {
 
     this.editorEl.querySelector('#nr-rule-clear')?.addEventListener('click', () => {
       soundManager.play('click');
-      this.ruleInputs = Array.from({ length: 10 }, () => '');
-      this.validatedRules = Array.from({ length: 10 }, () => null);
-      this.ruleStatuses = Array.from({ length: 10 }, () => ({ ok: false, msg: '' }));
+      this.ruleInputs = Array.from({ length: 3 }, () => '');
+      this.validatedRules = Array.from({ length: 3 }, () => null);
+      this.ruleStatuses = Array.from({ length: 3 }, () => ({ ok: false, msg: '' }));
       this.syncRuleProgressToRoom();
       this.renderRuleEditorSlots();
     });
 
     this.editorEl.querySelector('#nr-rule-autofill')?.addEventListener('click', async () => {
       soundManager.play('click');
+      const round = this.net.latestSnapshot.roundNumber;
       const generated = await this.net.generateRulesWithServerOrLocal(this.nickname);
+      if (round !== this.net.latestSnapshot.roundNumber || this.net.latestSnapshot.phase === 'playing') return;
       let genIdx = 0;
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 3; i++) {
         if (!this.validatedRules[i]) {
           while (
             genIdx < generated.length &&
@@ -411,14 +414,16 @@ export class UIController {
 
     this.editorEl.querySelector('#nr-rule-launch')?.addEventListener('click', async () => {
       soundManager.play('click');
-      for (let i = 0; i < 10; i++) {
+      const round = this.net.latestSnapshot.roundNumber;
+      for (let i = 0; i < 3; i++) {
         if (this.ruleInputs[i].trim() && !this.validatedRules[i]) {
           await this.validateSingleRuleSlot(i);
         }
       }
+      if (round !== this.net.latestSnapshot.roundNumber || this.net.latestSnapshot.phase === 'playing') return;
       const validList = this.validatedRules.filter((r): r is StructuredRule => r !== null);
-      if (validList.length < 10) {
-        this.showToast(`あと ${10 - validList.length} 個のルールを入力（または自動生成）してください！`);
+      if (validList.length < 3) {
+        this.showToast(`あと ${3 - validList.length} 個のルールを入力（または自動生成）してください！`);
         this.renderRuleEditorSlots();
         return;
       }
@@ -430,7 +435,7 @@ export class UIController {
     const container = this.editorEl.querySelector('#nr-editor-slots');
     if (!container) return;
 
-    container.innerHTML = Array.from({ length: 10 }, (_, i) => {
+    container.innerHTML = Array.from({ length: 3 }, (_, i) => {
       const pad = String(i + 1).padStart(2, '0');
       const st = this.ruleStatuses[i];
       const statusCls = st.msg ? (st.ok ? 'ok' : 'err') : '';
@@ -476,7 +481,7 @@ export class UIController {
 
     const validCount = this.validatedRules.filter(Boolean).length;
     const cntEl = this.editorEl.querySelector('#nr-editor-count');
-    if (cntEl) cntEl.textContent = `審査通過：${validCount} / 10`;
+    if (cntEl) cntEl.textContent = `審査通過：${validCount} / 3`;
     this.updateEditorPreview();
   }
 
@@ -518,7 +523,9 @@ export class UIController {
     const others = this.validatedRules.filter(
       (r, i): r is StructuredRule => r !== null && i !== idx
     );
+    const round = this.net.latestSnapshot.roundNumber;
     const res = await this.net.parseRuleWithServerOrLocal(text, others);
+    if (round !== this.net.latestSnapshot.roundNumber || this.net.latestSnapshot.phase === 'playing' || this.ruleInputs[idx]?.trim() !== text) return;
     if (!res.valid || !res.rule) {
       this.validatedRules[idx] = null;
       this.ruleStatuses[idx] = {
@@ -562,11 +569,24 @@ export class UIController {
   }
 
   public returnToLobby(): void {
+    if (this.net.latestSnapshot.roundNumber > 0 && !this.net.latestSnapshot.seriesFinished) {
+      this.showToast('5回戦終了まで試合は続きます');
+      return;
+    }
+    if (this.net.isOnline && this.net.latestSnapshot.hostId !== this.net.localPlayerId) {
+      this.showToast('ホストの操作を待ってください');
+      return;
+    }
     this.net.returnToLobby();
     this.enterLobby();
   }
 
   public openRuleEditor(): void {
+    const snap = this.net.latestSnapshot;
+    if (snap.ruleMakerId !== this.net.localPlayerId || !['lobby','rule_editor'].includes(snap.phase)) {
+      this.showToast('ルール作成者ではありません');
+      return;
+    }
     this.screen = 'rule_editor';
     this.titleEl.classList.add('hidden');
     this.stagePreviewEl.classList.add('hidden');
@@ -577,10 +597,20 @@ export class UIController {
   }
 
   public startMatchNow(rules?: StructuredRule[]): void {
+    const snap = this.net.latestSnapshot;
+    if (snap.phase === 'playing' || (snap.phase === 'gameover' && !snap.seriesFinished)) return;
+    if (snap.phase === 'rule_editor' && (snap.ruleMakerId !== this.net.localPlayerId || rules?.length !== 3)) return;
+    if (snap.phase !== 'rule_editor' && snap.hostId !== this.net.localPlayerId) {
+      this.showToast('ホストだけが試合を開始できます');
+      return;
+    }
+    if (this.screen === 'title') this.enterLobby();
+    this.net.startMatch('RULE_MASTER', rules, this.nickname, this.roomCode, snap.stageId);
+  }
+
+  private showPlaying(): void {
     this.screen = 'playing';
     this.lastGameoverShown = false;
-    this.recorder.reset();
-    this.ruleLab.resetAll();
     this.ruleLab.close();
     this.titleEl.classList.add('hidden');
     this.lobbyBarEl.classList.add('hidden');
@@ -590,15 +620,7 @@ export class UIController {
     this.gameoverEl.classList.add('hidden');
     this.hudEl.classList.remove('hidden');
     this.rankListEl.classList.remove('hidden');
-    Platform.setTouchControls(true);
-
-    this.net.startMatch(
-      this.selectedMode,
-      rules,
-      this.nickname,
-      this.roomCode,
-      this.net.latestSnapshot.stageId
-    );
+    Platform.setTouchControls(this.net.latestSnapshot.ruleMakerId !== this.net.localPlayerId);
   }
 
   public toggleNotebook(force?: boolean): void {
@@ -655,14 +677,21 @@ export class UIController {
       this.recorder.recordSnapshot(snap);
     }
 
-    if (snap.phase === 'playing' && this.screen === 'lobby') {
-      this.screen = 'playing';
-      this.lobbyBarEl.classList.add('hidden');
-      this.lobbyWidgetsEl.classList.add('hidden');
-      this.stagePreviewEl.classList.add('hidden');
-      this.hudEl.classList.remove('hidden');
-      this.rankListEl.classList.remove('hidden');
+    if (this.screen !== 'title' && snap.roundNumber !== this.seenRound) {
+      this.seenRound = snap.roundNumber;
+      this.enterLobby();
+      this.recorder.reset();
+      this.ruleLab.resetAll();
+      this.ruleInputs = Array.from({length:3}, () => '');
+      this.validatedRules = Array.from({length:3}, () => null);
+      this.ruleStatuses = Array.from({length:3}, () => ({ok:false,msg:''}));
+      this.focusedRuleSlot = 0;
     }
+    if (this.screen !== 'title' && snap.phase === 'rule_editor' && snap.ruleMakerId === this.net.localPlayerId && this.screen !== 'rule_editor') {
+      this.openRuleEditor();
+    }
+    if (this.screen !== 'title' && snap.phase === 'playing' && this.screen !== 'playing') this.showPlaying();
+    if (this.screen !== 'title' && snap.phase === 'lobby' && this.screen === 'gameover') this.enterLobby();
 
     // Update Lobby Top Bar & Mini-Widgets
     if (this.screen === 'lobby' || this.screen === 'rule_editor') {
@@ -675,7 +704,12 @@ export class UIController {
       const cpuEl = this.lobbyBarEl.querySelector('#lb-cpu-btn');
       if (cpuEl) cpuEl.textContent = snap.cpuEnabled ? '🤖 CPU:ON' : '🤖 CPU:OFF';
       const ruleBtn = this.lobbyBarEl.querySelector('#lb-rule-btn');
-      if (ruleBtn) ruleBtn.textContent = `✏ ルール作成 (${snap.ruleProgressCount}/10)`;
+      if (ruleBtn) {
+        ruleBtn.textContent = `✏ ルール作成 (${snap.ruleProgressCount}/3)`;
+        (ruleBtn as HTMLButtonElement).disabled = snap.ruleMakerId !== this.net.localPlayerId;
+      }
+      const startBtn = this.lobbyBarEl.querySelector<HTMLButtonElement>('#lb-start-btn');
+      if (startBtn) startBtn.disabled = snap.phase !== 'lobby' || snap.hostId !== this.net.localPlayerId;
       const readyBtn = this.lobbyBarEl.querySelector('#lb-ready-btn');
       if (readyBtn) {
         const amReady = snap.readyPlayerIds.includes(this.net.localPlayerId);
@@ -701,7 +735,8 @@ export class UIController {
       }
       const statusBox = this.lobbyWidgetsEl.querySelector('#lw-status-box');
       if (statusBox) {
-        statusBox.textContent = `RULES READY ${snap.ruleProgressCount} / 10`;
+        const maker = snap.players.find(p => p.id === snap.ruleMakerId);
+        statusBox.textContent = `ROUND ${Math.max(1,snap.roundNumber)}/5 • 作成者 ${maker?.name ?? 'AI'} • ${snap.ruleProgressCount}/3${snap.phase === 'rule_editor' ? ' • 残り' + Math.ceil(snap.draftRemaining) + '秒' : ''}`;
       }
 
       this.stagePreviewEl.querySelectorAll<HTMLElement>('.nr-sp-card').forEach((c) => {
@@ -710,18 +745,24 @@ export class UIController {
     }
 
     // Update In-Game HUD & Left Live Rank List
+    if (this.screen === 'rule_editor') {
+      const heading = this.editorEl.querySelector('h2');
+      if (heading) heading.textContent = `✏ ROUND ${Math.max(1,snap.roundNumber)}/5 ・3ルール${snap.phase === 'rule_editor' ? ' ・残り' + Math.ceil(snap.draftRemaining) + '秒' : ''}`;
+    }
     if (this.screen === 'playing') {
       const sec = Math.ceil(snap.timeRemaining);
       const mm = String(Math.floor(sec / 60)).padStart(2, '0');
       const ss = String(sec % 60).padStart(2, '0');
       const timerEl = this.hudEl.querySelector('#nr-timer');
       if (timerEl) timerEl.textContent = `${mm}:${ss}`;
+      const roundEl = this.hudEl.querySelector('#nr-round-label');
+      if (roundEl) roundEl.textContent = `ROUND ${snap.roundNumber}/5${snap.ruleMakerId === this.net.localPlayerId ? '・観戦中' : ''}`;
 
       const me = snap.players.find((p) => p.id === this.net.localPlayerId);
       const violEl = this.hudEl.querySelector('#nr-viol-pill');
-      if (violEl && me) violEl.textContent = `違反 ×${me.violations}`;
+      if (violEl && me) violEl.textContent = `違反 ×${me.violations}｜${snap.scores[me.id] ?? 0} PT`;
 
-      for (let i = 1; i <= 10; i++) {
+      for (let i = 1; i <= 3; i++) {
         const chip = this.hudEl.querySelector<HTMLElement>(`.nr-rule-chip[data-rule="${i}"]`);
         if (chip) {
           chip.classList.toggle('triggered', (snap.ruleViolationCounts[i] ?? 0) > 0);
@@ -740,7 +781,7 @@ export class UIController {
       this.rankListEl.innerHTML = ranked
         .map(
           (p, idx) =>
-            `<div class="nr-lr-row ${p.id === this.net.localPlayerId ? 'me' : ''}"><span>${idx + 1}</span><span>${this.escapeHtml(p.name)}</span></div>`
+            `<div class="nr-lr-row ${p.id === this.net.localPlayerId ? 'me' : ''}"><span>${idx + 1}</span><span>${this.escapeHtml(p.name)} · ${snap.scores[p.id] ?? 0} PT</span></div>`
         )
         .join('');
 
@@ -758,8 +799,9 @@ export class UIController {
     Platform.setTouchControls(false);
 
     const ranked = [...snap.players]
-      .filter((p) => !p.isSpectator)
+      .filter((p) => snap.seriesFinished || !p.isSpectator)
       .sort((a, b) => {
+        if (snap.seriesFinished) return (snap.scores[b.id] ?? 0) - (snap.scores[a.id] ?? 0);
         if (a.finished && !b.finished) return -1;
         if (!a.finished && b.finished) return 1;
         if (a.finished && b.finished) return (a.finishTime ?? 999) - (b.finishTime ?? 999);
@@ -773,7 +815,7 @@ export class UIController {
 
     // Awards
     const mostViolPlayer = [...ranked].sort((a, b) => b.violations - a.violations)[0];
-    const fastestPlayer = ranked[0];
+    const fastestPlayer = snap.players.find(p => p.id === snap.roundWinnerId);
     const top5Rules = rules
       .map((r) => ({ rule: r, count: snap.ruleViolationCounts[r.id] ?? 0 }))
       .sort((a, b) => b.count - a.count)
@@ -804,7 +846,10 @@ export class UIController {
     body.innerHTML = `
       <div class="nr-modal-header">
         <div>
-          <h2>🔓 RULE EXPOSED — 全10ルール公開！</h2>
+          <h2>${snap.seriesFinished ? '🏆 全5回戦終了' : '🔓 ROUND ' + snap.roundNumber + '/5 終了'} — 全3ルール公開！</h2>
+          <p>${snap.roundWinnerId ? this.escapeHtml(snap.players.find(p=>p.id===snap.roundWinnerId)?.name ?? 'Player') + ' +1 PT' : 'ゴールなし・得点なし'}</p>
+          <p>${snap.seriesFinished ? '優勝：' + [...snap.players].filter(p => (snap.scores[p.id] ?? 0) === Math.max(...snap.players.map(p => snap.scores[p.id] ?? 0))).map(p=>this.escapeHtml(p.name)).join(' / ') : '次のルール作成者に交代します（自動進行）'}</p>
+          <p>累計：${[...snap.players].sort((a,b)=>(snap.scores[b.id]??0)-(snap.scores[a.id]??0)).map(p=>this.escapeHtml(p.name)+' '+(snap.scores[p.id]??0)+'PT').join(' ｜ ')}</p>
           <p class="nr-muted">推理的中率 <b>${accuracyPct}%</b> (${hits}/${rules.length})</p>
         </div>
         <div class="nr-hit-badge">的中 ${accuracyPct}%</div>
@@ -846,8 +891,7 @@ export class UIController {
 
       <div class="nr-modal-footer">
         <button class="nr-btn-secondary" id="nr-res-lab">📓 RULE LABを見る</button>
-        <button class="nr-btn-secondary" id="nr-res-lobby">🏠 ロビーへ戻る</button>
-        <button class="nr-btn-primary" id="nr-res-replay">▶ もう一度</button>
+        ${snap.seriesFinished ? `<button class="nr-btn-secondary" id="nr-res-lobby">🏠 ロビーへ戻る</button><button class="nr-btn-primary" id="nr-res-replay">▶ もう一度</button>` : `<span>次のラウンドへ自動で進みます</span>`}
       </div>
     `;
 

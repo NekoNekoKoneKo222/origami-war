@@ -30,7 +30,10 @@ const LADDER_SPEED = 235;
 const PLAYER_W = 34;
 const PLAYER_H = 54;
 const CROUCH_H = 34;
-const MATCH_DURATION_SEC = 300; // 5 minutes
+const MATCH_DURATION_SEC = 60;
+const MAX_ROUNDS = 5;
+const DRAFT_SECONDS = 15;
+const RESULT_SECONDS = 2;
 const GRACE_DURATION = 1.35; // Prevents infinite violation loops after respawn
 
 export const PLAYER_COLORS = [
@@ -68,6 +71,13 @@ export class GameSimulation {
   public cpuEnabled = true;
   public hostId = '';
   public ruleMakerId = '';
+  public roundNumber = 0;
+  public scores: Record<string, number> = Object.create(null);
+  public roundWinnerId: string | null = null;
+  public seriesFinished = false;
+  public draftRemaining = 0;
+  private resultRemaining = 0;
+  private makerTurns: Record<string, number> = Object.create(null);
   public ruleProgressCount = 0;
   public readyPlayerIds = new Set<string>();
   public partyPlacements: PartyPartPlacement[] = [];
@@ -93,7 +103,7 @@ export class GameSimulation {
 
   private resetViolationCounts(): void {
     this.ruleViolationCounts = {};
-    for (let i = 1; i <= 10; i++) {
+    for (let i = 1; i <= 3; i++) {
       this.ruleViolationCounts[i] = 0;
     }
   }
@@ -166,6 +176,7 @@ export class GameSimulation {
       botPauseTimer: 0,
     };
     this.players.push(p);
+    this.scores[id] ??= 0;
     if (isBot) {
       this.readyPlayerIds.add(id);
     }
@@ -176,10 +187,13 @@ export class GameSimulation {
     this.players = this.players.filter((p) => p.id !== id);
     this.inputs.delete(id);
     this.readyPlayerIds.delete(id);
+    if (this.ruleMakerId === id && this.phase === 'rule_editor') {
+      this.draftRemaining = 0;
+    }
     if (this.hostId === id) {
       const nextHuman = this.players.find((p) => !p.isBot);
       this.hostId = nextHuman?.id ?? '';
-      if (this.ruleMakerId === id) {
+      if (this.ruleMakerId === id && this.roundNumber === 0) {
         this.ruleMakerId = this.hostId;
       }
     }
@@ -220,11 +234,11 @@ export class GameSimulation {
   }
 
   public setRuleProgress(count: number): void {
-    this.ruleProgressCount = Math.max(0, Math.min(10, Math.round(count)));
+    this.ruleProgressCount = Math.max(0, Math.min(3, Math.round(count)));
   }
 
   public setRules(rules: StructuredRule[]): void {
-    this.rules = rules.slice(0, 10).map((r, i) => ({ ...r, id: i + 1 }));
+    this.rules = rules.slice(0, 3).map((r, i) => ({ ...r, id: i + 1 }));
     this.ruleProgressCount = this.rules.length;
   }
 
@@ -255,6 +269,69 @@ export class GameSimulation {
     });
   }
 
+  public requestStart(playerId: string, customRules?: StructuredRule[], stageId?: StageId): boolean {
+    if (this.phase === 'playing') return false;
+    if (this.phase === 'rule_editor') {
+      if (playerId !== this.ruleMakerId || customRules?.length !== 3) return false;
+      this.launchRound(customRules);
+      return true;
+    }
+    if (this.phase === 'gameover' && !this.seriesFinished) return false;
+    if (playerId !== this.hostId) return false;
+    if (stageId) this.stageId = stageId;
+    this.scores = Object.create(null);
+    this.makerTurns = Object.create(null);
+    for (const player of this.players) this.scores[player.id] = 0;
+    this.roundNumber = 0;
+    this.seriesFinished = false;
+    this.prepareRound();
+    if (this.phase === 'rule_editor' && playerId === this.ruleMakerId && customRules?.length === 3) {
+      this.launchRound(customRules);
+    }
+    return true;
+  }
+
+  private prepareRound(): void {
+    const previousMaker = this.roundNumber ? this.ruleMakerId : '';
+    this.roundNumber++;
+    this.roundWinnerId = null;
+    this.returnToLobby();
+    this.timeRemaining = MATCH_DURATION_SEC - (this.roundNumber > 1 ? RESULT_SECONDS : 0);
+    this.rules = [];
+    this.ruleProgressCount = 0;
+    this.recentViolations = [];
+    this.resetViolationCounts();
+    const candidates = this.players.filter(p => p.id !== previousMaker);
+    const humans = candidates.filter(p => !p.isBot);
+    const pool = humans.length ? humans : candidates;
+    pool.sort((a,b) => (this.makerTurns[a.id] ?? 0) - (this.makerTurns[b.id] ?? 0));
+    // With only one player, AI writes the rules so the player can actually race.
+    const maker = this.players.length > 1 ? pool[0] : undefined;
+    this.ruleMakerId = maker?.id ?? '';
+    if (maker) this.makerTurns[maker.id] = (this.makerTurns[maker.id] ?? 0) + 1;
+    this.phase = 'rule_editor';
+    this.draftRemaining = Math.min(DRAFT_SECONDS, this.timeRemaining);
+    if (!maker || maker.isBot) this.launchRound(generateBalancedRuleSet(maker?.name ?? 'AI'));
+  }
+
+  private launchRound(rules: StructuredRule[]): void {
+    const remaining = this.timeRemaining;
+    const maker = this.players.find(p => p.id === this.ruleMakerId);
+    this.startMatch('RULE_MASTER', rules.map(r => ({ ...r, authorName: maker?.name ?? 'AI' })), this.stageId);
+    this.timeRemaining = remaining;
+    this.draftRemaining = 0;
+    for (const p of this.players) p.isSpectator = p.id === this.ruleMakerId;
+  }
+
+  private finishRound(winnerId: string | null): void {
+    if (this.phase !== 'playing') return;
+    this.roundWinnerId = winnerId;
+    if (winnerId) this.scores[winnerId] = (this.scores[winnerId] ?? 0) + 1;
+    this.phase = 'gameover';
+    this.seriesFinished = this.roundNumber >= MAX_ROUNDS;
+    this.resultRemaining = RESULT_SECONDS;
+  }
+
   public startMatch(
     mode: GameMode,
     customRules?: StructuredRule[],
@@ -273,7 +350,7 @@ export class GameSimulation {
 
     if (customRules && customRules.length > 0) {
       this.setRules(customRules);
-    } else if (this.rules.length < 10) {
+    } else if (this.rules.length < 3) {
       this.setRules(generateBalancedRuleSet('ルールメーカー'));
     }
 
@@ -329,12 +406,28 @@ export class GameSimulation {
     this.tick++;
     this.simTime += clampedDt;
 
+    if (this.phase === 'gameover') {
+      if (!this.seriesFinished && this.roundNumber > 0) {
+        this.resultRemaining -= clampedDt;
+        if (this.resultRemaining <= 0) this.prepareRound();
+      }
+      return;
+    }
+    if (this.phase === 'rule_editor') {
+      this.timeRemaining = Math.max(0, this.timeRemaining - clampedDt);
+      this.draftRemaining = Math.max(0, this.draftRemaining - clampedDt);
+      if (this.draftRemaining <= 0) {
+        if (!this.players.some(p => p.id === this.ruleMakerId)) this.ruleMakerId = '';
+        this.launchRound(generateBalancedRuleSet('AI'));
+      }
+      return;
+    }
     this.updateStageGimmicks(clampedDt);
 
     if (this.phase === 'playing') {
       this.timeRemaining = Math.max(0, this.timeRemaining - clampedDt);
       if (this.timeRemaining <= 0) {
-        this.phase = 'gameover';
+        this.finishRound(null);
         return;
       }
     }
@@ -348,6 +441,7 @@ export class GameSimulation {
       if (p.isSpectator || p.eliminated || p.finished) continue;
       const input = p.isBot ? this.computeBotInput(p, clampedDt) : this.getPlayerInput(p.id);
       this.stepPlayer(p, input, clampedDt, prevXMap);
+      if (this.phase === 'gameover') break;
     }
 
     for (const inp of this.inputs.values()) {
@@ -358,36 +452,6 @@ export class GameSimulation {
     const now = this.simTime;
     this.recentViolations = this.recentViolations.filter((v) => now - v.timestamp < 4.0);
 
-    // Check match end conditions
-    if (this.phase === 'playing') {
-      const challengers = this.players.filter((p) => !p.isSpectator);
-      if (challengers.length > 0) {
-        const finishedCount = challengers.filter((p) => p.finished).length;
-        const aliveCount = challengers.filter((p) => !p.eliminated).length;
-
-        if (
-          this.mode === 'CLASSIC' ||
-          this.mode === 'AI_CHALLENGE' ||
-          this.mode === 'CHAOS' ||
-          this.mode === 'RULE_MASTER'
-        ) {
-          const humanChallengers = challengers.filter((p) => !p.isBot);
-          const allHumansDone =
-            humanChallengers.length > 0 && humanChallengers.every((p) => p.finished || p.eliminated);
-          if (allHumansDone || finishedCount === challengers.length) {
-            this.phase = 'gameover';
-          }
-        } else if (this.mode === 'SURVIVAL') {
-          if (finishedCount > 0 || aliveCount <= 0) {
-            this.phase = 'gameover';
-          }
-        } else if (this.mode === 'COOP') {
-          if (finishedCount === challengers.length) {
-            this.phase = 'gameover';
-          }
-        }
-      }
-    }
   }
 
   private getPlayerInput(playerId: string): PlayerInputState {
@@ -974,6 +1038,7 @@ export class GameSimulation {
       p.vx = 0;
       p.vy = 0;
       this.callbacks.onGoal?.(p.id);
+      this.finishRound(p.id);
     }
   }
 
@@ -1086,10 +1151,7 @@ export class GameSimulation {
   }
 
   public getSnapshot(forPlayerId?: string): WorldSnapshot {
-    const canSeeRules =
-      this.phase === 'gameover' ||
-      (this.mode === 'RULE_MASTER' &&
-        Boolean(forPlayerId && this.players.find((p) => p.id === forPlayerId)?.isSpectator));
+    const canSeeRules = this.phase === 'gameover' || Boolean(forPlayerId && forPlayerId === this.ruleMakerId);
 
     return {
       tick: this.tick,
@@ -1104,6 +1166,11 @@ export class GameSimulation {
       cpuEnabled: this.cpuEnabled,
       hostId: this.hostId,
       ruleMakerId: this.ruleMakerId,
+      roundNumber: this.roundNumber,
+      scores: { ...this.scores },
+      roundWinnerId: this.roundWinnerId,
+      seriesFinished: this.seriesFinished,
+      draftRemaining: this.draftRemaining,
       ruleCount: this.rules.length,
       ruleProgressCount: this.ruleProgressCount,
       readyPlayerIds: Array.from(this.readyPlayerIds),

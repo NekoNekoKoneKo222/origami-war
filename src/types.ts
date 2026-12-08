@@ -44,7 +44,7 @@ export type RuleConditionType =
   | 'no_consecutive_same_color';
 
 export interface StructuredRule {
-  id: number; // 1..10
+  id: number; // 1..3
   authorName: string;
   originalText: string; // Secret during match!
   type: RuleConditionType;
@@ -317,6 +317,11 @@ export interface WorldSnapshot {
   cpuEnabled: boolean;
   hostId: string;
   ruleMakerId: string;
+  roundNumber: number;
+  scores: Record<string, number>;
+  roundWinnerId: string | null;
+  seriesFinished: boolean;
+  draftRemaining: number;
   ruleCount: number;
   ruleProgressCount: number;
   readyPlayerIds: string[];

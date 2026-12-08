@@ -346,7 +346,7 @@ export const PRESET_RULE_POOL: Array<Omit<StructuredRule, 'id' | 'authorName'>> 
 ];
 
 /**
- * Generates a balanced, solvable 10-rule set (used by AI CHALLENGE or quick-fill).
+ * Generates a balanced, solvable 3-rule set (used by AI CHALLENGE or quick-fill).
  */
 export function generateBalancedRuleSet(
   authorName = 'AI マスター',
@@ -367,7 +367,7 @@ export function generateBalancedRuleSet(
   let forbiddenColorCount = 0;
 
   for (const item of pool) {
-    if (chosen.length >= 10) break;
+    if (chosen.length >= 3) break;
     if (item.type === 'forbidden_color') {
       if (forbiddenColorCount >= 2) continue;
       forbiddenColorCount++;

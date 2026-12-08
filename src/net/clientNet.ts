@@ -192,7 +192,7 @@ export class ClientNet {
   public setRuleProgress(count: number): void {
     this.localSim.setRuleProgress(count);
     if (this.isOnline && this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ type: 'set_rule_progress', count }));
+      this.ws.send(JSON.stringify({ type: 'set_rule_progress', count, round: this.latestSnapshot.roundNumber }));
     } else {
       this.latestSnapshot = this.localSim.getSnapshot(this.localPlayerId);
       this.events.onSnapshot?.(this.latestSnapshot);
@@ -223,6 +223,7 @@ export class ClientNet {
       this.ws.send(
         JSON.stringify({
           type: 'start_match',
+          round: this.latestSnapshot.roundNumber,
           mode,
           rules: customRules,
           name: this.localPlayerName,
@@ -233,7 +234,7 @@ export class ClientNet {
     }
 
     this.localSim.roomCode = this.roomCode;
-    const isSpectator = mode === 'RULE_MASTER';
+    const isSpectator = false;
     const existing = this.localSim.players.find((p) => p.id === this.localPlayerId);
     if (existing) {
       existing.name = this.localPlayerName;
@@ -241,10 +242,8 @@ export class ClientNet {
     } else {
       this.localSim.addPlayer(this.localPlayerId, this.localPlayerName, false, isSpectator);
     }
-    if (this.localSim.cpuEnabled) {
-      this.localSim.fillBots(4);
-    }
-    this.localSim.startMatch(mode, customRules, stageId ?? this.localSim.stageId);
+    if (this.localSim.cpuEnabled && this.localSim.phase === 'lobby' && this.localSim.players.length < 2) this.localSim.fillBots(4);
+    this.localSim.requestStart(this.localPlayerId, customRules, stageId ?? this.localSim.stageId);
     this.latestSnapshot = this.localSim.getSnapshot(this.localPlayerId);
     this.events.onSnapshot?.(this.latestSnapshot);
   }

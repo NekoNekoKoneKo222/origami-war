@@ -260,7 +260,7 @@ export class GameScene extends Phaser.Scene {
     rmSub.setOrigin(0.5, 0.5);
     this.lobbyLayer.add(rmSub);
 
-    const rmProg = this.add.text(165, 668, '0 / 10', {
+    const rmProg = this.add.text(165, 668, '0 / 3', {
       fontFamily: "'Space Mono', monospace",
       fontSize: '32px',
       fontStyle: 'bold',
@@ -1024,7 +1024,7 @@ export class GameScene extends Phaser.Scene {
 
     // Update live rule progress facade text
     if (this.lobbyRuleProgressText) {
-      this.lobbyRuleProgressText.setText(`${snap.ruleProgressCount} / 10`);
+      this.lobbyRuleProgressText.setText(`${snap.ruleProgressCount} / 3`);
     }
 
     // 3. Right Side: START Gate (x: 1355..1535, y: 565..775)
