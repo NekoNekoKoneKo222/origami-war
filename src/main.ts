@@ -1,157 +1,175 @@
 import Phaser from 'phaser';
-import {
-  createDefaultSave,
-  loadSavedData,
-  persistSavedData,
-  registerAutoSave,
-  setTouchGamepadActive,
-} from './platform';
-import { AudioManager } from './audio';
-import { MultiplayerClient } from './net/multiplayer';
-import { BattleScene } from './scenes/BattleScene';
-import { UIManager } from './ui/UIManager';
-import type { MatchConfig, SavedData } from './types';
+import type { GameMode } from './types';
+import { ClientNet } from './net/clientNet';
+import { GameScene } from './scenes/GameScene';
+import { UIController } from './ui/uiController';
+import { ReplayRecorder } from './game/replayRecorder';
+import { soundManager } from './audio/soundManager';
 
-// Cancel iOS gesture zoom and accidental double-tap zoom without disabling text editing.
-const editing = (target: EventTarget | null) => target instanceof Element && !!target.closest('input, textarea, select, [contenteditable="true"]');
-const gameplay = (target: EventTarget | null) => target instanceof Element && !!target.closest('#game-container, #local-touch-controls');
-for (const type of ['gesturestart','gesturechange','gestureend']) {
-  document.addEventListener(type, e => { if (e.cancelable) e.preventDefault(); }, {passive:false,capture:true});
-}
-document.addEventListener('dblclick', e => { if (!editing(e.target) && e.cancelable) e.preventDefault(); }, {capture:true});
-document.addEventListener('contextmenu', e => { if (!editing(e.target)) e.preventDefault(); }, {capture:true});
-document.addEventListener('touchmove', e => {
-  if (e.touches.length > 1 && gameplay(e.target) && e.cancelable) e.preventDefault();
-}, {passive:false,capture:true});
-document.addEventListener('touchend', e => {
-  // Pointer controls handle actions directly, so native tap synthesis is unnecessary.
-  if (gameplay(e.target) && e.cancelable) e.preventDefault();
-}, {passive:false,capture:true});
+let gameSceneRef: GameScene | null = null;
+let uiRef: UIController | null = null;
+let netRef: ClientNet | null = null;
 
-async function bootstrap(): Promise<void> {
-  let saveData: SavedData = createDefaultSave();
-  const audio = new AudioManager(saveData.settings);
-  const net = new MultiplayerClient();
-  const battleScene = new BattleScene();
-  battleScene.net = net;
+async function boot(): Promise<void> {
+  try {
+    await Promise.race([
+      document.fonts?.ready,
+      new Promise((resolve) => setTimeout(resolve, 600)),
+    ]);
+  } catch {
+    // Continue even if font API unavailable
+  }
 
-  const unlockAudio = () => {
-    audio.initOnGesture();
-  };
-  window.addEventListener('pointerdown', unlockAudio, { once: true });
-  window.addEventListener('keydown', unlockAudio, { once: true });
+  const uiRoot = document.getElementById('ui-root');
+  if (!uiRoot) return;
 
-  const uiRoot = document.getElementById('ui-overlay') as HTMLElement;
-  let ui!: UIManager;
+  const recorder = new ReplayRecorder();
 
-  ui = new UIManager(uiRoot, saveData, audio, net, {
-    onStartMatch: (config: MatchConfig) => {
-      audio.initOnGesture();
-      audio.startBgm();
-      setTouchGamepadActive(true);
-      battleScene.startMatch(config);
+  const net = new ClientNet({
+    onViolation: (ev) => {
+      soundManager.play('violation', 0.65);
+      gameSceneRef?.triggerViolationEffect(ev);
+      uiRef?.onViolation(ev);
     },
-    onReturnTitle: () => {
-      setTouchGamepadActive(false);
-      net.disconnect();
-      battleScene.startAttractDemo();
-      ui.renderTitleScreen();
+    onCheckpoint: (pid) => {
+      if (pid === net.localPlayerId) soundManager.play('checkpoint', 0.55);
     },
-    onSaveDataChanged: () => {
-      void persistSavedData(saveData);
+    onCoin: (pid) => {
+      if (pid === net.localPlayerId) soundManager.play('coin', 0.5);
     },
-    onSettingsChanged: (settings) => {
-      audio.applySettings(settings);
-      battleScene.updateSettings(settings);
+    onBounce: (pid) => {
+      if (pid === net.localPlayerId) soundManager.play('bounce', 0.55);
     },
-    onEquipIcSkill: (skill, slot) => {
-      battleScene.equipCustomSkillToPlayer(skill, slot);
+    onWarp: (pid) => {
+      if (pid === net.localPlayerId) soundManager.play('warp', 0.55);
     },
-    onTogglePause: (paused) => {
-      battleScene.isPaused = paused;
+    onGoal: (pid) => {
+      if (pid === net.localPlayerId) soundManager.play('goal', 0.7);
+    },
+    onJump: (pid) => {
+      if (pid === net.localPlayerId) soundManager.play('jump', 0.42);
+    },
+    onDash: (pid) => {
+      if (pid === net.localPlayerId) soundManager.play('dash', 0.48);
     },
   });
+  netRef = net;
 
-  battleScene.bindExternal(
-    audio,
-    saveData.settings,
-    {
-      onHudUpdate: (hud, timeRemaining, mode, oppSkills) => {
-        ui.updateHud(hud, timeRemaining, mode, oppSkills);
-      },
-      onMatchEnd: (result) => {
-        setTouchGamepadActive(false);
-        if(net.online && net.host) net.send({type:"end",result});
-        saveData.matchesPlayed++;
-        if (result.playerWon) saveData.wins++;
-        void persistSavedData(saveData);
-        ui.showMatchResult(result);
-      },
-      onTutorialAction: (act) => {
-        ui.notifyTutorialAction(act);
-      },
-      onBanner: (text, color) => {
-        ui.showBanner(text, color);
-      },
-    },
-    () => ui.getAllFighters(),
-    () => ui.getAllStages()
-  );
+  const ui = new UIController(net, uiRoot, recorder);
+  uiRef = ui;
 
-  // Phaser 4 responsive full-viewport game config
-  const gameConfig: Phaser.Types.Core.GameConfig = {
+  const scene = new GameScene();
+  gameSceneRef = scene;
+
+  const phaserGame = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game-container',
     width: window.innerWidth,
     height: window.innerHeight,
-    backgroundColor: '#070918',
-    pixelArt: true,
+    backgroundColor: '#7dd3fc',
     scale: {
       mode: Phaser.Scale.RESIZE,
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
-    scene: [battleScene],
-  };
+    render: {
+      antialias: true,
+      mipmapFilter: 'LINEAR_MIPMAP_LINEAR',
+    },
+    scene: [scene],
+  });
 
-  const phaserGame = new Phaser.Game(gameConfig);
-
-  // Handle WebGL context loss gracefully
   phaserGame.canvas?.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
   });
 
-  // Expose typed window.game handle for deterministic testing & debugging
+  phaserGame.scene.start('GameScene', {
+    net,
+    onToggleNotebook: () => ui.toggleNotebook(),
+    onLobbyOpenRuleMaker: () => {
+      if (ui.screen === 'lobby') {
+        soundManager.play('click');
+        ui.openRuleEditor();
+      }
+    },
+    onLobbyClickStart: () => {
+      if (ui.screen === 'lobby') {
+        soundManager.play('click');
+        ui.startMatchNow();
+      }
+    },
+    onSnapshotUpdate: (snap: typeof net.latestSnapshot) => {
+      ui.updateFromSnapshot(snap);
+      syncWindowGameHandle();
+    },
+  });
+
+  net.tryConnectOnline(ui.roomCode, ui.nickname).catch(() => {});
+
+  const unlockOnce = () => {
+    soundManager.unlock();
+    window.removeEventListener('pointerdown', unlockOnce);
+    window.removeEventListener('keydown', unlockOnce);
+  };
+  window.addEventListener('pointerdown', unlockOnce);
+  window.addEventListener('keydown', unlockOnce);
+
   window.game = {
-    get state() {
-      const dbg = battleScene.getDebugState();
-      return {
-        screen: ui.currentScreen,
-        ...dbg,
-      };
+    state: {
+      screen: 'title',
+      score: 0,
+      lives: 3,
+      mode: 'CLASSIC',
+      stageId: 'sky_athletic',
+      roomCode: ui.roomCode,
+      isOnline: false,
+      timeRemaining: 300,
+      violations: 0,
+      player: null,
     },
     sim(seconds: number) {
-      battleScene.sim(seconds);
+      gameSceneRef?.stepDeterministic(seconds);
+      syncWindowGameHandle();
     },
     pause() {
-      battleScene.isPaused = true;
+      gameSceneRef?.setPaused(true);
     },
     resume() {
-      battleScene.isPaused = false;
+      gameSceneRef?.setPaused(false);
     },
-    startQuickBattle() {
-      ui.launchQuickCpuBattle();
+    enterLobby() {
+      uiRef?.enterLobby();
+      syncWindowGameHandle();
+    },
+    startQuickMatch(mode?: GameMode) {
+      if (mode && uiRef) uiRef.selectedMode = mode;
+      uiRef?.startMatchNow();
+      syncWindowGameHandle();
+    },
+    openNotebook() {
+      uiRef?.toggleNotebook(true);
     },
   };
-
-  // Hydrate persistent save asynchronously without blocking boot
-  const loaded = await loadSavedData();
-  Object.assign(saveData, loaded);
-  audio.applySettings(saveData.settings);
-  battleScene.updateSettings(saveData.settings);
-  if (ui.currentScreen === 'title') {
-    ui.renderTitleScreen();
-  }
-  registerAutoSave(() => saveData);
+  syncWindowGameHandle();
 }
 
-void bootstrap();
+function syncWindowGameHandle(): void {
+  if (!window.game || !netRef || !uiRef) return;
+  const snap = netRef.latestSnapshot;
+  const me = snap.players.find((p) => p.id === netRef!.localPlayerId);
+  window.game.state = {
+    screen: uiRef.screen,
+    score: me ? me.coins * 100 + (me.finished ? 1000 : 0) : 0,
+    lives: snap.mode === 'SURVIVAL' && me ? Math.max(0, 3 - me.violations) : 3,
+    mode: snap.mode,
+    stageId: snap.stageId,
+    roomCode: snap.roomCode,
+    isOnline: snap.isOnline,
+    timeRemaining: Math.round(snap.timeRemaining),
+    violations: me?.violations ?? 0,
+    player: me
+      ? { x: Math.round(me.x), y: Math.round(me.y), coins: me.coins, finished: me.finished }
+      : null,
+  };
+}
+
+boot();

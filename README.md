@@ -1,18 +1,29 @@
-# Infinite Pixel Brawl – Render edition
+# NO RULES ― ルールのないアスレチック
 
-## Render (existing olo service)
-- Node Web Service, main branch, root directory blank
-- Build: `npm install --include=dev && npm test && npm run build`
-- Start: `npm start`
-- Health check: `/healthz`
-- Environment: `GEMINI_API_KEY` (your secret), `GEMINI_MODEL` (optional, default `gemini-2.5-flash`). Render supplies PORT automatically. No secret belongs in GitHub.
-- Existing service already has the above build/start/health check settings and auto-deploy enabled.
+「このゲームにルールはありません。」── しかし実際には、10個の隠しルールが潜んでいる2D横視点アクション×推理マルチプレイアスレチックゲームです。
 
-## Local
-Node 22+: `npm install`, `npm test`, `npm run build`, `npm start`. Open http://localhost:3035. Set GEMINI_API_KEY in your shell to enable actual Gemini creation. For two-device play use a reachable server and open the same URL on both devices. Quick Match or the same friend room code, then the host presses Start (at least two humans). CPU battle works without an AI key.
+## 主な特徴 / Features
 
-## AI creation
-Gemini produces structured fighter stats, all eight ability types, 24x24 pixel-art palette and grid, and three bounded motion poses per attack (anticipation, impact, recovery). No arbitrary generated code runs. Art and moves are saved and shared as structured fighter data. A server-side API key is mandatory for AI creator actions; built-in fighters remain usable. This is pixel-art data generation, not a photorealistic image or video API. Motion uses position/angle/stretch transforms, not a separate hand-drawn animation sheet.
+- **2D横視点フルステージカメラ**: 複数ルートと18種類のギミック（7色床、動く足場、消える足場、回転足場、トランポリン、ベルトコンベア、トゲ、レーザー、はしご、コイン、ワープポータル、一方通行の壁、スイッチ＆開閉扉、押せる箱、落下床、氷の床、チェックポイント、ゴール）を搭載。
+- **隠しルール＆構造化判定エンジン (`eval()`不使用)**: 自由な日本語文章から安全なJSONルールへ変換・攻略可能性を審査。試合中は挑戦者に番号 (`RULE 01`〜`RULE 10`) のみを通知し、試合終了後に全ルールを公開します。
+- **推理ノート (Tab)**: 試合を止めずにリアルタイムで違反ログを確認しながら、各ルールの仮説メモと確信度を記録可能。
+- **6つのゲームモード**: `AI CHALLENGE` / `CLASSIC` / `RULE MASTER` / `CHAOS` / `SURVIVAL` / `COOP`（ソロでもCPUボットと即プレイ可能）。
+- **PC・iPad・スマートフォン対応**: キーボード (`A/D`, `Space`, `Shift`, `S`, `Tab`)、ゲームパッド、タッチ操作に対応。
+- **フルスタック Node.js + Express + WebSocket (`ws`)**: サーバー権威30Hz同期、自動 `ws:`/`wss:` 切替、再接続、`GET /health` ヘルスチェック、サーバー側 Gemini API (`GEMINI_API_KEY`) 連携（未設定時はローカル日本語パーサーへ自動フォールバック）。
 
-## Networking limitations
-Host simulates the match, other clients send inputs and receive snapshots (20 Hz target). Server validates lobby data and forwards state; it is not a fully authoritative anti-cheat simulation. Disconnecting host ends online match; room state is in memory. Real-browser multiplayer and Gemini output require deployment testing; local tests cover data validation and compilation. Render free tier may cold-start. Phaser and original Pillowfort libraries use the original CDN URLs.
+## ローカル起動 / Local Setup
+
+```bash
+npm install
+npm run build
+npm start
+```
+
+ブラウザで `http://localhost:3000` を開いてプレイできます。
+
+## Render へのデプロイ / Deploy to Render
+
+1. このリポジトリを GitHub にプッシュします。
+2. Render で **New + → Blueprint** を選択し、`render.yaml` を読み込みます。
+3. 必要に応じて環境変数 `GEMINI_API_KEY`（任意）と `GEMINI_MODEL`（既定: `gemini-2.5-flash`）を設定します。
+4. デプロイ完了後、`GET /health` が `{"status":"ok"}` を返し、HTTPS / WSS 経由でリアルタイム対戦が可能になります。

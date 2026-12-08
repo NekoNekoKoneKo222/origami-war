@@ -1,1 +1,23 @@
-{"name":"infinite-pixel-brawl","version":"1.1.2","private":true,"type":"commonjs","engines":{"node":">=22"},"scripts":{"build":"node scripts/build.cjs","start":"node server.cjs","test":"node --test tests/*.test.cjs"},"dependencies":{"ws":"^8.18.0","typescript":"^5.9.3"}}
+{
+  "name": "no-rules-athletic",
+  "version": "1.0.0",
+  "description": "NO RULES ― ルールのないアスレチック (Hidden Rule 2D Multiplayer Action Platformer)",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build:client": "esbuild src/main.ts --bundle --format=iife --sourcemap=inline --alias:phaser=./src/phaser-global.ts --outfile=dist/bundle.js",
+    "build:server-shared": "esbuild src/shared/serverEntry.ts --bundle --format=esm --platform=node --outfile=dist/server-shared.mjs",
+    "build": "npm run build:client && npm run build:server-shared",
+    "start": "node server/index.mjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2"
+  }
+}
