@@ -154,12 +154,12 @@ export class BattleRenderer3D {
       antialias: this.qualityPreset !== 'low',
       powerPreference: 'high-performance',
     });
-    const maxDpr = this.qualityPreset === 'low' ? 1.0 : this.qualityPreset === 'medium' ? 1.15 : 1.5;
+    const maxDpr = this.qualityPreset === 'low' ? 1.0 : this.qualityPreset === 'medium' ? 1.5 : 2.0;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.38;
-    this.renderer.shadowMap.enabled = this.qualityPreset === 'high';
+    this.renderer.shadowMap.enabled = this.qualityPreset !== 'low';
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.scene = new THREE.Scene();
@@ -176,7 +176,7 @@ export class BattleRenderer3D {
 
     this.sunLight = new THREE.DirectionalLight(0xfffcf0, 2.95);
     this.sunLight.position.set(18, 34, 16);
-    this.sunLight.castShadow = this.qualityPreset === 'high';
+    this.sunLight.castShadow = this.qualityPreset !== 'low';
     const shadowSize = this.qualityPreset === 'high' ? 1024 : 512;
     this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.sunLight.shadow.camera.near = 4;
@@ -305,11 +305,11 @@ export class BattleRenderer3D {
     this.qualityPreset = settings.qualityPreset ?? (settings.highQuality ? 'high' : 'low');
     this.highQuality = this.qualityPreset === 'high';
     const isLow = this.qualityPreset === 'low';
-    const maxDpr = isLow ? 1.0 : this.qualityPreset === 'medium' ? 1.15 : 1.5;
+    const maxDpr = isLow ? 1.0 : this.qualityPreset === 'medium' ? 1.5 : 2.0;
 
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
-    this.renderer.shadowMap.enabled = this.highQuality;
-    this.sunLight.castShadow = this.highQuality;
+    this.renderer.shadowMap.enabled = !isLow;
+    this.sunLight.castShadow = !isLow;
     const targetShadowSize = this.highQuality ? 1024 : 512;
     if (this.sunLight.shadow.mapSize.width !== targetShadowSize) {
       this.sunLight.shadow.mapSize.set(targetShadowSize, targetShadowSize);
@@ -2415,6 +2415,33 @@ export class BattleRenderer3D {
       backClock.position.set(0, 0.36, -0.28);
       torsoGrp.add(lapel, chain, backClock);
       torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'aquarium_dress') {
+      // AQUARIUM: Breezy light-blue & white dress with translucent bubble hairpins and orange goldfish ribbon
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const bubble1 = new THREE.Mesh(
+        new THREE.SphereGeometry(0.065, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.85 })
+      );
+      bubble1.position.set(0.22, 0.24, 0.08);
+      const bubble2 = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 })
+      );
+      bubble2.position.set(0.26, 0.16, 0.1);
+      headGrp.add(bubble1, bubble2);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 0.16, 12), toon(0xe0f2fe));
+      collar.position.set(0, 0.36, 0);
+      const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.06), toon(0xfb923c, 0xfb923c, 0.35));
+      ribbon.position.set(0, 0.34, 0.22);
+      const skirtHem = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 0.22, 14), toon(0x38bdf8));
+      skirtHem.position.set(0, -0.04, 0);
+      torsoGrp.add(collar, ribbon, skirtHem);
+      torsoParent.add(torsoGrp);
     }
   }
 
@@ -2825,6 +2852,26 @@ export class BattleRenderer3D {
       );
       gearInner.position.set(0.26, 0.18, 0);
       grp.add(gearRing, gearInner);
+    } else if (wid === 'fishbowl') {
+      // AQUARIUM Clone Soul (フィン): Translucent floating orange goldfish with fins and rising bubbles
+      const finMat = new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.9 });
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.85 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), finMat);
+      body.scale.set(0.85, 0.85, 1.35);
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.24, 4), tailMat);
+      tail.position.set(0, 0, -0.24);
+      tail.rotation.x = Math.PI / 2;
+      const bub1 = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.85 })
+      );
+      bub1.position.set(0.18, 0.24, 0.06);
+      const bub2 = new THREE.Mesh(
+        new THREE.SphereGeometry(0.038, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+      );
+      bub2.position.set(-0.14, 0.3, -0.05);
+      grp.add(body, tail, bub1, bub2);
     }
     return grp;
   }
@@ -2832,6 +2879,47 @@ export class BattleRenderer3D {
   private buildProceduralWeapon(wid: WeaponId): THREE.Object3D {
     const grp = new THREE.Group();
     const wDef = WEAPONS[wid];
+    if (wid === 'fishbowl') {
+      // AQUARIUM Dream Weapon: Little Fishbowl with translucent cyan glass, water sphere, and tiny orange fish
+      const glass = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 16, 12),
+        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.38 })
+      );
+      const water = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 14, 10, 0, Math.PI * 2, Math.PI * 0.25, Math.PI * 0.75),
+        new THREE.MeshToonMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.4,
+          transparent: true,
+          opacity: 0.72,
+          gradientMap: this.tex.toonGradient,
+        })
+      );
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.18, 0.025, 8, 16),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.26;
+      const fish = new THREE.Mesh(
+        new THREE.SphereGeometry(0.075, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xfb923c })
+      );
+      fish.scale.set(0.7, 0.8, 1.45);
+      fish.position.set(0.06, -0.02, 0.04);
+      const rel = new THREE.Group();
+      rel.name = 'ReleaseGroup';
+      const skyRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.46, 0.03, 6, 18),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+      );
+      skyRing.rotation.x = Math.PI / 2;
+      rel.add(skyRing);
+      rel.visible = false;
+      grp.add(glass, water, rim, fish, rel);
+      return grp;
+    }
     if (wid === 'enigma') {
       // UNKNOWN's fantasy weapon is his own body (no held item)
       return grp;
@@ -3777,6 +3865,84 @@ export class BattleRenderer3D {
       return grp;
     }
 
+    if (s.kind === 'aquarium_fish') {
+      // Translucent orange & cyan imaginary goldfish
+      const body = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 10, 8),
+        new THREE.MeshToonMaterial({ color: 0xfb923c, emissive: 0x38bdf8, emissiveIntensity: 0.35, transparent: true, opacity: 0.9, gradientMap: this.tex.toonGradient })
+      );
+      body.scale.set(0.75, 0.85, 1.5);
+      body.position.y = 0.72;
+      const tail = new THREE.Mesh(
+        new THREE.ConeGeometry(0.24, 0.42, 4),
+        new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.85 })
+      );
+      tail.rotation.x = Math.PI / 2;
+      tail.position.set(0, 0.72, -0.52);
+      grp.add(body, tail);
+      return grp;
+    }
+
+    if (s.kind === 'aquarium_jellyfish') {
+      // Translucent glowing blue jellyfish with floating tentacles
+      const bell = new THREE.Mesh(
+        new THREE.SphereGeometry(0.62, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.78 })
+      );
+      bell.position.y = 1.15;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(3.1, 3.5, 28),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      grp.add(bell, ring);
+      for (let t = 0; t < 4; t++) {
+        const a = (t / 4) * Math.PI * 2;
+        const tent = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.03, 0.02, 0.75, 6),
+          new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.75 })
+        );
+        tent.position.set(Math.cos(a) * 0.28, 0.68, Math.sin(a) * 0.28);
+        grp.add(tent);
+      }
+      return grp;
+    }
+
+    if (s.kind === 'aquarium_octopus') {
+      // Translucent orange-pink octopus with vortex pull ring
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.58, 12, 10),
+        new THREE.MeshToonMaterial({ color: 0xfb923c, emissive: 0xf43f5e, emissiveIntensity: 0.35, transparent: true, opacity: 0.88, gradientMap: this.tex.toonGradient })
+      );
+      head.position.y = 0.85;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(3.8, 4.4, 28),
+        new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      grp.add(head, ring);
+      return grp;
+    }
+
+    if (s.kind === 'aquarium_ray') {
+      // Wide floating translucent manta ray shield blocking up to 3 enemy normal projectiles
+      const wing = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 0.14, 1.15),
+        new THREE.MeshToonMaterial({ color: 0x38bdf8, emissive: 0x7dd3fc, emissiveIntensity: 0.5, transparent: true, opacity: 0.78, gradientMap: this.tex.toonGradient })
+      );
+      wing.position.y = 1.05;
+      const tail = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.03, 0.07, 1.1, 6),
+        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85 })
+      );
+      tail.rotation.x = Math.PI / 2;
+      tail.position.set(0, 1.05, -0.95);
+      grp.add(wing, tail);
+      return grp;
+    }
+
     // Default: IROHA Paint creature summon
     const body = new THREE.Mesh(
       new THREE.IcosahedronGeometry(s.radius, 1),
@@ -3808,6 +3974,71 @@ export class BattleRenderer3D {
   }
 
   private createProjectileMesh(kind: string, radius: number, color: number, cracked = false): THREE.Object3D {
+    if (kind === 'aqua_shot' || kind === 'aqua_burst') {
+      const grp = new THREE.Group();
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 14, 10),
+        new THREE.MeshToonMaterial({
+          color: 0x38bdf8,
+          emissive: 0x7dd3fc,
+          emissiveIntensity: kind === 'aqua_burst' ? 0.65 : 0.45,
+          transparent: true,
+          opacity: 0.88,
+          gradientMap: this.tex.toonGradient,
+        })
+      );
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * 1.05, Math.max(0.04, radius * 0.12), 6, 14),
+        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.8 })
+      );
+      grp.add(sphere, ring);
+      return grp;
+    }
+    if (kind === 'aqua_shark') {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.ConeGeometry(radius * 0.72, radius * 2.8, 8),
+        new THREE.MeshToonMaterial({ color: 0x0284c7, emissive: 0x38bdf8, emissiveIntensity: 0.55, transparent: true, opacity: 0.9, gradientMap: this.tex.toonGradient })
+      );
+      body.rotation.x = Math.PI / 2;
+      const fin = new THREE.Mesh(
+        new THREE.ConeGeometry(radius * 0.35, radius * 0.9, 4),
+        new THREE.MeshBasicMaterial({ color: 0xbae6fd })
+      );
+      fin.position.set(0, radius * 0.65, -radius * 0.2);
+      grp.add(body, fin);
+      return grp;
+    }
+    if (kind === 'aqua_whale') {
+      // AQUARIUM Ultimate: Giant translucent imaginary whale swimming through the air!
+      const grp = new THREE.Group();
+      const whaleMat = new THREE.MeshToonMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.55,
+        transparent: true,
+        opacity: 0.82,
+        gradientMap: this.tex.toonGradient,
+      });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.88, 16, 12), whaleMat);
+      body.scale.set(0.95, 0.72, 2.25);
+      const belly = new THREE.Mesh(
+        new THREE.SphereGeometry(radius * 0.72, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.75 })
+      );
+      belly.scale.set(0.85, 0.4, 2.0);
+      belly.position.y = -radius * 0.28;
+      const fluke = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.9, 0.22, radius * 0.95), whaleMat);
+      fluke.position.set(0, 0.1, -radius * 2.1);
+      const finL = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.2, 0.18, radius * 0.65), whaleMat);
+      finL.position.set(-radius * 0.95, -0.2, radius * 0.25);
+      finL.rotation.z = 0.28;
+      const finR = finL.clone();
+      finR.position.x = radius * 0.95;
+      finR.rotation.z = -0.28;
+      grp.add(body, belly, fluke, finL, finR);
+      return grp;
+    }
     if (kind === 'bowling_ball' || kind === 'bowling_curve' || kind === 'bowling_giant') {
       const grp = new THREE.Group();
       const sphere = new THREE.Mesh(
@@ -4102,6 +4333,71 @@ export class BattleRenderer3D {
   private createZoneMesh(z: ZoneEntity): THREE.Group {
     const { kind, radius, color } = z;
     const grp = new THREE.Group();
+    if (kind === 'aquarium_sky') {
+      // AQUARIUM Release: 「空中水族館 — SKY AQUARIUM」 8m translucent light-blue aquatic domain with glowing bubble ring
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.92, radius, 40),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.04;
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(radius, 0.09, 8, 40),
+        new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.55 })
+      );
+      halo.rotation.x = Math.PI / 2;
+      halo.position.y = 2.4;
+      grp.add(floor, ring, halo);
+      return grp;
+    }
+    if (kind === 'aquarium_stream') {
+      // AQUARIUM Skill 2 / Ult trail: 12m x 3m (or 22m x 4m) translucent flowing water stream with directional chevrons
+      const w = z.width ?? 3.0;
+      const d = z.depth ?? 12.0;
+      const river = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, d),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false })
+      );
+      river.rotation.x = -Math.PI / 2;
+      const border = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.06, d)),
+        new THREE.LineBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.85 })
+      );
+      border.position.y = 0.04;
+      grp.add(river, border);
+      // Directional flow arrows pointing +Z (aligned with dirX/dirZ via rotation.y)
+      const arrowMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false });
+      const steps = Math.max(3, Math.floor(d / 3.2));
+      for (let i = 0; i < steps; i++) {
+        const arrow = new THREE.Mesh(new THREE.ConeGeometry(w * 0.24, 0.85, 3), arrowMat);
+        arrow.rotation.x = Math.PI / 2;
+        arrow.position.set(0, 0.08, -d * 0.38 + (i / Math.max(1, steps - 1)) * (d * 0.76));
+        grp.add(arrow);
+      }
+      return grp;
+    }
+    if (kind === 'aquarium_whale_telegraph') {
+      // AQUARIUM Ultimate 0.8s telegraph: 25m x 5m glowing deep-sea warning corridor
+      const w = z.width ?? 5.0;
+      const d = z.depth ?? 25.0;
+      const lane = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, d),
+        new THREE.MeshBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })
+      );
+      lane.rotation.x = -Math.PI / 2;
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.1, d)),
+        new THREE.LineBasicMaterial({ color: 0x7dd3fc })
+      );
+      edges.position.y = 0.06;
+      grp.add(lane, edges);
+      return grp;
+    }
     if (kind === 'anim_world') {
       // ANIMATION Release 「アニメの世界」: yellow/black hand-drawn manga border & speedline ring
       const floor = new THREE.Mesh(
@@ -4719,6 +5015,36 @@ export class BattleRenderer3D {
       arrow.rotation.x = Math.PI / 2;
       arrow.position.set(0, 0.24, d * 0.5 + 0.85);
       grp.add(boxFill, edges, arrow);
+      return grp;
+    }
+
+    if (kind === 'click_error_exe' || kind === 'click_task_telegraph') {
+      const col = kind === 'click_error_exe' ? 0xef4444 : 0x22d3ee;
+      const borderCol = kind === 'click_error_exe' ? 0xfacc15 : 0xa3e635;
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 32),
+        new THREE.MeshBasicMaterial({
+          color: col,
+          transparent: true,
+          opacity: 0.34,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      disc.rotation.x = -Math.PI / 2;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.9, radius, 36),
+        new THREE.MeshBasicMaterial({
+          color: borderCol,
+          transparent: true,
+          opacity: 0.92,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.04;
+      grp.add(disc, ring);
       return grp;
     }
 

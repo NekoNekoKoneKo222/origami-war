@@ -1,6 +1,6 @@
 import { CharacterDef, CharacterId, WeaponId } from '../types';
 
-export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos'];
+export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium'];
 
 export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   phone: 'rei',
@@ -20,6 +20,7 @@ export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   blocks: 'construction',
   bowling: 'bowler',
   pocketwatch: 'chronos',
+  fishbowl: 'aquarium',
 };
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
@@ -820,8 +821,8 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     name: 'CLICK',
     jpName: 'クリック',
     codename: 'DREAMER-09',
-    role: '位置操作・戦場制御テクニシャン',
-    summary: '黒ジャケットにシアン＆黄緑の電子装飾を纏い、ワイヤレスマウスで戦場そのものをUIのように操作するテクニカル型。ドラッグ引き寄せ・右クリックメニュー・ウィンドウ配置で盤面を制圧する。',
+    role: '中距離・コピー・位置操作・戦場制御',
+    summary: 'ワイヤレスマウスで戦場そのものをUIのように操るテクニシャン。クリップボードによる攻撃・障害物コピー＆ペースト、右クリックメニュー、デスクトップ世界2.0、タスクマネージャーで盤面を完全制圧する。',
     personality: '手先が器用で合理的な操作オタク。魂が勝手にカーソルを動かすたびに言い合いになる。',
     affinityNote: 'ワイヤレスマウスに宿る魂「ポインタ」とは操作権を巡っていつも口喧嘩。とはいえ盤面制御のコンビネーションは抜群。',
     color: '#22d3ee',
@@ -829,13 +830,13 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     accentHex: 0xa3e635,
     weapons: ['mouse'],
     passive: {
-      name: 'ポインター',
-      shortTag: '盤面操作',
-      desc: '照準時にカーソルと指定範囲を明確に表示。敵の位置操作・範囲制御・ウィンドウ障害物配置で戦うテクニカル型（直接火力は控えめ）。',
+      name: 'CLIPBOARD ＆ DOUBLE CLICK',
+      shortTag: 'クリップボード',
+      desc: '【CLIPBOARD】コピーした通常攻撃(60%威力)や障害物を最大3枠（解放中5枠）保存しCtrl+Vで再現。【DOUBLE CLICK】0.8秒以内に同敵へ2回命中で+6ダメ＆30%スロー(0.5秒・対象別CD3秒)。',
     },
-    normalDesc: '【クリック】指定位置に巨大カーソルを出現させ、短い円形予兆の後に小衝撃でダメージ。',
-    chargeDesc: '【ロングクリック】指定位置へ広めのクリック衝撃波を発生させる。',
-    releaseDesc: '【デスクトップ — DESKTOP WORLD】周囲をデスクトップ化し、独立耐久力のウィンドウ型障害物を最大3枚生成（ドラッグで移動可・終了時消去）。',
+    normalDesc: '【LEFT CLICK】射程8.5m・13ダメ・0.32秒間隔のクリック衝撃波。0.8秒以内に連続命中でDOUBLE CLICK発動！',
+    chargeDesc: '【SELECT AREA】0.45秒チャージで最大6m×6mの選択範囲を展開し22ダメ＋最大3体を5秒間「選択中」にする。',
+    releaseDesc: '【DESKTOP WORLD 2.0】15秒間クリップボード5枠拡張・最大4枚のウィンドウ＆タスクバー6種アプリ（FIREWALL/ERROR.EXE/TERMINAL/RECOVERY/PORTAL/RECYCLE BIN）を展開！',
     appearance: {
       coatColor: 0x0f172a,
       accentColor: 0x22d3ee,
@@ -1126,9 +1127,9 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     accentHex: 0xfef3c7,
     weapons: ['catheadband'],
     passive: {
-      name: 'ねこはきまぐれ — CAT INSTINCT',
-      shortTag: '気まぐれ本能',
-      desc: 'じゃれる（3連コンボ成功で小追撃）・警戒（背後接近でHUD警告）・甘える（非戦闘時に空想力回復）・飛びつく（ダッシュ後初撃補助）。各内部CDあり。',
+      name: '猫との絆 ＆ ねこはきまぐれ',
+      shortTag: '絆ゲージ',
+      desc: '【猫との絆】3連撃成功・回避成功・スキル命中でルナとの絆ゲージが上昇。100%到達後の次の3連撃目でルナが合流する強力な連携攻撃を発動！【気まぐれ】背後警戒・非戦闘時空想回復・ダッシュ後飛びつき補助も健在。',
     },
     normalDesc: '「キャットラッシュ」空想の猫爪で3連続ひっかき（右→左→飛びかかり＋軽ノックバック）。コンボ途中でも回避可。',
     chargeDesc: '大きく踏み込んで両手の猫爪で交差斬りし、淡い青い猫爪波を飛ばす。',
@@ -1697,6 +1698,105 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
         {
           dreamerLine: '「よし、今度こそオンタイムで行くよ！」',
           soulLine: '「その言葉を信じて待つとしよう。」',
+        },
+      ],
+    },
+  },
+
+  aquarium: {
+    id: 'aquarium',
+    name: 'AQUARIUM',
+    jpName: 'アクアリウム',
+    codename: 'DREAMER-18',
+    role: '中距離・水流操作・魚群召喚',
+    summary: '小さな金魚鉢を抱えた水色と白の少女と、宙を泳ぐ半透明の金魚魂「フィン」。金魚鉢に溜めた空想魚を魚群として放ち、水流制御と空中水族館・巨大クジラ召喚で戦場を海の底へ変える。',
+    personality: '穏やかで澄んだ心の持ち主。魚たちと泳ぐ時間が大好きで、戦場でも水の流れのようにしなやかに立ち回る。',
+    affinityNote: '半透明の小さな金魚魂「フィン」は泡と「ぷくぷく！」の音で気持ちを表現する相棒。金魚鉢の魚が増えるたびに嬉しそうに跳ねる。',
+    color: '#38bdf8',
+    colorHex: 0x38bdf8,
+    accentHex: 0xfb923c,
+    weapons: ['fishbowl'],
+    passive: {
+      name: '小さな水族館 — LITTLE AQUARIUM',
+      shortTag: '空想魚スタック',
+      desc: '通常攻撃・チャージ・スキル命中で金魚鉢に空想魚を+1追加（最大5匹・空中水族館中は8匹・獲得CD1秒・召喚魚の攻撃では増加しない・KOでリセット）。',
+    },
+    normalDesc: '「アクアショット」中距離の水弾を発射（11ダメ・0.40秒間隔）。命中で水しぶき＆空想魚+1。',
+    chargeDesc: '「アクアバースト」0.55秒チャージで着弾時に半径2.2mへ破裂する水球を発射（23ダメ・魚スタック未消費）。',
+    releaseDesc: '「空中水族館 — SKY AQUARIUM」15秒間・半径8mの空中水槽を展開！魚上限が8匹になり2秒ごとに+1匹増加。6種の海の生き物（金魚/クラゲ/タコ/サメ/イルカ/エイ）を選んで召喚可能！終了後CD25秒。',
+    appearance: {
+      coatColor: 0xe0f2fe,
+      accentColor: 0x38bdf8,
+      secondaryColor: 0xfb923c,
+      hairColor: 0x38bdf8,
+      scaleX: 0.94,
+      scaleY: 0.96,
+      scaleZ: 0.94,
+      outfitStyle: 'aquarium_dress',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「フィン、今日もお水きれいだよ。いっぱい泳ごうね。」',
+          soulLine: '「ぷくぷく！（わーい！）」',
+        },
+        {
+          dreamerLine: '「金魚鉢の中、まだ余裕があるね。みんなで魚群をつくろう。」',
+          soulLine: '「ぷくっ♪（いっしょにいくよ！）」',
+        },
+        {
+          dreamerLine: '「水の流れに乗れば、どんな場所でも私たちの水族館になるよ。」',
+          soulLine: '「ぷくぷく〜♪（きらきら！）」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「さあ、小さな水族館の開館だよ。行くよ、フィン！」',
+          soulLine: '「ぷくぷく！（しゅっぱつ！）」',
+        },
+        {
+          dreamerLine: '「優しい水流から始めるね。魚たちも準備オッケーだよ。」',
+          soulLine: '「ぷくっ！（まかせて！）」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「みんな、いってらっしゃい！ 魚群発進！」',
+          soulLine: '「ぷくぷくっ！（すすめー！）」',
+        },
+        {
+          dreamerLine: '「ここに綺麗な水流を敷くね。」',
+          soulLine: '「ぷく〜♪（はやいよ！）」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「空を海に変えるよ——空中水族館、オープン！」',
+          soulLine: '「ぷくぷくぷくっ！！（おおきな水槽だー！）」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「深海からの訪問者——お願い、クジラさん！」',
+          soulLine: '「ぷくぅぅっ！！（おおきいのきたー！！）」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「きれいに泳ぎ切れたね、フィン♪」',
+          soulLine: '「ぷくぷく♪（やったね！）」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「あわわっ、金魚鉢のお水がこぼれちゃった……！」',
+          soulLine: '「ぷく……（だいじょうぶ、5びょうでくみなおそう）」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「お水入れ替え完了！ また一から泳ごうね、フィン。」',
+          soulLine: '「ぷくぷく！（げんきいっぱい！）」',
         },
       ],
     },

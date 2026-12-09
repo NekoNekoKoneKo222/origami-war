@@ -195,7 +195,7 @@ var import_index = __toESM(require_eventemitter3(), 1);
 var eventemitter3_default = import_index.default;
 
 // src/data/weapons.ts
-var WEAPON_LIST = ["phone", "umbrella", "stopsign", "paintbrush", "railway", "enigma", "eraser", "handmirror", "mouse", "laptop", "glasses", "catheadband", "flipbook", "headphones", "blocks", "bowling", "pocketwatch"];
+var WEAPON_LIST = ["phone", "umbrella", "stopsign", "paintbrush", "railway", "enigma", "eraser", "handmirror", "mouse", "laptop", "glasses", "catheadband", "flipbook", "headphones", "blocks", "bowling", "pocketwatch", "fishbowl"];
 var WEAPONS = {
   phone: {
     id: "phone",
@@ -637,26 +637,27 @@ var WEAPONS = {
         revert: ["\u300C\u30A6\u30A3\u30F3\u30C9\u30A6\u5168\u90E8\u9589\u3058\u305F\u305E\u3002\u300D"]
       }
     },
-    stats: { range: 4, power: 2, mobility: 4, control: 5 },
+    stats: { range: 4, power: 3, mobility: 4, control: 5 },
     combat: {
       preferredRange: 8.5,
       moveSpeedMult: 1.05,
-      normalCooldown: 0.36,
-      normalDamage: 11,
+      normalCooldown: 0.32,
+      normalDamage: 13,
       normalImagination: 3,
-      chargeTime: 0.54,
-      chargeDamage: 17,
+      chargeTime: 0.45,
+      chargeDamage: 22,
       chargeImagination: 12,
-      skill1Name: "\u30C9\u30E9\u30C3\u30B0",
-      skill1Desc: "\u6307\u5B9A\u3057\u305F\u6575\u3092\u30AB\u30FC\u30BD\u30EB\u3067\u9078\u629E\u3057\u6700\u59273m\u5F15\u3063\u5F35\u308B\uFF08\u4F4E\u706B\u529B\uFF09\u3002\u30C7\u30B9\u30AF\u30C8\u30C3\u30D7\u5C55\u958B\u4E2D\u306F\u30A6\u30A3\u30F3\u30C9\u30A6\u306E\u4F4D\u7F6E\u5909\u66F4\u3082\u53EF\u80FD\u3002",
-      skill1Cooldown: 16.5,
+      skill1Name: "\u53F3\u30AF\u30EA\u30C3\u30AF",
+      skill1Desc: "\u79FB\u52D5\u3092\u59A8\u3052\u306A\u3044\u30B3\u30F3\u30C6\u30AD\u30B9\u30C8\u30E1\u30CB\u30E5\u30FC\u30923\u79D2\u9593\u8868\u793A\uFF08\u30AD\u30E3\u30F3\u30BB\u30EB\u6642\u306FCT\u30FB\u7A7A\u60F3\u672A\u6D88\u8CBB\uFF09\u3002\u6575: DRAG/COPY/CUT\u3001\u81EA\u5206: UNDO/PROTECT/REFRESH\u3001\u5730\u5F62: COPY/MOVE/PASTE\u3002CD10\u79D2\u30FB\u7A7A\u60F320\u3002",
+      skill1Cooldown: 10,
       skill1Imagination: 20,
-      skill2Name: "\u53F3\u30AF\u30EA\u30C3\u30AF",
-      skill2Desc: "\u79FB\u52D5\u3092\u59A8\u3052\u306A\u3044\u30B3\u30F3\u30C6\u30AD\u30B9\u30C8\u30E1\u30CB\u30E5\u30FC\u3092\u8868\u793A\u30022\u79D2\u4EE5\u5185\u306BMOVE(\u77AC\u79FB)\uFF0FPROTECT(\u76FE)\uFF0FATTACK(\u5468\u56F2\u653B\u6483)\u3092\u9078\u629E\u3002",
-      skill2Cooldown: 18,
-      skill2Imagination: 18,
-      ultName: "\u7BC4\u56F2\u9078\u629E \u2014 SELECT ALL",
-      ultDesc: "\u5DE8\u5927\u306A\u9577\u65B9\u5F62\u9078\u629E\u7BC4\u56F2\u3092\u4E88\u5146\u8868\u793A\u3057\u3001\u7BC4\u56F2\u5185\u306E\u6575\u3092\u6700\u59273\u4F53\u9078\u629E\u3057\u3066\u6307\u5B9A\u65B9\u5411\u3078\u77ED\u8DDD\u96E2\u79FB\u52D5\u3055\u305B\u308B\u3002"
+      skill2Name: "Ctrl+V \u2014 PASTE",
+      skill2Desc: "\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9\u306E\u9078\u629E\u30B9\u30ED\u30C3\u30C8\u3092\u6D88\u8CBB\u3057\u3066\u30DA\u30FC\u30B9\u30C8\uFF01\u30B3\u30D4\u30FC\u653B\u6483(60%\u5A01\u529B)\u30FB\u969C\u5BB3\u7269(8\u79D2)\u30FB\u30A6\u30A3\u30F3\u30C9\u30A6\u3092\u518D\u73FE\uFF08\u7A7A\u306A\u3089\u5DE8\u5927\u30AB\u30FC\u30BD\u30EB\u5F3E\uFF09\u3002\u6700\u5927\u540C\u6642\u8A2D\u7F6E3\u500B\u3002CD7\u79D2\u30FB\u7A7A\u60F315\u3002",
+      skill2Cooldown: 7,
+      skill2Imagination: 15,
+      ultName: "TASK MANAGER \u2014 \u30BF\u30B9\u30AF\u7D42\u4E86",
+      ultDesc: "\u6307\u5B9A\u7BC4\u56F2(\u6700\u59273\u4F53)\u3078\u30BF\u30B9\u30AF\u30DE\u30CD\u30FC\u30B8\u30E3\u30FC\u3092\u8D77\u52D5(\u6700\u59273\u79D2)\u3002ATTACK.exe / SKILL.exe / DASH.exe(\u54042\u79D2\u5C01\u5370) \u307E\u305F\u306F SUMMON.exe(\u901A\u5E38\u53EC\u559A\u6700\u59272\u4F53\u6D88\u53BB)\u3092\u5B9F\u884C\uFF01CD35\u79D2\u3002",
+      ultCooldown: 35
     }
   },
   laptop: {
@@ -803,7 +804,7 @@ var WEAPONS = {
       chargeDamage: 22,
       chargeImagination: 12,
       skill1Name: "\u3057\u3063\u307D\u30D5\u30A7\u30A4\u30F3\u30C8",
-      skill1Desc: "\u6307\u5B9A\u65B9\u5411\u3078\u732B\u306E\u5E7B\u5F71\u3092\u8D70\u3089\u305B\u308B\uFF08\u5C04\u7A0B8m\u30FB\u6700\u59272\u4F53\u8CAB\u901A\uFF09\u3002\u547D\u4E2D\u6575\u306E\u5468\u56F2\u306B\u507D\u6B8B\u50CF\u30921.5\u79D2\u51FA\u73FE\u3055\u305B\u3001\u81EA\u52D5\u7167\u6E96\u3092\u77ED\u6642\u9593\u59A8\u5BB3\u3002CD12\u79D2\u30FB\u7A7A\u60F320\u3002",
+      skill1Desc: "\u6307\u5B9A\u65B9\u5411\u3078\u732B\u306E\u5E7B\u5F71\u3092\u8D70\u3089\u305B\u308B\uFF08\u5C04\u7A0B12m\u30FB\u547D\u4E2D15\u30C0\u30E1\uFF0B\u507D\u6B8B\u50CF1.5\u79D2\uFF09\u3002\u767A\u52D5\u5F8C2\u79D2\u4EE5\u5185\u306B\u518D\u4F7F\u7528\u3067\u5E7B\u5F71\u306E\u4F4D\u7F6E\u3078\u98DB\u3073\u3064\u304D\u3001\u76F4\u5F8C\u306E\u901A\u5E38\u653B\u6483\u304C3\u9023\u6483\u76EE\u304B\u3089\u59CB\u307E\u308B\uFF08\u63A5\u8FD1\u30FB\u9003\u8D70\u4E21\u7528\uFF09\u3002CD12\u79D2\u30FB\u7A7A\u60F320\u3002",
       skill1Cooldown: 12,
       skill1Imagination: 20,
       skill2Name: "\u3054\u308D\u3054\u308D\u30BF\u30A4\u30E0",
@@ -1074,11 +1075,63 @@ var WEAPONS = {
       ultDesc: "12\u79D2\u9593\u3001\u534A\u5F846m\u306E\u5DE8\u5927\u6642\u8A08\u76E4\u3092\u5177\u73FE\u5316\uFF01\u56DE\u8EE2\u3059\u308B\u6642\u91DD(\u9AD8\u5A01\u529B)\u30FB\u5206\u91DD(\u30CE\u30C3\u30AF\u30D0\u30C3\u30AF)\u30FB\u79D2\u91DD(\u9AD8\u901F\u9023\u6483)\u304C\u305D\u308C\u305E\u308C\u72EC\u7ACB\u5224\u5B9A\u3067\u6575\u3092\u8599\u304E\u6255\u3046\u3002\u7D42\u4E86\u5F8CCD40\u79D2\u3002",
       ultCooldown: 40
     }
+  },
+  fishbowl: {
+    id: "fishbowl",
+    name: "\u5C0F\u3055\u306A\u91D1\u9B5A\u9262",
+    enName: "LITTLE FISHBOWL",
+    role: "\u4E2D\u8DDD\u96E2\u30FB\u6C34\u6D41\u64CD\u4F5C\u30FB\u9B5A\u7FA4\u53EC\u559A",
+    summary: "\u900F\u660E\u306A\u91D1\u9B5A\u9262\u306B\u7A7A\u60F3\u306E\u9B5A\u3092\u6E9C\u3081\u3066\u9B5A\u7FA4\u3068\u3057\u3066\u653E\u3061\u3001\u6C34\u6D41\u3067\u5473\u65B9\u3092\u52A0\u901F\uFF06\u6575\u3092\u62BC\u3057\u6D41\u3059\u3002\u7A7A\u4E2D\u6C34\u65CF\u9928\u3067\u306F6\u7A2E\u306E\u6D77\u306E\u751F\u304D\u7269\u3092\u81EA\u5728\u306B\u53EC\u559A\u3002",
+    color: "#38bdf8",
+    colorHex: 3718648,
+    accentHex: 16486972,
+    modelPath: "",
+    soul: {
+      id: "soul_018",
+      code: "CLONE-018",
+      name: "\u30D5\u30A3\u30F3",
+      personality: "\u597D\u5947\u5FC3\u65FA\u76DB\u3067\u4EBA\u61D0\u3063\u3053\u3044\u3001\u5B99\u3092\u6CF3\u3050\u5C0F\u3055\u306A\u534A\u900F\u660E\u306E\u91D1\u9B5A\u306E\u30AF\u30ED\u30FC\u30F3\u9B42\u3002\u6CE1\u3068\u97F3\u3067\u611F\u60C5\u3092\u8868\u73FE\u3059\u308B",
+      hobby: "\u6CE1\u30EA\u30F3\u30B0\u4F5C\u308A\u3068\u6C34\u6D41\u30B5\u30FC\u30D5\u30A3\u30F3",
+      favorite: "\u304D\u3089\u304D\u3089\u3057\u305F\u6C34\u3057\u3076\u304D\u3068\u305F\u304F\u3055\u3093\u306E\u4EF2\u9593\u9B5A",
+      dislike: "\u4E7E\u3044\u305F\u5730\u9762\u3068\u6025\u306A\u6C34\u3057\u3076\u304D\u5207\u308C",
+      catchphrase: "\u300C\u3077\u304F\u3077\u304F\uFF01\uFF08\u3044\u3063\u3057\u3087\u306B\u304A\u3088\u3054\u3046\uFF01\uFF09\u300D",
+      quotes: {
+        start: ["\u300C\u3077\u304F\u3077\u304F\uFF01\uFF08\u3057\u3085\u3063\u3071\u3064\uFF01\uFF09\u300D", "\u300C\u3077\u304F\u3063\u266A\uFF08\u304A\u3088\u3050\u3088\uFF01\uFF09\u300D"],
+        skill: ["\u300C\u3077\u304F\u3077\u304F\u3063\uFF01\uFF08\u304E\u3087\u3050\u3093\uFF01\uFF09\u300D", "\u300C\u3077\u304F\u301C\u266A\uFF08\u3059\u3044\u308A\u3085\u3046\uFF01\uFF09\u300D"],
+        ult: ["\u300C\u3077\u304F\u3045\u3045\u3063\uFF01\uFF01\uFF08\u30AF\u30B8\u30E9\u3055\u3093\uFF01\uFF09\u300D"],
+        ko: ["\u300C\u3077\u304F\u3077\u304F\u266A\uFF08\u3084\u3063\u305F\u306D\uFF01\uFF09\u300D", "\u300C\u3077\u304F\u3063\u266A\uFF08\u304D\u3089\u304D\u3089\uFF01\uFF09\u300D"],
+        defeated: ["\u300C\u3077\u304F\u2026\u2026\uFF08\u3059\u3050\u3082\u3069\u308B\u3088\uFF09\u300D"],
+        release: ["\u300C\u3077\u304F\u3077\u304F\u3077\u304F\u3063\uFF01\uFF08\u7A7A\u4E2D\u6C34\u65CF\u9928\uFF01\uFF09\u300D"],
+        revert: ["\u300C\u3077\u304F\u301C\uFF08\u3072\u3068\u3084\u3059\u307F\uFF09\u300D"]
+      }
+    },
+    stats: { range: 4, power: 3, mobility: 4, control: 5 },
+    combat: {
+      preferredRange: 8.5,
+      moveSpeedMult: 1.03,
+      normalCooldown: 0.4,
+      normalDamage: 11,
+      normalImagination: 3,
+      chargeTime: 0.55,
+      chargeDamage: 23,
+      chargeImagination: 13,
+      skill1Name: "\u9B5A\u7FA4 \u2014 FISH SCHOOL",
+      skill1Desc: "\u6E9C\u3081\u305F\u7A7A\u60F3\u9B5A\u3092\u653E\u3061\u6575\u3092\u7DE9\u3084\u304B\u306B\u8FFD\u5C3E\u653B\u6483\uFF081\u53397\u30C0\u30E1\u30FB\u6700\u59274\u79D2/12m\u30FB\u8FCE\u6483\u53EF\uFF09\u30020\u5339\u306A\u3089\u5C0F\u578B\u6C34\u5F3E\u3002\u7A7A\u4E2D\u6C34\u65CF\u9928\u4E2D\u306F\u9078\u629E\u3057\u305F6\u7A2E\u306E\u751F\u304D\u7269\u3092\u53EC\u559A\uFF01CD10\u79D2\u30FB\u7A7A\u60F320\u3002",
+      skill1Cooldown: 10,
+      skill1Imagination: 20,
+      skill2Name: "\u6C34\u6D41 \u2014 WATER STREAM",
+      skill2Desc: "6\u79D2\u9593\u300112m\xD73m\u306E\u6C34\u6D41\u3092\u751F\u6210\u3002\u81EA\u5206\u30FB\u5473\u65B9\u306F\u79FB\u52D5+30%\u3001\u7A7A\u60F3\u9B5A\u306F+40%\u52A0\u901F\u3001\u6575\u306F\u6C34\u6D41\u65B9\u5411\u3078\u7DE9\u3084\u304B\u306B\u62BC\u3057\u6D41\u3055\u308C\u308B\uFF08\u76F4\u30C0\u30E1\u306A\u3057\u30FB\u58C1\u629C\u3051\u4E0D\u53EF\uFF09\u3002CD13\u79D2\u30FB\u7A7A\u60F325\u3002",
+      skill2Cooldown: 13,
+      skill2Imagination: 25,
+      ultName: "\u6DF1\u6D77\u304B\u3089\u306E\u8A2A\u554F\u8005 \u2014 OCEAN GIANT",
+      ultDesc: "0.8\u79D2\u306E\u9032\u8DEF\u4E88\u5146\u306E\u5F8C\u3001\u5DE8\u5927\u306A\u534A\u900F\u660E\u30AF\u30B8\u30E9\u304C25m(\u5E455m)\u3092\u6A2A\u65AD\u305765\u30C0\u30E1\uFF06\u5927\u30CE\u30C3\u30AF\u30D0\u30C3\u30AF\uFF08\u65751\u4F53\u306B\u3064\u304D\u6700\u59271\u30D2\u30C3\u30C8\uFF09\uFF01\u901A\u904E\u5F8C\u306B8\u79D2\u9593\u306E\u6C34\u6D41\u3092\u6B8B\u3059\u3002CD35\u79D2\u3002",
+      ultCooldown: 35
+    }
   }
 };
 
 // src/data/characters.ts
-var CHARACTER_LIST = ["rei", "shigure", "signal", "iroha", "rail", "unknown", "null", "mirror", "click", "programmer", "editor", "cattia", "animation", "musician", "construction", "bowler", "chronos"];
+var CHARACTER_LIST = ["rei", "shigure", "signal", "iroha", "rail", "unknown", "null", "mirror", "click", "programmer", "editor", "cattia", "animation", "musician", "construction", "bowler", "chronos", "aquarium"];
 var WEAPON_TO_CHARACTER = {
   phone: "rei",
   umbrella: "shigure",
@@ -1096,7 +1149,8 @@ var WEAPON_TO_CHARACTER = {
   headphones: "musician",
   blocks: "construction",
   bowling: "bowler",
-  pocketwatch: "chronos"
+  pocketwatch: "chronos",
+  fishbowl: "aquarium"
 };
 var CHARACTERS = {
   rei: {
@@ -1888,8 +1942,8 @@ var CHARACTERS = {
     name: "CLICK",
     jpName: "\u30AF\u30EA\u30C3\u30AF",
     codename: "DREAMER-09",
-    role: "\u4F4D\u7F6E\u64CD\u4F5C\u30FB\u6226\u5834\u5236\u5FA1\u30C6\u30AF\u30CB\u30B7\u30E3\u30F3",
-    summary: "\u9ED2\u30B8\u30E3\u30B1\u30C3\u30C8\u306B\u30B7\u30A2\u30F3\uFF06\u9EC4\u7DD1\u306E\u96FB\u5B50\u88C5\u98FE\u3092\u7E8F\u3044\u3001\u30EF\u30A4\u30E4\u30EC\u30B9\u30DE\u30A6\u30B9\u3067\u6226\u5834\u305D\u306E\u3082\u306E\u3092UI\u306E\u3088\u3046\u306B\u64CD\u4F5C\u3059\u308B\u30C6\u30AF\u30CB\u30AB\u30EB\u578B\u3002\u30C9\u30E9\u30C3\u30B0\u5F15\u304D\u5BC4\u305B\u30FB\u53F3\u30AF\u30EA\u30C3\u30AF\u30E1\u30CB\u30E5\u30FC\u30FB\u30A6\u30A3\u30F3\u30C9\u30A6\u914D\u7F6E\u3067\u76E4\u9762\u3092\u5236\u5727\u3059\u308B\u3002",
+    role: "\u4E2D\u8DDD\u96E2\u30FB\u30B3\u30D4\u30FC\u30FB\u4F4D\u7F6E\u64CD\u4F5C\u30FB\u6226\u5834\u5236\u5FA1",
+    summary: "\u30EF\u30A4\u30E4\u30EC\u30B9\u30DE\u30A6\u30B9\u3067\u6226\u5834\u305D\u306E\u3082\u306E\u3092UI\u306E\u3088\u3046\u306B\u64CD\u308B\u30C6\u30AF\u30CB\u30B7\u30E3\u30F3\u3002\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9\u306B\u3088\u308B\u653B\u6483\u30FB\u969C\u5BB3\u7269\u30B3\u30D4\u30FC\uFF06\u30DA\u30FC\u30B9\u30C8\u3001\u53F3\u30AF\u30EA\u30C3\u30AF\u30E1\u30CB\u30E5\u30FC\u3001\u30C7\u30B9\u30AF\u30C8\u30C3\u30D7\u4E16\u754C2.0\u3001\u30BF\u30B9\u30AF\u30DE\u30CD\u30FC\u30B8\u30E3\u30FC\u3067\u76E4\u9762\u3092\u5B8C\u5168\u5236\u5727\u3059\u308B\u3002",
     personality: "\u624B\u5148\u304C\u5668\u7528\u3067\u5408\u7406\u7684\u306A\u64CD\u4F5C\u30AA\u30BF\u30AF\u3002\u9B42\u304C\u52DD\u624B\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u52D5\u304B\u3059\u305F\u3073\u306B\u8A00\u3044\u5408\u3044\u306B\u306A\u308B\u3002",
     affinityNote: "\u30EF\u30A4\u30E4\u30EC\u30B9\u30DE\u30A6\u30B9\u306B\u5BBF\u308B\u9B42\u300C\u30DD\u30A4\u30F3\u30BF\u300D\u3068\u306F\u64CD\u4F5C\u6A29\u3092\u5DE1\u3063\u3066\u3044\u3064\u3082\u53E3\u55A7\u5629\u3002\u3068\u306F\u3044\u3048\u76E4\u9762\u5236\u5FA1\u306E\u30B3\u30F3\u30D3\u30CD\u30FC\u30B7\u30E7\u30F3\u306F\u629C\u7FA4\u3002",
     color: "#22d3ee",
@@ -1897,13 +1951,13 @@ var CHARACTERS = {
     accentHex: 10741301,
     weapons: ["mouse"],
     passive: {
-      name: "\u30DD\u30A4\u30F3\u30BF\u30FC",
-      shortTag: "\u76E4\u9762\u64CD\u4F5C",
-      desc: "\u7167\u6E96\u6642\u306B\u30AB\u30FC\u30BD\u30EB\u3068\u6307\u5B9A\u7BC4\u56F2\u3092\u660E\u78BA\u306B\u8868\u793A\u3002\u6575\u306E\u4F4D\u7F6E\u64CD\u4F5C\u30FB\u7BC4\u56F2\u5236\u5FA1\u30FB\u30A6\u30A3\u30F3\u30C9\u30A6\u969C\u5BB3\u7269\u914D\u7F6E\u3067\u6226\u3046\u30C6\u30AF\u30CB\u30AB\u30EB\u578B\uFF08\u76F4\u63A5\u706B\u529B\u306F\u63A7\u3048\u3081\uFF09\u3002"
+      name: "CLIPBOARD \uFF06 DOUBLE CLICK",
+      shortTag: "\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9",
+      desc: "\u3010CLIPBOARD\u3011\u30B3\u30D4\u30FC\u3057\u305F\u901A\u5E38\u653B\u6483(60%\u5A01\u529B)\u3084\u969C\u5BB3\u7269\u3092\u6700\u59273\u67A0\uFF08\u89E3\u653E\u4E2D5\u67A0\uFF09\u4FDD\u5B58\u3057Ctrl+V\u3067\u518D\u73FE\u3002\u3010DOUBLE CLICK\u30110.8\u79D2\u4EE5\u5185\u306B\u540C\u6575\u30782\u56DE\u547D\u4E2D\u3067+6\u30C0\u30E1\uFF0630%\u30B9\u30ED\u30FC(0.5\u79D2\u30FB\u5BFE\u8C61\u5225CD3\u79D2)\u3002"
     },
-    normalDesc: "\u3010\u30AF\u30EA\u30C3\u30AF\u3011\u6307\u5B9A\u4F4D\u7F6E\u306B\u5DE8\u5927\u30AB\u30FC\u30BD\u30EB\u3092\u51FA\u73FE\u3055\u305B\u3001\u77ED\u3044\u5186\u5F62\u4E88\u5146\u306E\u5F8C\u306B\u5C0F\u885D\u6483\u3067\u30C0\u30E1\u30FC\u30B8\u3002",
-    chargeDesc: "\u3010\u30ED\u30F3\u30B0\u30AF\u30EA\u30C3\u30AF\u3011\u6307\u5B9A\u4F4D\u7F6E\u3078\u5E83\u3081\u306E\u30AF\u30EA\u30C3\u30AF\u885D\u6483\u6CE2\u3092\u767A\u751F\u3055\u305B\u308B\u3002",
-    releaseDesc: "\u3010\u30C7\u30B9\u30AF\u30C8\u30C3\u30D7 \u2014 DESKTOP WORLD\u3011\u5468\u56F2\u3092\u30C7\u30B9\u30AF\u30C8\u30C3\u30D7\u5316\u3057\u3001\u72EC\u7ACB\u8010\u4E45\u529B\u306E\u30A6\u30A3\u30F3\u30C9\u30A6\u578B\u969C\u5BB3\u7269\u3092\u6700\u59273\u679A\u751F\u6210\uFF08\u30C9\u30E9\u30C3\u30B0\u3067\u79FB\u52D5\u53EF\u30FB\u7D42\u4E86\u6642\u6D88\u53BB\uFF09\u3002",
+    normalDesc: "\u3010LEFT CLICK\u3011\u5C04\u7A0B8.5m\u30FB13\u30C0\u30E1\u30FB0.32\u79D2\u9593\u9694\u306E\u30AF\u30EA\u30C3\u30AF\u885D\u6483\u6CE2\u30020.8\u79D2\u4EE5\u5185\u306B\u9023\u7D9A\u547D\u4E2D\u3067DOUBLE CLICK\u767A\u52D5\uFF01",
+    chargeDesc: "\u3010SELECT AREA\u30110.45\u79D2\u30C1\u30E3\u30FC\u30B8\u3067\u6700\u59276m\xD76m\u306E\u9078\u629E\u7BC4\u56F2\u3092\u5C55\u958B\u305722\u30C0\u30E1\uFF0B\u6700\u59273\u4F53\u30925\u79D2\u9593\u300C\u9078\u629E\u4E2D\u300D\u306B\u3059\u308B\u3002",
+    releaseDesc: "\u3010DESKTOP WORLD 2.0\u301115\u79D2\u9593\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C95\u67A0\u62E1\u5F35\u30FB\u6700\u59274\u679A\u306E\u30A6\u30A3\u30F3\u30C9\u30A6\uFF06\u30BF\u30B9\u30AF\u30D0\u30FC6\u7A2E\u30A2\u30D7\u30EA\uFF08FIREWALL/ERROR.EXE/TERMINAL/RECOVERY/PORTAL/RECYCLE BIN\uFF09\u3092\u5C55\u958B\uFF01",
     appearance: {
       coatColor: 988970,
       accentColor: 2282478,
@@ -2191,9 +2245,9 @@ var CHARACTERS = {
     accentHex: 16708551,
     weapons: ["catheadband"],
     passive: {
-      name: "\u306D\u3053\u306F\u304D\u307E\u3050\u308C \u2014 CAT INSTINCT",
-      shortTag: "\u6C17\u307E\u3050\u308C\u672C\u80FD",
-      desc: "\u3058\u3083\u308C\u308B\uFF083\u9023\u30B3\u30F3\u30DC\u6210\u529F\u3067\u5C0F\u8FFD\u6483\uFF09\u30FB\u8B66\u6212\uFF08\u80CC\u5F8C\u63A5\u8FD1\u3067HUD\u8B66\u544A\uFF09\u30FB\u7518\u3048\u308B\uFF08\u975E\u6226\u95D8\u6642\u306B\u7A7A\u60F3\u529B\u56DE\u5FA9\uFF09\u30FB\u98DB\u3073\u3064\u304F\uFF08\u30C0\u30C3\u30B7\u30E5\u5F8C\u521D\u6483\u88DC\u52A9\uFF09\u3002\u5404\u5185\u90E8CD\u3042\u308A\u3002"
+      name: "\u732B\u3068\u306E\u7D46 \uFF06 \u306D\u3053\u306F\u304D\u307E\u3050\u308C",
+      shortTag: "\u7D46\u30B2\u30FC\u30B8",
+      desc: "\u3010\u732B\u3068\u306E\u7D46\u30113\u9023\u6483\u6210\u529F\u30FB\u56DE\u907F\u6210\u529F\u30FB\u30B9\u30AD\u30EB\u547D\u4E2D\u3067\u30EB\u30CA\u3068\u306E\u7D46\u30B2\u30FC\u30B8\u304C\u4E0A\u6607\u3002100%\u5230\u9054\u5F8C\u306E\u6B21\u306E3\u9023\u6483\u76EE\u3067\u30EB\u30CA\u304C\u5408\u6D41\u3059\u308B\u5F37\u529B\u306A\u9023\u643A\u653B\u6483\u3092\u767A\u52D5\uFF01\u3010\u6C17\u307E\u3050\u308C\u3011\u80CC\u5F8C\u8B66\u6212\u30FB\u975E\u6226\u95D8\u6642\u7A7A\u60F3\u56DE\u5FA9\u30FB\u30C0\u30C3\u30B7\u30E5\u5F8C\u98DB\u3073\u3064\u304D\u88DC\u52A9\u3082\u5065\u5728\u3002"
     },
     normalDesc: "\u300C\u30AD\u30E3\u30C3\u30C8\u30E9\u30C3\u30B7\u30E5\u300D\u7A7A\u60F3\u306E\u732B\u722A\u30673\u9023\u7D9A\u3072\u3063\u304B\u304D\uFF08\u53F3\u2192\u5DE6\u2192\u98DB\u3073\u304B\u304B\u308A\uFF0B\u8EFD\u30CE\u30C3\u30AF\u30D0\u30C3\u30AF\uFF09\u3002\u30B3\u30F3\u30DC\u9014\u4E2D\u3067\u3082\u56DE\u907F\u53EF\u3002",
     chargeDesc: "\u5927\u304D\u304F\u8E0F\u307F\u8FBC\u3093\u3067\u4E21\u624B\u306E\u732B\u722A\u3067\u4EA4\u5DEE\u65AC\u308A\u3057\u3001\u6DE1\u3044\u9752\u3044\u732B\u722A\u6CE2\u3092\u98DB\u3070\u3059\u3002",
@@ -2760,6 +2814,104 @@ var CHARACTERS = {
         }
       ]
     }
+  },
+  aquarium: {
+    id: "aquarium",
+    name: "AQUARIUM",
+    jpName: "\u30A2\u30AF\u30A2\u30EA\u30A6\u30E0",
+    codename: "DREAMER-18",
+    role: "\u4E2D\u8DDD\u96E2\u30FB\u6C34\u6D41\u64CD\u4F5C\u30FB\u9B5A\u7FA4\u53EC\u559A",
+    summary: "\u5C0F\u3055\u306A\u91D1\u9B5A\u9262\u3092\u62B1\u3048\u305F\u6C34\u8272\u3068\u767D\u306E\u5C11\u5973\u3068\u3001\u5B99\u3092\u6CF3\u3050\u534A\u900F\u660E\u306E\u91D1\u9B5A\u9B42\u300C\u30D5\u30A3\u30F3\u300D\u3002\u91D1\u9B5A\u9262\u306B\u6E9C\u3081\u305F\u7A7A\u60F3\u9B5A\u3092\u9B5A\u7FA4\u3068\u3057\u3066\u653E\u3061\u3001\u6C34\u6D41\u5236\u5FA1\u3068\u7A7A\u4E2D\u6C34\u65CF\u9928\u30FB\u5DE8\u5927\u30AF\u30B8\u30E9\u53EC\u559A\u3067\u6226\u5834\u3092\u6D77\u306E\u5E95\u3078\u5909\u3048\u308B\u3002",
+    personality: "\u7A4F\u3084\u304B\u3067\u6F84\u3093\u3060\u5FC3\u306E\u6301\u3061\u4E3B\u3002\u9B5A\u305F\u3061\u3068\u6CF3\u3050\u6642\u9593\u304C\u5927\u597D\u304D\u3067\u3001\u6226\u5834\u3067\u3082\u6C34\u306E\u6D41\u308C\u306E\u3088\u3046\u306B\u3057\u306A\u3084\u304B\u306B\u7ACB\u3061\u56DE\u308B\u3002",
+    affinityNote: "\u534A\u900F\u660E\u306E\u5C0F\u3055\u306A\u91D1\u9B5A\u9B42\u300C\u30D5\u30A3\u30F3\u300D\u306F\u6CE1\u3068\u300C\u3077\u304F\u3077\u304F\uFF01\u300D\u306E\u97F3\u3067\u6C17\u6301\u3061\u3092\u8868\u73FE\u3059\u308B\u76F8\u68D2\u3002\u91D1\u9B5A\u9262\u306E\u9B5A\u304C\u5897\u3048\u308B\u305F\u3073\u306B\u5B09\u3057\u305D\u3046\u306B\u8DF3\u306D\u308B\u3002",
+    color: "#38bdf8",
+    colorHex: 3718648,
+    accentHex: 16486972,
+    weapons: ["fishbowl"],
+    passive: {
+      name: "\u5C0F\u3055\u306A\u6C34\u65CF\u9928 \u2014 LITTLE AQUARIUM",
+      shortTag: "\u7A7A\u60F3\u9B5A\u30B9\u30BF\u30C3\u30AF",
+      desc: "\u901A\u5E38\u653B\u6483\u30FB\u30C1\u30E3\u30FC\u30B8\u30FB\u30B9\u30AD\u30EB\u547D\u4E2D\u3067\u91D1\u9B5A\u9262\u306B\u7A7A\u60F3\u9B5A\u3092+1\u8FFD\u52A0\uFF08\u6700\u59275\u5339\u30FB\u7A7A\u4E2D\u6C34\u65CF\u9928\u4E2D\u306F8\u5339\u30FB\u7372\u5F97CD1\u79D2\u30FB\u53EC\u559A\u9B5A\u306E\u653B\u6483\u3067\u306F\u5897\u52A0\u3057\u306A\u3044\u30FBKO\u3067\u30EA\u30BB\u30C3\u30C8\uFF09\u3002"
+    },
+    normalDesc: "\u300C\u30A2\u30AF\u30A2\u30B7\u30E7\u30C3\u30C8\u300D\u4E2D\u8DDD\u96E2\u306E\u6C34\u5F3E\u3092\u767A\u5C04\uFF0811\u30C0\u30E1\u30FB0.40\u79D2\u9593\u9694\uFF09\u3002\u547D\u4E2D\u3067\u6C34\u3057\u3076\u304D\uFF06\u7A7A\u60F3\u9B5A+1\u3002",
+    chargeDesc: "\u300C\u30A2\u30AF\u30A2\u30D0\u30FC\u30B9\u30C8\u300D0.55\u79D2\u30C1\u30E3\u30FC\u30B8\u3067\u7740\u5F3E\u6642\u306B\u534A\u5F842.2m\u3078\u7834\u88C2\u3059\u308B\u6C34\u7403\u3092\u767A\u5C04\uFF0823\u30C0\u30E1\u30FB\u9B5A\u30B9\u30BF\u30C3\u30AF\u672A\u6D88\u8CBB\uFF09\u3002",
+    releaseDesc: "\u300C\u7A7A\u4E2D\u6C34\u65CF\u9928 \u2014 SKY AQUARIUM\u300D15\u79D2\u9593\u30FB\u534A\u5F848m\u306E\u7A7A\u4E2D\u6C34\u69FD\u3092\u5C55\u958B\uFF01\u9B5A\u4E0A\u9650\u304C8\u5339\u306B\u306A\u308A2\u79D2\u3054\u3068\u306B+1\u5339\u5897\u52A0\u30026\u7A2E\u306E\u6D77\u306E\u751F\u304D\u7269\uFF08\u91D1\u9B5A/\u30AF\u30E9\u30B2/\u30BF\u30B3/\u30B5\u30E1/\u30A4\u30EB\u30AB/\u30A8\u30A4\uFF09\u3092\u9078\u3093\u3067\u53EC\u559A\u53EF\u80FD\uFF01\u7D42\u4E86\u5F8CCD25\u79D2\u3002",
+    appearance: {
+      coatColor: 14742270,
+      accentColor: 3718648,
+      secondaryColor: 16486972,
+      hairColor: 3718648,
+      scaleX: 0.94,
+      scaleY: 0.96,
+      scaleZ: 0.94,
+      outfitStyle: "aquarium_dress"
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: "\u300C\u30D5\u30A3\u30F3\u3001\u4ECA\u65E5\u3082\u304A\u6C34\u304D\u308C\u3044\u3060\u3088\u3002\u3044\u3063\u3071\u3044\u6CF3\u3054\u3046\u306D\u3002\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\uFF01\uFF08\u308F\u30FC\u3044\uFF01\uFF09\u300D"
+        },
+        {
+          dreamerLine: "\u300C\u91D1\u9B5A\u9262\u306E\u4E2D\u3001\u307E\u3060\u4F59\u88D5\u304C\u3042\u308B\u306D\u3002\u307F\u3093\u306A\u3067\u9B5A\u7FA4\u3092\u3064\u304F\u308D\u3046\u3002\u300D",
+          soulLine: "\u300C\u3077\u304F\u3063\u266A\uFF08\u3044\u3063\u3057\u3087\u306B\u3044\u304F\u3088\uFF01\uFF09\u300D"
+        },
+        {
+          dreamerLine: "\u300C\u6C34\u306E\u6D41\u308C\u306B\u4E57\u308C\u3070\u3001\u3069\u3093\u306A\u5834\u6240\u3067\u3082\u79C1\u305F\u3061\u306E\u6C34\u65CF\u9928\u306B\u306A\u308B\u3088\u3002\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\u301C\u266A\uFF08\u304D\u3089\u304D\u3089\uFF01\uFF09\u300D"
+        }
+      ],
+      start: [
+        {
+          dreamerLine: "\u300C\u3055\u3042\u3001\u5C0F\u3055\u306A\u6C34\u65CF\u9928\u306E\u958B\u9928\u3060\u3088\u3002\u884C\u304F\u3088\u3001\u30D5\u30A3\u30F3\uFF01\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\uFF01\uFF08\u3057\u3085\u3063\u3071\u3064\uFF01\uFF09\u300D"
+        },
+        {
+          dreamerLine: "\u300C\u512A\u3057\u3044\u6C34\u6D41\u304B\u3089\u59CB\u3081\u308B\u306D\u3002\u9B5A\u305F\u3061\u3082\u6E96\u5099\u30AA\u30C3\u30B1\u30FC\u3060\u3088\u3002\u300D",
+          soulLine: "\u300C\u3077\u304F\u3063\uFF01\uFF08\u307E\u304B\u305B\u3066\uFF01\uFF09\u300D"
+        }
+      ],
+      skill: [
+        {
+          dreamerLine: "\u300C\u307F\u3093\u306A\u3001\u3044\u3063\u3066\u3089\u3063\u3057\u3083\u3044\uFF01 \u9B5A\u7FA4\u767A\u9032\uFF01\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\u3063\uFF01\uFF08\u3059\u3059\u3081\u30FC\uFF01\uFF09\u300D"
+        },
+        {
+          dreamerLine: "\u300C\u3053\u3053\u306B\u7DBA\u9E97\u306A\u6C34\u6D41\u3092\u6577\u304F\u306D\u3002\u300D",
+          soulLine: "\u300C\u3077\u304F\u301C\u266A\uFF08\u306F\u3084\u3044\u3088\uFF01\uFF09\u300D"
+        }
+      ],
+      release: [
+        {
+          dreamerLine: "\u300C\u7A7A\u3092\u6D77\u306B\u5909\u3048\u308B\u3088\u2014\u2014\u7A7A\u4E2D\u6C34\u65CF\u9928\u3001\u30AA\u30FC\u30D7\u30F3\uFF01\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\u3077\u304F\u3063\uFF01\uFF01\uFF08\u304A\u304A\u304D\u306A\u6C34\u69FD\u3060\u30FC\uFF01\uFF09\u300D"
+        }
+      ],
+      ult: [
+        {
+          dreamerLine: "\u300C\u6DF1\u6D77\u304B\u3089\u306E\u8A2A\u554F\u8005\u2014\u2014\u304A\u9858\u3044\u3001\u30AF\u30B8\u30E9\u3055\u3093\uFF01\u300D",
+          soulLine: "\u300C\u3077\u304F\u3045\u3045\u3063\uFF01\uFF01\uFF08\u304A\u304A\u304D\u3044\u306E\u304D\u305F\u30FC\uFF01\uFF01\uFF09\u300D"
+        }
+      ],
+      ko: [
+        {
+          dreamerLine: "\u300C\u304D\u308C\u3044\u306B\u6CF3\u304E\u5207\u308C\u305F\u306D\u3001\u30D5\u30A3\u30F3\u266A\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\u266A\uFF08\u3084\u3063\u305F\u306D\uFF01\uFF09\u300D"
+        }
+      ],
+      defeated: [
+        {
+          dreamerLine: "\u300C\u3042\u308F\u308F\u3063\u3001\u91D1\u9B5A\u9262\u306E\u304A\u6C34\u304C\u3053\u307C\u308C\u3061\u3083\u3063\u305F\u2026\u2026\uFF01\u300D",
+          soulLine: "\u300C\u3077\u304F\u2026\u2026\uFF08\u3060\u3044\u3058\u3087\u3046\u3076\u30015\u3073\u3087\u3046\u3067\u304F\u307F\u306A\u304A\u305D\u3046\uFF09\u300D"
+        }
+      ],
+      respawn: [
+        {
+          dreamerLine: "\u300C\u304A\u6C34\u5165\u308C\u66FF\u3048\u5B8C\u4E86\uFF01 \u307E\u305F\u4E00\u304B\u3089\u6CF3\u3054\u3046\u306D\u3001\u30D5\u30A3\u30F3\u3002\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\uFF01\uFF08\u3052\u3093\u304D\u3044\u3063\u3071\u3044\uFF01\uFF09\u300D"
+        }
+      ]
+    }
   }
 };
 
@@ -2876,11 +3028,11 @@ var MIN_SLOW_SPEED_MULT = 0.5;
 var COMMON_FATIGUE_MULT = [1, 1, 0.9, 0.8, 0.7];
 var COMMON_FATIGUE_RECOVERY_DELAY = 2;
 var COMMON_FATIGUE_RECOVERY_RATE = 1.25;
-var RANGED_NORMAL_DMG_MULT = 0.85;
-var RANGED_NORMAL_SPEED_MULT = 0.9;
-var RANGED_NORMAL_RANGE_MULT = 0.9;
-var RANGED_ATTACK_SLOW_MULT = 0.7;
-var RANGED_POST_ATTACK_SLOW_SEC = 0.3;
+var RANGED_NORMAL_DMG_MULT = 1;
+var RANGED_NORMAL_SPEED_MULT = 1;
+var RANGED_NORMAL_RANGE_MULT = 1;
+var RANGED_ATTACK_SLOW_MULT = 0.85;
+var RANGED_POST_ATTACK_SLOW_SEC = 0.15;
 var MELEE_HP_MULT = 1.15;
 var MELEE_SPEED_MULT = 1.1;
 var MELEE_DASH_MULT = 1.2;
@@ -2925,7 +3077,7 @@ function isMeleeArchetype(charId) {
 }
 function isRangedNormalAttack(f) {
   if (f.characterId === "null") return f.nullForm === "shot";
-  return f.characterId === "rei" || f.characterId === "iroha" || f.characterId === "rail" || f.characterId === "mirror" || f.characterId === "click" || f.characterId === "programmer" || f.characterId === "musician" || f.characterId === "bowler";
+  return f.characterId === "rei" || f.characterId === "iroha" || f.characterId === "rail" || f.characterId === "mirror" || f.characterId === "click" || f.characterId === "programmer" || f.characterId === "musician" || f.characterId === "bowler" || f.characterId === "aquarium";
 }
 function getFighterCombatArchetype(f) {
   switch (f.characterId) {
@@ -2948,6 +3100,7 @@ function getFighterCombatArchetype(f) {
     case "click":
     case "musician":
     case "bowler":
+    case "aquarium":
       return "mid_range";
     case "rail":
     case "mirror":
@@ -2960,11 +3113,21 @@ function getCommonFatigueMultiplier(stacks) {
   return COMMON_FATIGUE_MULT[idx];
 }
 function getOptimalRangeMultiplier(travelDist) {
-  if (travelDist <= 2) return 0.8;
+  if (travelDist <= 2) return 0.88;
   if (travelDist >= 4) return 1;
-  return 0.8 + (travelDist - 2) / 2 * 0.2;
+  return 0.88 + (travelDist - 2) / 2 * 0.12;
 }
 function computeNormalAttackInterval(f, postComboBonus = 0) {
+  if (f.characterId === "click") {
+    const optMult2 = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1;
+    const domSlow2 = f.chronosSlowedByDominion ? 0.85 : 1;
+    return Math.max(0.24, (0.32 + postComboBonus) / (optMult2 * domSlow2));
+  }
+  if (f.characterId === "aquarium") {
+    const optMult2 = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1;
+    const domSlow2 = f.chronosSlowedByDominion ? 0.85 : 1;
+    return Math.max(0.28, (0.4 + postComboBonus) / (optMult2 * domSlow2));
+  }
   if (f.characterId === "bowler") {
     const dominionSlow = f.chronosSlowedByDominion ? 0.85 : 1;
     return Math.max(1.2, (1.2 + postComboBonus) / dominionSlow);
@@ -3364,8 +3527,29 @@ var BattleSimulation = class extends eventemitter3_default {
       nullManifestTimer: 0,
       nullManifestKind: "none",
       clickMenuTimer: 0,
+      clickMenuContext: "self",
+      clickMenuTargetId: null,
+      clickMenuTargetX: x,
+      clickMenuTargetZ: z,
       clickShieldTimer: 0,
       clickShieldHp: 0,
+      clickClipboard: [],
+      clickActiveSlot: 0,
+      clickDoubleClickHits: {},
+      clickDoubleClickCd: {},
+      clickUndoHistory: [{ t: 0, x, z }],
+      clickUndoSampleTimer: 0,
+      clickTaskTimer: 0,
+      clickTaskCenterX: x,
+      clickTaskCenterZ: z,
+      clickDesktopAppCd: 0,
+      clickSelectedTimer: 0,
+      sealAttackTimer: 0,
+      sealSkillTimer: 0,
+      sealDashTimer: 0,
+      sealImmunityTimer: 0,
+      portalTeleportCd: 0,
+      lastNormalAttack: null,
       progChaos: 50,
       progOptimizeTimer: 0,
       progAllyOptimizeTimer: 0,
@@ -3418,6 +3602,10 @@ var BattleSimulation = class extends eventemitter3_default {
       cattiaMood: "idle",
       cattiaSoulWord: characterId === "cattia" ? "\u307E\u3060\u3042\u305D\u3076" : "",
       cattiaSoulWordTimer: characterId === "cattia" ? 3 : 0,
+      cattiaFeintRecastTimer: 0,
+      cattiaFeintProjId: null,
+      cattiaBondGauge: 0,
+      cattiaBondDodgeCd: 0,
       animComboStep: 0,
       animComboResetTimer: 0,
       animFrameGauge: 45,
@@ -3471,6 +3659,11 @@ var BattleSimulation = class extends eventemitter3_default {
       chronosAfterimageTimer: 0,
       chronosAfterimageX: 0,
       chronosAfterimageZ: 0,
+      aquariumFishStacks: 0,
+      aquariumFishGainCd: 0,
+      aquariumSkyTickTimer: 0,
+      aquariumCreature: "goldfish",
+      aquariumInSky: false,
       resonanceKind: null,
       resonanceBuffTimer: 0,
       resonanceProcCd: 0,
@@ -3708,8 +3901,12 @@ var BattleSimulation = class extends eventemitter3_default {
     if (f.characterId === "unknown") {
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "dream_leak"));
     } else if (f.characterId === "click") {
-      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "desktop_world"));
+      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && (z.kind === "desktop_world" || z.kind === "click_error_exe")));
       this.walls = this.walls.filter((w2) => !(w2.ownerId === f.id && w2.isDesktopWindow));
+      if (f.clickClipboard.length > 3) {
+        f.clickClipboard.length = 3;
+      }
+      f.clickActiveSlot = Math.min(f.clickActiveSlot, 2);
     } else if (f.characterId === "editor") {
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "editor_studio"));
       f.editorInStudio = false;
@@ -3729,6 +3926,13 @@ var BattleSimulation = class extends eventemitter3_default {
     } else if (f.characterId === "chronos") {
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "chronos_time_dominion"));
       f.chronosInTimeDominion = false;
+    } else if (f.characterId === "aquarium") {
+      f.releaseCooldown = 25;
+      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "aquarium_sky"));
+      this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.isReleaseSummon));
+      f.aquariumFishStacks = Math.min(5, f.aquariumFishStacks);
+      f.aquariumInSky = false;
+      f.aquariumSkyTickTimer = 0;
     }
     const w = WEAPONS[f.weaponId];
     this.emit("release", {
@@ -3871,6 +4075,12 @@ var BattleSimulation = class extends eventemitter3_default {
     f.deflectCooldown = Math.max(0, f.deflectCooldown - dt);
     f.stunImmunityTimer = Math.max(0, f.stunImmunityTimer - dt);
     f.positionControlImmunityTimer = Math.max(0, f.positionControlImmunityTimer - dt);
+    f.clickSelectedTimer = Math.max(0, f.clickSelectedTimer - dt);
+    f.sealAttackTimer = Math.max(0, f.sealAttackTimer - dt);
+    f.sealSkillTimer = Math.max(0, f.sealSkillTimer - dt);
+    f.sealDashTimer = Math.max(0, f.sealDashTimer - dt);
+    f.sealImmunityTimer = Math.max(0, f.sealImmunityTimer - dt);
+    f.portalTeleportCd = Math.max(0, f.portalTeleportCd - dt);
     if (f.kbDiminishTimer > 0) {
       f.kbDiminishTimer = Math.max(0, f.kbDiminishTimer - dt);
       if (f.kbDiminishTimer <= 0) f.kbRecentHits = 0;
@@ -3952,6 +4162,13 @@ var BattleSimulation = class extends eventemitter3_default {
       f.cattiaWaveCd = Math.max(0, f.cattiaWaveCd - dt);
       f.cattiaPounceReadyTimer = Math.max(0, f.cattiaPounceReadyTimer - dt);
       f.cattiaPounceCd = Math.max(0, f.cattiaPounceCd - dt);
+      f.cattiaBondDodgeCd = Math.max(0, f.cattiaBondDodgeCd - dt);
+      if (f.cattiaFeintRecastTimer > 0) {
+        f.cattiaFeintRecastTimer = Math.max(0, f.cattiaFeintRecastTimer - dt);
+        if (f.cattiaFeintRecastTimer <= 0) {
+          f.cattiaFeintProjId = null;
+        }
+      }
       f.cattiaSoulWordTimer = Math.max(0, f.cattiaSoulWordTimer - dt);
       if (f.cattiaSoulWordTimer <= 0) f.cattiaSoulWord = "";
       f.cattiaInSecondCat = false;
@@ -4221,17 +4438,71 @@ var BattleSimulation = class extends eventemitter3_default {
         f.clickShieldTimer = Math.max(0, f.clickShieldTimer - dt);
         if (f.clickShieldTimer <= 0) f.clickShieldHp = 0;
       }
+      f.clickDesktopAppCd = Math.max(0, f.clickDesktopAppCd - dt);
+      for (const k of Object.keys(f.clickDoubleClickCd)) {
+        f.clickDoubleClickCd[k] -= dt;
+        if (f.clickDoubleClickCd[k] <= 0) delete f.clickDoubleClickCd[k];
+      }
+      f.clickUndoSampleTimer += dt;
+      if (f.clickUndoSampleTimer >= 0.15) {
+        f.clickUndoSampleTimer = 0;
+        f.clickUndoHistory.push({ t: this.elapsed, x: f.x, z: f.z });
+        while (f.clickUndoHistory.length > 20 && this.elapsed - f.clickUndoHistory[0].t > 2.8) {
+          f.clickUndoHistory.shift();
+        }
+      }
+      const maxSlots = f.imaginationReleased ? 5 : 3;
+      if (rawInp.clickClipboardSelect !== void 0 && rawInp.clickClipboardSelect >= 0 && rawInp.clickClipboardSelect < maxSlots) {
+        f.clickActiveSlot = rawInp.clickClipboardSelect;
+      }
+      if (rawInp.clickDesktopApp && f.imaginationReleased && f.clickDesktopAppCd <= 0) {
+        this.launchClickDesktopApp(f, rawInp.clickDesktopApp);
+      }
       if (f.clickMenuTimer > 0) {
         if (rawInp.clickMenuChoice) {
-          this.executeClickMenuChoice(f, rawInp.clickMenuChoice);
+          const choice = rawInp.clickMenuChoice;
           f.clickMenuTimer = 0;
-          f.skill2Cooldown = WEAPONS.mouse.combat.skill2Cooldown;
+          if (choice !== "cancel") {
+            this.executeClickMenuChoice(f, choice);
+          }
         } else {
           f.clickMenuTimer = Math.max(0, f.clickMenuTimer - dt);
-          if (f.clickMenuTimer <= 0) {
-            f.skill2Cooldown = 1.5;
+        }
+      }
+      if (f.clickTaskTimer > 0) {
+        if (rawInp.clickTaskChoice) {
+          const tChoice = rawInp.clickTaskChoice;
+          f.clickTaskTimer = 0;
+          if (tChoice !== "cancel") {
+            this.executeClickTaskChoice(f, tChoice);
+          }
+        } else {
+          f.clickTaskTimer = Math.max(0, f.clickTaskTimer - dt);
+        }
+      }
+    }
+    if (f.characterId === "aquarium") {
+      f.aquariumFishGainCd = Math.max(0, f.aquariumFishGainCd - dt);
+      if (rawInp.aquariumCreatureChoice && f.imaginationReleased) {
+        f.aquariumCreature = rawInp.aquariumCreatureChoice;
+      }
+      f.aquariumInSky = false;
+      for (const z of this.zones) {
+        if (z.ownerId === f.id && z.kind === "aquarium_sky" && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+          f.aquariumInSky = true;
+          break;
+        }
+      }
+      if (f.imaginationReleased && f.aquariumInSky) {
+        f.aquariumSkyTickTimer += dt;
+        if (f.aquariumSkyTickTimer >= 2) {
+          f.aquariumSkyTickTimer = 0;
+          if (f.aquariumFishStacks < 8) {
+            f.aquariumFishStacks = Math.min(8, f.aquariumFishStacks + 1);
           }
         }
+      } else {
+        f.aquariumSkyTickTimer = 0;
       }
     }
     if (f.hitStopTimer > 0) {
@@ -4370,6 +4641,7 @@ var BattleSimulation = class extends eventemitter3_default {
             color: 10033947
           });
         } else if (f.characterId === "click") {
+          f.releaseTimer = 15;
           this.zones.push({
             id: `zone_${this.nextEntityId++}`,
             ownerId: f.id,
@@ -4378,9 +4650,9 @@ var BattleSimulation = class extends eventemitter3_default {
             z: f.z,
             dirX: 0,
             dirZ: 1,
-            radius: 9.5,
-            life: RELEASE_MAX_DURATION,
-            maxLife: RELEASE_MAX_DURATION,
+            radius: 10,
+            life: 15,
+            maxLife: 15,
             tickTimer: 0,
             phase: 0,
             color: 2282478
@@ -4516,6 +4788,26 @@ var BattleSimulation = class extends eventemitter3_default {
           });
           f.chronosInTimeDominion = true;
           this.tryTriggerSpecialResonance(f);
+        } else if (f.characterId === "aquarium") {
+          f.releaseTimer = 15;
+          f.aquariumSkyTickTimer = 0;
+          this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "aquarium_sky"));
+          this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: "aquarium_sky",
+            x: f.x,
+            z: f.z,
+            dirX: f.facingX,
+            dirZ: f.facingZ,
+            radius: 8,
+            life: 15,
+            maxLife: 15,
+            tickTimer: 0,
+            phase: 0,
+            color: 3718648
+          });
+          f.aquariumInSky = true;
         }
         this.emit("release", {
           fighterId: f.id,
@@ -4561,7 +4853,7 @@ var BattleSimulation = class extends eventemitter3_default {
     } else if (f.characterId === "editor") {
       f.passiveReady = f.editorGlassesLostTimer > 0 || f.editorInStudio;
     } else if (f.characterId === "cattia") {
-      f.passiveReady = f.cattiaBehindAlertTimer > 0 || f.cattiaPounceReadyTimer > 0 || f.cattiaAffectionTimer >= 4 || f.cattiaInSecondCat;
+      f.passiveReady = f.cattiaBondGauge >= 100 || f.cattiaBehindAlertTimer > 0 || f.cattiaPounceReadyTimer > 0 || f.cattiaAffectionTimer >= 4 || f.cattiaInSecondCat;
     } else {
       f.passiveReady = f.passiveBuffTimer > 0;
     }
@@ -4893,12 +5185,29 @@ var BattleSimulation = class extends eventemitter3_default {
         if (f.animOverdriveTimer > 0) buffMult *= 1.15;
       }
       if (f.characterId === "musician" && f.musicBpm === 180) buffMult *= 1.15;
+      let streamPushX = 0;
+      let streamPushZ = 0;
       for (const lz of this.zones) {
         if (lz.kind === "music_stage") {
           const zOwner = this.fighters.find((ft) => ft.id === lz.ownerId);
           if ((!zOwner || zOwner.team === f.team) && Math.hypot(f.x - lz.x, f.z - lz.z) <= lz.radius) {
             buffMult *= 1.1;
-            break;
+          }
+        } else if (lz.kind === "aquarium_stream") {
+          const hw = (lz.width ?? 3) * 0.5 + f.radius * 0.5;
+          const hd = (lz.depth ?? 12) * 0.5 + f.radius * 0.5;
+          const relX = f.x - lz.x;
+          const relZ = f.z - lz.z;
+          const along = relX * lz.dirX + relZ * lz.dirZ;
+          const across = -lz.dirZ * relX + lz.dirX * relZ;
+          if (Math.abs(along) <= hd && Math.abs(across) <= hw) {
+            const zOwner = this.fighters.find((ft) => ft.id === lz.ownerId);
+            if (!zOwner || zOwner.id === f.id || zOwner.team === f.team) {
+              buffMult *= 1.3;
+            } else {
+              streamPushX += lz.dirX * 3.6;
+              streamPushZ += lz.dirZ * 3.6;
+            }
           }
         }
       }
@@ -4931,8 +5240,8 @@ var BattleSimulation = class extends eventemitter3_default {
       }
       slowMult = Math.max(MIN_SLOW_SPEED_MULT, slowMult);
       const speed = baseSpeed * buffMult * slowMult;
-      const targetVx = mx * speed;
-      const targetVz = mz * speed;
+      const targetVx = mx * speed + streamPushX;
+      const targetVz = mz * speed + streamPushZ;
       const accel = 16;
       f.vx += (targetVx - f.vx) * Math.min(1, accel * dt);
       f.vz += (targetVz - f.vz) * Math.min(1, accel * dt);
@@ -4944,7 +5253,7 @@ var BattleSimulation = class extends eventemitter3_default {
         f.universalParryTriggered = false;
         f.isCharging = false;
         f.chargeTimer = 0;
-      } else if (!lockedByParryRecovery && inp.dashPressed && f.dashCooldown <= 0) {
+      } else if (!lockedByParryRecovery && f.sealDashTimer <= 0 && inp.dashPressed && f.dashCooldown <= 0) {
         const dx = mLen > 0.1 ? mx / mLen : f.facingX;
         const dz = mLen > 0.1 ? mz / mLen : f.facingZ;
         f.dashDirX = dx;
@@ -4957,10 +5266,13 @@ var BattleSimulation = class extends eventemitter3_default {
         if (f.characterId === "rail") {
           f.passiveBuffTimer = 2.2;
           f.passiveReady = true;
-        } else if (f.characterId === "cattia" && f.cattiaPounceCd <= 0) {
-          f.cattiaPounceReadyTimer = 1.25;
-          f.cattiaSoulWord = "\u3068\u3073\u3064\u304F\uFF01";
-          f.cattiaSoulWordTimer = 1;
+        } else if (f.characterId === "cattia") {
+          this.addCattiaBond(f, 15);
+          if (f.cattiaPounceCd <= 0) {
+            f.cattiaPounceReadyTimer = 1.25;
+            f.cattiaSoulWord = "\u3068\u3073\u3064\u304F\uFF01";
+            f.cattiaSoulWordTimer = 1;
+          }
         }
         const dashCol = unknownPossessed ? 10033947 : wDef.colorHex;
         this.emit("dash", { fighterId: f.id, x: f.x, z: f.z, dirX: dx, dirZ: dz, color: dashCol });
@@ -4970,7 +5282,7 @@ var BattleSimulation = class extends eventemitter3_default {
         this.executeSkill1(f);
       } else if (inp.skill2Pressed && this.canUseSkill2(f)) {
         this.executeSkill2(f);
-      } else if (!lockedByParryRecovery && f.universalParryTimer <= 0) {
+      } else if (!lockedByParryRecovery && f.universalParryTimer <= 0 && f.sealAttackTimer <= 0) {
         this.handleNormalAndChargeAttack(f, inp.attackHeld, dt);
       }
     }
@@ -5051,6 +5363,28 @@ var BattleSimulation = class extends eventemitter3_default {
     f.combatLockTimer = Math.max(f.combatLockTimer, 2.2);
     const attackId = `atk_${this.nextAttackId++}`;
     const baseAngle = Math.atan2(f.facingZ, f.facingX);
+    const projKindMap = {
+      phone: "digital",
+      paintbrush: "ink",
+      railway: "train_mini",
+      eraser: "null_shot",
+      handmirror: "prism_beam",
+      mouse: "click_dart",
+      laptop: "code_shot",
+      headphones: "music_note",
+      bowling: "bowling_ball",
+      fishbowl: "aqua_shot"
+    };
+    const recKind = isRanged ? projKindMap[f.weaponId] ?? "digital" : "melee_arc";
+    f.lastNormalAttack = {
+      weaponId: f.weaponId,
+      charId: f.characterId,
+      damage: w.combat.normalDamage,
+      speed: isRanged ? 24 : 0,
+      range: isRanged ? 15 : 4,
+      kind: recKind,
+      color: w.colorHex
+    };
     switch (f.weaponId) {
       case "phone": {
         if (rel) {
@@ -5356,11 +5690,11 @@ var BattleSimulation = class extends eventemitter3_default {
         break;
       }
       case "mouse": {
-        const maxCastRange = 6.5 * rangedRangeMult;
+        const maxCastRange = 8.5 * rangedRangeMult;
         const castRange = this.resolveCastDist(f, maxCastRange, 1.2, maxCastRange);
         const tx = this.clampArena(f.x + f.facingX * castRange);
         const tz = this.clampArena(f.z + f.facingZ * castRange);
-        const dmg = Math.max(3, Math.round(w.combat.normalDamage * totalDmgMult));
+        const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult));
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
@@ -5369,9 +5703,9 @@ var BattleSimulation = class extends eventemitter3_default {
           z: tz,
           dirX: f.facingX,
           dirZ: f.facingZ,
-          radius: 1.75,
-          life: 0.24,
-          maxLife: 0.24,
+          radius: 1.65,
+          life: 0.18,
+          maxLife: 0.18,
           tickTimer: dmg,
           phase: 0,
           color: 2282478,
@@ -5471,12 +5805,16 @@ var BattleSimulation = class extends eventemitter3_default {
           f.cattiaPounceReadyTimer = 0;
           f.cattiaPounceCd = 4;
         }
+        const bondCoop = step === 2 && f.cattiaBondGauge >= 100;
+        if (bondCoop) {
+          f.cattiaBondGauge = 0;
+        }
         const inDomain = f.cattiaInSecondCat;
-        const range = (step === 2 ? 4 : 3.5) + (inDomain ? 0.5 : 0) + (pounceActive ? 0.65 : 0);
-        const arc = step === 2 ? 2 : 1.7;
+        const range = (step === 2 ? 4 : 3.5) + (inDomain ? 0.5 : 0) + (pounceActive ? 0.65 : 0) + (bondCoop ? 0.8 : 0);
+        const arc = bondCoop ? 2.25 : step === 2 ? 2 : 1.7;
         const dmg = Math.max(4, Math.round(((step === 2 ? 17 : step === 1 ? 13 : 12) + (pounceActive ? 6 : 0)) * fatigueMult));
-        const kb = step === 2 ? 9 : 4.2;
-        const clawCol = step === 2 ? 16708551 : 9684477;
+        const kb = bondCoop ? 11.5 : step === 2 ? 9 : 4.2;
+        const clawCol = bondCoop ? 16707722 : step === 2 ? 16708551 : 9684477;
         this.applySafeForwardLunge(f, step === 2 || pounceActive ? 0.5 : 0.38);
         const hitsLanded = this.performMeleeArc(
           f,
@@ -5487,13 +5825,53 @@ var BattleSimulation = class extends eventemitter3_default {
           clawCol,
           step === 2,
           attackId,
-          step === 2 ? "normal" : "light",
+          bondCoop ? "heavy" : step === 2 ? "normal" : "light",
           0,
           false,
           true
         );
         this.emit("cattia_sfx", { kind: "scratch", step, isPlayer: f.isPlayer });
-        if (step === 2 && hitsLanded > 0 && f.cattiaPlayfulCd <= 0) {
+        if (bondCoop) {
+          f.cattiaMood = "fierce";
+          f.cattiaSoulWord = "\u3044\u3063\u3057\u3087\u306B\u306B\u3083\u3042\u3063\uFF01\uFF01";
+          f.cattiaSoulWordTimer = 2.2;
+          f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.75);
+          if (f.isPlayer) this.cameraShake = Math.max(this.cameraShake, 0.18);
+          this.performMeleeArc(
+            f,
+            range + 0.7,
+            2.4,
+            Math.max(12, Math.round(24 * fatigueMult)),
+            12.5,
+            16707722,
+            true,
+            `${attackId}_bond`,
+            "heavy",
+            0,
+            false,
+            false
+          );
+          this.spawnProjectile(
+            f,
+            "cat_claw_wave",
+            f.facingX,
+            f.facingZ,
+            25,
+            0.55,
+            Math.max(8, Math.round(14 * fatigueMult)),
+            7,
+            0.48,
+            true,
+            true,
+            16707722,
+            `${attackId}_bondwave`,
+            false
+          );
+          this.emit("cattia_sfx", { kind: "meow", pitch: 1.15, isPlayer: f.isPlayer });
+        } else if (step === 2 && hitsLanded > 0) {
+          this.addCattiaBond(f, 25);
+        }
+        if (!bondCoop && step === 2 && hitsLanded > 0 && f.cattiaPlayfulCd <= 0) {
           f.cattiaPlayfulCd = 4;
           f.cattiaSoulWord = "\u3058\u3083\u308C\u3061\u3083\u3046\u266A";
           f.cattiaSoulWordTimer = 1.4;
@@ -5793,6 +6171,28 @@ var BattleSimulation = class extends eventemitter3_default {
         f.chronosHandStep = (step + 1) % 3;
         break;
       }
+      case "fishbowl": {
+        const dmg = Math.max(3, Math.round(w.combat.normalDamage * totalDmgMult));
+        this.spawnProjectile(
+          f,
+          "aqua_shot",
+          f.facingX,
+          f.facingZ,
+          22 * rangedSpdMult,
+          0.42,
+          dmg,
+          5,
+          0.48 * rangedRangeMult,
+          false,
+          true,
+          3718648,
+          attackId,
+          false,
+          0,
+          { deflectable: true, applyOptimalRange: true }
+        );
+        break;
+      }
     }
   }
   executeChargeAttack(f) {
@@ -5814,6 +6214,27 @@ var BattleSimulation = class extends eventemitter3_default {
     const attackId = `chg_${this.nextAttackId++}`;
     const baseAngle = Math.atan2(f.facingZ, f.facingX);
     switch (f.weaponId) {
+      case "fishbowl": {
+        this.spawnProjectile(
+          f,
+          "aqua_burst",
+          f.facingX,
+          f.facingZ,
+          18.5,
+          0.58,
+          w.combat.chargeDamage,
+          9.5,
+          0.56,
+          false,
+          true,
+          3718648,
+          attackId,
+          false,
+          0,
+          { deflectable: true }
+        );
+        break;
+      }
       case "phone": {
         const offsets = rel ? [-0.32, -0.16, 0, 0.16, 0.32] : [-0.22, 0, 0.22];
         for (const offset of offsets) {
@@ -5980,23 +6401,25 @@ var BattleSimulation = class extends eventemitter3_default {
         break;
       }
       case "mouse": {
-        const castDist = this.resolveCastDist(f, 7.2, 1.2, 7.5);
+        const castDist = this.resolveCastDist(f, 5.2, 1.5, 7.5);
         const tx = this.clampArena(f.x + f.facingX * castDist);
         const tz = this.clampArena(f.z + f.facingZ * castDist);
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
-          kind: "click_strike",
+          kind: "click_select",
           x: tx,
           z: tz,
           dirX: f.facingX,
           dirZ: f.facingZ,
-          radius: 2.35,
-          life: 0.28,
-          maxLife: 0.28,
+          radius: 4.2,
+          width: 6,
+          depth: 6,
+          life: 0.22,
+          maxLife: 0.22,
           tickTimer: w.combat.chargeDamage,
           phase: 1,
-          color: 10741301
+          color: 2282478
         });
         break;
       }
@@ -6216,10 +6639,21 @@ var BattleSimulation = class extends eventemitter3_default {
   }
   executeSkill1(f) {
     if (!this.canUseSkill1(f)) return;
+    if (f.weaponId === "catheadband") {
+      const feintProj = this.getCattiaFeintProjectile(f);
+      if (feintProj) {
+        this.executeCattiaFeintLeap(f, feintProj);
+        return;
+      }
+    }
+    if (f.weaponId === "mouse") {
+      this.openClickContextMenu(f);
+      return;
+    }
     const w = WEAPONS[f.weaponId];
     const rel = f.imaginationReleased;
     f.imagination = Math.max(0, f.imagination - getEffectiveImagCost(f, w.combat.skill1Imagination));
-    const isDurationS1 = f.weaponId === "umbrella" || f.weaponId === "enigma" || f.weaponId === "eraser";
+    const isDurationS1 = f.weaponId === "umbrella" || f.weaponId === "enigma" || f.weaponId === "eraser" || f.weaponId === "catheadband";
     if (isDurationS1) {
       f.skill1PendingCd = true;
       f.skill1Cooldown = 0;
@@ -6397,52 +6831,6 @@ var BattleSimulation = class extends eventemitter3_default {
         });
         break;
       }
-      case "mouse": {
-        const target = this.findDragTarget(f, f.facingX, f.facingZ);
-        if (target) {
-          const immune = target.invulnTimer > 0 || target.rideTimer > 0 || target.nullWingTimer > 0 || target.clickShieldTimer > 0 || target.positionControlImmunityTimer > 0;
-          if (!immune) {
-            target.positionControlImmunityTimer = 2.5;
-            const dx = f.x - target.x;
-            const dz = f.z - target.z;
-            const dist = Math.hypot(dx, dz) || 1;
-            const pullDist = Math.min(3, Math.max(0.6, dist - 1.6));
-            const dest = this.findSafePoint(
-              target.x + dx / dist * pullDist,
-              target.z + dz / dist * pullDist,
-              target.radius
-            );
-            target.x = dest.x;
-            target.z = dest.z;
-            this.applyDamage(target, f, 10, dx / dist * 5, dz / dist * 5, 2282478, false, {
-              attackId,
-              hitStopTier: "light"
-            });
-            this.emit("slash", {
-              x: dest.x,
-              z: dest.z,
-              angle: Math.atan2(dz, dx),
-              radius: 2,
-              arc: Math.PI * 2,
-              color: 10741301,
-              weaponId: "mouse",
-              isHeavy: false
-            });
-          }
-        } else if (f.imaginationReleased) {
-          const myWin = this.walls.find((wl) => wl.ownerId === f.id && wl.isDesktopWindow);
-          const wx = this.clampArena(f.x + f.facingX * 5.2);
-          const wz = this.clampArena(f.z + f.facingZ * 5.2);
-          if (myWin && this.isSafeDesktopWindowSpot(wx, wz, 3.4, f.id)) {
-            myWin.x = wx;
-            myWin.z = wz;
-            myWin.angle = Math.atan2(f.facingX, f.facingZ);
-          } else {
-            this.spawnClickDesktopWindows(f, 1);
-          }
-        }
-        break;
-      }
       case "laptop": {
         f.progChaos = Math.min(100, f.progChaos + 20);
         const mode = getProgBalanceMode(f.progChaos);
@@ -6561,6 +6949,7 @@ var BattleSimulation = class extends eventemitter3_default {
         break;
       }
       case "catheadband": {
+        this.projectiles = this.projectiles.filter((pr) => !(pr.ownerId === f.id && pr.kind === "cat_feint"));
         this.spawnProjectile(
           f,
           "cat_feint",
@@ -6568,19 +6957,22 @@ var BattleSimulation = class extends eventemitter3_default {
           f.facingZ,
           20,
           0.65,
-          18,
+          15,
           6.5,
-          0.4,
+          2.05,
           true,
           true,
           9684477,
           attackId,
           false,
           0,
-          { maxPierceHits: 2 }
+          { maxPierceHits: 2, maxTravelDist: 12 }
         );
+        const spawnedFeint = this.projectiles[this.projectiles.length - 1];
+        f.cattiaFeintProjId = spawnedFeint ? spawnedFeint.id : null;
+        f.cattiaFeintRecastTimer = spawnedFeint ? 2 : 0;
         f.cattiaSoulWord = "\u3053\u3063\u3061\u3060\u3088\u266A";
-        f.cattiaSoulWordTimer = 1.6;
+        f.cattiaSoulWordTimer = 1.8;
         this.emit("cattia_sfx", { kind: "meow", pitch: 1.25, isPlayer: f.isPlayer });
         break;
       }
@@ -6767,6 +7159,214 @@ var BattleSimulation = class extends eventemitter3_default {
         this.tryTriggerSpecialResonance(f);
         break;
       }
+      case "fishbowl": {
+        const baseAng = Math.atan2(f.facingZ, f.facingX);
+        if (f.imaginationReleased) {
+          const costs = {
+            goldfish: 1,
+            jellyfish: 2,
+            octopus: 3,
+            shark: 4,
+            dolphin: 2,
+            ray: 3
+          };
+          const creature = f.aquariumCreature;
+          const cost = costs[creature];
+          if (f.aquariumFishStacks >= cost) {
+            f.aquariumFishStacks -= cost;
+            if (creature === "goldfish") {
+              for (const off of [-0.18, 0.18]) {
+                const a = baseAng + off;
+                const sx = this.clampArena(f.x + Math.cos(a) * 1.4);
+                const sz = this.clampArena(f.z + Math.sin(a) * 1.4);
+                this.summons.push({
+                  id: `sum_${this.nextEntityId++}`,
+                  ownerId: f.id,
+                  kind: "aquarium_fish",
+                  x: sx,
+                  z: sz,
+                  vx: Math.cos(a) * 12.5,
+                  vz: Math.sin(a) * 12.5,
+                  facingX: Math.cos(a),
+                  facingZ: Math.sin(a),
+                  radius: 0.45,
+                  hp: 20,
+                  maxHp: 20,
+                  life: 4,
+                  maxLife: 4,
+                  color: 16486972,
+                  attackCooldown: 0,
+                  telegraphTimer: 0,
+                  spawnX: sx,
+                  spawnZ: sz,
+                  isReleaseSummon: true
+                });
+              }
+            } else if (creature === "jellyfish") {
+              const dist = this.resolveCastDist(f, 6.2, 1.5, 9);
+              const pt = this.findSafePoint(f.x + f.facingX * dist, f.z + f.facingZ * dist, 0.7);
+              this.summons.push({
+                id: `sum_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: "aquarium_jellyfish",
+                x: pt.x,
+                z: pt.z,
+                vx: 0,
+                vz: 0,
+                facingX: f.facingX,
+                facingZ: f.facingZ,
+                radius: 0.72,
+                hp: 45,
+                maxHp: 45,
+                life: 6,
+                maxLife: 6,
+                color: 8246268,
+                attackCooldown: 0.25,
+                telegraphTimer: 0,
+                isReleaseSummon: true
+              });
+            } else if (creature === "octopus") {
+              const dist = this.resolveCastDist(f, 5.8, 1.5, 8.5);
+              const pt = this.findSafePoint(f.x + f.facingX * dist, f.z + f.facingZ * dist, 0.75);
+              this.summons.push({
+                id: `sum_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: "aquarium_octopus",
+                x: pt.x,
+                z: pt.z,
+                vx: 0,
+                vz: 0,
+                facingX: f.facingX,
+                facingZ: f.facingZ,
+                radius: 0.75,
+                hp: 50,
+                maxHp: 50,
+                life: 2.5,
+                maxLife: 2.5,
+                color: 16486972,
+                attackCooldown: 0.15,
+                telegraphTimer: 0,
+                isReleaseSummon: true
+              });
+            } else if (creature === "shark") {
+              this.spawnProjectile(
+                f,
+                "aqua_shark",
+                f.facingX,
+                f.facingZ,
+                27,
+                0.85,
+                34,
+                14.5,
+                0.55,
+                true,
+                false,
+                165063,
+                attackId,
+                false
+              );
+            } else if (creature === "dolphin") {
+              const sx = this.clampArena(f.x + f.facingX * 5);
+              const sz = this.clampArena(f.z + f.facingZ * 5);
+              this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: "aquarium_stream",
+                x: sx,
+                z: sz,
+                dirX: f.facingX,
+                dirZ: f.facingZ,
+                radius: 5.5,
+                width: 3.2,
+                depth: 10,
+                life: 5,
+                maxLife: 5,
+                tickTimer: 0,
+                phase: 0,
+                color: 3718648
+              });
+              f.speedBuffTimer = Math.max(f.speedBuffTimer, 3);
+            } else if (creature === "ray") {
+              const rx = this.clampArena(f.x + f.facingX * 2.1);
+              const rz = this.clampArena(f.z + f.facingZ * 2.1);
+              this.summons.push({
+                id: `sum_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: "aquarium_ray",
+                x: rx,
+                z: rz,
+                vx: 0,
+                vz: 0,
+                facingX: f.facingX,
+                facingZ: f.facingZ,
+                radius: 1.25,
+                hp: 65,
+                maxHp: 65,
+                life: 6,
+                maxLife: 6,
+                color: 3718648,
+                attackCooldown: 0,
+                telegraphTimer: 0,
+                rayBlocksLeft: 3,
+                isReleaseSummon: true
+              });
+            }
+            break;
+          }
+        }
+        const stacks = f.aquariumFishStacks;
+        if (stacks <= 0) {
+          this.spawnProjectile(
+            f,
+            "aqua_shot",
+            f.facingX,
+            f.facingZ,
+            23,
+            0.46,
+            12,
+            6,
+            0.52,
+            false,
+            true,
+            3718648,
+            attackId,
+            false,
+            0,
+            { deflectable: true }
+          );
+        } else {
+          f.aquariumFishStacks = 0;
+          for (let fi = 0; fi < stacks; fi++) {
+            const spread = stacks >= 5 ? (fi - (stacks - 1) * 0.5) / Math.max(1, stacks - 1) * 1.45 : stacks >= 3 ? (fi - (stacks - 1) * 0.5) / Math.max(1, stacks - 1) * 0.72 : (fi - (stacks - 1) * 0.5) * 0.28;
+            const a = baseAng + spread;
+            const fwd = stacks >= 5 ? 1.5 + fi % 2 * 0.65 : 1.3 + fi * 0.35;
+            const sx = this.clampArena(f.x + Math.cos(a) * fwd);
+            const sz = this.clampArena(f.z + Math.sin(a) * fwd);
+            this.summons.push({
+              id: `sum_${this.nextEntityId++}`,
+              ownerId: f.id,
+              kind: "aquarium_fish",
+              x: sx,
+              z: sz,
+              vx: Math.cos(a) * 12,
+              vz: Math.sin(a) * 12,
+              facingX: Math.cos(a),
+              facingZ: Math.sin(a),
+              radius: 0.45,
+              hp: 20,
+              maxHp: 20,
+              life: 4,
+              maxLife: 4,
+              color: 16486972,
+              attackCooldown: 0,
+              telegraphTimer: 0,
+              spawnX: sx,
+              spawnZ: sz
+            });
+          }
+        }
+        break;
+      }
     }
   }
   executeSkill2(f) {
@@ -6780,13 +7380,13 @@ var BattleSimulation = class extends eventemitter3_default {
     const isUnknownPos = f.characterId === "unknown" && f.unknownPossessedTimer > 0;
     const s2Cost = isUnknownPos ? 20 : getEffectiveImagCost(f, w.combat.skill2Imagination);
     f.imagination = Math.max(0, f.imagination - s2Cost);
-    const isDurationS2 = f.weaponId === "railway" || f.weaponId === "enigma" || f.weaponId === "eraser" || f.weaponId === "mouse" || f.weaponId === "laptop" || f.weaponId === "glasses" || f.weaponId === "catheadband" || f.weaponId === "headphones" || f.weaponId === "blocks" && f.constTitanTimer > 0;
+    const isDurationS2 = f.weaponId === "railway" || f.weaponId === "enigma" || f.weaponId === "eraser" || f.weaponId === "laptop" || f.weaponId === "glasses" || f.weaponId === "catheadband" || f.weaponId === "headphones" || f.weaponId === "blocks" && f.constTitanTimer > 0;
     if (isDurationS2) {
       f.skill2PendingCd = true;
       f.skill2Cooldown = 0;
     } else {
       f.skill2PendingCd = false;
-      f.skill2Cooldown = Math.max(MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
+      f.skill2Cooldown = f.weaponId === "mouse" ? w.combat.skill2Cooldown : Math.max(MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
     }
     f.skillGlowTimer = 0.85;
     f.attackAnimTimer = 0.3;
@@ -6959,7 +7559,7 @@ var BattleSimulation = class extends eventemitter3_default {
         break;
       }
       case "mouse": {
-        f.clickMenuTimer = 2;
+        this.executeClickPaste(f, attackId);
         break;
       }
       case "laptop": {
@@ -7101,10 +7701,36 @@ var BattleSimulation = class extends eventemitter3_default {
         this.emit("time_strike_sfx", { kind: "rewind", isPlayer: f.isPlayer });
         break;
       }
+      case "fishbowl": {
+        const sx = this.clampArena(f.x + f.facingX * 6);
+        const sz = this.clampArena(f.z + f.facingZ * 6);
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: "aquarium_stream",
+          x: sx,
+          z: sz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: 6.5,
+          width: 3,
+          depth: 12,
+          life: 6,
+          maxLife: 6,
+          tickTimer: 0,
+          phase: 0,
+          color: 3718648
+        });
+        break;
+      }
     }
   }
   executeUltimate(f) {
     if (!this.canUseUlt(f)) return;
+    if (f.weaponId === "mouse") {
+      this.openClickTaskManager(f);
+      return;
+    }
     const w = WEAPONS[f.weaponId];
     f.ultGauge = 0;
     const isDurationUlt = f.weaponId === "enigma" || f.weaponId === "eraser" || f.weaponId === "laptop" || f.weaponId === "glasses" || f.weaponId === "catheadband" || f.weaponId === "flipbook" || f.weaponId === "headphones" || f.weaponId === "blocks" || f.weaponId === "bowling" || f.weaponId === "pocketwatch";
@@ -7364,28 +7990,6 @@ var BattleSimulation = class extends eventemitter3_default {
         }
         break;
       }
-      case "mouse": {
-        const cx = this.clampArena(f.x + f.facingX * 5.2);
-        const cz = this.clampArena(f.z + f.facingZ * 5.2);
-        this.zones.push({
-          id: `zone_${this.nextEntityId++}`,
-          ownerId: f.id,
-          kind: "click_select",
-          x: cx,
-          z: cz,
-          dirX: f.facingX,
-          dirZ: f.facingZ,
-          radius: 5.5,
-          width: 9,
-          depth: 7,
-          life: 0.75,
-          maxLife: 0.75,
-          tickTimer: 0,
-          phase: 0,
-          color: 2282478
-        });
-        break;
-      }
       case "laptop": {
         for (const oldZ of this.zones.filter((z) => z.ownerId === f.id && z.kind === "prog_game_world")) {
           this.cleanupProgGameWorld(oldZ.id, f, false);
@@ -7557,6 +8161,30 @@ var BattleSimulation = class extends eventemitter3_default {
         });
         this.emit("time_strike_sfx", { kind: "midnight_bell", isPlayer: f.isPlayer });
         this.tryTriggerSpecialResonance(f);
+        break;
+      }
+      case "fishbowl": {
+        const cx = this.clampArena(f.x + f.facingX * 11);
+        const cz = this.clampArena(f.z + f.facingZ * 11);
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: "aquarium_whale_telegraph",
+          x: cx,
+          z: cz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: 12.5,
+          width: 5,
+          depth: 25,
+          life: 0.8,
+          maxLife: 0.8,
+          tickTimer: 0,
+          phase: 0,
+          color: 165063,
+          originX: f.x,
+          originZ: f.z
+        });
         break;
       }
     }
@@ -7797,10 +8425,27 @@ var BattleSimulation = class extends eventemitter3_default {
           p.vz = Math.sin(newA) * spd;
         }
       }
+      if (p.lingerStopped) {
+        continue;
+      }
       const prevX = p.x;
       const prevZ = p.z;
       p.x += p.vx * dt;
       p.z += p.vz * dt;
+      if (p.kind === "cat_feint" && p.maxTravelDist !== void 0 && p.spawnX !== void 0 && p.spawnZ !== void 0) {
+        const dx = p.x - p.spawnX;
+        const dz = p.z - p.spawnZ;
+        const traveled = Math.hypot(dx, dz);
+        if (traveled >= p.maxTravelDist) {
+          const scale = p.maxTravelDist / (traveled || 1);
+          p.x = this.clampArena(p.spawnX + dx * scale);
+          p.z = this.clampArena(p.spawnZ + dz * scale);
+          p.vx = 0;
+          p.vz = 0;
+          p.lingerStopped = true;
+          continue;
+        }
+      }
       const isBowlingBall = p.kind === "bowling_ball" || p.kind === "bowling_curve" || p.kind === "bowling_giant";
       if (isBowlingBall && (p.bouncesLeft ?? 0) > 0) {
         for (const z of this.zones) {
@@ -7825,12 +8470,28 @@ var BattleSimulation = class extends eventemitter3_default {
           }
         }
       }
-      if (p.kind !== "giant_train" && (Math.abs(p.x) > ARENA_HALF_SIZE + 1 || Math.abs(p.z) > ARENA_HALF_SIZE + 1)) {
+      if (p.kind === "cat_feint" && (Math.abs(p.x) > ARENA_HALF_SIZE - 0.85 || Math.abs(p.z) > ARENA_HALF_SIZE - 0.85)) {
+        p.x = this.clampArena(prevX);
+        p.z = this.clampArena(prevZ);
+        p.vx = 0;
+        p.vz = 0;
+        p.lingerStopped = true;
+        continue;
+      }
+      if (p.kind !== "giant_train" && p.kind !== "aqua_whale" && (Math.abs(p.x) > ARENA_HALF_SIZE + 1 || Math.abs(p.z) > ARENA_HALF_SIZE + 1)) {
         this.projectiles.splice(i, 1);
         continue;
       }
-      if (p.kind !== "giant_train" && p.kind !== "car" && p.kind !== "cut_rock" && !p.isBowlerUltBall) {
+      if (p.kind !== "giant_train" && p.kind !== "aqua_whale" && p.kind !== "car" && p.kind !== "cut_rock" && !p.isBowlerUltBall) {
         if (!this.isPointInEditorCut(p.x, p.z) && this.pointHitsStaticObstacle(p.x, p.z, p.radius * 0.6)) {
+          if (p.kind === "cat_feint") {
+            p.x = prevX;
+            p.z = prevZ;
+            p.vx = 0;
+            p.vz = 0;
+            p.lingerStopped = true;
+            continue;
+          }
           if (p.wallBounceable && (p.bouncesLeft ?? 0) > 0) {
             p.bouncesLeft = (p.bouncesLeft ?? 1) - 1;
             const hitX = this.pointHitsStaticObstacle(p.x, prevZ, p.radius * 0.6);
@@ -7877,6 +8538,18 @@ var BattleSimulation = class extends eventemitter3_default {
         if (!s) continue;
         const sd = Math.hypot(s.x - p.x, s.z - p.z);
         if (sd <= s.radius + p.radius + 0.18) {
+          if (s.kind === "aquarium_ray" && s.ownerId !== p.ownerId && !p.unparryable && p.kind !== "giant_train" && p.kind !== "aqua_whale" && !p.isBowlerUltBall) {
+            const sOwner = this.fighters.find((ft) => ft.id === s.ownerId);
+            if (!projOwner || !sOwner || projOwner.team !== sOwner.team) {
+              s.rayBlocksLeft = (s.rayBlocksLeft ?? 3) - 1;
+              this.emit("reflect", { x: p.x, z: p.z, color: 3718648 });
+              if (s.rayBlocksLeft <= 0) {
+                this.summons.splice(si, 1);
+              }
+              destroyed = true;
+              break;
+            }
+          }
           if (isBowlingBall && s.kind === "bowling_pin" && s.ownerId === p.ownerId && projOwner) {
             this.triggerBowlerPinChain(projOwner, s, p);
             continue;
@@ -8058,6 +8731,49 @@ var BattleSimulation = class extends eventemitter3_default {
           }
           if (landed && p.kind === "cat_feint") {
             f.cattiaDecoyTimer = Math.max(f.cattiaDecoyTimer, 1.5);
+            this.emit("slash", {
+              x: f.x,
+              z: f.z,
+              angle: Math.atan2(p.vz, p.vx),
+              radius: 2.1,
+              arc: 1.9,
+              color: 9684477,
+              weaponId: "catheadband",
+              isHeavy: false
+            });
+            if (owner) {
+              this.emit("cattia_sfx", { kind: "scratch", step: 1, isPlayer: owner.isPlayer });
+              this.addCattiaBond(owner, 20);
+            }
+          }
+          if (landed && p.kind === "cat_claw_wave" && owner && owner.characterId === "cattia" && !p.attackId.endsWith("_bondwave")) {
+            this.addCattiaBond(owner, 10);
+          }
+          if (landed && owner && owner.characterId === "aquarium" && (p.kind === "aqua_shot" || p.kind === "aqua_burst" || p.kind === "aqua_shark")) {
+            this.addAquariumFish(owner, 1);
+          }
+          if (p.kind === "aqua_burst") {
+            this.emit("slash", {
+              x: p.x,
+              z: p.z,
+              angle: 0,
+              radius: 2.2,
+              arc: Math.PI * 2,
+              color: 3718648,
+              weaponId: "fishbowl",
+              isHeavy: true
+            });
+            for (const near of this.fighters) {
+              if (!near.alive || near.id === p.ownerId || near.id === f.id || owner && near.team === owner.team) continue;
+              const nd = Math.hypot(near.x - p.x, near.z - p.z);
+              if (nd <= 2.2 + near.radius) {
+                const nl = nd || 1;
+                this.applyDamage(near, owner, p.damage, (near.x - p.x) / nl * 8.5, (near.z - p.z) / nl * 8.5, 3718648, true, {
+                  attackId: `${p.attackId}_aoe`,
+                  hitStopTier: "normal"
+                });
+              }
+            }
           }
           if (landed && owner && owner.characterId === "programmer" && owner.imaginationReleased && !p.isSplitChild && (p.kind === "code_shot" || p.kind === "code_pierce") && this.projectiles.length < 48) {
             const baseAng = Math.atan2(p.vz, p.vx);
@@ -8091,6 +8807,12 @@ var BattleSimulation = class extends eventemitter3_default {
           }
           p.hitIds.add(f.id);
           if (!p.pierce || p.maxPierceHits !== void 0 && p.hitIds.size >= p.maxPierceHits) {
+            if (p.kind === "cat_feint") {
+              p.vx = 0;
+              p.vz = 0;
+              p.lingerStopped = true;
+              break;
+            }
             destroyed = true;
             break;
           }
@@ -8121,6 +8843,111 @@ var BattleSimulation = class extends eventemitter3_default {
         continue;
       }
       if (s.kind === "bowling_pin") {
+        continue;
+      }
+      if (s.kind === "aquarium_fish") {
+        if (s.spawnX !== void 0 && s.spawnZ !== void 0 && Math.hypot(s.x - s.spawnX, s.z - s.spawnZ) > 12) {
+          this.summons.splice(i, 1);
+          continue;
+        }
+        let nearest2 = null;
+        let bestDist2 = 12;
+        for (const f of this.fighters) {
+          if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+          const d = Math.hypot(f.x - s.x, f.z - s.z);
+          if (d < bestDist2) {
+            bestDist2 = d;
+            nearest2 = f;
+          }
+        }
+        let spd = 12.2;
+        for (const z of this.zones) {
+          if (z.kind !== "aquarium_stream") continue;
+          const relX = s.x - z.x;
+          const relZ = s.z - z.z;
+          const along = relX * z.dirX + relZ * z.dirZ;
+          const across = -z.dirZ * relX + z.dirX * relZ;
+          if (Math.abs(along) <= (z.depth ?? 12) * 0.5 && Math.abs(across) <= (z.width ?? 3) * 0.5) {
+            spd *= 1.4;
+            break;
+          }
+        }
+        if (nearest2) {
+          const curA = Math.atan2(s.facingZ, s.facingX);
+          const desA = Math.atan2(nearest2.z - s.z, nearest2.x - s.x);
+          let diff = desA - curA;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const maxTurn = 3.2 * dt;
+          const newA = curA + Math.max(-maxTurn, Math.min(maxTurn, diff));
+          s.facingX = Math.cos(newA);
+          s.facingZ = Math.sin(newA);
+        }
+        s.vx = s.facingX * spd;
+        s.vz = s.facingZ * spd;
+        s.x += s.vx * dt;
+        s.z += s.vz * dt;
+        if (Math.abs(s.x) > ARENA_HALF_SIZE - 0.5 || Math.abs(s.z) > ARENA_HALF_SIZE - 0.5 || !this.isPointInEditorCut(s.x, s.z) && this.pointHitsStaticObstacle(s.x, s.z, s.radius * 0.6) || this.pointHitsAnyEnemyWall(s.x, s.z, s.radius * 0.6, owner.id)) {
+          this.summons.splice(i, 1);
+          continue;
+        }
+        let hitEnemy = false;
+        for (const f of this.fighters) {
+          if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+          if (Math.hypot(f.x - s.x, f.z - s.z) <= f.radius + s.radius + 0.12) {
+            this.applyDamage(f, owner, 7, s.facingX * 3.5, s.facingZ * 3.5, 16486972, false, {
+              attackId: `afish_${s.id}`,
+              hitStopTier: "light",
+              noUltCharge: false
+            });
+            hitEnemy = true;
+            break;
+          }
+        }
+        if (hitEnemy) {
+          this.summons.splice(i, 1);
+        }
+        continue;
+      }
+      if (s.kind === "aquarium_jellyfish") {
+        for (const f of this.fighters) {
+          if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+          if (Math.hypot(f.x - s.x, f.z - s.z) <= 3.5 + f.radius) {
+            f.slowTimer = Math.max(f.slowTimer, 0.45);
+            f.slowFactor = Math.min(f.slowFactor, 0.7);
+          }
+        }
+        continue;
+      }
+      if (s.kind === "aquarium_octopus") {
+        if (s.attackCooldown <= 0) {
+          s.attackCooldown = 9;
+          for (const f of this.fighters) {
+            if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+            const dx = s.x - f.x;
+            const dz = s.z - f.z;
+            const d = Math.hypot(dx, dz);
+            if (d <= 4.5 + f.radius && d > 0.2) {
+              const pull = Math.min(2.5, d - 0.6);
+              const safe = this.findSafePoint(f.x + dx / d * pull, f.z + dz / d * pull, f.radius);
+              f.x = safe.x;
+              f.z = safe.z;
+              this.resolveFighterCollisions(f, false);
+              this.applyDamage(f, owner, 12, dx / d * 4.5, dz / d * 4.5, 16486972, false, {
+                attackId: `aoct_${s.id}`,
+                hitStopTier: "normal"
+              });
+            }
+          }
+          this.emit("slash", { x: s.x, z: s.z, angle: 0, radius: 4.4, arc: Math.PI * 2, color: 16486972, weaponId: "fishbowl", isHeavy: false });
+        }
+        continue;
+      }
+      if (s.kind === "aquarium_ray") {
+        s.x = this.clampArena(owner.x + owner.facingX * 2.1);
+        s.z = this.clampArena(owner.z + owner.facingZ * 2.1);
+        s.facingX = owner.facingX;
+        s.facingZ = owner.facingZ;
         continue;
       }
       if (s.kind === "anim_afterimage") {
@@ -8420,12 +9247,15 @@ var BattleSimulation = class extends eventemitter3_default {
             if ((s.dashCooldowns[target.id] ?? 0) > 0) continue;
             if (Math.hypot(target.x - s.x, target.z - s.z) <= s.radius + target.radius + 0.55) {
               s.dashCooldowns[target.id] = 1.1;
-              this.applyDamage(target, owner, 22, dx * 10.5, dz * 10.5, 9684477, true, {
+              const landed = this.applyDamage(target, owner, 22, dx * 10.5, dz * 10.5, 9684477, true, {
                 attackId: `gcat_${s.id}_${s.dashesLeft ?? 0}_${target.id}`,
                 hitStopTier: "normal",
                 isMelee: true,
                 noUltCharge: true
               });
+              if (landed) {
+                this.addCattiaBond(owner, 15);
+              }
             }
           }
           continue;
@@ -8539,6 +9369,82 @@ var BattleSimulation = class extends eventemitter3_default {
         w.x = this.clampArena(w.moveBaseX + (w.moveAxisX ?? 1) * offset);
         w.z = this.clampArena(w.moveBaseZ + (w.moveAxisZ ?? 0) * offset);
       }
+      if (w.isDesktopWindow && w.desktopAppKind) {
+        const owner = this.fighters.find((ft) => ft.id === w.ownerId) ?? null;
+        if (!owner || !owner.alive || !owner.imaginationReleased) {
+          this.walls.splice(i, 1);
+          continue;
+        }
+        w.appTickTimer = Math.max(0, (w.appTickTimer ?? 0) - dt);
+        if (w.desktopAppKind === "terminal" && w.appTickTimer <= 0) {
+          let bestT = null;
+          let bestD = 12;
+          for (const cand of this.fighters) {
+            if (!cand.alive || cand.id === owner.id || cand.team === owner.team) continue;
+            const d = Math.hypot(cand.x - w.x, cand.z - w.z);
+            if (d < bestD) {
+              bestD = d;
+              bestT = cand;
+            }
+          }
+          if (bestT) {
+            w.appTickTimer = 0.9;
+            const dx = (bestT.x - w.x) / (bestD || 1);
+            const dz = (bestT.z - w.z) / (bestD || 1);
+            this.spawnProjectile(
+              owner,
+              "click_dart",
+              dx,
+              dz,
+              24,
+              0.38,
+              10,
+              4,
+              0.7,
+              false,
+              true,
+              10741301,
+              `term_${this.nextAttackId++}`,
+              false,
+              0,
+              { isCopiedAttack: true, noUltCharge: true },
+              { x: w.x, z: w.z }
+            );
+          }
+        } else if (w.desktopAppKind === "recovery") {
+          for (const ally of this.fighters) {
+            if (!ally.alive || ally.team !== owner.team) continue;
+            if (Math.hypot(ally.x - w.x, ally.z - w.z) <= 4.5) {
+              ally.imagination = Math.min(ally.maxImagination, ally.imagination + 6 * dt);
+            }
+          }
+        } else if (w.desktopAppKind === "portal" && w.portalPairId) {
+          const partner = this.walls.find((pw) => pw.id === w.portalPairId && pw.hp > 0 && pw.life > 0);
+          if (partner) {
+            for (const ally of this.fighters) {
+              if (!ally.alive || ally.team !== owner.team || ally.portalTeleportCd > 0) continue;
+              if (Math.hypot(ally.x - w.x, ally.z - w.z) <= 1.55) {
+                const dest = this.findSafePoint(partner.x + ally.facingX * 1.35, partner.z + ally.facingZ * 1.35, ally.radius);
+                ally.x = dest.x;
+                ally.z = dest.z;
+                ally.portalTeleportCd = 1.5;
+                this.emit("dash", { fighterId: ally.id, x: dest.x, z: dest.z, dirX: ally.facingX, dirZ: ally.facingZ, color: 3718648 });
+              }
+            }
+          }
+        } else if (w.desktopAppKind === "recycle") {
+          for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
+            const pr = this.projectiles[pi];
+            if (pr.ownerId === owner.id || pr.unparryable || pr.kind === "giant_train" || pr.isBowlerUltBall) continue;
+            const pOwner = this.fighters.find((ft) => ft.id === pr.ownerId);
+            if (pOwner && pOwner.team === owner.team) continue;
+            if (Math.hypot(pr.x - w.x, pr.z - w.z) <= 2.8 + pr.radius) {
+              this.emit("reflect", { x: pr.x, z: pr.z, color: 2282478 });
+              this.projectiles.splice(pi, 1);
+            }
+          }
+        }
+      }
     }
   }
   updateItemBoxes(dt) {
@@ -8648,10 +9554,72 @@ var BattleSimulation = class extends eventemitter3_default {
           this.zones.splice(i, 1);
           continue;
         }
+        if (z.kind === "aquarium_whale_telegraph") {
+          const wOwner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
+          if (wOwner && wOwner.alive) {
+            const startX = (z.originX ?? wOwner.x) - z.dirX * 1.5;
+            const startZ = (z.originZ ?? wOwner.z) - z.dirZ * 1.5;
+            this.projectiles.push({
+              id: `proj_${this.nextEntityId++}`,
+              attackId: `awhale_${this.nextAttackId++}`,
+              ownerId: wOwner.id,
+              weaponId: "fishbowl",
+              kind: "aqua_whale",
+              x: startX,
+              y: 1.5,
+              z: startZ,
+              vx: z.dirX * 25,
+              vz: z.dirZ * 25,
+              radius: 2.5,
+              damage: 65,
+              knockback: 19,
+              life: 1.05,
+              maxLife: 1.05,
+              pierce: true,
+              reflectable: false,
+              unparryable: true,
+              color: 3718648,
+              hitIds: /* @__PURE__ */ new Set(),
+              noUltCharge: true
+            });
+            this.zones.push({
+              id: `zone_${this.nextEntityId++}`,
+              ownerId: wOwner.id,
+              kind: "aquarium_stream",
+              x: z.x,
+              z: z.z,
+              dirX: z.dirX,
+              dirZ: z.dirZ,
+              radius: 11.5,
+              width: 4.2,
+              depth: 22,
+              life: 8,
+              maxLife: 8,
+              tickTimer: 0,
+              phase: 0,
+              color: 3718648
+            });
+            this.cameraShake = Math.max(this.cameraShake, 0.55);
+          }
+          this.zones.splice(i, 1);
+          continue;
+        }
         this.zones.splice(i, 1);
         continue;
       }
       const owner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
+      if (z.kind === "aquarium_sky") {
+        if (!owner || !owner.alive || !owner.imaginationReleased) {
+          this.zones.splice(i, 1);
+          continue;
+        }
+        z.x = owner.x;
+        z.z = owner.z;
+        z.life = owner.releaseTimer;
+        continue;
+      } else if (z.kind === "aquarium_stream" || z.kind === "aquarium_whale_telegraph") {
+        continue;
+      }
       if (z.kind === "bowler_my_lane") {
         if (!owner || !owner.alive || !owner.imaginationReleased) {
           this.zones.splice(i, 1);
@@ -8816,10 +9784,36 @@ var BattleSimulation = class extends eventemitter3_default {
                 const castDist = Math.hypot(f.x - z.originX, f.z - z.originZ);
                 finalStrikeDmg = Math.max(2, Math.round(dmg * getOptimalRangeMultiplier(castDist)));
               }
-              this.applyDamage(f, owner, finalStrikeDmg, dx / len * 6.5, dz / len * 6.5, z.color, z.phase > 0, {
-                attackId: strikeId,
-                hitStopTier: z.phase > 0 ? "normal" : "light"
-              });
+              let doubleClickProcced = false;
+              if (owner && owner.characterId === "click" && z.phase === 0) {
+                const prevTs = owner.clickDoubleClickHits[f.id];
+                const onCd = (owner.clickDoubleClickCd[f.id] ?? 0) > 0;
+                if (prevTs !== void 0 && this.elapsed - prevTs <= 0.8 && !onCd) {
+                  finalStrikeDmg += 6;
+                  doubleClickProcced = true;
+                  owner.clickDoubleClickCd[f.id] = 3;
+                  delete owner.clickDoubleClickHits[f.id];
+                } else {
+                  owner.clickDoubleClickHits[f.id] = this.elapsed;
+                }
+              }
+              const landed = this.applyDamage(
+                f,
+                owner,
+                finalStrikeDmg,
+                dx / len * 6.5,
+                dz / len * 6.5,
+                doubleClickProcced ? 10741301 : z.color,
+                doubleClickProcced || z.phase > 0,
+                {
+                  attackId: strikeId,
+                  hitStopTier: doubleClickProcced || z.phase > 0 ? "normal" : "light"
+                }
+              );
+              if (landed && doubleClickProcced) {
+                f.slowTimer = Math.max(f.slowTimer, 0.5);
+                f.slowFactor = Math.min(f.slowFactor, 0.7);
+              }
             }
           }
           for (let si = this.summons.length - 1; si >= 0; si--) {
@@ -8834,14 +9828,14 @@ var BattleSimulation = class extends eventemitter3_default {
         continue;
       } else if (z.kind === "click_select") {
         if (z.life <= dt * 1.1) {
-          const hw = (z.width ?? 9) * 0.5;
-          const hd = (z.depth ?? 7) * 0.5;
+          const hw = (z.width ?? 6) * 0.5;
+          const hd = (z.depth ?? 6) * 0.5;
           const angle = Math.atan2(z.dirX, z.dirZ);
           const cos = Math.cos(-angle);
           const sin = Math.sin(-angle);
           const selected = [];
           for (const f of this.fighters) {
-            if (!f.alive || f.id === z.ownerId) continue;
+            if (!f.alive || f.id === z.ownerId || owner && f.team === owner.team) continue;
             const rx = f.x - z.x;
             const rz = f.z - z.z;
             const lx = rx * cos - rz * sin;
@@ -8855,29 +9849,103 @@ var BattleSimulation = class extends eventemitter3_default {
             x: z.x,
             z: z.z,
             angle: Math.atan2(z.dirZ, z.dirX),
-            radius: 5.5,
+            radius: 4.2,
             arc: Math.PI * 2,
-            color: 10741301,
+            color: 2282478,
             weaponId: "mouse",
             isHeavy: true
           });
+          const selDmg = Math.max(12, Math.round(z.tickTimer || 22));
           for (const target of selected.slice(0, 3)) {
-            const immune = target.invulnTimer > 0 || target.rideTimer > 0 || target.nullWingTimer > 0 || target.positionControlImmunityTimer > 0;
-            if (!immune) {
-              target.positionControlImmunityTimer = 2.5;
-              const dest = this.findSafePoint(
-                target.x + z.dirX * 4.5,
-                target.z + z.dirZ * 4.5,
-                target.radius
-              );
-              target.x = dest.x;
-              target.z = dest.z;
-            }
-            this.applyDamage(target, owner, 22, z.dirX * 10, z.dirZ * 10, 2282478, true, {
+            const landed = this.applyDamage(target, owner, selDmg, z.dirX * 8, z.dirZ * 8, 2282478, true, {
               attackId: selAtkId,
-              hitStopTier: "ult",
-              unparryable: true
+              hitStopTier: "normal"
             });
+            if (landed) {
+              target.clickSelectedTimer = 5;
+            }
+          }
+          this.zones.splice(i, 1);
+        }
+        continue;
+      } else if (z.kind === "click_error_exe") {
+        if (z.life <= dt * 1.1) {
+          const errId = `err_${z.id}`;
+          this.emit("slash", {
+            x: z.x,
+            z: z.z,
+            angle: 0,
+            radius: z.radius,
+            arc: Math.PI * 2,
+            color: 15680580,
+            weaponId: "mouse",
+            isHeavy: true
+          });
+          for (const f of this.fighters) {
+            if (!f.alive || f.id === z.ownerId || owner && f.team === owner.team) continue;
+            const dx = f.x - z.x;
+            const dz = f.z - z.z;
+            const d = Math.hypot(dx, dz);
+            if (d <= z.radius + f.radius) {
+              const l = d || 1;
+              this.applyDamage(f, owner, 26, dx / l * 14, dz / l * 14, 15680580, true, {
+                attackId: errId,
+                hitStopTier: "heavy"
+              });
+            }
+          }
+          this.zones.splice(i, 1);
+        }
+        continue;
+      } else if (z.kind === "click_task_telegraph") {
+        if (z.life <= dt * 1.1) {
+          const taskOpt = z.taskOption ?? "attack";
+          const taskId = `task_${z.id}`;
+          this.emit("slash", {
+            x: z.x,
+            z: z.z,
+            angle: 0,
+            radius: z.radius,
+            arc: Math.PI * 2,
+            color: 2282478,
+            weaponId: "mouse",
+            isHeavy: true
+          });
+          if (taskOpt === "summon") {
+            let erased = 0;
+            for (let si = this.summons.length - 1; si >= 0 && erased < 2; si--) {
+              const s = this.summons[si];
+              if (!s || s.ownerId === z.ownerId) continue;
+              const sOwner = this.fighters.find((ft) => ft.id === s.ownerId);
+              if (owner && sOwner && sOwner.team === owner.team) continue;
+              if (s.kind === "cattia_giant_cat" || s.isUltClone) continue;
+              if (Math.hypot(s.x - z.x, s.z - z.z) <= z.radius + s.radius + 2.5) {
+                this.emit("reflect", { x: s.x, z: s.z, color: 2282478 });
+                this.summons.splice(si, 1);
+                erased++;
+              }
+            }
+          } else {
+            const targets = [];
+            for (const f of this.fighters) {
+              if (!f.alive || f.id === z.ownerId || owner && f.team === owner.team) continue;
+              if (Math.hypot(f.x - z.x, f.z - z.z) <= z.radius + f.radius) {
+                targets.push(f);
+              }
+            }
+            for (const target of targets.slice(0, 3)) {
+              this.applyDamage(target, owner, 18, 0, 0, 2282478, true, {
+                attackId: taskId,
+                hitStopTier: "ult",
+                unparryable: true
+              });
+              if (target.sealImmunityTimer <= 0) {
+                if (taskOpt === "attack") target.sealAttackTimer = Math.max(target.sealAttackTimer, 2);
+                else if (taskOpt === "skill") target.sealSkillTimer = Math.max(target.sealSkillTimer, 2);
+                else if (taskOpt === "dash") target.sealDashTimer = Math.max(target.sealDashTimer, 2);
+                target.sealImmunityTimer = 6;
+              }
+            }
           }
           this.zones.splice(i, 1);
         }
@@ -9383,7 +10451,14 @@ var BattleSimulation = class extends eventemitter3_default {
     }
   }
   applyDamage(target, attacker, damage, kbX, kbZ, color, isHeavy, opts) {
-    if (!target.alive || target.invulnTimer > 0) return false;
+    if (!target.alive) return false;
+    if (target.invulnTimer > 0) {
+      if (target.characterId === "cattia" && target.dashTimer > 0 && attacker && attacker.id !== target.id && attacker.team !== target.team && target.cattiaBondDodgeCd <= 0) {
+        target.cattiaBondDodgeCd = 0.6;
+        this.addCattiaBond(target, 20, "\u30CA\u30A4\u30B9\u304B\u3044\u3072\u266A");
+      }
+      return false;
+    }
     if (attacker && attacker.id !== target.id && attacker.team === target.team) return false;
     const attackId = opts?.attackId ?? `hit_${this.nextAttackId++}`;
     const prevHitTs = target.recentHitAttackIds.get(attackId);
@@ -9412,6 +10487,9 @@ var BattleSimulation = class extends eventemitter3_default {
         isRanged: false
       });
       this.triggerShigurePassive(target);
+      if (target.characterId === "cattia") {
+        this.addCattiaBond(target, 20, "\u30CA\u30A4\u30B9\u30D1\u30EA\u30A3\u266A");
+      }
       if (target.characterId === "editor") {
         this.awardEditorEngagement(target, 2, 0);
         if (target.isPlayer) {
@@ -9639,8 +10717,18 @@ var BattleSimulation = class extends eventemitter3_default {
     victim.nullManifestTimer = 0;
     victim.nullManifestKind = "none";
     victim.clickMenuTimer = 0;
+    victim.clickTaskTimer = 0;
     victim.clickShieldTimer = 0;
     victim.clickShieldHp = 0;
+    victim.clickClipboard = [];
+    victim.clickActiveSlot = 0;
+    victim.clickDoubleClickHits = {};
+    victim.clickDoubleClickCd = {};
+    victim.clickSelectedTimer = 0;
+    victim.sealAttackTimer = 0;
+    victim.sealSkillTimer = 0;
+    victim.sealDashTimer = 0;
+    victim.sealImmunityTimer = 0;
     victim.progOptimizeTimer = 0;
     victim.progAllyOptimizeTimer = 0;
     victim.progBurstLeft = 0;
@@ -9665,6 +10753,13 @@ var BattleSimulation = class extends eventemitter3_default {
     victim.cattiaInSecondCat = false;
     victim.cattiaPounceReadyTimer = 0;
     victim.cattiaBehindAlertTimer = 0;
+    victim.cattiaFeintRecastTimer = 0;
+    victim.cattiaFeintProjId = null;
+    victim.cattiaBondDodgeCd = 0;
+    victim.aquariumFishStacks = 0;
+    victim.aquariumFishGainCd = 0;
+    victim.aquariumInSky = false;
+    this.projectiles = this.projectiles.filter((pr) => !(pr.ownerId === victim.id && pr.kind === "cat_feint"));
     if (victim.characterId === "cattia") {
       victim.cattiaMood = "snuggle";
       victim.cattiaSoulWord = "\u305D\u3070\u306B\u3044\u308B\u3088";
@@ -9686,8 +10781,10 @@ var BattleSimulation = class extends eventemitter3_default {
     for (const gz of this.zones.filter((z) => z.ownerId === victim.id && z.kind === "prog_game_world")) {
       this.cleanupProgGameWorld(gz.id, victim, true);
     }
-    this.summons = this.summons.filter((s) => !(s.ownerId === victim.id && (s.kind === "unknown_soul" || s.kind === "mirror_clone" || s.kind === "prog_cpu" || s.kind === "cattia_giant_cat")));
-    this.zones = this.zones.filter((z) => !(z.ownerId === victim.id && (z.kind === "cattia_purr_zone" || z.kind === "cattia_second_cat")));
+    this.summons = this.summons.filter(
+      (s) => !(s.ownerId === victim.id && (s.kind === "unknown_soul" || s.kind === "mirror_clone" || s.kind === "prog_cpu" || s.kind === "cattia_giant_cat" || s.kind === "aquarium_fish" || s.kind === "aquarium_jellyfish" || s.kind === "aquarium_octopus" || s.kind === "aquarium_ray"))
+    );
+    this.zones = this.zones.filter((z) => !(z.ownerId === victim.id && (z.kind === "cattia_purr_zone" || z.kind === "cattia_second_cat" || z.kind === "aquarium_sky")));
     this.walls = this.walls.filter((w) => !(w.ownerId === victim.id && (w.isDesktopWindow || w.isMovingPlatform)));
     this.zones = this.zones.filter(
       (z) => !(z.ownerId === victim.id && (z.kind === "dream_leak" || z.kind === "desktop_world" || z.kind === "bug_space" || z.kind === "prog_game_world" || z.kind === "editor_studio" || z.kind === "editor_dropped_glasses"))
@@ -9966,25 +11063,446 @@ var BattleSimulation = class extends eventemitter3_default {
     }
     return best;
   }
-  executeClickMenuChoice(f, choice) {
-    const atkId = `cmenu_${this.nextAttackId++}`;
-    if (choice === "move") {
-      const dest = this.findSafePoint(f.x + f.facingX * 6.5, f.z + f.facingZ * 6.5, f.radius);
-      f.x = dest.x;
-      f.z = dest.z;
-      f.invulnTimer = Math.max(f.invulnTimer, 0.28);
-      this.emit("dash", { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 2282478 });
-    } else if (choice === "protect") {
-      f.clickShieldTimer = 2.4;
-      f.clickShieldHp = 50;
-      this.emit("reflect", { x: f.x, z: f.z, color: 2282478 });
-    } else if (choice === "attack") {
-      this.performMeleeArc(f, 4.5, Math.PI * 2, 18, 13, 10741301, true, atkId, "normal");
+  openClickContextMenu(f) {
+    if (f.clickMenuTimer > 0) {
+      f.clickMenuTimer = 0;
+      return;
     }
+    const enemy = this.findDragTarget(f, f.facingX, f.facingZ);
+    const cursorX = this.clampArena(f.x + f.facingX * 5.8);
+    const cursorZ = this.clampArena(f.z + f.facingZ * 5.8);
+    if (enemy && enemy.team !== f.team) {
+      f.clickMenuContext = "enemy";
+      f.clickMenuTargetId = enemy.id;
+      f.clickMenuTargetX = enemy.x;
+      f.clickMenuTargetZ = enemy.z;
+    } else {
+      const wall = this.walls.find((w) => Math.hypot(w.x - cursorX, w.z - cursorZ) <= 3.6);
+      const staticOb = CITY_CROSSING_OBSTACLES.find(
+        (ob) => Math.hypot(ob.x - cursorX, ob.z - cursorZ) <= Math.max(ob.w, ob.d) * 0.5 + 2.4
+      );
+      if (wall) {
+        f.clickMenuContext = "terrain";
+        f.clickMenuTargetId = wall.id;
+        f.clickMenuTargetX = wall.x;
+        f.clickMenuTargetZ = wall.z;
+      } else if (staticOb) {
+        f.clickMenuContext = "terrain";
+        f.clickMenuTargetId = `ob_${staticOb.id}`;
+        f.clickMenuTargetX = staticOb.x;
+        f.clickMenuTargetZ = staticOb.z;
+      } else {
+        f.clickMenuContext = "self";
+        f.clickMenuTargetId = f.id;
+        f.clickMenuTargetX = f.x;
+        f.clickMenuTargetZ = f.z;
+      }
+    }
+    f.clickMenuTimer = 3;
+  }
+  addClickClipboardItem(f, item) {
+    const maxSlots = f.imaginationReleased ? 5 : 3;
+    if (f.clickClipboard.length >= maxSlots) {
+      f.clickClipboard.shift();
+    }
+    f.clickClipboard.push(item);
+    f.clickActiveSlot = Math.max(0, f.clickClipboard.length - 1);
+  }
+  executeClickMenuChoice(f, choice) {
+    if (choice === "cancel") return;
+    const w = WEAPONS.mouse;
+    const atkId = `cmenu_${this.nextAttackId++}`;
+    if (choice === "paste_terrain") {
+      if (this.canUseSkill2(f)) {
+        this.executeSkill2(f);
+      }
+      return;
+    }
+    const cost = getEffectiveImagCost(f, w.combat.skill1Imagination);
+    if (f.imagination < cost) return;
+    f.imagination = Math.max(0, f.imagination - cost);
+    f.skill1Cooldown = Math.max(MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
+    f.skillGlowTimer = 0.75;
+    this.emit("skill", { fighterId: f.id, weaponId: "mouse", slot: 1, x: f.x, z: f.z, color: 2282478 });
+    if (choice === "drag") {
+      const target = this.fighters.find((ft) => ft.id === f.clickMenuTargetId && ft.alive && ft.team !== f.team) ?? this.findDragTarget(f, f.facingX, f.facingZ);
+      if (target && target.team !== f.team) {
+        const immune = target.invulnTimer > 0 || target.rideTimer > 0 || target.nullWingTimer > 0 || target.clickShieldTimer > 0 || target.positionControlImmunityTimer > 0;
+        if (!immune) {
+          target.positionControlImmunityTimer = 2.5;
+          const dx = f.x - target.x;
+          const dz = f.z - target.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          const pullDist = Math.min(4, Math.max(0.8, dist - 1.4));
+          const rawX = target.x + dx / dist * pullDist;
+          const rawZ = target.z + dz / dist * pullDist;
+          const hitWall = this.pointHitsStaticObstacle(rawX, rawZ, target.radius) || this.pointHitsAnyEnemyWall(rawX, rawZ, target.radius, target.id) || Math.abs(rawX) > ARENA_HALF_SIZE - target.radius || Math.abs(rawZ) > ARENA_HALF_SIZE - target.radius;
+          const dest = this.findSafePoint(rawX, rawZ, target.radius);
+          target.x = dest.x;
+          target.z = dest.z;
+          const dmg = 10 + (hitWall ? 8 : 0);
+          this.applyDamage(target, f, dmg, dx / dist * 6, dz / dist * 6, hitWall ? 16436245 : 2282478, hitWall, {
+            attackId: atkId,
+            hitStopTier: hitWall ? "normal" : "light"
+          });
+          this.emit("slash", {
+            x: dest.x,
+            z: dest.z,
+            angle: Math.atan2(dz, dx),
+            radius: 2.2,
+            arc: Math.PI * 2,
+            color: hitWall ? 16436245 : 10741301,
+            weaponId: "mouse",
+            isHeavy: hitWall
+          });
+        }
+      }
+    } else if (choice === "copy_enemy") {
+      const target = this.fighters.find((ft) => ft.id === f.clickMenuTargetId && ft.alive && ft.team !== f.team) ?? this.findDragTarget(f, f.facingX, f.facingZ);
+      const src = target?.lastNormalAttack ?? f.lastNormalAttack;
+      if (target && src) {
+        const wDef = WEAPONS[src.weaponId];
+        this.addClickClipboardItem(f, {
+          id: `clip_${this.nextEntityId++}`,
+          kind: "attack",
+          name: `${wDef.enName} 60%`,
+          icon: src.kind === "melee_arc" ? "\u2694" : "\u26A1",
+          color: src.color,
+          sourceWeaponId: src.weaponId,
+          sourceCharId: src.charId,
+          attackDamage: Math.max(4, Math.round(src.damage * 0.6)),
+          attackSpeed: src.speed || 24,
+          attackRange: src.range || 14,
+          attackKind: src.kind
+        });
+        this.emit("reflect", { x: target.x, z: target.z, color: 2282478 });
+      }
+    } else if (choice === "cut") {
+      const target = this.fighters.find((ft) => ft.id === f.clickMenuTargetId && ft.alive && ft.team !== f.team) ?? this.findDragTarget(f, f.facingX, f.facingZ);
+      if (target && target.team !== f.team) {
+        const wasSelected = target.clickSelectedTimer > 0;
+        target.clickSelectedTimer = 0;
+        const dmg = 20 + (wasSelected ? 6 : 0);
+        this.applyDamage(target, f, dmg, f.facingX * 9, f.facingZ * 9, 10741301, true, {
+          attackId: atkId,
+          hitStopTier: "normal"
+        });
+        this.emit("slash", {
+          x: target.x,
+          z: target.z,
+          angle: Math.atan2(f.facingZ, f.facingX),
+          radius: 2.6,
+          arc: 2,
+          color: 10741301,
+          weaponId: "mouse",
+          isHeavy: true
+        });
+      }
+    } else if (choice === "undo") {
+      let sample = f.clickUndoHistory[0];
+      const targetTime = this.elapsed - 2;
+      for (const h of f.clickUndoHistory) {
+        if (h.t <= targetTime) sample = h;
+      }
+      if (sample) {
+        const safe = this.findSafePoint(sample.x, sample.z, f.radius);
+        this.emit("dash", { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 2282478 });
+        f.x = safe.x;
+        f.z = safe.z;
+        f.invulnTimer = Math.max(f.invulnTimer, 0.25);
+        this.emit("dash", { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 10741301 });
+      }
+    } else if (choice === "protect") {
+      f.clickShieldTimer = 4;
+      f.clickShieldHp = Math.max(20, Math.round(f.maxHp * 0.2));
+      this.emit("reflect", { x: f.x, z: f.z, color: 2282478 });
+    } else if (choice === "refresh") {
+      f.imagination = Math.min(f.maxImagination, f.imagination + 15);
+      f.skill2Cooldown = Math.max(0, f.skill2Cooldown - 2);
+      this.emit("pickup", { x: f.x, z: f.z, effect: "speed" });
+    } else if (choice === "copy_terrain") {
+      const wall = this.walls.find((wl) => wl.id === f.clickMenuTargetId);
+      if (wall) {
+        this.addClickClipboardItem(f, {
+          id: `clip_${this.nextEntityId++}`,
+          kind: wall.isDesktopWindow ? "window" : "obstacle",
+          name: wall.isDesktopWindow ? "WINDOW" : "OBSTACLE",
+          icon: wall.isDesktopWindow ? "\u{1FA9F}" : "\u{1F9F1}",
+          color: wall.color,
+          width: Math.min(4.2, wall.width),
+          depth: Math.min(1.4, wall.depth),
+          hp: Math.min(80, wall.maxHp),
+          appKind: wall.desktopAppKind
+        });
+      } else {
+        this.addClickClipboardItem(f, {
+          id: `clip_${this.nextEntityId++}`,
+          kind: "obstacle",
+          name: "COVER BLOCK",
+          icon: "\u{1F9F1}",
+          color: 2282478,
+          width: 3.4,
+          depth: 1,
+          hp: 65
+        });
+      }
+      this.emit("reflect", { x: f.clickMenuTargetX, z: f.clickMenuTargetZ, color: 10741301 });
+    } else if (choice === "move_terrain") {
+      const wall = this.walls.find((wl) => wl.id === f.clickMenuTargetId) ?? this.walls.find((wl) => wl.ownerId === f.id && (wl.isDesktopWindow || wl.isPastedObject));
+      if (wall) {
+        const destX = this.clampArena(f.x + f.facingX * 5.2);
+        const destZ = this.clampArena(f.z + f.facingZ * 5.2);
+        if (this.isSafeDesktopWindowSpot(destX, destZ, wall.width, f.id)) {
+          wall.x = destX;
+          wall.z = destZ;
+          wall.angle = Math.atan2(f.facingX, f.facingZ);
+          this.emit("reflect", { x: destX, z: destZ, color: 2282478 });
+        }
+      }
+    }
+  }
+  executeClickPaste(f, attackId) {
+    const slotIdx = Math.min(f.clickActiveSlot, Math.max(0, f.clickClipboard.length - 1));
+    const item = f.clickClipboard[slotIdx];
+    if (!item) {
+      this.spawnProjectile(
+        f,
+        "click_heavy",
+        f.facingX,
+        f.facingZ,
+        24,
+        0.55,
+        18,
+        8.5,
+        0.75,
+        false,
+        true,
+        2282478,
+        attackId,
+        false,
+        0,
+        { isCopiedAttack: true }
+      );
+      return;
+    }
+    f.clickClipboard.splice(slotIdx, 1);
+    f.clickActiveSlot = Math.max(0, Math.min(f.clickActiveSlot, f.clickClipboard.length - 1));
+    if (item.kind === "attack") {
+      const dmg = Math.max(4, item.attackDamage ?? 10);
+      if (item.attackKind === "melee_arc") {
+        this.performMeleeArc(f, item.attackRange ?? 4, 1.9, dmg, 8, item.color, false, `${attackId}_paste`, "normal");
+      } else {
+        const pKind = item.attackKind ?? "click_dart";
+        const spd = item.attackSpeed ?? 24;
+        const life = Math.max(0.45, Math.min(0.9, (item.attackRange ?? 14) / Math.max(10, spd)));
+        this.spawnProjectile(
+          f,
+          pKind,
+          f.facingX,
+          f.facingZ,
+          spd,
+          0.44,
+          dmg,
+          6.5,
+          life,
+          false,
+          true,
+          item.color,
+          `${attackId}_paste`,
+          false,
+          0,
+          { isCopiedAttack: true }
+        );
+      }
+    } else if (item.kind === "obstacle" || item.kind === "window") {
+      const existingPasted = this.walls.filter((wl) => wl.ownerId === f.id && wl.isPastedObject);
+      if (existingPasted.length >= 3) {
+        const oldestIdx = this.walls.indexOf(existingPasted[0]);
+        if (oldestIdx >= 0) this.walls.splice(oldestIdx, 1);
+      }
+      const wx = this.clampArena(f.x + f.facingX * 4.6);
+      const wz = this.clampArena(f.z + f.facingZ * 4.6);
+      const safe = this.findSafePoint(wx, wz, 0.9);
+      this.walls.push({
+        id: `wall_${this.nextEntityId++}`,
+        ownerId: f.id,
+        x: safe.x,
+        z: safe.z,
+        angle: Math.atan2(f.facingX, f.facingZ),
+        width: item.width ?? 3.4,
+        depth: item.depth ?? 0.9,
+        hp: item.hp ?? 65,
+        maxHp: item.hp ?? 65,
+        life: 8,
+        maxLife: 8,
+        color: item.color,
+        isDesktopWindow: item.kind === "window",
+        isPastedObject: true,
+        desktopAppKind: item.appKind
+      });
+      this.emit("reflect", { x: safe.x, z: safe.z, color: item.color });
+    }
+  }
+  launchClickDesktopApp(f, app) {
+    if (!f.imaginationReleased || f.characterId !== "click") return;
+    f.clickDesktopAppCd = 0.45;
+    const curWindows = this.walls.filter((w) => w.ownerId === f.id && w.isDesktopWindow);
+    if (app === "error") {
+      const dist = this.resolveCastDist(f, 6.8, 1.5, 9.5);
+      const ex = this.clampArena(f.x + f.facingX * dist);
+      const ez = this.clampArena(f.z + f.facingZ * dist);
+      this.zones.push({
+        id: `zone_${this.nextEntityId++}`,
+        ownerId: f.id,
+        kind: "click_error_exe",
+        x: ex,
+        z: ez,
+        dirX: f.facingX,
+        dirZ: f.facingZ,
+        radius: 3.1,
+        life: 0.6,
+        maxLife: 0.6,
+        tickTimer: 0,
+        phase: 0,
+        color: 15680580
+      });
+      return;
+    }
+    if (app === "portal") {
+      while (this.walls.filter((w) => w.ownerId === f.id && w.isDesktopWindow).length > 2) {
+        const oldest = this.walls.find((w) => w.ownerId === f.id && w.isDesktopWindow);
+        if (!oldest) break;
+        this.walls.splice(this.walls.indexOf(oldest), 1);
+      }
+      const p1 = this.findSafePoint(f.x + f.facingX * 2.4, f.z + f.facingZ * 2.4, 0.8);
+      const p2 = this.findSafePoint(f.x + f.facingX * 9.5, f.z + f.facingZ * 9.5, 0.8);
+      const id1 = `wall_${this.nextEntityId++}`;
+      const id2 = `wall_${this.nextEntityId++}`;
+      const life = Math.max(2, f.releaseTimer);
+      this.walls.push(
+        {
+          id: id1,
+          ownerId: f.id,
+          x: p1.x,
+          z: p1.z,
+          angle: Math.atan2(f.facingX, f.facingZ),
+          width: 2.2,
+          depth: 0.6,
+          hp: 65,
+          maxHp: 65,
+          life,
+          maxLife: 15,
+          color: 3718648,
+          isDesktopWindow: true,
+          desktopAppKind: "portal",
+          portalPairId: id2
+        },
+        {
+          id: id2,
+          ownerId: f.id,
+          x: p2.x,
+          z: p2.z,
+          angle: Math.atan2(f.facingX, f.facingZ),
+          width: 2.2,
+          depth: 0.6,
+          hp: 65,
+          maxHp: 65,
+          life,
+          maxLife: 15,
+          color: 3718648,
+          isDesktopWindow: true,
+          desktopAppKind: "portal",
+          portalPairId: id1
+        }
+      );
+      this.emit("reflect", { x: p1.x, z: p1.z, color: 3718648 });
+      return;
+    }
+    if (curWindows.length >= 4) {
+      const oldestIdx = this.walls.indexOf(curWindows[0]);
+      if (oldestIdx >= 0) this.walls.splice(oldestIdx, 1);
+    }
+    const wx = this.clampArena(f.x + f.facingX * 4.5);
+    const wz = this.clampArena(f.z + f.facingZ * 4.5);
+    const safe = this.findSafePoint(wx, wz, 0.9);
+    const colorMap = {
+      firewall: 2282478,
+      error: 15680580,
+      terminal: 10741301,
+      recovery: 4906624,
+      portal: 3718648,
+      recycle: 12616956
+    };
+    this.walls.push({
+      id: `wall_${this.nextEntityId++}`,
+      ownerId: f.id,
+      x: safe.x,
+      z: safe.z,
+      angle: Math.atan2(f.facingX, f.facingZ),
+      width: app === "firewall" ? 4.2 : 2.8,
+      depth: 0.75,
+      hp: app === "firewall" ? 95 : 65,
+      maxHp: app === "firewall" ? 95 : 65,
+      life: Math.max(2, f.releaseTimer),
+      maxLife: 15,
+      color: colorMap[app],
+      isDesktopWindow: true,
+      desktopAppKind: app,
+      appTickTimer: 0.3
+    });
+    this.emit("reflect", { x: safe.x, z: safe.z, color: colorMap[app] });
+  }
+  openClickTaskManager(f) {
+    if (f.clickTaskTimer > 0) {
+      f.clickTaskTimer = 0;
+      return;
+    }
+    const dist = this.resolveCastDist(f, 5.5, 1, 9);
+    f.clickTaskCenterX = this.clampArena(f.x + f.facingX * dist);
+    f.clickTaskCenterZ = this.clampArena(f.z + f.facingZ * dist);
+    f.clickTaskTimer = 3;
+  }
+  executeClickTaskChoice(f, choice) {
+    if (choice === "cancel") return;
+    const w = WEAPONS.mouse;
+    f.ultGauge = 0;
+    f.ultPendingCd = false;
+    f.ultCooldown = getWeaponUltCooldown("mouse");
+    f.skillGlowTimer = 1.6;
+    f.invulnTimer = Math.max(f.invulnTimer, 0.5);
+    f.combatLockTimer = Math.max(f.combatLockTimer, 2.5);
+    this.cameraShake = Math.max(this.cameraShake, 0.55);
+    this.emit("ult", {
+      fighterName: f.name,
+      soulName: w.soul.name,
+      ultName: `TASK MANAGER: ${choice.toUpperCase()}.exe`,
+      weaponName: w.name,
+      color: w.color,
+      isPlayer: f.isPlayer,
+      x: f.x,
+      z: f.z
+    });
+    this.emitBanter(f, "ult", true);
+    this.zones.push({
+      id: `zone_${this.nextEntityId++}`,
+      ownerId: f.id,
+      kind: "click_task_telegraph",
+      x: f.clickTaskCenterX,
+      z: f.clickTaskCenterZ,
+      dirX: f.facingX,
+      dirZ: f.facingZ,
+      radius: 6.5,
+      life: 0.45,
+      maxLife: 0.45,
+      tickTimer: 0,
+      phase: 0,
+      color: 2282478,
+      taskOption: choice
+    });
   }
   spawnClickDesktopWindows(f, count) {
     const existing = this.walls.filter((w) => w.ownerId === f.id && w.isDesktopWindow).length;
-    const toSpawn = Math.min(count, Math.max(0, 3 - existing));
+    const toSpawn = Math.min(count, Math.max(0, 4 - existing));
     for (let i = 0; i < toSpawn; i++) {
       const lat = toSpawn === 2 ? i === 0 ? -2.8 : 2.8 : 0;
       const wx = this.clampArena(f.x + f.facingX * 4.8 - f.facingZ * lat);
@@ -9998,12 +11516,13 @@ var BattleSimulation = class extends eventemitter3_default {
         angle: Math.atan2(f.facingX, f.facingZ),
         width: 3.6,
         depth: 0.7,
-        hp: 65,
-        maxHp: 65,
-        life: f.releaseTimer > 0 ? f.releaseTimer : RELEASE_MAX_DURATION,
-        maxLife: RELEASE_MAX_DURATION,
+        hp: 85,
+        maxHp: 85,
+        life: f.releaseTimer > 0 ? f.releaseTimer : 15,
+        maxLife: 15,
         color: 2282478,
-        isDesktopWindow: true
+        isDesktopWindow: true,
+        desktopAppKind: "firewall"
       });
     }
   }
@@ -10835,17 +12354,97 @@ var BattleSimulation = class extends eventemitter3_default {
     }
     this.emit("time_strike_sfx", { kind: "midnight_bell", isPlayer: f.isPlayer });
   }
+  getCattiaFeintProjectile(f) {
+    if (f.characterId !== "cattia" || f.cattiaFeintRecastTimer <= 0 || !f.cattiaFeintProjId) return null;
+    const p = this.projectiles.find((pr) => pr.id === f.cattiaFeintProjId && pr.ownerId === f.id && pr.kind === "cat_feint");
+    return p ?? null;
+  }
+  canRecastCattiaFeint(f) {
+    return this.getCattiaFeintProjectile(f) !== null;
+  }
+  addCattiaBond(f, amount, customWord) {
+    if (f.characterId !== "cattia" || !f.alive || amount <= 0) return;
+    const prev = f.cattiaBondGauge;
+    f.cattiaBondGauge = Math.min(100, prev + amount);
+    if (prev < 100 && f.cattiaBondGauge >= 100) {
+      f.cattiaMood = "fierce";
+      f.cattiaSoulWord = "\u304D\u305A\u306AMAX\uFF01\u3044\u3063\u3057\u3087\u306B\u3044\u3053\u3046\u266A";
+      f.cattiaSoulWordTimer = 2.2;
+      f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.5);
+      if (f.isPlayer) this.emit("cattia_sfx", { kind: "meow", pitch: 1.45, isPlayer: true });
+    } else if (customWord) {
+      f.cattiaSoulWord = customWord;
+      f.cattiaSoulWordTimer = 1.4;
+    }
+  }
+  addAquariumFish(f, amount) {
+    if (f.characterId !== "aquarium" || !f.alive || amount <= 0) return;
+    if (f.aquariumFishGainCd > 0) return;
+    const maxStacks = f.imaginationReleased ? 8 : 5;
+    if (f.aquariumFishStacks >= maxStacks) return;
+    f.aquariumFishStacks = Math.min(maxStacks, f.aquariumFishStacks + amount);
+    f.aquariumFishGainCd = 1;
+  }
+  executeCattiaFeintLeap(f, feintProj) {
+    const w = WEAPONS[f.weaponId];
+    const startX = f.x;
+    const startZ = f.z;
+    const rawDx = feintProj.x - startX;
+    const rawDz = feintProj.z - startZ;
+    const rawDist = Math.hypot(rawDx, rawDz);
+    const dirX = rawDist > 0.05 ? rawDx / rawDist : f.facingX;
+    const dirZ = rawDist > 0.05 ? rawDz / rawDist : f.facingZ;
+    let dest = this.findSafePoint(feintProj.x, feintProj.z, f.radius);
+    if (this.pointHitsAnyEnemyWall(dest.x, dest.z, f.radius * 0.92, f.id)) {
+      for (let t = 0.9; t >= 0; t -= 0.1) {
+        const cx = startX + (dest.x - startX) * t;
+        const cz = startZ + (dest.z - startZ) * t;
+        if (!this.pointHitsAnyEnemyWall(cx, cz, f.radius * 0.92, f.id) && (this.isPointInEditorCut(cx, cz) || !this.pointHitsStaticObstacle(cx, cz, f.radius * 0.92))) {
+          dest = this.findSafePoint(cx, cz, f.radius);
+          break;
+        }
+      }
+    }
+    const pIdx = this.projectiles.indexOf(feintProj);
+    if (pIdx >= 0) this.projectiles.splice(pIdx, 1);
+    f.cattiaFeintRecastTimer = 0;
+    f.cattiaFeintProjId = null;
+    f.skill1PendingCd = false;
+    f.skill1Cooldown = Math.max(MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
+    this.emit("dash", { fighterId: f.id, x: startX, z: startZ, dirX, dirZ, color: 9684477 });
+    f.x = dest.x;
+    f.z = dest.z;
+    this.resolveFighterCollisions(f, false);
+    if (rawDist > 0.15) {
+      f.facingX = dirX;
+      f.facingZ = dirZ;
+    }
+    f.vx = dirX * 5;
+    f.vz = dirZ * 5;
+    f.vy = Math.max(f.vy, 5.2);
+    f.invulnTimer = Math.max(f.invulnTimer, 0.15);
+    f.isCharging = false;
+    f.chargeTimer = 0;
+    f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.65);
+    f.cattiaComboStep = 2;
+    f.cattiaComboResetTimer = 2.6;
+    f.cattiaSoulWord = "\u3068\u3073\u3064\u304F\u3088\u3063\uFF01";
+    f.cattiaSoulWordTimer = 1.6;
+    this.emit("dash", { fighterId: f.id, x: f.x, z: f.z, dirX, dirZ, color: 16708551 });
+    this.emit("cattia_sfx", { kind: "meow", pitch: 1.4, isPlayer: f.isPlayer });
+  }
   isSkill1Active(f) {
     if (f.weaponId === "umbrella") return f.parryTimer > 0;
     if (f.weaponId === "enigma") return f.unknownCannonTimer > 0;
     if (f.weaponId === "eraser") return f.nullShieldTimer > 0;
+    if (f.weaponId === "mouse") return f.clickMenuTimer > 0;
+    if (f.weaponId === "catheadband") return this.canRecastCattiaFeint(f);
     return false;
   }
   isSkill2Active(f) {
     if (f.weaponId === "railway") return f.rideTimer > 0;
     if (f.weaponId === "enigma") return f.unknownSeparatedTimer > 0 || f.unknownRushTimer > 0;
     if (f.weaponId === "eraser") return f.nullWingTimer > 0;
-    if (f.weaponId === "mouse") return f.clickMenuTimer > 0;
     if (f.weaponId === "laptop") return f.progOptimizeTimer > 0;
     if (f.weaponId === "glasses") return f.editorHyperTimer > 0;
     if (f.weaponId === "catheadband") return this.zones.some((z) => z.ownerId === f.id && z.kind === "cattia_purr_zone");
@@ -10856,6 +12455,7 @@ var BattleSimulation = class extends eventemitter3_default {
   isUltActive(f) {
     if (f.weaponId === "enigma") return f.unknownPossessedTimer > 0;
     if (f.weaponId === "eraser") return f.nullUltComboTimer > 0;
+    if (f.weaponId === "mouse") return f.clickTaskTimer > 0;
     if (f.weaponId === "laptop") return this.zones.some((z) => z.ownerId === f.id && z.kind === "prog_game_world");
     if (f.weaponId === "glasses") return f.editorUploadLikesLeft > 0 || f.editorUploadCommentsLeft > 0;
     if (f.weaponId === "catheadband") return this.summons.some((s) => s.ownerId === f.id && s.kind === "cattia_giant_cat");
@@ -10868,7 +12468,9 @@ var BattleSimulation = class extends eventemitter3_default {
   }
   canUseSkill1(f) {
     if (!f.alive) return false;
-    if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
+    if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.sealSkillTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
+    if (this.canRecastCattiaFeint(f)) return true;
+    if (f.weaponId === "mouse" && f.clickMenuTimer > 0) return true;
     if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0) return false;
     if (f.characterId === "unknown" && f.unknownSeparatedTimer > 0) return false;
     if (f.characterId === "editor" && f.editorGlassesLostTimer > 0) return false;
@@ -10877,7 +12479,7 @@ var BattleSimulation = class extends eventemitter3_default {
   }
   canUseSkill2(f) {
     if (!f.alive) return false;
-    if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
+    if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.sealSkillTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
     if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0) return false;
     if (f.characterId === "unknown" && f.unknownSeparatedTimer > 0) return false;
     if (f.characterId === "editor" && f.editorGlassesLostTimer > 0) return false;
@@ -10890,6 +12492,7 @@ var BattleSimulation = class extends eventemitter3_default {
   canUseUlt(f) {
     if (!f.alive) return false;
     if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
+    if (f.weaponId === "mouse" && f.clickTaskTimer > 0) return true;
     if (f.ultPendingCd || this.isUltActive(f) || f.ultCooldown > 0) return false;
     if (f.ultGauge < 100) return false;
     if (f.characterId === "unknown" && (f.unknownSeparatedTimer > 0 || f.unknownPossessedTimer > 0)) return false;
@@ -11122,10 +12725,29 @@ var CpuController = class {
     }
     if (mem.decisionTimer <= 0) {
       mem.decisionTimer = cfg.reaction;
+      if (f.characterId === "click" && f.clickTaskTimer > 0) {
+        const hasEnemyNormalSummon = sim.summons.some(
+          (s) => s.ownerId !== f.id && s.kind !== "cattia_giant_cat" && !s.isUltClone && s.hp > 0
+        );
+        if (hasEnemyNormalSummon) out.clickTaskChoice = "summon";
+        else if (dist < 5.5) out.clickTaskChoice = "attack";
+        else if (Math.random() < 0.5) out.clickTaskChoice = "skill";
+        else out.clickTaskChoice = "dash";
+        return out;
+      }
       if (f.characterId === "click" && f.clickMenuTimer > 0) {
-        if (lowHp || incomingThreat) out.clickMenuChoice = "protect";
-        else if (isStationary || dist < 4.5) out.clickMenuChoice = "attack";
-        else out.clickMenuChoice = "move";
+        if (f.clickMenuContext === "enemy") {
+          if (f.clickClipboard.length === 0) out.clickMenuChoice = "copy_enemy";
+          else if (Math.random() < 0.5) out.clickMenuChoice = "cut";
+          else out.clickMenuChoice = "drag";
+        } else if (f.clickMenuContext === "self") {
+          if (lowHp || incomingThreat) out.clickMenuChoice = "protect";
+          else if (f.imagination < 45) out.clickMenuChoice = "refresh";
+          else out.clickMenuChoice = "undo";
+        } else {
+          if (f.clickClipboard.length > 0 && Math.random() < 0.5) out.clickMenuChoice = "paste_terrain";
+          else out.clickMenuChoice = "copy_terrain";
+        }
         return out;
       }
       if (f.characterId === "null") {
@@ -11203,12 +12825,19 @@ var CpuController = class {
           return out;
         }
       } else if (f.characterId === "click") {
-        if (f.skill1Cooldown <= 0 && f.imagination >= wDef.combat.skill1Imagination && dist > 3.5 && dist < 9.5 && Math.random() < cfg.skillRate * 0.65) {
-          out.skill1Pressed = true;
+        if (f.imaginationReleased && f.clickDesktopAppCd <= 0 && Math.random() < cfg.skillRate * 0.45) {
+          if (incomingThreat || lowHp) out.clickDesktopApp = "firewall";
+          else if (f.imagination < 45) out.clickDesktopApp = "recovery";
+          else if (dist < 8.5) out.clickDesktopApp = Math.random() < 0.5 ? "error" : "terminal";
+          else out.clickDesktopApp = "recycle";
           return out;
         }
-        if (f.skill2Cooldown <= 0 && f.clickMenuTimer <= 0 && f.imagination >= wDef.combat.skill2Imagination && (lowHp || dist < 5 || dist > 9) && Math.random() < cfg.skillRate * 0.55) {
+        if (sim.canUseSkill2(f) && (f.clickClipboard.length > 0 || dist < 11.5) && Math.random() < cfg.skillRate * 0.65) {
           out.skill2Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill1(f) && f.clickMenuTimer <= 0 && (dist < 9.5 || lowHp) && Math.random() < cfg.skillRate * 0.6) {
+          out.skill1Pressed = true;
           return out;
         }
       } else if (f.characterId === "programmer") {
@@ -11262,13 +12891,31 @@ var CpuController = class {
           return out;
         }
       } else if (f.characterId === "cattia") {
+        const feintProj = sim.getCattiaFeintProjectile(f);
+        if (!isStationary && feintProj && sim.canUseSkill1(f)) {
+          const projDistToTarget = Math.hypot(feintProj.x - target.x, feintProj.z - target.z);
+          const wantEscapeLeap = lowHp && projDistToTarget > dist + 2.5;
+          const wantApproachLeap = !lowHp && (projDistToTarget < dist - 2 || projDistToTarget <= 4.2 && dist > 3.2);
+          if ((wantEscapeLeap || wantApproachLeap) && Math.random() < cfg.skillRate * 0.85) {
+            out.skill1Pressed = true;
+            return out;
+          }
+        }
         if (sim.canUseSkill2(f) && (f.hp < f.maxHp * 0.72 || incomingThreat) && Math.random() < cfg.skillRate * 0.75) {
           out.skill2Pressed = true;
           return out;
         }
-        if (sim.canUseSkill1(f) && dist >= 3 && dist <= 8.2 && Math.random() < cfg.skillRate * 0.65) {
-          out.skill1Pressed = true;
-          return out;
+        if (!feintProj && sim.canUseSkill1(f)) {
+          if (!isStationary && lowHp && dist < 5.5 && Math.random() < cfg.skillRate * 0.65) {
+            out.aimX = -dirX;
+            out.aimZ = -dirZ;
+            out.skill1Pressed = true;
+            return out;
+          }
+          if (dist >= 3.2 && dist <= 11.8 && Math.random() < cfg.skillRate * 0.68) {
+            out.skill1Pressed = true;
+            return out;
+          }
         }
       } else if (f.characterId === "animation") {
         if (!isStationary && sim.canUseSkill1(f) && dist >= 3.2 && dist <= 7.2 && Math.random() < cfg.skillRate * 0.68) {
@@ -11346,6 +12993,21 @@ var CpuController = class {
           out.skill1Pressed = true;
           return out;
         }
+      } else if (f.characterId === "aquarium") {
+        if (f.imaginationReleased && f.aquariumFishStacks >= 2) {
+          if (incomingThreat && f.aquariumFishStacks >= 3) out.aquariumCreatureChoice = "ray";
+          else if (f.aquariumFishStacks >= 4 && dist <= 11.5) out.aquariumCreatureChoice = "shark";
+          else if (dist < 6.5 && f.aquariumFishStacks >= 2) out.aquariumCreatureChoice = "jellyfish";
+          else out.aquariumCreatureChoice = "goldfish";
+        }
+        if (sim.canUseSkill2(f) && dist >= 4 && dist <= 13 && Math.random() < cfg.skillRate * 0.6) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill1(f) && (f.aquariumFishStacks >= 2 || dist <= 11.5) && Math.random() < cfg.skillRate * 0.72) {
+          out.skill1Pressed = true;
+          return out;
+        }
       } else if (f.imagination >= 30 && Math.random() < cfg.skillRate * 0.45) {
         if (f.skill1Cooldown <= 0 && dist < pref + 3.5) {
           out.skill1Pressed = true;
@@ -11374,4 +13036,4 @@ var CpuController = class {
 };
 
 
-module.exports={BattleSimulation,CpuController,FIXED_DT,CHARACTERS,CHARACTER_LIST,CITY_CROSSING_SPAWNS};
+module.exports={BattleSimulation,CpuController,FIXED_DT,CHARACTERS,CITY_CROSSING_SPAWNS};

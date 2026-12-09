@@ -1,16 +1,15 @@
-import { OnlineClient } from './online.js';
-import { BattleSimulation, FIXED_DT, getAnimFrameTier, getCommonFatigueMultiplier, getEditorPitchMultiplier, getProgBalanceMode, isMeleeArchetype, MELEE_SPEED_MULT } from './sim/simulation';
+import { PVOnline } from './online';
+import { BattleSimulation, FIXED_DT, getAnimFrameTier, getCommonFatigueMultiplier, getEditorPitchMultiplier, getProgBalanceMode } from './sim/simulation';
 import { CpuController } from './ai/cpuController';
 import { InputManager } from './input/inputManager';
 import { BattleRenderer3D, WeaponPreview3D } from './render/renderer3d';
 import { AudioManager } from './audio/audioManager';
 import { UIManager } from './ui/uiManager';
 import { DEFAULT_SAVE, loadSaveData, persistSaveData, registerAutoSave } from './platform';
-import { CharacterId, FighterState, CpuBehavior, FighterInput, GameMode, GameSettings, SandboxSettings, SaveData, ScreenState, WeaponId } from './types';
+import { CharacterId, CpuBehavior, FighterInput, GameMode, GameSettings, SandboxSettings, SaveData, ScreenState, WeaponId } from './types';
 import { WEAPONS } from './data/weapons';
 
 class PhantomVesselApp {
-  private online: OnlineClient;
   private sim = new BattleSimulation();
   private cpu = new CpuController();
   private renderer3d: BattleRenderer3D;
@@ -25,6 +24,8 @@ class PhantomVesselApp {
   private lastFrameMs = 0;
   private accumulator = 0;
   private renderAccum = 0;
+  private online: PVOnline;
+  private hudAccum = 0;
 
   constructor() {
     const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -69,6 +70,10 @@ class PhantomVesselApp {
       onReturnToTitle: () => this.returnToTitle(),
       onSwitchWeaponSlot: (slot) => this.input.triggerSwitch(slot),
       onSelectClickMenu: (choice) => this.input.triggerClickMenuChoice(choice),
+      onSelectClickTask: (choice) => this.input.triggerClickTaskChoice(choice),
+      onSelectClickClipboard: (slot) => this.input.triggerClickClipboardSelect(slot),
+      onLaunchClickApp: (app) => this.input.triggerClickDesktopApp(app),
+      onSelectAquariumCreature: (creature) => this.input.triggerAquariumCreature(creature),
       onSelectConstBuild: (choice) => this.input.triggerConstBuildChoice(choice),
       onSpawnSandboxCpu: (behavior, charChoice) => {
         this.audio.playClick();
@@ -97,8 +102,8 @@ class PhantomVesselApp {
       },
     });
 
-    this.online = new OnlineClient(this);
     this.weaponPreview = new WeaponPreview3D(this.ui.previewCanvas);
+    this.online = new PVOnline(this);
     this.wireSimEvents();
     this.exposeWindowGame();
 
@@ -140,7 +145,7 @@ class PhantomVesselApp {
         attacker?.weaponId,
         ev.isHeavy ? 'heavy' : 'light'
       );
-      if (this.screen === 'playing' && (ev.targetId === (this.online?.active ? this.online.id : 'player') || ev.attackerId === (this.online?.active ? this.online.id : 'player'))) {
+      if (this.screen === 'playing' && (ev.targetId === this.sim.getPlayer()?.id || ev.attackerId === this.sim.getPlayer()?.id)) {
         this.audio.playHit(ev.isHeavy);
       }
     });
@@ -152,14 +157,14 @@ class PhantomVesselApp {
     this.sim.on('dash', (ev) => {
       const fighter = this.sim.fighters.find((f) => f.id === ev.fighterId);
       this.renderer3d.spawnBurst(ev.x, 0.7, ev.z, ev.color, 8, 6, fighter?.weaponId, 'light');
-      if (this.screen === 'playing' && ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+      if (this.screen === 'playing' && ev.fighterId === this.sim.getPlayer()?.id) {
         this.audio.playDash();
       }
     });
 
     this.sim.on('skill', (ev) => {
       this.renderer3d.spawnBurst(ev.x, 1.0, ev.z, ev.color, 14, 8.5, ev.weaponId, 'heavy');
-      if (this.screen === 'playing' && ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+      if (this.screen === 'playing' && ev.fighterId === this.sim.getPlayer()?.id) {
         this.audio.playSkill(ev.weaponId);
       }
     });
@@ -180,21 +185,21 @@ class PhantomVesselApp {
 
     this.sim.on('deflect', (ev) => {
       this.renderer3d.spawnBurst(ev.x, 1.05, ev.z, 0x38bdf8, 12, 9.5, undefined, 'light');
-      if (this.screen === 'playing' && ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+      if (this.screen === 'playing' && ev.fighterId === this.sim.getPlayer()?.id) {
         this.audio.playReflect();
       }
     });
 
     this.sim.on('parry_success', (ev) => {
       this.renderer3d.spawnBurst(ev.x, 1.15, ev.z, 0xe0f2fe, 18, 11.5, undefined, 'heavy');
-      if (this.screen === 'playing' && ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+      if (this.screen === 'playing' && ev.fighterId === this.sim.getPlayer()?.id) {
         this.audio.playParrySuccess();
       }
     });
 
     this.sim.on('parry_fail', (ev) => {
       this.renderer3d.spawnBurst(ev.x, 1.0, ev.z, 0x94a3b8, 12, 7.5, undefined, 'light');
-      if (this.screen === 'playing' && ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+      if (this.screen === 'playing' && ev.fighterId === this.sim.getPlayer()?.id) {
         this.audio.playParryFail();
       }
     });
@@ -210,7 +215,7 @@ class PhantomVesselApp {
         ev.weaponId,
         ev.active ? 'ult' : 'light'
       );
-      if (ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+      if (ev.fighterId === this.sim.getPlayer()?.id) {
         this.audio.setReleaseLayer(ev.active);
         if (this.screen === 'playing') {
           if (ev.active) this.audio.playReleaseActivate();
@@ -231,7 +236,7 @@ class PhantomVesselApp {
     });
 
     this.sim.on('switch', (ev) => {
-      if (this.screen === 'playing' && ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+      if (this.screen === 'playing' && ev.fighterId === this.sim.getPlayer()?.id) {
         this.audio.playSwitch();
       }
     });
@@ -348,7 +353,6 @@ class PhantomVesselApp {
   }
 
   public startMatch(mode: GameMode = this.save.mode): void {
-    if (this.online?.active && !this.online.starting) this.online.close();
     this.audio.unlock();
     this.audio.playClick();
     this.audio.startBGM();
@@ -384,7 +388,7 @@ class PhantomVesselApp {
   }
 
   private returnToTitle(): void {
-    this.online?.close();
+    this.online.leave();
     this.audio.playClick();
     this.audio.setReleaseLayer(false);
     this.paused = false;
@@ -399,6 +403,7 @@ class PhantomVesselApp {
   private togglePause(): void {
     if (this.screen !== 'playing') return;
     this.paused = !this.paused;
+    if (this.online.active) this.input.clearState();
     this.ui.setPaused(this.paused);
     this.input.setTouchVisibility(!this.paused, this.save.settings.touchMode);
   }
@@ -415,11 +420,11 @@ class PhantomVesselApp {
   }
 
   private stepSimulationOnce(): void {
-    if(this.online?.active) return;
+    if (this.online.active) { this.online.step(); return; }
     const inputs = new Map<string, FighterInput>();
     for (const f of this.sim.fighters) {
       if (f.isPlayer && this.screen === 'playing') {
-        inputs.set(f.id, this.input.sampleInput(f.x, f.z, f.facingX, f.facingZ));
+        inputs.set(f.id, this.input.sampleInput(f.x, f.z, f.facingX, f.facingZ, f));
       } else {
         inputs.set(f.id, this.cpu.computeInput(this.sim, f, FIXED_DT));
       }
@@ -428,30 +433,54 @@ class PhantomVesselApp {
     this.updateHandleState();
   }
 
-  private hudAt=0;
-  private lastDrawMs=0;
   private loop(_rafTime: number): void {
-    requestAnimationFrame(t=>this.loop(t));
-    const now=performance.now(), dt=Math.min(.1,Math.max(0,(now-this.lastFrameMs)/1000)); this.lastFrameMs=now;
-    const playing=this.screen==='playing', title=this.screen==='title', online=this.online?.active;
-    if(document.hidden){this.accumulator=0;this.renderAccum=0;return;}
-    if(online&&playing){this.online.step();this.accumulator=0;}
-    else if(playing&&!this.paused){this.accumulator+=dt;let steps=0;while(this.accumulator>=FIXED_DT&&steps<6){this.stepSimulationOnce();this.accumulator-=FIXED_DT;steps++;}if(steps>=6)this.accumulator=0;}
-    else this.accumulator=0;
-    if((title&&!this.online.panel.hidden)||this.screen==='gameover')return;
-    const period=title?1/15:(!playing||this.save.settings.fps30Mode||this.save.settings.qualityPreset==='low')?1/30:1/60;
-    this.renderAccum+=dt;if(this.renderAccum<period-.001)return;
-    const renderDt=Math.min(.1,this.lastDrawMs?(now-this.lastDrawMs)/1000:this.renderAccum);this.lastDrawMs=now;this.renderAccum=Math.max(0,Math.min(period,this.renderAccum-period));
-    if(this.screen==='loadout'){this.weaponPreview.render(renderDt);return;}
-    const player=this.sim.getPlayer(),aimPreview=playing&&!this.paused?this.input.getAimPreview(player):undefined;
-    const draw=()=>this.renderer3d.syncAndRender(this.sim,renderDt,!playing,aimPreview);
-    if(online)this.online.render(this.sim,renderDt,draw);else draw();
-    if(playing&&now-this.hudAt>=80){this.hudAt=now;this.ui.updateHUD(this.sim);this.input.updateTouchHUD(player,this.sim);this.updateHandleState();}
+    requestAnimationFrame((t) => this.loop(t));
+
+    // Decoupled fixed 60Hz simulation & 30/60FPS rendering via performance.now()
+    const now = performance.now();
+    const rawDt = Math.max(0, (now - this.lastFrameMs) / 1000);
+    this.lastFrameMs = now;
+    // Clamp large elapsed times (e.g. background tab return) so objects never teleport
+    const dt = Math.min(rawDt, 0.1);
+
+    // 1. ALWAYS run fixed 60Hz simulation accumulator regardless of 30FPS/60FPS render cap!
+    if (this.online.active) { this.online.step(); this.accumulator = 0; }
+    else if (!this.paused && (this.screen === 'playing' || this.screen === 'title')) {
+      this.accumulator += dt;
+      let steps = 0;
+      const maxSteps = 6;
+      while (this.accumulator >= FIXED_DT && steps < maxSteps) {
+        this.stepSimulationOnce();
+        this.accumulator -= FIXED_DT;
+        steps++;
+      }
+      if (steps >= maxSteps) {
+        this.accumulator = 0;
+      }
+    }
+
+    // 2. Render throttling for 30FPS lightweight mode / LOW preset (simulation already ran above!)
+    const cap30 = (this.online.active && this.online.lite) || this.save.settings.fps30Mode || this.save.settings.qualityPreset === 'low';
+    this.renderAccum += dt;
+    if (cap30 && this.renderAccum < 1 / 30 - 0.001) {
+      return;
+    }
+    const renderDt = Math.min(this.renderAccum, 0.067);
+    this.renderAccum = 0;
+
+    const player = this.sim.getPlayer();
+    const aimPreview = this.screen === 'playing' && !this.paused ? this.input.getAimPreview(player) : undefined;
+    this.online.render(renderDt, () => this.renderer3d.syncAndRender(this.sim, renderDt, this.screen !== 'playing', aimPreview));
+
+    if (this.screen === 'playing') {
+      this.hudAccum += renderDt;
+      if (!this.online.active || this.hudAccum >= 0.1) { this.hudAccum = 0; this.ui.updateHUD(this.sim); this.updateHandleState(); }
+      this.input.updateTouchHUD(player, this.sim);
+    } else if (this.screen === 'loadout') {
+      this.weaponPreview.render(renderDt);
+    }
   }
 
-  predictedMoveSpeed(f: FighterState): number {
-    return 9.2 * WEAPONS[f.weaponId].combat.moveSpeedMult * (isMeleeArchetype(f.characterId)?MELEE_SPEED_MULT:1);
-  }
   private exposeWindowGame(): void {
     const handle = {
       state: {
@@ -494,6 +523,8 @@ class PhantomVesselApp {
           unknownSoulHp: null as number | null,
           nullForm: 'blade' as const,
           clickMenuTimer: 0,
+          clickTaskTimer: 0,
+          clickClipboardCount: 0,
           progChaos: 50,
           progMode: 'BALANCED' as const,
           progOptimizeTimer: 0,
@@ -522,6 +553,11 @@ class PhantomVesselApp {
           chronosClockHours: 0,
           chronosTimeStopTimer: 0,
           chronosInTimeDominion: false,
+          cattiaBondGauge: 0,
+          cattiaFeintRecastTimer: 0,
+          cattiaComboStep: 0,
+          aquariumFishStacks: 0,
+          aquariumCreature: 'goldfish' as const,
           team: 0,
           resonanceGauge: 0,
           resonanceActive: false,
@@ -663,6 +699,8 @@ class PhantomVesselApp {
     h.state.player.unknownSoulHp = playerSoul ? Math.max(0, Math.round(playerSoul.hp)) : null;
     h.state.player.nullForm = p.nullForm;
     h.state.player.clickMenuTimer = Math.round(p.clickMenuTimer * 10) / 10;
+    h.state.player.clickTaskTimer = Math.round(p.clickTaskTimer * 10) / 10;
+    h.state.player.clickClipboardCount = p.clickClipboard.length;
     h.state.player.progChaos = Math.round(p.progChaos);
     h.state.player.progMode = getProgBalanceMode(p.progChaos);
     h.state.player.progOptimizeTimer = Math.round(p.progOptimizeTimer * 10) / 10;
@@ -691,6 +729,11 @@ class PhantomVesselApp {
     h.state.player.chronosClockHours = p.chronosClockHours;
     h.state.player.chronosTimeStopTimer = Math.round(p.chronosTimeStopTimer * 10) / 10;
     h.state.player.chronosInTimeDominion = p.chronosInTimeDominion;
+    h.state.player.cattiaBondGauge = Math.round(p.cattiaBondGauge);
+    h.state.player.cattiaFeintRecastTimer = Math.round(p.cattiaFeintRecastTimer * 10) / 10;
+    h.state.player.cattiaComboStep = p.cattiaComboStep;
+    h.state.player.aquariumFishStacks = p.aquariumFishStacks;
+    h.state.player.aquariumCreature = p.aquariumCreature;
     h.state.player.team = p.team;
     h.state.player.resonanceGauge = Math.round(p.resonanceGauge);
     const resZone = this.sim.getActiveResonanceForTeam(p.team);

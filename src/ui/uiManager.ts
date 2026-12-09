@@ -1,6 +1,9 @@
 import {
+  AquariumCreatureKind,
   CharacterId,
+  ClickDesktopAppKind,
   ClickMenuOption,
+  ClickTaskOption,
   ConstBuildOption,
   CpuBehavior,
   CpuDifficulty,
@@ -41,6 +44,10 @@ export interface UICallbacks {
   onReturnToTitle: () => void;
   onSwitchWeaponSlot: (slot: number) => void;
   onSelectClickMenu: (choice: ClickMenuOption) => void;
+  onSelectClickTask: (choice: ClickTaskOption) => void;
+  onSelectClickClipboard: (slot: number) => void;
+  onLaunchClickApp: (app: ClickDesktopAppKind) => void;
+  onSelectAquariumCreature: (creature: AquariumCreatureKind) => void;
   onSelectConstBuild: (choice: ConstBuildOption) => void;
   onSpawnSandboxCpu: (behavior: CpuBehavior, charChoice: CharacterId | 'random') => void;
   onRemoveSandboxCpu: (id: string) => void;
@@ -124,6 +131,11 @@ export class UIManager {
   private hudQName!: HTMLElement;
   private hudEName!: HTMLElement;
   private hudRName!: HTMLElement;
+  private hudClickMenuListEl!: HTMLElement;
+  private hudClickTaskEl!: HTMLElement;
+  private hudClickTaskTimer!: HTMLElement;
+  private lastClickMenuCtx = '';
+  private lastClickStripSig = '';
 
   // Sandbox HUD control panel refs
   private hudSandboxPanel!: HTMLElement;
@@ -431,6 +443,11 @@ export class UIManager {
         this.hudPassiveBadge.classList.add('active');
         this.hudPassiveBadge.style.borderColor = '#ef4444';
         this.hudPassiveBadge.style.color = '#fecaca';
+      } else if (p.cattiaBondGauge >= 100) {
+        this.hudPassiveBadge.textContent = '★ 猫との絆 MAX！ (次3連撃目でルナ連携)';
+        this.hudPassiveBadge.classList.add('active');
+        this.hudPassiveBadge.style.borderColor = '#fef08a';
+        this.hudPassiveBadge.style.color = '#fef08a';
       } else if (p.cattiaInSecondCat) {
         this.hudPassiveBadge.textContent = '🐾 第二の飼いねこ 領域内 (+20%速度)';
         this.hudPassiveBadge.classList.add('active');
@@ -447,7 +464,7 @@ export class UIManager {
         this.hudPassiveBadge.style.borderColor = '#93c5fd';
         this.hudPassiveBadge.style.color = '#bae6fd';
       } else {
-        this.hudPassiveBadge.textContent = 'P: ねこはきまぐれ';
+        this.hudPassiveBadge.textContent = `P: 猫との絆 ${Math.round(p.cattiaBondGauge)}%`;
         this.hudPassiveBadge.classList.remove('active');
         this.hudPassiveBadge.style.borderColor = 'rgba(147,197,253,0.45)';
         this.hudPassiveBadge.style.color = '#bae6fd';
@@ -697,8 +714,102 @@ export class UIManager {
           <div style="height:100%;width:${pct}%;background:${isMidnight ? 'linear-gradient(90deg,#facc15,#fef9c3)' : 'linear-gradient(90deg,#14532d,#eab308)'}"></div>
         </div>
       `;
+    } else if (p.characterId === 'cattia') {
+      this.hudCreativeStripEl.style.display = 'flex';
+      const bondPct = Math.max(0, Math.min(100, Math.round(p.cattiaBondGauge)));
+      const bondReady = bondPct >= 100;
+      const feintRecast = sim.canRecastCattiaFeint(p);
+      const nextStepLabel =
+        p.cattiaComboStep % 3 === 2
+          ? bondReady
+            ? '★3連撃目: ルナ連携発動!'
+            : '次: 3連撃目!'
+          : feintRecast
+            ? `[Q] 幻影へ飛びつく (${p.cattiaFeintRecastTimer.toFixed(1)}s)`
+            : '3連撃・回避・スキルで上昇';
+      this.hudCreativeStripEl.style.borderColor = bondReady
+        ? 'rgba(254, 240, 138, 0.95)'
+        : feintRecast
+          ? 'rgba(147, 197, 253, 0.92)'
+          : 'rgba(147, 197, 253, 0.55)';
+      this.hudCreativeStripEl.innerHTML = `
+        <div class="creative-strip-row">
+          <span style="color:${bondReady ? '#fef08a' : '#bae6fd'}">🐾 猫との絆 (ルナ): ${bondPct}% ${bondReady ? '★MAX!' : ''}</span>
+          <span style="color:${bondReady ? '#fde047' : feintRecast ? '#fef3c7' : '#93c5fd'}">${nextStepLabel}</span>
+        </div>
+        <div class="prog-bal-track">
+          <div style="height:100%;width:${bondPct}%;background:${bondReady ? 'linear-gradient(90deg,#93c5fd,#fef08a,#ffffff)' : 'linear-gradient(90deg,#38bdf8,#93c5fd,#fef3c7)'};transition:width 0.1s"></div>
+        </div>
+      `;
+    } else if (p.characterId === 'click') {
+      this.hudCreativeStripEl.style.display = 'flex';
+      const maxSlots = p.imaginationReleased ? 5 : 3;
+      const sig = `${maxSlots}|${p.clickActiveSlot}|${p.imaginationReleased ? 1 : 0}|${p.clickClipboard.map((c) => c.id).join(',')}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = p.imaginationReleased ? 'rgba(163, 230, 53, 0.85)' : 'rgba(34, 211, 238, 0.65)';
+        const slotsHtml = Array.from({ length: maxSlots }, (_, idx) => {
+          const item = p.clickClipboard[idx];
+          const activeCls = idx === p.clickActiveSlot ? ' active' : '';
+          if (item) {
+            return `<button type="button" class="click-clip-slot${activeCls}" data-clip-slot="${idx}"><span>${item.icon} ${item.name}</span><small>[${idx + 1}]</small></button>`;
+          }
+          return `<button type="button" class="click-clip-slot empty${activeCls}" data-clip-slot="${idx}"><span>EMPTY</span><small>[${idx + 1}]</small></button>`;
+        }).join('');
+        const taskbarHtml = p.imaginationReleased
+          ? `<div class="click-taskbar-row">
+              <button type="button" class="click-app-btn" data-click-app="firewall">🛡 FIREWALL</button>
+              <button type="button" class="click-app-btn" data-click-app="error">⚠ ERROR</button>
+              <button type="button" class="click-app-btn" data-click-app="terminal">⌨ TERM</button>
+              <button type="button" class="click-app-btn" data-click-app="recovery">🔋 RECOV</button>
+              <button type="button" class="click-app-btn" data-click-app="portal">🌀 PORTAL</button>
+              <button type="button" class="click-app-btn" data-click-app="recycle">🗑 RECYCLE</button>
+            </div>`
+          : '';
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#22d3ee">📋 CLIPBOARD (${p.clickClipboard.length}/${maxSlots})</span>
+            <span style="color:#a3e635">${p.imaginationReleased ? 'DESKTOP WORLD 2.0' : '[E] Ctrl+V PASTE'}</span>
+          </div>
+          <div class="click-clip-row">${slotsHtml}</div>
+          ${taskbarHtml}
+        `;
+      }
+    } else if (p.characterId === 'aquarium') {
+      this.hudCreativeStripEl.style.display = 'flex';
+      const maxFish = p.imaginationReleased ? 8 : 5;
+      const curFish = Math.max(0, Math.min(maxFish, p.aquariumFishStacks));
+      const sig = `aqua|${maxFish}|${curFish}|${p.aquariumCreature}|${p.imaginationReleased ? 1 : 0}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = p.imaginationReleased ? 'rgba(56, 189, 248, 0.95)' : 'rgba(56, 189, 248, 0.65)';
+        const fishDots = Array.from({ length: maxFish }, (_, idx) =>
+          idx < curFish
+            ? '<span style="color:#fb923c;font-size:13px">🐠</span>'
+            : '<span style="color:#475569;font-size:11px">○</span>'
+        ).join(' ');
+        const creatureHtml = p.imaginationReleased
+          ? `<div class="click-taskbar-row">
+              <button type="button" class="click-app-btn${p.aquariumCreature === 'goldfish' ? ' active' : ''}" data-aqua-creature="goldfish">🐠金魚(1)</button>
+              <button type="button" class="click-app-btn${p.aquariumCreature === 'jellyfish' ? ' active' : ''}" data-aqua-creature="jellyfish">🪼クラゲ(2)</button>
+              <button type="button" class="click-app-btn${p.aquariumCreature === 'octopus' ? ' active' : ''}" data-aqua-creature="octopus">🐙タコ(3)</button>
+              <button type="button" class="click-app-btn${p.aquariumCreature === 'shark' ? ' active' : ''}" data-aqua-creature="shark">🦈サメ(4)</button>
+              <button type="button" class="click-app-btn${p.aquariumCreature === 'dolphin' ? ' active' : ''}" data-aqua-creature="dolphin">🐬イルカ(2)</button>
+              <button type="button" class="click-app-btn${p.aquariumCreature === 'ray' ? ' active' : ''}" data-aqua-creature="ray">🐡エイ(3)</button>
+            </div>`
+          : '';
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#38bdf8">🫧 小さな水族館 (${curFish}/${maxFish})</span>
+            <span style="color:#fb923c">${p.imaginationReleased ? '✦ 空中水族館 [1-6]生物選択' : '[Q] 魚群発射'}</span>
+          </div>
+          <div class="creative-strip-row" style="justify-content:center;gap:4px;letter-spacing:2px">${fishDots}</div>
+          ${creatureHtml}
+        `;
+      }
     } else {
       this.hudCreativeStripEl.style.display = 'none';
+      this.lastClickStripSig = '';
     }
 
     // Special Resonance Gauge & Live Status Strip (supports all Special Resonances!)
@@ -746,12 +857,50 @@ export class UIManager {
       this.hudResonanceStripEl.style.display = 'none';
     }
 
-    // CLICK non-pausing Right-Click Context Menu overlay
+    // CLICK non-pausing Right-Click Context Menu overlay (enemy / self / terrain context-sensitive!)
     if (p.characterId === 'click' && p.clickMenuTimer > 0 && p.alive) {
       this.hudClickMenuEl.style.display = 'block';
-      this.hudClickMenuTimer.textContent = `${p.clickMenuTimer.toFixed(1)}s`;
+      this.hudClickMenuTimer.textContent = `${p.clickMenuContext.toUpperCase()} ${p.clickMenuTimer.toFixed(1)}s`;
+      if (this.lastClickMenuCtx !== p.clickMenuContext) {
+        this.lastClickMenuCtx = p.clickMenuContext;
+        const opts: Array<{ choice: ClickMenuOption; label: string; key: string }> =
+          p.clickMenuContext === 'enemy'
+            ? [
+                { choice: 'drag', label: 'DRAG（最大4m移動・壁+8）', key: '[1]' },
+                { choice: 'copy_enemy', label: 'COPY（通常攻撃60%保存）', key: '[2]' },
+                { choice: 'cut', label: 'CUT（20ダメ＋選択解除）', key: '[3]' },
+              ]
+            : p.clickMenuContext === 'terrain'
+              ? [
+                  { choice: 'copy_terrain', label: 'COPY（障害物コピー）', key: '[1]' },
+                  { choice: 'move_terrain', label: 'MOVE（障害物再配置）', key: '[2]' },
+                  { choice: 'paste_terrain', label: 'PASTE（Ctrl+V実行）', key: '[3]' },
+                ]
+              : [
+                  { choice: 'undo', label: 'UNDO（2秒前位置へ戻る）', key: '[1]' },
+                  { choice: 'protect', label: 'PROTECT（20%盾・4秒）', key: '[2]' },
+                  { choice: 'refresh', label: 'REFRESH（空想+15・S2-2s）', key: '[3]' },
+                ];
+        this.hudClickMenuListEl.innerHTML =
+          opts
+            .map(
+              (o) =>
+                `<button type="button" class="click-menu-btn" data-choice="${o.choice}"><span>${o.label}</span><small>${o.key}</small></button>`
+            )
+            .join('') +
+          `<button type="button" class="click-menu-btn click-menu-cancel" data-choice="cancel"><span>キャンセル（CT未消費）</span><small>[X]</small></button>`;
+      }
     } else {
       this.hudClickMenuEl.style.display = 'none';
+      this.lastClickMenuCtx = '';
+    }
+
+    // CLICK non-pausing TASK MANAGER Ultimate overlay (PC [1]-[4]/[X] & iPad tap!)
+    if (p.characterId === 'click' && p.clickTaskTimer > 0 && p.alive) {
+      this.hudClickTaskEl.style.display = 'block';
+      this.hudClickTaskTimer.textContent = `${p.clickTaskTimer.toFixed(1)}s`;
+    } else {
+      this.hudClickTaskEl.style.display = 'none';
     }
 
     // CONSTRUCTION non-pausing Build Selector Menu overlay (PC [1][2][3] & iPad tap!)
@@ -833,7 +982,9 @@ export class UIManager {
                       ? '✦ MY LANE'
                       : p.characterId === 'chronos'
                         ? '✦ 時の支配'
-                        : '✦ 空想解放';
+                        : p.characterId === 'aquarium'
+                          ? '✦ 空中水族館'
+                          : '✦ 空想解放';
       const relActive = p.imaginationReleased;
       const relLocked = unknownSep || editorNoGlasses;
       const minRelCost = p.characterId === 'bowler' || p.characterId === 'chronos' ? 15 : 30;
@@ -863,6 +1014,7 @@ export class UIManager {
 
     const qChip = this.hudCdQ.parentElement!;
     const qLocked = unknownSep || editorNoGlasses;
+    const qFeintRecast = sim.canRecastCattiaFeint(p);
     const qActive = sim.isSkill1Active(p) || p.skill1PendingCd;
     const qCost = getEffectiveImagCost(p, wDef.combat.skill1Imagination);
     const qReady = sim.canUseSkill1(p);
@@ -870,11 +1022,13 @@ export class UIManager {
       ? 'メガネ紛失'
       : unknownSep
         ? '🔒 ロック'
-        : qActive
-          ? 'ACTIVE'
-          : p.skill1Cooldown > 0
-            ? `${p.skill1Cooldown.toFixed(1)}s`
-            : `空想${qCost}`;
+        : qFeintRecast
+          ? `飛びつく ${p.cattiaFeintRecastTimer.toFixed(1)}s`
+          : qActive
+            ? 'ACTIVE'
+            : p.skill1Cooldown > 0
+              ? `${p.skill1Cooldown.toFixed(1)}s`
+              : `空想${qCost}`;
     qChip.classList.toggle('locked', qLocked);
     qChip.classList.toggle('skill-active', qActive);
     qChip.classList.toggle('on-cd', !qActive && !qReady);
@@ -1116,11 +1270,18 @@ export class UIManager {
         <div id="hud-hyper-badge" class="hud-hyper-badge" style="display:none">⏩ ×1024</div>
 
         <div id="hud-click-menu" class="hud-click-menu" style="display:none">
-          <div class="click-menu-head"><span>RIGHT-CLICK MENU</span><span id="hud-click-menu-timer">2.0s</span></div>
+          <div class="click-menu-head"><span>RIGHT-CLICK MENU</span><span id="hud-click-menu-timer">3.0s</span></div>
+          <div id="hud-click-menu-list" class="click-menu-list"></div>
+        </div>
+
+        <div id="hud-click-task" class="hud-click-menu hud-click-task" style="display:none">
+          <div class="click-menu-head"><span>⚙ TASK MANAGER — タスク終了</span><span id="hud-click-task-timer">3.0s</span></div>
           <div class="click-menu-list">
-            <button type="button" class="click-menu-btn" data-choice="move"><span>MOVE（瞬間移動）</span><small>[1]</small></button>
-            <button type="button" class="click-menu-btn" data-choice="protect"><span>PROTECT（シールド）</span><small>[2]</small></button>
-            <button type="button" class="click-menu-btn" data-choice="attack"><span>ATTACK（周囲攻撃）</span><small>[3]</small></button>
+            <button type="button" class="click-menu-btn click-task-btn" data-task="attack"><span>ATTACK.exe（通常攻撃2秒封印）</span><small>[1]</small></button>
+            <button type="button" class="click-menu-btn click-task-btn" data-task="skill"><span>SKILL.exe（スキル2秒封印）</span><small>[2]</small></button>
+            <button type="button" class="click-menu-btn click-task-btn" data-task="dash"><span>DASH.exe（回避2秒封印）</span><small>[3]</small></button>
+            <button type="button" class="click-menu-btn click-task-btn" data-task="summon"><span>SUMMON.exe（通常召喚最大2体消去）</span><small>[4]</small></button>
+            <button type="button" class="click-menu-btn click-menu-cancel click-task-btn" data-task="cancel"><span>キャンセル（ゲージ未消費）</span><small>[X]</small></button>
           </div>
         </div>
 
@@ -1324,6 +1485,9 @@ export class UIManager {
     this.hudHyperBadgeEl = this.root.querySelector('#hud-hyper-badge')!;
     this.hudClickMenuEl = this.root.querySelector('#hud-click-menu')!;
     this.hudClickMenuTimer = this.root.querySelector('#hud-click-menu-timer')!;
+    this.hudClickMenuListEl = this.root.querySelector('#hud-click-menu-list')!;
+    this.hudClickTaskEl = this.root.querySelector('#hud-click-task')!;
+    this.hudClickTaskTimer = this.root.querySelector('#hud-click-task-timer')!;
     this.hudCreativeStripEl = this.root.querySelector('#hud-creative-strip')!;
     this.hudConstMenuEl = this.root.querySelector('#hud-const-menu')!;
     this.hudConstMenuTimer = this.root.querySelector('#hud-const-menu-timer')!;
@@ -1408,14 +1572,48 @@ export class UIManager {
       this.cb.onUpdateSandboxSettings({ autoRespawnCpu: this.sbAutoRespawnInput.checked });
     });
 
-    // CLICK right-click context menu buttons (works with mouse click & touch tap without pausing!)
-    this.root.querySelectorAll<HTMLButtonElement>('#hud-click-menu .click-menu-btn').forEach((btn) => {
+    // CLICK right-click context menu buttons (delegated, works with PC click & iPad touch tap without pausing!)
+    this.hudClickMenuListEl.addEventListener('pointerdown', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('.click-menu-btn');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const choice = btn.dataset.choice as ClickMenuOption;
+      if (choice) this.cb.onSelectClickMenu(choice);
+    });
+    // CLICK TASK MANAGER Ultimate buttons (PC click & iPad touch tap without pausing!)
+    this.root.querySelectorAll<HTMLButtonElement>('#hud-click-task .click-task-btn').forEach((btn) => {
       btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const choice = btn.dataset.choice as ClickMenuOption;
-        if (choice) this.cb.onSelectClickMenu(choice);
+        const task = btn.dataset.task as ClickTaskOption;
+        if (task) this.cb.onSelectClickTask(task);
       });
+    });
+    // CLICK Clipboard slot switcher & DESKTOP WORLD 2.0 Taskbar App buttons (delegated inside hudCreativeStripEl)
+    this.hudCreativeStripEl.addEventListener('pointerdown', (e) => {
+      const clipBtn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('.click-clip-slot');
+      if (clipBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const slot = Number(clipBtn.dataset.clipSlot);
+        if (!Number.isNaN(slot)) this.cb.onSelectClickClipboard(slot);
+        return;
+      }
+      const appBtn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('.click-app-btn');
+      if (appBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const app = appBtn.dataset.clickApp as ClickDesktopAppKind | undefined;
+        if (app) {
+          this.cb.onLaunchClickApp(app);
+          return;
+        }
+        const creature = appBtn.dataset.aquaCreature as AquariumCreatureKind | undefined;
+        if (creature) {
+          this.cb.onSelectAquariumCreature(creature);
+        }
+      }
     });
     // CONSTRUCTION build menu buttons (PC click & iPad touch tap without pausing!)
     this.root.querySelectorAll<HTMLButtonElement>('#hud-const-menu .const-menu-btn').forEach((btn) => {

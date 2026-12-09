@@ -3,6 +3,6 @@ services:
     name: phantom-vessel
     runtime: node
     plan: free
-    buildCommand: npm run verify
-    startCommand: node pv-host.cjs
+    buildCommand: npm run prepare:host
+    startCommand: npm start
     healthCheckPath: /healthz

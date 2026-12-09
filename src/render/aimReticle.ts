@@ -509,35 +509,37 @@ export class PredictiveAimReticle {
       }
 
       case 'mouse': {
-        // CLICK: impact circle (normal/charge), drag target->destination arrow (S1), context menu self circle (S2), giant drag rectangle (Ult)
-        if (action === 'normal' || action === 'charge') {
-          const dist = action === 'charge' ? 7.2 : 6.5;
-          const tx = this.clampArena(p.x + dirX * dist);
-          const tz = this.clampArena(p.z + dirZ * dist);
-          this.showCircle(tx, tz, action === 'charge' ? 2.35 : 1.75, colorHex, opacity, elapsed, false);
+        // CLICK: 8.5m LEFT CLICK circle (normal), 6x6 SELECT AREA rect (charge), RIGHT CLICK context preview (S1), Ctrl+V PASTE preview (S2), TASK MANAGER AoE (Ult)
+        if (action === 'normal') {
+          const tx = this.clampArena(p.x + dirX * 8.5);
+          const tz = this.clampArena(p.z + dirZ * 8.5);
+          this.showCircle(tx, tz, 1.65, colorHex, opacity, elapsed, false);
+        } else if (action === 'charge') {
+          const cx = this.clampArena(p.x + dirX * 5.2);
+          const cz = this.clampArena(p.z + dirZ * 5.2);
+          this.showRect(cx, cz, aimYaw, 6.0, 6.0, 0x22d3ee, opacity);
         } else if (action === 'skill1') {
           const target = sim.findDragTarget(p, dirX, dirZ);
           if (target) {
-            const dx = p.x - target.x;
-            const dz = p.z - target.z;
-            const dist = Math.hypot(dx, dz) || 1;
-            const pullDist = Math.min(3.0, Math.max(0.6, dist - 1.6));
-            const destX = this.clampArena(target.x + (dx / dist) * pullDist);
-            const destZ = this.clampArena(target.z + (dz / dist) * pullDist);
-            this.showCircle(destX, destZ, 1.35, 0xa3e635, opacity, elapsed, false);
-            this.showLane(0, sim, p, (target.x - p.x) / dist, (target.z - p.z) / dist, dist, 0.85, 0.3, true, true, 0x22d3ee, opacity * 0.85, elapsed);
+            this.showCircle(target.x, target.z, 1.55, 0x22d3ee, opacity, elapsed, false);
           } else {
-            const tx = this.clampArena(p.x + dirX * 6.5);
-            const tz = this.clampArena(p.z + dirZ * 6.5);
-            this.showCircle(tx, tz, 2.2, 0x22d3ee, opacity * 0.8, elapsed, false);
+            const tx = this.clampArena(p.x + dirX * 5.5);
+            const tz = this.clampArena(p.z + dirZ * 5.5);
+            this.showCircle(tx, tz, 2.2, 0xa3e635, opacity * 0.85, elapsed, false);
           }
         } else if (action === 'skill2') {
-          this.showCircle(p.x, p.z, 4.5, 0xa3e635, opacity * 0.85, elapsed, false);
+          const activeItem = p.clickClipboard[p.clickActiveSlot];
+          if (activeItem && (activeItem.kind === 'obstacle' || activeItem.kind === 'window')) {
+            const wx = this.clampArena(p.x + dirX * 4.8);
+            const wz = this.clampArena(p.z + dirZ * 4.8);
+            this.showRect(wx, wz, aimYaw, activeItem.width ?? 3.6, activeItem.depth ?? 0.9, activeItem.color, opacity);
+          } else {
+            this.showLane(0, sim, p, dirX, dirZ, 16.0, 1.35, 0.5, false, false, activeItem ? activeItem.color : 0x22d3ee, opacity, elapsed);
+          }
         } else {
-          const cx = this.clampArena(p.x + dirX * 5.2);
-          const cz = this.clampArena(p.z + dirZ * 5.2);
-          this.showRect(cx, cz, aimYaw, 9.0, 7.0, 0x22d3ee, opacity);
-          this.showLane(0, sim, p, dirX, dirZ, 9.5, 1.4, 0.5, true, true, 0xa3e635, opacity * 0.75, elapsed);
+          const cx = this.clampArena(p.x + dirX * 5.5);
+          const cz = this.clampArena(p.z + dirZ * 5.5);
+          this.showCircle(cx, cz, 6.5, 0x22d3ee, opacity * 0.9, elapsed, false);
         }
         break;
       }
@@ -588,17 +590,29 @@ export class PredictiveAimReticle {
       }
 
       case 'catheadband': {
-        // CATTIA: close-range fan (normal/charge), 8m straight line (S1 TAIL FEINT), 3.5m circle (S2 PURR TIME), summon zone + dash lane (Ult NINE LIVES)
+        // CATTIA: close-range fan (normal/charge), 12m straight line or phantom leap marker (S1 TAIL FEINT), 3.5m circle (S2 PURR TIME), summon zone + dash lane (Ult NINE LIVES)
         if (action === 'normal' || action === 'charge') {
           const bonus = p.cattiaInSecondCat ? 0.5 : 0;
-          const range = (action === 'charge' ? 4.3 : 3.4) + bonus;
-          const arc = action === 'charge' ? 2.2 : 1.75;
-          this.showArc(p.x, p.z, aimYaw, range, arc, colorHex, opacity);
+          const bondBonus = action === 'normal' && p.cattiaComboStep % 3 === 2 && p.cattiaBondGauge >= 100 ? 0.8 : 0;
+          const range = (action === 'charge' ? 4.3 : 3.4) + bonus + bondBonus;
+          const arc = action === 'charge' ? 2.2 : bondBonus > 0 ? 2.25 : 1.75;
+          this.showArc(p.x, p.z, aimYaw, range, arc, bondBonus > 0 ? 0xfef08a : colorHex, opacity);
           if (action === 'charge') {
             this.showLane(0, sim, p, dirX, dirZ, 9.5, 1.35, 0.55, false, false, 0x93c5fd, opacity * 0.85, elapsed);
           }
         } else if (action === 'skill1') {
-          this.showLane(0, sim, p, dirX, dirZ, 8.0, 1.4, 0.65, false, false, 0x93c5fd, opacity, elapsed);
+          const feintProj = sim.getCattiaFeintProjectile(p);
+          if (feintProj) {
+            this.showCircle(feintProj.x, feintProj.z, 1.55, 0xfef3c7, opacity, elapsed, false);
+            const dx = feintProj.x - p.x;
+            const dz = feintProj.z - p.z;
+            const d = Math.hypot(dx, dz);
+            if (d > 0.35) {
+              this.showLane(0, sim, p, dx / d, dz / d, d, 0.9, 0.25, true, true, 0x93c5fd, opacity * 0.82, elapsed);
+            }
+          } else {
+            this.showLane(0, sim, p, dirX, dirZ, 12.0, 1.4, 0.65, false, false, 0x93c5fd, opacity, elapsed);
+          }
         } else if (action === 'skill2') {
           this.showCircle(p.x, p.z, 3.5, 0xfef3c7, opacity, elapsed, false);
         } else {
@@ -776,6 +790,33 @@ export class PredictiveAimReticle {
           const cx = this.clampArena(p.x + dirX * 4.5);
           const cz = this.clampArena(p.z + dirZ * 4.5);
           this.showCircle(cx, cz, 6.0, 0xeab308, opacity * 0.9, elapsed, true);
+        }
+        break;
+      }
+
+      case 'fishbowl': {
+        // AQUARIUM: Aqua Shot lane (normal), Aqua Burst AoE sphere (charge), Fish School / Creature (S1), 12x3 Water Stream (S2), 25x5 Ocean Giant Whale (Ult)
+        if (action === 'normal') {
+          this.showLane(0, sim, p, dirX, dirZ, 11.0, 0.95, 0.4, false, false, colorHex, opacity, elapsed);
+        } else if (action === 'charge') {
+          this.showLane(0, sim, p, dirX, dirZ, 10.5, 1.25, 0.58, false, false, 0x7dd3fc, opacity * 0.85, elapsed);
+          const bx = this.clampArena(p.x + dirX * 8.5);
+          const bz = this.clampArena(p.z + dirZ * 8.5);
+          this.showCircle(bx, bz, 2.2, 0x38bdf8, opacity, elapsed, false);
+        } else if (action === 'skill1') {
+          if (p.imaginationReleased && (p.aquariumCreature === 'jellyfish' || p.aquariumCreature === 'octopus')) {
+            const tx = this.clampArena(p.x + dirX * 6.5);
+            const tz = this.clampArena(p.z + dirZ * 6.5);
+            this.showCircle(tx, tz, p.aquariumCreature === 'octopus' ? 4.5 : 3.5, 0xfb923c, opacity, elapsed, false);
+          } else {
+            this.showLane(0, sim, p, dirX, dirZ, 12.0, 2.2, 0.65, false, false, 0xfb923c, opacity, elapsed);
+          }
+        } else if (action === 'skill2') {
+          const sx = this.clampArena(p.x + dirX * 6.0);
+          const sz = this.clampArena(p.z + dirZ * 6.0);
+          this.showRect(sx, sz, aimYaw, 3.0, 12.0, 0x38bdf8, opacity);
+        } else {
+          this.showLane(0, sim, p, dirX, dirZ, 25.0, 5.0, 2.5, true, true, 0x38bdf8, opacity, elapsed);
         }
         break;
       }

@@ -1347,6 +1347,13 @@ body.touch-ui-active .weapon-slot-btn {
   box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
   opacity: 0.95;
 }
+.tc-btn.recast-ready {
+  border-color: #fef08a;
+  background: rgba(56, 189, 248, 0.78);
+  box-shadow: 0 0 18px rgba(254, 240, 138, 0.85), inset 0 0 10px rgba(254, 240, 138, 0.45);
+  color: #ffffff;
+  opacity: 1;
+}
 
 /* ---- CREATIVE WORLD UPDATE: Rhythm Bar, Frame Gauge & Construction Build Menu ---- */
 .hud-creative-strip {
@@ -1742,10 +1749,80 @@ body.touch-ui-active .weapon-slot-btn {
 }
 
 
-#pv-online[hidden],#pv-online [hidden]{display:none!important}
-#pv-online{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:#060b18dc;pointer-events:auto;padding:18px;touch-action:manipulation;font-family:system-ui,sans-serif;color:#f3f7ff}
-.pv-room{width:min(460px,100%);max-height:88dvh;overflow:auto;padding:24px;box-sizing:border-box;background:#131e30;border:1px solid #456784;border-radius:18px;box-shadow:0 12px 60px #0009;touch-action:pan-y}
-.pv-room h2{margin:0 0 12px;color:#9ae4ff;letter-spacing:.12em}.pv-room h3{margin:12px 0}.pv-room p{font-size:14px;line-height:1.5;color:#c2d6e9}.pv-room button{width:100%;min-height:44px;margin:5px 0;padding:10px 12px;color:white;background:#233e57;border:1px solid #4d7d9a;border-radius:9px;font-size:15px;cursor:pointer;touch-action:manipulation}.pv-room button.selected,#pv-start:not(:disabled){background:#146b71;border-color:#83f6d3}.pv-room button:disabled{opacity:.45;cursor:default}.pv-options,.pv-code{display:flex;gap:8px;align-items:center}.pv-code input{width:60%;min-width:0;min-height:44px;padding:8px;background:#0c1421;border:1px solid #52728c;color:white;border-radius:8px;font-size:16px;touch-action:auto}.pv-code button{flex:1}.pv-room ul{padding-left:20px;max-height:180px;overflow:auto}.pv-room li{margin:6px 0}.pv-room #pv-close{background:#1b2637}.pv-room #pv-status{min-height:24px}
+/* ---- CLICK REWORK: Clipboard Slots, Desktop World 2.0 Taskbar & Task Manager ---- */
+.click-clip-row {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  pointer-events: auto;
+}
+.click-clip-slot {
+  flex: 1 1 0;
+  min-width: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 6px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  border-radius: 6px;
+  color: #e0f2fe;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.click-clip-slot.empty {
+  opacity: 0.6;
+  color: #94a3b8;
+  border-style: dashed;
+}
+.click-clip-slot.active {
+  border-color: #a3e635;
+  background: rgba(34, 211, 238, 0.24);
+  box-shadow: 0 0 10px rgba(163, 230, 53, 0.35);
+  color: #fef08a;
+  opacity: 1;
+}
+.click-clip-slot small {
+  color: #a3e635;
+  font-size: 9px;
+}
+.click-taskbar-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 2px;
+  pointer-events: auto;
+}
+.click-app-btn {
+  padding: 4px 5px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(163, 230, 53, 0.65);
+  border-radius: 5px;
+  color: #d9f99d;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+.click-app-btn:hover,
+.click-app-btn:active {
+  background: rgba(34, 211, 238, 0.35);
+  border-color: #22d3ee;
+  color: #ffffff;
+  transform: scale(0.97);
+}
+.hud-click-task {
+  border-color: rgba(163, 230, 53, 0.85);
+}
+.click-menu-cancel {
+  opacity: 0.8;
+  border-color: rgba(148, 163, 184, 0.45);
+}
 
-#pv-net-hud{position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:35;background:#101827c9;color:#d0e6ff;font:11px monospace;padding:3px 6px;border-radius:4px;pointer-events:none}#pv-net-hud[hidden]{display:none}
-
+#pv-online-panel{position:fixed;inset:0;z-index:9000;background:#06101bea;display:grid;place-items:center;touch-action:manipulation}#pv-online-panel[hidden],#pv-online-panel [hidden],#pv-net-hud[hidden]{display:none!important}.pv-online-card{width:min(90vw,460px);max-height:88dvh;overflow:auto;padding:20px;background:#122336;border:1px solid #22d3ee;border-radius:14px;color:#e2f8ff;display:grid;gap:10px}.pv-online-card button,.pv-online-card input{font:inherit;border:1px solid #47a9c7;border-radius:8px;padding:10px;color:#e2f8ff;background:#18354a;touch-action:manipulation}.pv-online-card button:disabled{opacity:.4}.pv-online-card #pv-join,.pv-online-card #pv-lobby{display:grid;gap:10px}.pv-online-card label{display:flex;gap:8px;align-items:center}#pv-net-hud{position:fixed;top:max(5px,env(safe-area-inset-top));right:8px;z-index:8000;padding:5px 8px;border-radius:7px;background:#06101bd9;color:#a5f3fc;font:12px monospace;pointer-events:none}

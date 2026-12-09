@@ -1,4 +1,5 @@
 import http from 'node:http';
+import online from '../server/online.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,10 +32,12 @@ const MIME_TYPES = {
 };
 
 const server = http.createServer((req, res) => {
+  if (req.url === '/healthz') { res.writeHead(200); res.end('ok'); return; }
   const reqPath = (req.url || '/').split('?')[0];
-  let filePath = path.join(distDir, reqPath === '/' ? 'index.html' : decodeURIComponent(reqPath));
+  let filePath;
+  try { filePath = path.join(distDir, reqPath === '/' ? 'index.html' : decodeURIComponent(reqPath)); } catch { res.writeHead(400); res.end('Bad request'); return; }
 
-  if (!filePath.startsWith(distDir)) {
+  if (!filePath.startsWith(distDir + path.sep)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;
@@ -49,6 +52,7 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(filePath).pipe(res);
 });
 
+online.attach(server);
 server.listen(port, '0.0.0.0', () => {
   console.log(`PHANTOM VESSEL preview running at http://localhost:${port}`);
 });

@@ -2,9 +2,14 @@ import EventEmitter from 'eventemitter3';
 import {
   AimActionKind,
   AnimFrameTier,
+  AquariumCreatureKind,
   AutoAimTarget,
   CharacterId,
+  ClickClipboardItem,
+  ClickDesktopAppKind,
+  ClickMenuContext,
   ClickMenuOption,
+  ClickTaskOption,
   ConstBuildOption,
   CpuBehavior,
   CutInEvent,
@@ -132,12 +137,12 @@ export const COMMON_FATIGUE_MULT = [1.0, 1.0, 0.9, 0.8, 0.7] as const;
 export const COMMON_FATIGUE_RECOVERY_DELAY = 2.0;
 export const COMMON_FATIGUE_RECOVERY_RATE = 1.25;
 
-// Ranged normal attack adjustments
-export const RANGED_NORMAL_DMG_MULT = 0.85;
-export const RANGED_NORMAL_SPEED_MULT = 0.9;
-export const RANGED_NORMAL_RANGE_MULT = 0.9;
-export const RANGED_ATTACK_SLOW_MULT = 0.7;
-export const RANGED_POST_ATTACK_SLOW_SEC = 0.3;
+// Ranged normal attack adjustments (rebalanced so ranged and melee are both strong)
+export const RANGED_NORMAL_DMG_MULT = 1.0;
+export const RANGED_NORMAL_SPEED_MULT = 1.0;
+export const RANGED_NORMAL_RANGE_MULT = 1.0;
+export const RANGED_ATTACK_SLOW_MULT = 0.85;
+export const RANGED_POST_ATTACK_SLOW_SEC = 0.15;
 
 // Melee archetype buffs & Imagination Deflect (空想弾き)
 export const MELEE_HP_MULT = 1.15;
@@ -209,7 +214,8 @@ export function isRangedNormalAttack(f: FighterState): boolean {
     f.characterId === 'click' ||
     f.characterId === 'programmer' ||
     f.characterId === 'musician' ||
-    f.characterId === 'bowler'
+    f.characterId === 'bowler' ||
+    f.characterId === 'aquarium'
   );
 }
 
@@ -234,6 +240,7 @@ export function getFighterCombatArchetype(f: FighterState): CombatArchetype {
     case 'click':
     case 'musician':
     case 'bowler':
+    case 'aquarium':
       return 'mid_range';
     case 'rail':
     case 'mirror':
@@ -248,12 +255,25 @@ export function getCommonFatigueMultiplier(stacks: number): number {
 }
 
 export function getOptimalRangeMultiplier(travelDist: number): number {
-  if (travelDist <= 2.0) return 0.8;
+  if (travelDist <= 2.0) return 0.88;
   if (travelDist >= 4.0) return 1.0;
-  return 0.8 + ((travelDist - 2.0) / 2.0) * 0.2;
+  return 0.88 + ((travelDist - 2.0) / 2.0) * 0.12;
 }
 
 export function computeNormalAttackInterval(f: FighterState, postComboBonus = 0): number {
+  // CLICK Rework: crisp 0.32s LEFT CLICK normal attack interval (supports DOUBLE CLICK within 0.8s)
+  if (f.characterId === 'click') {
+    const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
+    const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+    return Math.max(0.24, (0.32 + postComboBonus) / (optMult * domSlow));
+  }
+  // AQUARIUM: 0.40s mid-range Aqua Shot interval
+  if (f.characterId === 'aquarium') {
+    const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
+    const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+    return Math.max(0.28, (0.40 + postComboBonus) / (optMult * domSlow));
+  }
+
   // BOWLER strict minimum attack interval: 1.2s shared across ranged roll & melee swing (no rapid switch!)
   if (f.characterId === 'bowler') {
     const dominionSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
@@ -753,8 +773,29 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       nullManifestTimer: 0,
       nullManifestKind: 'none',
       clickMenuTimer: 0,
+      clickMenuContext: 'self',
+      clickMenuTargetId: null,
+      clickMenuTargetX: x,
+      clickMenuTargetZ: z,
       clickShieldTimer: 0,
       clickShieldHp: 0,
+      clickClipboard: [],
+      clickActiveSlot: 0,
+      clickDoubleClickHits: {},
+      clickDoubleClickCd: {},
+      clickUndoHistory: [{ t: 0, x, z }],
+      clickUndoSampleTimer: 0,
+      clickTaskTimer: 0,
+      clickTaskCenterX: x,
+      clickTaskCenterZ: z,
+      clickDesktopAppCd: 0,
+      clickSelectedTimer: 0,
+      sealAttackTimer: 0,
+      sealSkillTimer: 0,
+      sealDashTimer: 0,
+      sealImmunityTimer: 0,
+      portalTeleportCd: 0,
+      lastNormalAttack: null,
       progChaos: 50,
       progOptimizeTimer: 0,
       progAllyOptimizeTimer: 0,
@@ -807,6 +848,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       cattiaMood: 'idle',
       cattiaSoulWord: characterId === 'cattia' ? 'まだあそぶ' : '',
       cattiaSoulWordTimer: characterId === 'cattia' ? 3.0 : 0,
+      cattiaFeintRecastTimer: 0,
+      cattiaFeintProjId: null,
+      cattiaBondGauge: 0,
+      cattiaBondDodgeCd: 0,
       animComboStep: 0,
       animComboResetTimer: 0,
       animFrameGauge: 45,
@@ -860,6 +905,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       chronosAfterimageTimer: 0,
       chronosAfterimageX: 0,
       chronosAfterimageZ: 0,
+      aquariumFishStacks: 0,
+      aquariumFishGainCd: 0,
+      aquariumSkyTickTimer: 0,
+      aquariumCreature: 'goldfish',
+      aquariumInSky: false,
       resonanceKind: null,
       resonanceBuffTimer: 0,
       resonanceProcCd: 0,
@@ -1149,8 +1199,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.characterId === 'unknown') {
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'dream_leak'));
     } else if (f.characterId === 'click') {
-      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'desktop_world'));
+      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && (z.kind === 'desktop_world' || z.kind === 'click_error_exe')));
       this.walls = this.walls.filter((w) => !(w.ownerId === f.id && w.isDesktopWindow));
+      if (f.clickClipboard.length > 3) {
+        f.clickClipboard.length = 3;
+      }
+      f.clickActiveSlot = Math.min(f.clickActiveSlot, 2);
     } else if (f.characterId === 'editor') {
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'editor_studio'));
       f.editorInStudio = false;
@@ -1171,6 +1225,14 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     } else if (f.characterId === 'chronos') {
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chronos_time_dominion'));
       f.chronosInTimeDominion = false;
+    } else if (f.characterId === 'aquarium') {
+      // SKY AQUARIUM ends: 25s CT, clean up domain & Release summons, cap fish stacks back to 5
+      f.releaseCooldown = 25.0;
+      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'aquarium_sky'));
+      this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.isReleaseSummon));
+      f.aquariumFishStacks = Math.min(5, f.aquariumFishStacks);
+      f.aquariumInSky = false;
+      f.aquariumSkyTickTimer = 0;
     }
 
     const w = WEAPONS[f.weaponId];
@@ -1332,6 +1394,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     f.deflectCooldown = Math.max(0, f.deflectCooldown - dt);
     f.stunImmunityTimer = Math.max(0, f.stunImmunityTimer - dt);
     f.positionControlImmunityTimer = Math.max(0, f.positionControlImmunityTimer - dt);
+    f.clickSelectedTimer = Math.max(0, f.clickSelectedTimer - dt);
+    f.sealAttackTimer = Math.max(0, f.sealAttackTimer - dt);
+    f.sealSkillTimer = Math.max(0, f.sealSkillTimer - dt);
+    f.sealDashTimer = Math.max(0, f.sealDashTimer - dt);
+    f.sealImmunityTimer = Math.max(0, f.sealImmunityTimer - dt);
+    f.portalTeleportCd = Math.max(0, f.portalTeleportCd - dt);
     if (f.kbDiminishTimer > 0) {
       f.kbDiminishTimer = Math.max(0, f.kbDiminishTimer - dt);
       if (f.kbDiminishTimer <= 0) f.kbRecentHits = 0;
@@ -1417,6 +1485,13 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.cattiaWaveCd = Math.max(0, f.cattiaWaveCd - dt);
       f.cattiaPounceReadyTimer = Math.max(0, f.cattiaPounceReadyTimer - dt);
       f.cattiaPounceCd = Math.max(0, f.cattiaPounceCd - dt);
+      f.cattiaBondDodgeCd = Math.max(0, f.cattiaBondDodgeCd - dt);
+      if (f.cattiaFeintRecastTimer > 0) {
+        f.cattiaFeintRecastTimer = Math.max(0, f.cattiaFeintRecastTimer - dt);
+        if (f.cattiaFeintRecastTimer <= 0) {
+          f.cattiaFeintProjId = null;
+        }
+      }
       f.cattiaSoulWordTimer = Math.max(0, f.cattiaSoulWordTimer - dt);
       if (f.cattiaSoulWordTimer <= 0) f.cattiaSoulWord = '';
 
@@ -1710,24 +1785,84 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
     }
 
-    // CLICK shield & non-pausing right-click context menu countdown
+    // CLICK Rework: shield, undo history, double-click CDs, clipboard slot, Desktop World 2.0 apps, Context Menu (S1) & Task Manager (Ult)
     if (f.characterId === 'click') {
       if (f.clickShieldTimer > 0) {
         f.clickShieldTimer = Math.max(0, f.clickShieldTimer - dt);
         if (f.clickShieldTimer <= 0) f.clickShieldHp = 0;
       }
+      f.clickDesktopAppCd = Math.max(0, f.clickDesktopAppCd - dt);
+      for (const k of Object.keys(f.clickDoubleClickCd)) {
+        f.clickDoubleClickCd[k] -= dt;
+        if (f.clickDoubleClickCd[k] <= 0) delete f.clickDoubleClickCd[k];
+      }
+      // Sample UNDO position history every 0.15s (retains ~2.5s for 2s UNDO)
+      f.clickUndoSampleTimer += dt;
+      if (f.clickUndoSampleTimer >= 0.15) {
+        f.clickUndoSampleTimer = 0;
+        f.clickUndoHistory.push({ t: this.elapsed, x: f.x, z: f.z });
+        while (f.clickUndoHistory.length > 20 && this.elapsed - f.clickUndoHistory[0].t > 2.8) {
+          f.clickUndoHistory.shift();
+        }
+      }
+      // Switch active Clipboard slot (0..2 normally, 0..4 during DESKTOP WORLD 2.0)
+      const maxSlots = f.imaginationReleased ? 5 : 3;
+      if (rawInp.clickClipboardSelect !== undefined && rawInp.clickClipboardSelect >= 0 && rawInp.clickClipboardSelect < maxSlots) {
+        f.clickActiveSlot = rawInp.clickClipboardSelect;
+      }
+      // Launch Desktop World 2.0 Taskbar App while Imagination Release is active
+      if (rawInp.clickDesktopApp && f.imaginationReleased && f.clickDesktopAppCd <= 0) {
+        this.launchClickDesktopApp(f, rawInp.clickDesktopApp);
+      }
+      // Skill 1: RIGHT CLICK Context Menu (3s window, cancellable without consuming CT or Imagination)
       if (f.clickMenuTimer > 0) {
         if (rawInp.clickMenuChoice) {
-          this.executeClickMenuChoice(f, rawInp.clickMenuChoice);
+          const choice = rawInp.clickMenuChoice;
           f.clickMenuTimer = 0;
-          f.skill2Cooldown = WEAPONS.mouse.combat.skill2Cooldown;
+          if (choice !== 'cancel') {
+            this.executeClickMenuChoice(f, choice);
+          }
         } else {
           f.clickMenuTimer = Math.max(0, f.clickMenuTimer - dt);
-          if (f.clickMenuTimer <= 0) {
-            // Timed out without selection -> cancel cleanly
-            f.skill2Cooldown = 1.5;
+        }
+      }
+      // Ultimate: TASK MANAGER (3s window, cancellable without consuming Ult gauge or CT)
+      if (f.clickTaskTimer > 0) {
+        if (rawInp.clickTaskChoice) {
+          const tChoice = rawInp.clickTaskChoice;
+          f.clickTaskTimer = 0;
+          if (tChoice !== 'cancel') {
+            this.executeClickTaskChoice(f, tChoice);
+          }
+        } else {
+          f.clickTaskTimer = Math.max(0, f.clickTaskTimer - dt);
+        }
+      }
+    }
+
+    // AQUARIUM: fish stack CD, Sky Aquarium +1 fish / 2s inside 8m domain, 6-creature selector
+    if (f.characterId === 'aquarium') {
+      f.aquariumFishGainCd = Math.max(0, f.aquariumFishGainCd - dt);
+      if (rawInp.aquariumCreatureChoice && f.imaginationReleased) {
+        f.aquariumCreature = rawInp.aquariumCreatureChoice;
+      }
+      f.aquariumInSky = false;
+      for (const z of this.zones) {
+        if (z.ownerId === f.id && z.kind === 'aquarium_sky' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+          f.aquariumInSky = true;
+          break;
+        }
+      }
+      if (f.imaginationReleased && f.aquariumInSky) {
+        f.aquariumSkyTickTimer += dt;
+        if (f.aquariumSkyTickTimer >= 2.0) {
+          f.aquariumSkyTickTimer = 0;
+          if (f.aquariumFishStacks < 8) {
+            f.aquariumFishStacks = Math.min(8, f.aquariumFishStacks + 1);
           }
         }
+      } else {
+        f.aquariumSkyTickTimer = 0;
       }
     }
 
@@ -1902,7 +2037,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             color: 0x991b1b,
           });
         } else if (f.characterId === 'click') {
-          // Spawn DESKTOP WORLD & up to 2 initial Desktop Window obstacles (max 3 total)
+          // DESKTOP WORLD 2.0: 15s duration, 5 clipboard slots, max 4 desktop windows + 6 Taskbar Apps
+          f.releaseTimer = 15.0;
           this.zones.push({
             id: `zone_${this.nextEntityId++}`,
             ownerId: f.id,
@@ -1911,9 +2047,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             z: f.z,
             dirX: 0,
             dirZ: 1,
-            radius: 9.5,
-            life: RELEASE_MAX_DURATION,
-            maxLife: RELEASE_MAX_DURATION,
+            radius: 10.0,
+            life: 15.0,
+            maxLife: 15.0,
             tickTimer: 0,
             phase: 0,
             color: 0x22d3ee,
@@ -2057,6 +2193,27 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           });
           f.chronosInTimeDominion = true;
           this.tryTriggerSpecialResonance(f);
+        } else if (f.characterId === 'aquarium') {
+          // 空中水族館 — SKY AQUARIUM (8m radius, 15s duration, 25s CT after): max fish 5->8, +1 fish/2s, 6-creature selector
+          f.releaseTimer = 15.0;
+          f.aquariumSkyTickTimer = 0;
+          this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'aquarium_sky'));
+          this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: 'aquarium_sky',
+            x: f.x,
+            z: f.z,
+            dirX: f.facingX,
+            dirZ: f.facingZ,
+            radius: 8.0,
+            life: 15.0,
+            maxLife: 15.0,
+            tickTimer: 0,
+            phase: 0,
+            color: 0x38bdf8,
+          });
+          f.aquariumInSky = true;
         }
 
         this.emit('release', {
@@ -2107,7 +2264,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     } else if (f.characterId === 'editor') {
       f.passiveReady = f.editorGlassesLostTimer > 0 || f.editorInStudio;
     } else if (f.characterId === 'cattia') {
-      f.passiveReady = f.cattiaBehindAlertTimer > 0 || f.cattiaPounceReadyTimer > 0 || f.cattiaAffectionTimer >= 4.0 || f.cattiaInSecondCat;
+      f.passiveReady = f.cattiaBondGauge >= 100 || f.cattiaBehindAlertTimer > 0 || f.cattiaPounceReadyTimer > 0 || f.cattiaAffectionTimer >= 4.0 || f.cattiaInSecondCat;
     } else {
       f.passiveReady = f.passiveBuffTimer > 0;
     }
@@ -2445,13 +2602,31 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         if (f.animOverdriveTimer > 0) buffMult *= 1.15;
       }
       if (f.characterId === 'musician' && f.musicBpm === 180) buffMult *= 1.15;
-      // Ally inside MUSICIAN LIVE STAGE gains +10% move speed
+      // Ally inside MUSICIAN LIVE STAGE gains +10% move speed; AQUARIUM Water Stream gives +30% to self/allies & gentle push to enemies
+      let streamPushX = 0;
+      let streamPushZ = 0;
       for (const lz of this.zones) {
         if (lz.kind === 'music_stage') {
           const zOwner = this.fighters.find((ft) => ft.id === lz.ownerId);
           if ((!zOwner || zOwner.team === f.team) && Math.hypot(f.x - lz.x, f.z - lz.z) <= lz.radius) {
             buffMult *= 1.1;
-            break;
+          }
+        } else if (lz.kind === 'aquarium_stream') {
+          const hw = (lz.width ?? 3.0) * 0.5 + f.radius * 0.5;
+          const hd = (lz.depth ?? 12.0) * 0.5 + f.radius * 0.5;
+          const relX = f.x - lz.x;
+          const relZ = f.z - lz.z;
+          const along = relX * lz.dirX + relZ * lz.dirZ;
+          const across = -lz.dirZ * relX + lz.dirX * relZ;
+          if (Math.abs(along) <= hd && Math.abs(across) <= hw) {
+            const zOwner = this.fighters.find((ft) => ft.id === lz.ownerId);
+            if (!zOwner || zOwner.id === f.id || zOwner.team === f.team) {
+              buffMult *= 1.3;
+            } else {
+              // Gentle push along stream direction (walkable against, never pushes through walls due to resolveFighterCollisions)
+              streamPushX += lz.dirX * 3.6;
+              streamPushZ += lz.dirZ * 3.6;
+            }
           }
         }
       }
@@ -2489,8 +2664,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
       const speed = baseSpeed * buffMult * slowMult;
 
-      const targetVx = mx * speed;
-      const targetVz = mz * speed;
+      const targetVx = mx * speed + streamPushX;
+      const targetVz = mz * speed + streamPushZ;
       const accel = 16.0;
       f.vx += (targetVx - f.vx) * Math.min(1, accel * dt);
       f.vz += (targetVz - f.vz) * Math.min(1, accel * dt);
@@ -2511,8 +2686,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         f.isCharging = false;
         f.chargeTimer = 0;
       }
-      // Dash / Dodge (never resets nextAttackAllowedTime!)
-      else if (!lockedByParryRecovery && inp.dashPressed && f.dashCooldown <= 0) {
+      // Dash / Dodge (never resets nextAttackAllowedTime!; blocked by DASH.exe seal)
+      else if (!lockedByParryRecovery && f.sealDashTimer <= 0 && inp.dashPressed && f.dashCooldown <= 0) {
         const dx = mLen > 0.1 ? mx / mLen : f.facingX;
         const dz = mLen > 0.1 ? mz / mLen : f.facingZ;
         f.dashDirX = dx;
@@ -2525,11 +2700,14 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         if (f.characterId === 'rail') {
           f.passiveBuffTimer = 2.2;
           f.passiveReady = true;
-        } else if (f.characterId === 'cattia' && f.cattiaPounceCd <= 0) {
-          // Passive 飛びつく (Pounce): first normal attack after dash gets lunge assist!
-          f.cattiaPounceReadyTimer = 1.25;
-          f.cattiaSoulWord = 'とびつく！';
-          f.cattiaSoulWordTimer = 1.0;
+        } else if (f.characterId === 'cattia') {
+          this.addCattiaBond(f, 15);
+          if (f.cattiaPounceCd <= 0) {
+            // Passive 飛びつく (Pounce): first normal attack after dash gets lunge assist!
+            f.cattiaPounceReadyTimer = 1.25;
+            f.cattiaSoulWord = 'とびつく！';
+            f.cattiaSoulWordTimer = 1.0;
+          }
         }
         const dashCol = unknownPossessed ? 0x991b1b : wDef.colorHex;
         this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: dx, dirZ: dz, color: dashCol });
@@ -2546,8 +2724,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       else if (inp.skill2Pressed && this.canUseSkill2(f)) {
         this.executeSkill2(f);
       }
-      // Normal / Charge attack (Left Click / Hold)
-      else if (!lockedByParryRecovery && f.universalParryTimer <= 0) {
+      // Normal / Charge attack (Left Click / Hold; blocked by ATTACK.exe seal)
+      else if (!lockedByParryRecovery && f.universalParryTimer <= 0 && f.sealAttackTimer <= 0) {
         this.handleNormalAndChargeAttack(f, inp.attackHeld, dt);
       }
     }
@@ -2654,6 +2832,30 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     const attackId = `atk_${this.nextAttackId++}`;
     const baseAngle = Math.atan2(f.facingZ, f.facingX);
+
+    // Record last normal attack for CLICK COPY (never copies Ults, Releases, Passives, or copied attacks)
+    const projKindMap: Partial<Record<WeaponId, ProjectileEntity['kind']>> = {
+      phone: 'digital',
+      paintbrush: 'ink',
+      railway: 'train_mini',
+      eraser: 'null_shot',
+      handmirror: 'prism_beam',
+      mouse: 'click_dart',
+      laptop: 'code_shot',
+      headphones: 'music_note',
+      bowling: 'bowling_ball',
+      fishbowl: 'aqua_shot',
+    };
+    const recKind = isRanged ? (projKindMap[f.weaponId] ?? 'digital') : 'melee_arc';
+    f.lastNormalAttack = {
+      weaponId: f.weaponId,
+      charId: f.characterId,
+      damage: w.combat.normalDamage,
+      speed: isRanged ? 24 : 0,
+      range: isRanged ? 15.0 : 4.0,
+      kind: recKind,
+      color: w.colorHex,
+    };
 
     switch (f.weaponId) {
       case 'phone': {
@@ -2869,12 +3071,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'mouse': {
-        // CLICK: 「クリック」 — giant cursor appears at target position (10% reduced range & optimal range falloff)
-        const maxCastRange = 6.5 * rangedRangeMult;
+        // CLICK: 「LEFT CLICK」 — 13 dmg, 0.32s interval, 8.5m range, circular cursor impact + DOUBLE CLICK passive
+        const maxCastRange = 8.5 * rangedRangeMult;
         const castRange = this.resolveCastDist(f, maxCastRange, 1.2, maxCastRange);
         const tx = this.clampArena(f.x + f.facingX * castRange);
         const tz = this.clampArena(f.z + f.facingZ * castRange);
-        const dmg = Math.max(3, Math.round(w.combat.normalDamage * totalDmgMult));
+        const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult));
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
@@ -2883,9 +3085,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           z: tz,
           dirX: f.facingX,
           dirZ: f.facingZ,
-          radius: 1.75,
-          life: 0.24,
-          maxLife: 0.24,
+          radius: 1.65,
+          life: 0.18,
+          maxLife: 0.18,
           tickTimer: dmg,
           phase: 0,
           color: 0x22d3ee,
@@ -2971,7 +3173,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'catheadband': {
-        // CATTIA: 「キャットラッシュ — CAT RUSH」 — 3-hit cat-claw combo with safe lunge & anti-infinite-combo wave CD
+        // CATTIA: 「キャットラッシュ — CAT RUSH」 — 3-hit cat-claw combo with safe lunge, Bond with Luna coop finisher, & anti-infinite-combo wave CD
         const step = f.cattiaComboStep % 3;
         f.cattiaComboStep = (step + 1) % 3;
         f.cattiaComboResetTimer = 1.35;
@@ -2982,12 +3184,17 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           f.cattiaPounceCd = 4.0;
         }
 
+        const bondCoop = step === 2 && f.cattiaBondGauge >= 100;
+        if (bondCoop) {
+          f.cattiaBondGauge = 0;
+        }
+
         const inDomain = f.cattiaInSecondCat;
-        const range = (step === 2 ? 4.0 : 3.5) + (inDomain ? 0.5 : 0) + (pounceActive ? 0.65 : 0);
-        const arc = step === 2 ? 2.0 : 1.7;
+        const range = (step === 2 ? 4.0 : 3.5) + (inDomain ? 0.5 : 0) + (pounceActive ? 0.65 : 0) + (bondCoop ? 0.8 : 0);
+        const arc = bondCoop ? 2.25 : step === 2 ? 2.0 : 1.7;
         const dmg = Math.max(4, Math.round(((step === 2 ? 17 : step === 1 ? 13 : 12) + (pounceActive ? 6 : 0)) * fatigueMult));
-        const kb = step === 2 ? 9.0 : 4.2;
-        const clawCol = step === 2 ? 0xfef3c7 : 0x93c5fd;
+        const kb = bondCoop ? 11.5 : step === 2 ? 9.0 : 4.2;
+        const clawCol = bondCoop ? 0xfef08a : step === 2 ? 0xfef3c7 : 0x93c5fd;
 
         // Safe forward lunge (up to 0.5m, wall-safe, no speed exploit)
         this.applySafeForwardLunge(f, step === 2 || pounceActive ? 0.5 : 0.38);
@@ -3001,15 +3208,58 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           clawCol,
           step === 2,
           attackId,
-          step === 2 ? 'normal' : 'light',
+          bondCoop ? 'heavy' : step === 2 ? 'normal' : 'light',
           0,
           false,
           true
         );
         this.emit('cattia_sfx', { kind: 'scratch', step, isPlayer: f.isPlayer });
 
+        if (bondCoop) {
+          // Passive 「猫との絆」 100% MAX: Luna joins in for a powerful cooperative cross-claw finisher + spirit claw wave!
+          f.cattiaMood = 'fierce';
+          f.cattiaSoulWord = 'いっしょににゃあっ！！';
+          f.cattiaSoulWordTimer = 2.2;
+          f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.75);
+          if (f.isPlayer) this.cameraShake = Math.max(this.cameraShake, 0.18);
+          this.performMeleeArc(
+            f,
+            range + 0.7,
+            2.4,
+            Math.max(12, Math.round(24 * fatigueMult)),
+            12.5,
+            0xfef08a,
+            true,
+            `${attackId}_bond`,
+            'heavy',
+            0,
+            false,
+            false
+          );
+          this.spawnProjectile(
+            f,
+            'cat_claw_wave',
+            f.facingX,
+            f.facingZ,
+            25.0,
+            0.55,
+            Math.max(8, Math.round(14 * fatigueMult)),
+            7.0,
+            0.48,
+            true,
+            true,
+            0xfef08a,
+            `${attackId}_bondwave`,
+            false
+          );
+          this.emit('cattia_sfx', { kind: 'meow', pitch: 1.15, isPlayer: f.isPlayer });
+        } else if (step === 2 && hitsLanded > 0) {
+          // 3-hit normal attack combo completion builds Bond with Luna
+          this.addCattiaBond(f, 25);
+        }
+
         // Passive じゃれる (Playful): 3-hit combo success triggers bonus cat-paw follow-up (4s internal CD)
-        if (step === 2 && hitsLanded > 0 && f.cattiaPlayfulCd <= 0) {
+        if (!bondCoop && step === 2 && hitsLanded > 0 && f.cattiaPlayfulCd <= 0) {
           f.cattiaPlayfulCd = 4.0;
           f.cattiaSoulWord = 'じゃれちゃう♪';
           f.cattiaSoulWordTimer = 1.4;
@@ -3343,6 +3593,29 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         f.chronosHandStep = ((step + 1) % 3) as 0 | 1 | 2;
         break;
       }
+      case 'fishbowl': {
+        // AQUARIUM Normal Attack: 「アクアショット」 — 11 dmg mid-range water projectile, 0.40s interval
+        const dmg = Math.max(3, Math.round(w.combat.normalDamage * totalDmgMult));
+        this.spawnProjectile(
+          f,
+          'aqua_shot',
+          f.facingX,
+          f.facingZ,
+          22 * rangedSpdMult,
+          0.42,
+          dmg,
+          5.0,
+          0.48 * rangedRangeMult,
+          false,
+          true,
+          0x38bdf8,
+          attackId,
+          false,
+          0,
+          { deflectable: true, applyOptimalRange: true }
+        );
+        break;
+      }
     }
   }
 
@@ -3367,6 +3640,28 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     const baseAngle = Math.atan2(f.facingZ, f.facingX);
 
     switch (f.weaponId) {
+      case 'fishbowl': {
+        // AQUARIUM Charge Attack: 「アクアバースト」 — 23 dmg water sphere bursting in 2.2m AoE (does NOT consume fish stacks)
+        this.spawnProjectile(
+          f,
+          'aqua_burst',
+          f.facingX,
+          f.facingZ,
+          18.5,
+          0.58,
+          w.combat.chargeDamage,
+          9.5,
+          0.56,
+          false,
+          true,
+          0x38bdf8,
+          attackId,
+          false,
+          0,
+          { deflectable: true }
+        );
+        break;
+      }
       case 'phone': {
         const offsets = rel ? [-0.32, -0.16, 0, 0.16, 0.32] : [-0.22, 0, 0.22];
         for (const offset of offsets) {
@@ -3467,23 +3762,26 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'mouse': {
-        const castDist = this.resolveCastDist(f, 7.2, 1.2, 7.5);
+        // CLICK Charge: 「SELECT AREA」 — 6m x 6m rectangle dealing 22 dmg & marking up to 3 enemies as Selected for 5s!
+        const castDist = this.resolveCastDist(f, 5.2, 1.5, 7.5);
         const tx = this.clampArena(f.x + f.facingX * castDist);
         const tz = this.clampArena(f.z + f.facingZ * castDist);
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
-          kind: 'click_strike',
+          kind: 'click_select',
           x: tx,
           z: tz,
           dirX: f.facingX,
           dirZ: f.facingZ,
-          radius: 2.35,
-          life: 0.28,
-          maxLife: 0.28,
+          radius: 4.2,
+          width: 6.0,
+          depth: 6.0,
+          life: 0.22,
+          maxLife: 0.22,
           tickTimer: w.combat.chargeDamage,
           phase: 1,
-          color: 0xa3e635,
+          color: 0x22d3ee,
         });
         break;
       }
@@ -3691,11 +3989,22 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   private executeSkill1(f: FighterState): void {
     if (!this.canUseSkill1(f)) return;
+    if (f.weaponId === 'catheadband') {
+      const feintProj = this.getCattiaFeintProjectile(f);
+      if (feintProj) {
+        this.executeCattiaFeintLeap(f, feintProj);
+        return;
+      }
+    }
+    if (f.weaponId === 'mouse') {
+      this.openClickContextMenu(f);
+      return;
+    }
     const w = WEAPONS[f.weaponId];
     const rel = f.imaginationReleased;
     f.imagination = Math.max(0, f.imagination - getEffectiveImagCost(f, w.combat.skill1Imagination));
     // Duration skills lock via skill1PendingCd and start full CD after effect ends; instant skills lock CD immediately!
-    const isDurationS1 = f.weaponId === 'umbrella' || f.weaponId === 'enigma' || f.weaponId === 'eraser';
+    const isDurationS1 = f.weaponId === 'umbrella' || f.weaponId === 'enigma' || f.weaponId === 'eraser' || f.weaponId === 'catheadband';
     if (isDurationS1) {
       f.skill1PendingCd = true;
       f.skill1Cooldown = 0;
@@ -3875,60 +4184,6 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         });
         break;
       }
-      case 'mouse': {
-        // CLICK Skill 1: 「ドラッグ」 — Select enemy & pull up to 3m (or reposition Desktop Window during Release)
-        const target = this.findDragTarget(f, f.facingX, f.facingZ);
-        if (target) {
-          const immune =
-            target.invulnTimer > 0 ||
-            target.rideTimer > 0 ||
-            target.nullWingTimer > 0 ||
-            target.clickShieldTimer > 0 ||
-            target.positionControlImmunityTimer > 0;
-          if (!immune) {
-            target.positionControlImmunityTimer = 2.5;
-            // Pull up to 3.0m toward CLICK (safe clamp out of walls/obstacles/arena)
-            const dx = f.x - target.x;
-            const dz = f.z - target.z;
-            const dist = Math.hypot(dx, dz) || 1;
-            const pullDist = Math.min(3.0, Math.max(0.6, dist - 1.6));
-            const dest = this.findSafePoint(
-              target.x + (dx / dist) * pullDist,
-              target.z + (dz / dist) * pullDist,
-              target.radius
-            );
-            target.x = dest.x;
-            target.z = dest.z;
-            this.applyDamage(target, f, 10, (dx / dist) * 5, (dz / dist) * 5, 0x22d3ee, false, {
-              attackId,
-              hitStopTier: 'light',
-            });
-            this.emit('slash', {
-              x: dest.x,
-              z: dest.z,
-              angle: Math.atan2(dz, dx),
-              radius: 2.0,
-              arc: Math.PI * 2,
-              color: 0xa3e635,
-              weaponId: 'mouse',
-              isHeavy: false,
-            });
-          }
-        } else if (f.imaginationReleased) {
-          // During DESKTOP WORLD: drag nearest ally Desktop Window to aimed spot (avoiding fighter overlap)
-          const myWin = this.walls.find((wl) => wl.ownerId === f.id && wl.isDesktopWindow);
-          const wx = this.clampArena(f.x + f.facingX * 5.2);
-          const wz = this.clampArena(f.z + f.facingZ * 5.2);
-          if (myWin && this.isSafeDesktopWindowSpot(wx, wz, 3.4, f.id)) {
-            myWin.x = wx;
-            myWin.z = wz;
-            myWin.angle = Math.atan2(f.facingX, f.facingZ);
-          } else {
-            this.spawnClickDesktopWindows(f, 1);
-          }
-        }
-        break;
-      }
       case 'laptop': {
         // NORMAL PROGRAMMER Skill 1: 「バグ実装 — BUG IMPLEMENT」 (4m radius, 6s, 1.5s interval, CHAOS+20)
         f.progChaos = Math.min(100, f.progChaos + 20);
@@ -4058,7 +4313,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'catheadband': {
-        // CATTIA Skill 1: 「しっぽフェイント — TAIL FEINT」 — 8m cat phantom piercing up to 2 enemies, creating 1.5s decoy afterimage
+        // CATTIA Skill 1: 「しっぽフェイント — TAIL FEINT」 — 12m cat phantom dealing 15 dmg + 1.5s decoy, 2.0s recast to leap to phantom
+        this.projectiles = this.projectiles.filter((pr) => !(pr.ownerId === f.id && pr.kind === 'cat_feint'));
         this.spawnProjectile(
           f,
           'cat_feint',
@@ -4066,19 +4322,22 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           f.facingZ,
           20.0,
           0.65,
-          18,
+          15,
           6.5,
-          0.40,
+          2.05,
           true,
           true,
           0x93c5fd,
           attackId,
           false,
           0,
-          { maxPierceHits: 2 }
+          { maxPierceHits: 2, maxTravelDist: 12.0 }
         );
+        const spawnedFeint = this.projectiles[this.projectiles.length - 1];
+        f.cattiaFeintProjId = spawnedFeint ? spawnedFeint.id : null;
+        f.cattiaFeintRecastTimer = spawnedFeint ? 2.0 : 0;
         f.cattiaSoulWord = 'こっちだよ♪';
-        f.cattiaSoulWordTimer = 1.6;
+        f.cattiaSoulWordTimer = 1.8;
         this.emit('cattia_sfx', { kind: 'meow', pitch: 1.25, isPlayer: f.isPlayer });
         break;
       }
@@ -4277,6 +4536,221 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         this.tryTriggerSpecialResonance(f);
         break;
       }
+      case 'fishbowl': {
+        // AQUARIUM Skill 1: 「魚群 — FISH SCHOOL」 (or Sky Aquarium 6-creature summoning during Release)
+        const baseAng = Math.atan2(f.facingZ, f.facingX);
+        if (f.imaginationReleased) {
+          const costs: Record<AquariumCreatureKind, number> = {
+            goldfish: 1,
+            jellyfish: 2,
+            octopus: 3,
+            shark: 4,
+            dolphin: 2,
+            ray: 3,
+          };
+          const creature = f.aquariumCreature;
+          const cost = costs[creature];
+          if (f.aquariumFishStacks >= cost) {
+            f.aquariumFishStacks -= cost;
+            if (creature === 'goldfish') {
+              for (const off of [-0.18, 0.18]) {
+                const a = baseAng + off;
+                const sx = this.clampArena(f.x + Math.cos(a) * 1.4);
+                const sz = this.clampArena(f.z + Math.sin(a) * 1.4);
+                this.summons.push({
+                  id: `sum_${this.nextEntityId++}`,
+                  ownerId: f.id,
+                  kind: 'aquarium_fish',
+                  x: sx,
+                  z: sz,
+                  vx: Math.cos(a) * 12.5,
+                  vz: Math.sin(a) * 12.5,
+                  facingX: Math.cos(a),
+                  facingZ: Math.sin(a),
+                  radius: 0.45,
+                  hp: 20,
+                  maxHp: 20,
+                  life: 4.0,
+                  maxLife: 4.0,
+                  color: 0xfb923c,
+                  attackCooldown: 0,
+                  telegraphTimer: 0,
+                  spawnX: sx,
+                  spawnZ: sz,
+                  isReleaseSummon: true,
+                });
+              }
+            } else if (creature === 'jellyfish') {
+              const dist = this.resolveCastDist(f, 6.2, 1.5, 9.0);
+              const pt = this.findSafePoint(f.x + f.facingX * dist, f.z + f.facingZ * dist, 0.7);
+              this.summons.push({
+                id: `sum_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'aquarium_jellyfish',
+                x: pt.x,
+                z: pt.z,
+                vx: 0,
+                vz: 0,
+                facingX: f.facingX,
+                facingZ: f.facingZ,
+                radius: 0.72,
+                hp: 45,
+                maxHp: 45,
+                life: 6.0,
+                maxLife: 6.0,
+                color: 0x7dd3fc,
+                attackCooldown: 0.25,
+                telegraphTimer: 0,
+                isReleaseSummon: true,
+              });
+            } else if (creature === 'octopus') {
+              const dist = this.resolveCastDist(f, 5.8, 1.5, 8.5);
+              const pt = this.findSafePoint(f.x + f.facingX * dist, f.z + f.facingZ * dist, 0.75);
+              this.summons.push({
+                id: `sum_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'aquarium_octopus',
+                x: pt.x,
+                z: pt.z,
+                vx: 0,
+                vz: 0,
+                facingX: f.facingX,
+                facingZ: f.facingZ,
+                radius: 0.75,
+                hp: 50,
+                maxHp: 50,
+                life: 2.5,
+                maxLife: 2.5,
+                color: 0xfb923c,
+                attackCooldown: 0.15,
+                telegraphTimer: 0,
+                isReleaseSummon: true,
+              });
+            } else if (creature === 'shark') {
+              this.spawnProjectile(
+                f,
+                'aqua_shark',
+                f.facingX,
+                f.facingZ,
+                27.0,
+                0.85,
+                34,
+                14.5,
+                0.55,
+                true,
+                false,
+                0x0284c7,
+                attackId,
+                false
+              );
+            } else if (creature === 'dolphin') {
+              const sx = this.clampArena(f.x + f.facingX * 5.0);
+              const sz = this.clampArena(f.z + f.facingZ * 5.0);
+              this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'aquarium_stream',
+                x: sx,
+                z: sz,
+                dirX: f.facingX,
+                dirZ: f.facingZ,
+                radius: 5.5,
+                width: 3.2,
+                depth: 10.0,
+                life: 5.0,
+                maxLife: 5.0,
+                tickTimer: 0,
+                phase: 0,
+                color: 0x38bdf8,
+              });
+              f.speedBuffTimer = Math.max(f.speedBuffTimer, 3.0);
+            } else if (creature === 'ray') {
+              const rx = this.clampArena(f.x + f.facingX * 2.1);
+              const rz = this.clampArena(f.z + f.facingZ * 2.1);
+              this.summons.push({
+                id: `sum_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'aquarium_ray',
+                x: rx,
+                z: rz,
+                vx: 0,
+                vz: 0,
+                facingX: f.facingX,
+                facingZ: f.facingZ,
+                radius: 1.25,
+                hp: 65,
+                maxHp: 65,
+                life: 6.0,
+                maxLife: 6.0,
+                color: 0x38bdf8,
+                attackCooldown: 0,
+                telegraphTimer: 0,
+                rayBlocksLeft: 3,
+                isReleaseSummon: true,
+              });
+            }
+            break;
+          }
+        }
+        // Standard Fish School (or fallback when stacks < creature cost)
+        const stacks = f.aquariumFishStacks;
+        if (stacks <= 0) {
+          this.spawnProjectile(
+            f,
+            'aqua_shot',
+            f.facingX,
+            f.facingZ,
+            23.0,
+            0.46,
+            12,
+            6.0,
+            0.52,
+            false,
+            true,
+            0x38bdf8,
+            attackId,
+            false,
+            0,
+            { deflectable: true }
+          );
+        } else {
+          f.aquariumFishStacks = 0;
+          for (let fi = 0; fi < stacks; fi++) {
+            const spread =
+              stacks >= 5
+                ? ((fi - (stacks - 1) * 0.5) / Math.max(1, stacks - 1)) * 1.45
+                : stacks >= 3
+                  ? ((fi - (stacks - 1) * 0.5) / Math.max(1, stacks - 1)) * 0.72
+                  : (fi - (stacks - 1) * 0.5) * 0.28;
+            const a = baseAng + spread;
+            const fwd = stacks >= 5 ? 1.5 + (fi % 2) * 0.65 : 1.3 + fi * 0.35;
+            const sx = this.clampArena(f.x + Math.cos(a) * fwd);
+            const sz = this.clampArena(f.z + Math.sin(a) * fwd);
+            this.summons.push({
+              id: `sum_${this.nextEntityId++}`,
+              ownerId: f.id,
+              kind: 'aquarium_fish',
+              x: sx,
+              z: sz,
+              vx: Math.cos(a) * 12.0,
+              vz: Math.sin(a) * 12.0,
+              facingX: Math.cos(a),
+              facingZ: Math.sin(a),
+              radius: 0.45,
+              hp: 20,
+              maxHp: 20,
+              life: 4.0,
+              maxLife: 4.0,
+              color: 0xfb923c,
+              attackCooldown: 0,
+              telegraphTimer: 0,
+              spawnX: sx,
+              spawnZ: sz,
+            });
+          }
+        }
+        break;
+      }
     }
   }
 
@@ -4299,7 +4773,6 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.weaponId === 'railway' ||
       f.weaponId === 'enigma' ||
       f.weaponId === 'eraser' ||
-      f.weaponId === 'mouse' ||
       f.weaponId === 'laptop' ||
       f.weaponId === 'glasses' ||
       f.weaponId === 'catheadband' ||
@@ -4310,7 +4783,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.skill2Cooldown = 0;
     } else {
       f.skill2PendingCd = false;
-      f.skill2Cooldown = Math.max(MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
+      f.skill2Cooldown = f.weaponId === 'mouse' ? w.combat.skill2Cooldown : Math.max(MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
     }
     f.skillGlowTimer = 0.85;
     f.attackAnimTimer = 0.3;
@@ -4497,8 +4970,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'mouse': {
-        // CLICK Skill 2: 「右クリック」 — Open 2s non-pausing context menu (locked via skill2PendingCd; full 18s CD starts on close!)
-        f.clickMenuTimer = 2.0;
+        // CLICK Skill 2: 「Ctrl+V — PASTE」 — Pastes active clipboard item (or giant cursor shot if empty)
+        this.executeClickPaste(f, attackId);
         break;
       }
       case 'laptop': {
@@ -4657,11 +5130,38 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         this.emit('time_strike_sfx', { kind: 'rewind', isPlayer: f.isPlayer });
         break;
       }
+      case 'fishbowl': {
+        // AQUARIUM Skill 2: 「水流 — WATER STREAM」 (12m x 3m directional water stream for 6s)
+        const sx = this.clampArena(f.x + f.facingX * 6.0);
+        const sz = this.clampArena(f.z + f.facingZ * 6.0);
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: 'aquarium_stream',
+          x: sx,
+          z: sz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: 6.5,
+          width: 3.0,
+          depth: 12.0,
+          life: 6.0,
+          maxLife: 6.0,
+          tickTimer: 0,
+          phase: 0,
+          color: 0x38bdf8,
+        });
+        break;
+      }
     }
   }
 
   private executeUltimate(f: FighterState): void {
     if (!this.canUseUlt(f)) return;
+    if (f.weaponId === 'mouse') {
+      this.openClickTaskManager(f);
+      return;
+    }
     const w = WEAPONS[f.weaponId];
     f.ultGauge = 0;
     const isDurationUlt =
@@ -4942,29 +5442,6 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         }
         break;
       }
-      case 'mouse': {
-        // CLICK Ult: 「範囲選択 — SELECT ALL」 — 0.75s telegraph rectangle -> selects up to 3 enemies & moves them!
-        const cx = this.clampArena(f.x + f.facingX * 5.2);
-        const cz = this.clampArena(f.z + f.facingZ * 5.2);
-        this.zones.push({
-          id: `zone_${this.nextEntityId++}`,
-          ownerId: f.id,
-          kind: 'click_select',
-          x: cx,
-          z: cz,
-          dirX: f.facingX,
-          dirZ: f.facingZ,
-          radius: 5.5,
-          width: 9.0,
-          depth: 7.0,
-          life: 0.75,
-          maxLife: 0.75,
-          tickTimer: 0,
-          phase: 0,
-          color: 0x22d3ee,
-        });
-        break;
-      }
       case 'laptop': {
         // NORMAL PROGRAMMER Ult: 「ゲーム起動 — GAME START」 (20s chaotic handmade game world, sequential capped gimmicks)
         for (const oldZ of this.zones.filter((z) => z.ownerId === f.id && z.kind === 'prog_game_world')) {
@@ -5146,6 +5623,31 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         this.tryTriggerSpecialResonance(f);
         break;
       }
+      case 'fishbowl': {
+        // AQUARIUM Ultimate: 「深海からの訪問者 — OCEAN GIANT」 (0.8s telegraph -> 25m x 5m giant whale dealing 65 dmg + KB + 8s stream)
+        const cx = this.clampArena(f.x + f.facingX * 11.0);
+        const cz = this.clampArena(f.z + f.facingZ * 11.0);
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: 'aquarium_whale_telegraph',
+          x: cx,
+          z: cz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: 12.5,
+          width: 5.0,
+          depth: 25.0,
+          life: 0.8,
+          maxLife: 0.8,
+          tickTimer: 0,
+          phase: 0,
+          color: 0x0284c7,
+          originX: f.x,
+          originZ: f.z,
+        });
+        break;
+      }
     }
   }
 
@@ -5300,7 +5802,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     attackId = `proj_${this.nextAttackId++}`,
     unparryable = false,
     backOffset = 0,
-    extra?: Partial<Pick<ProjectileEntity, 'slowDuration' | 'slowFactor' | 'bouncesLeft' | 'reflectedCloneIds' | 'cracked' | 'isMimic' | 'isSplitChild' | 'noUltCharge' | 'homing' | 'maxPierceHits' | 'deflectable' | 'applyOptimalRange' | 'beatRating' | 'curveAccel' | 'pierceDmgDecay' | 'perEnemyHitCooldown' | 'isBowlerFrameThrow' | 'isBowlerTurkey' | 'isBowlerUltBall' | 'spinAngle' | 'wallBounceable'>>,
+    extra?: Partial<Pick<ProjectileEntity, 'slowDuration' | 'slowFactor' | 'bouncesLeft' | 'reflectedCloneIds' | 'cracked' | 'isMimic' | 'isSplitChild' | 'noUltCharge' | 'homing' | 'maxPierceHits' | 'deflectable' | 'applyOptimalRange' | 'beatRating' | 'curveAccel' | 'pierceDmgDecay' | 'perEnemyHitCooldown' | 'isBowlerFrameThrow' | 'isBowlerTurkey' | 'isBowlerUltBall' | 'spinAngle' | 'wallBounceable' | 'maxTravelDist' | 'lingerStopped' | 'isCopiedAttack'>>,
     originOverride?: { x: number; z: number }
   ): void {
     const startOffset = owner.radius + radius + 0.15 - backOffset;
@@ -5454,10 +5956,30 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         }
       }
 
+      if (p.lingerStopped) {
+        continue;
+      }
+
       const prevX = p.x;
       const prevZ = p.z;
       p.x += p.vx * dt;
       p.z += p.vz * dt;
+
+      // CATTIA Tail Feint: stop and linger visibly once maxTravelDist (12m) is reached so recast leap remains available for 2s
+      if (p.kind === 'cat_feint' && p.maxTravelDist !== undefined && p.spawnX !== undefined && p.spawnZ !== undefined) {
+        const dx = p.x - p.spawnX;
+        const dz = p.z - p.spawnZ;
+        const traveled = Math.hypot(dx, dz);
+        if (traveled >= p.maxTravelDist) {
+          const scale = p.maxTravelDist / (traveled || 1);
+          p.x = this.clampArena(p.spawnX + dx * scale);
+          p.z = this.clampArena(p.spawnZ + dz * scale);
+          p.vx = 0;
+          p.vz = 0;
+          p.lingerStopped = true;
+          continue;
+        }
+      }
 
       const isBowlingBall = p.kind === 'bowling_ball' || p.kind === 'bowling_curve' || p.kind === 'bowling_giant';
 
@@ -5486,15 +6008,31 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         }
       }
 
-      // Arena bounds (giant_train passes through full map)
-      if (p.kind !== 'giant_train' && (Math.abs(p.x) > ARENA_HALF_SIZE + 1 || Math.abs(p.z) > ARENA_HALF_SIZE + 1)) {
+      // Arena bounds (giant_train passes through full map; cat_feint stops safely at edge to allow recast leap)
+      if (p.kind === 'cat_feint' && (Math.abs(p.x) > ARENA_HALF_SIZE - 0.85 || Math.abs(p.z) > ARENA_HALF_SIZE - 0.85)) {
+        p.x = this.clampArena(prevX);
+        p.z = this.clampArena(prevZ);
+        p.vx = 0;
+        p.vz = 0;
+        p.lingerStopped = true;
+        continue;
+      }
+      if (p.kind !== 'giant_train' && p.kind !== 'aqua_whale' && (Math.abs(p.x) > ARENA_HALF_SIZE + 1 || Math.abs(p.z) > ARENA_HALF_SIZE + 1)) {
         this.projectiles.splice(i, 1);
         continue;
       }
 
       // Static obstacle collision (bowling balls stop on walls normally, or bounce if wallBounceable & bouncesLeft > 0)
-      if (p.kind !== 'giant_train' && p.kind !== 'car' && p.kind !== 'cut_rock' && !p.isBowlerUltBall) {
+      if (p.kind !== 'giant_train' && p.kind !== 'aqua_whale' && p.kind !== 'car' && p.kind !== 'cut_rock' && !p.isBowlerUltBall) {
         if (!this.isPointInEditorCut(p.x, p.z) && this.pointHitsStaticObstacle(p.x, p.z, p.radius * 0.6)) {
+          if (p.kind === 'cat_feint') {
+            p.x = prevX;
+            p.z = prevZ;
+            p.vx = 0;
+            p.vz = 0;
+            p.lingerStopped = true;
+            continue;
+          }
           if (p.wallBounceable && (p.bouncesLeft ?? 0) > 0) {
             p.bouncesLeft = (p.bouncesLeft ?? 1) - 1;
             const hitX = this.pointHitsStaticObstacle(p.x, prevZ, p.radius * 0.6);
@@ -5539,13 +6077,25 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         continue;
       }
 
-      // Summon interaction: BOWLER bowling_pin chain reaction, MIRROR prism_beam reflection, enemy summon damage
+      // Summon interaction: BOWLER bowling_pin chain reaction, MIRROR prism_beam reflection, AQUARIUM Ray block, enemy summon damage
       const projOwner = this.fighters.find((f) => f.id === p.ownerId) ?? null;
       for (let si = this.summons.length - 1; si >= 0; si--) {
         const s = this.summons[si];
         if (!s) continue;
         const sd = Math.hypot(s.x - p.x, s.z - p.z);
         if (sd <= s.radius + p.radius + 0.18) {
+          if (s.kind === 'aquarium_ray' && s.ownerId !== p.ownerId && !p.unparryable && p.kind !== 'giant_train' && p.kind !== 'aqua_whale' && !p.isBowlerUltBall) {
+            const sOwner = this.fighters.find((ft) => ft.id === s.ownerId);
+            if (!projOwner || !sOwner || projOwner.team !== sOwner.team) {
+              s.rayBlocksLeft = (s.rayBlocksLeft ?? 3) - 1;
+              this.emit('reflect', { x: p.x, z: p.z, color: 0x38bdf8 });
+              if (s.rayBlocksLeft <= 0) {
+                this.summons.splice(si, 1);
+              }
+              destroyed = true;
+              break;
+            }
+          }
           if (isBowlingBall && s.kind === 'bowling_pin' && s.ownerId === p.ownerId && projOwner) {
             // BOWLER's own ball hits his pins -> scatter & chain reaction!
             this.triggerBowlerPinChain(projOwner, s, p);
@@ -5764,9 +6314,54 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           if (landed && owner && owner.characterId === 'editor' && (p.kind === 'cut_ground' || p.kind === 'cut_rock')) {
             this.awardEditorEngagement(owner, 0, 2);
           }
-          // CATTIA TAIL FEINT hit spawns 1.5s decoy afterimage around target (disrupts auto-aim briefly)
+          // CATTIA TAIL FEINT hit: phantom slashes enemy for 15 dmg, spawns 1.5s decoy afterimage, and builds Bond with Luna
           if (landed && p.kind === 'cat_feint') {
             f.cattiaDecoyTimer = Math.max(f.cattiaDecoyTimer, 1.5);
+            this.emit('slash', {
+              x: f.x,
+              z: f.z,
+              angle: Math.atan2(p.vz, p.vx),
+              radius: 2.1,
+              arc: 1.9,
+              color: 0x93c5fd,
+              weaponId: 'catheadband',
+              isHeavy: false,
+            });
+            if (owner) {
+              this.emit('cattia_sfx', { kind: 'scratch', step: 1, isPlayer: owner.isPlayer });
+              this.addCattiaBond(owner, 20);
+            }
+          }
+          if (landed && p.kind === 'cat_claw_wave' && owner && owner.characterId === 'cattia' && !p.attackId.endsWith('_bondwave')) {
+            this.addCattiaBond(owner, 10);
+          }
+          // AQUARIUM Passive 「小さな水族館」: normal/charge/skill hits add +1 fish (1s internal CD, max 5 or 8 in Sky Aquarium)
+          if (landed && owner && owner.characterId === 'aquarium' && (p.kind === 'aqua_shot' || p.kind === 'aqua_burst' || p.kind === 'aqua_shark')) {
+            this.addAquariumFish(owner, 1);
+          }
+          // AQUARIUM Charge 「アクアバースト」: 2.2m radius water splash AoE on hit
+          if (p.kind === 'aqua_burst') {
+            this.emit('slash', {
+              x: p.x,
+              z: p.z,
+              angle: 0,
+              radius: 2.2,
+              arc: Math.PI * 2,
+              color: 0x38bdf8,
+              weaponId: 'fishbowl',
+              isHeavy: true,
+            });
+            for (const near of this.fighters) {
+              if (!near.alive || near.id === p.ownerId || near.id === f.id || (owner && near.team === owner.team)) continue;
+              const nd = Math.hypot(near.x - p.x, near.z - p.z);
+              if (nd <= 2.2 + near.radius) {
+                const nl = nd || 1;
+                this.applyDamage(near, owner, p.damage, ((near.x - p.x) / nl) * 8.5, ((near.z - p.z) / nl) * 8.5, 0x38bdf8, true, {
+                  attackId: `${p.attackId}_aoe`,
+                  hitStopTier: 'normal',
+                });
+              }
+            }
           }
           // NORMAL PROGRAMMER VERSION UPDATE: code projectiles split into 2 mini code shots on enemy hit (never re-split!)
           if (
@@ -5810,6 +6405,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           p.hitIds.add(f.id);
 
           if (!p.pierce || (p.maxPierceHits !== undefined && p.hitIds.size >= p.maxPierceHits)) {
+            if (p.kind === 'cat_feint') {
+              p.vx = 0;
+              p.vz = 0;
+              p.lingerStopped = true;
+              break;
+            }
             destroyed = true;
             break;
           }
@@ -5844,6 +6445,128 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       if (s.kind === 'bowling_pin') {
         // Static attackable bowling pin (knocked down by BOWLER ball chain or enemy damage)
+        continue;
+      }
+
+      if (s.kind === 'aquarium_fish') {
+        // AQUARIUM Fish School summon: gentle homing up to 12m, +40% speed inside Water Stream, blocked by walls, 7 dmg (NEVER grants fish stacks!)
+        if (s.spawnX !== undefined && s.spawnZ !== undefined && Math.hypot(s.x - s.spawnX, s.z - s.spawnZ) > 12.0) {
+          this.summons.splice(i, 1);
+          continue;
+        }
+        let nearest: FighterState | null = null;
+        let bestDist = 12.0;
+        for (const f of this.fighters) {
+          if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+          const d = Math.hypot(f.x - s.x, f.z - s.z);
+          if (d < bestDist) {
+            bestDist = d;
+            nearest = f;
+          }
+        }
+        let spd = 12.2;
+        // +40% move speed inside any AQUARIUM water stream
+        for (const z of this.zones) {
+          if (z.kind !== 'aquarium_stream') continue;
+          const relX = s.x - z.x;
+          const relZ = s.z - z.z;
+          const along = relX * z.dirX + relZ * z.dirZ;
+          const across = -z.dirZ * relX + z.dirX * relZ;
+          if (Math.abs(along) <= (z.depth ?? 12) * 0.5 && Math.abs(across) <= (z.width ?? 3) * 0.5) {
+            spd *= 1.4;
+            break;
+          }
+        }
+        if (nearest) {
+          const curA = Math.atan2(s.facingZ, s.facingX);
+          const desA = Math.atan2(nearest.z - s.z, nearest.x - s.x);
+          let diff = desA - curA;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          // Gentle homing so enemies can dodge with dash
+          const maxTurn = 3.2 * dt;
+          const newA = curA + Math.max(-maxTurn, Math.min(maxTurn, diff));
+          s.facingX = Math.cos(newA);
+          s.facingZ = Math.sin(newA);
+        }
+        s.vx = s.facingX * spd;
+        s.vz = s.facingZ * spd;
+        s.x += s.vx * dt;
+        s.z += s.vz * dt;
+        // Blocked by arena edge or walls/obstacles
+        if (
+          Math.abs(s.x) > ARENA_HALF_SIZE - 0.5 ||
+          Math.abs(s.z) > ARENA_HALF_SIZE - 0.5 ||
+          (!this.isPointInEditorCut(s.x, s.z) && this.pointHitsStaticObstacle(s.x, s.z, s.radius * 0.6)) ||
+          this.pointHitsAnyEnemyWall(s.x, s.z, s.radius * 0.6, owner.id)
+        ) {
+          this.summons.splice(i, 1);
+          continue;
+        }
+        // Hit check (7 dmg, no fish stack gain)
+        let hitEnemy = false;
+        for (const f of this.fighters) {
+          if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+          if (Math.hypot(f.x - s.x, f.z - s.z) <= f.radius + s.radius + 0.12) {
+            this.applyDamage(f, owner, 7, s.facingX * 3.5, s.facingZ * 3.5, 0xfb923c, false, {
+              attackId: `afish_${s.id}`,
+              hitStopTier: 'light',
+              noUltCharge: false,
+            });
+            hitEnemy = true;
+            break;
+          }
+        }
+        if (hitEnemy) {
+          this.summons.splice(i, 1);
+        }
+        continue;
+      }
+
+      if (s.kind === 'aquarium_jellyfish') {
+        // Sky Aquarium JELLYFISH: floats at target, applies 30% slow within 3.5m
+        for (const f of this.fighters) {
+          if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+          if (Math.hypot(f.x - s.x, f.z - s.z) <= 3.5 + f.radius) {
+            f.slowTimer = Math.max(f.slowTimer, 0.45);
+            f.slowFactor = Math.min(f.slowFactor, 0.7);
+          }
+        }
+        continue;
+      }
+
+      if (s.kind === 'aquarium_octopus') {
+        // Sky Aquarium OCTOPUS: pulls nearby enemies within 4.5m toward center + deals 12 dmg once
+        if (s.attackCooldown <= 0) {
+          s.attackCooldown = 9.0;
+          for (const f of this.fighters) {
+            if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+            const dx = s.x - f.x;
+            const dz = s.z - f.z;
+            const d = Math.hypot(dx, dz);
+            if (d <= 4.5 + f.radius && d > 0.2) {
+              const pull = Math.min(2.5, d - 0.6);
+              const safe = this.findSafePoint(f.x + (dx / d) * pull, f.z + (dz / d) * pull, f.radius);
+              f.x = safe.x;
+              f.z = safe.z;
+              this.resolveFighterCollisions(f, false);
+              this.applyDamage(f, owner, 12, (dx / d) * 4.5, (dz / d) * 4.5, 0xfb923c, false, {
+                attackId: `aoct_${s.id}`,
+                hitStopTier: 'normal',
+              });
+            }
+          }
+          this.emit('slash', { x: s.x, z: s.z, angle: 0, radius: 4.4, arc: Math.PI * 2, color: 0xfb923c, weaponId: 'fishbowl', isHeavy: false });
+        }
+        continue;
+      }
+
+      if (s.kind === 'aquarium_ray') {
+        // Sky Aquarium RAY: floats 2.1m in front of AQUARIUM blocking up to 3 enemy normal projectiles
+        s.x = this.clampArena(owner.x + owner.facingX * 2.1);
+        s.z = this.clampArena(owner.z + owner.facingZ * 2.1);
+        s.facingX = owner.facingX;
+        s.facingZ = owner.facingZ;
         continue;
       }
 
@@ -6163,12 +6886,15 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             if ((s.dashCooldowns[target.id] ?? 0) > 0) continue;
             if (Math.hypot(target.x - s.x, target.z - s.z) <= s.radius + target.radius + 0.55) {
               s.dashCooldowns[target.id] = 1.1;
-              this.applyDamage(target, owner, 22, dx * 10.5, dz * 10.5, 0x93c5fd, true, {
+              const landed = this.applyDamage(target, owner, 22, dx * 10.5, dz * 10.5, 0x93c5fd, true, {
                 attackId: `gcat_${s.id}_${s.dashesLeft ?? 0}_${target.id}`,
                 hitStopTier: 'normal',
                 isMelee: true,
                 noUltCharge: true,
               });
+              if (landed) {
+                this.addCattiaBond(owner, 15);
+              }
             }
           }
           continue;
@@ -6290,6 +7016,88 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         w.x = this.clampArena(w.moveBaseX + (w.moveAxisX ?? 1) * offset);
         w.z = this.clampArena(w.moveBaseZ + (w.moveAxisZ ?? 0) * offset);
       }
+
+      // DESKTOP WORLD 2.0 Window Apps: TERMINAL, RECOVERY, PORTAL, RECYCLE BIN
+      if (w.isDesktopWindow && w.desktopAppKind) {
+        const owner = this.fighters.find((ft) => ft.id === w.ownerId) ?? null;
+        if (!owner || !owner.alive || !owner.imaginationReleased) {
+          this.walls.splice(i, 1);
+          continue;
+        }
+        w.appTickTimer = Math.max(0, (w.appTickTimer ?? 0) - dt);
+        if (w.desktopAppKind === 'terminal' && w.appTickTimer <= 0) {
+          // TERMINAL: fires cursor shots at nearest enemy within 12m
+          let bestT: FighterState | null = null;
+          let bestD = 12.0;
+          for (const cand of this.fighters) {
+            if (!cand.alive || cand.id === owner.id || cand.team === owner.team) continue;
+            const d = Math.hypot(cand.x - w.x, cand.z - w.z);
+            if (d < bestD) {
+              bestD = d;
+              bestT = cand;
+            }
+          }
+          if (bestT) {
+            w.appTickTimer = 0.9;
+            const dx = (bestT.x - w.x) / (bestD || 1);
+            const dz = (bestT.z - w.z) / (bestD || 1);
+            this.spawnProjectile(
+              owner,
+              'click_dart',
+              dx,
+              dz,
+              24.0,
+              0.38,
+              10,
+              4.0,
+              0.7,
+              false,
+              true,
+              0xa3e635,
+              `term_${this.nextAttackId++}`,
+              false,
+              0,
+              { isCopiedAttack: true, noUltCharge: true },
+              { x: w.x, z: w.z }
+            );
+          }
+        } else if (w.desktopAppKind === 'recovery') {
+          // RECOVERY: heals self & allies' Imagination (+6/s within 4.5m)
+          for (const ally of this.fighters) {
+            if (!ally.alive || ally.team !== owner.team) continue;
+            if (Math.hypot(ally.x - w.x, ally.z - w.z) <= 4.5) {
+              ally.imagination = Math.min(ally.maxImagination, ally.imagination + 6.0 * dt);
+            }
+          }
+        } else if (w.desktopAppKind === 'portal' && w.portalPairId) {
+          // PORTAL: links 2 windows for teleport (1.5s per-fighter cooldown)
+          const partner = this.walls.find((pw) => pw.id === w.portalPairId && pw.hp > 0 && pw.life > 0);
+          if (partner) {
+            for (const ally of this.fighters) {
+              if (!ally.alive || ally.team !== owner.team || ally.portalTeleportCd > 0) continue;
+              if (Math.hypot(ally.x - w.x, ally.z - w.z) <= 1.55) {
+                const dest = this.findSafePoint(partner.x + ally.facingX * 1.35, partner.z + ally.facingZ * 1.35, ally.radius);
+                ally.x = dest.x;
+                ally.z = dest.z;
+                ally.portalTeleportCd = 1.5;
+                this.emit('dash', { fighterId: ally.id, x: dest.x, z: dest.z, dirX: ally.facingX, dirZ: ally.facingZ, color: 0x38bdf8 });
+              }
+            }
+          }
+        } else if (w.desktopAppKind === 'recycle') {
+          // RECYCLE BIN: absorbs enemy normal (non-ult, non-unparryable) projectiles within 2.8m
+          for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
+            const pr = this.projectiles[pi];
+            if (pr.ownerId === owner.id || pr.unparryable || pr.kind === 'giant_train' || pr.isBowlerUltBall) continue;
+            const pOwner = this.fighters.find((ft) => ft.id === pr.ownerId);
+            if (pOwner && pOwner.team === owner.team) continue;
+            if (Math.hypot(pr.x - w.x, pr.z - w.z) <= 2.8 + pr.radius) {
+              this.emit('reflect', { x: pr.x, z: pr.z, color: 0x22d3ee });
+              this.projectiles.splice(pi, 1);
+            }
+          }
+        }
+      }
     }
   }
 
@@ -6404,11 +7212,75 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           this.zones.splice(i, 1);
           continue;
         }
+        if (z.kind === 'aquarium_whale_telegraph') {
+          // 0.8s telegraph complete -> summon Giant Whale (25m x 5m, 65 dmg + KB, max 1 hit/enemy) + leave 8s Water Stream!
+          const wOwner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
+          if (wOwner && wOwner.alive) {
+            const startX = (z.originX ?? wOwner.x) - z.dirX * 1.5;
+            const startZ = (z.originZ ?? wOwner.z) - z.dirZ * 1.5;
+            this.projectiles.push({
+              id: `proj_${this.nextEntityId++}`,
+              attackId: `awhale_${this.nextAttackId++}`,
+              ownerId: wOwner.id,
+              weaponId: 'fishbowl',
+              kind: 'aqua_whale',
+              x: startX,
+              y: 1.5,
+              z: startZ,
+              vx: z.dirX * 25.0,
+              vz: z.dirZ * 25.0,
+              radius: 2.5,
+              damage: 65,
+              knockback: 19.0,
+              life: 1.05,
+              maxLife: 1.05,
+              pierce: true,
+              reflectable: false,
+              unparryable: true,
+              color: 0x38bdf8,
+              hitIds: new Set<string>(),
+              noUltCharge: true,
+            });
+            this.zones.push({
+              id: `zone_${this.nextEntityId++}`,
+              ownerId: wOwner.id,
+              kind: 'aquarium_stream',
+              x: z.x,
+              z: z.z,
+              dirX: z.dirX,
+              dirZ: z.dirZ,
+              radius: 11.5,
+              width: 4.2,
+              depth: 22.0,
+              life: 8.0,
+              maxLife: 8.0,
+              tickTimer: 0,
+              phase: 0,
+              color: 0x38bdf8,
+            });
+            this.cameraShake = Math.max(this.cameraShake, 0.55);
+          }
+          this.zones.splice(i, 1);
+          continue;
+        }
         this.zones.splice(i, 1);
         continue;
       }
 
       const owner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
+
+      if (z.kind === 'aquarium_sky') {
+        if (!owner || !owner.alive || !owner.imaginationReleased) {
+          this.zones.splice(i, 1);
+          continue;
+        }
+        z.x = owner.x;
+        z.z = owner.z;
+        z.life = owner.releaseTimer;
+        continue;
+      } else if (z.kind === 'aquarium_stream' || z.kind === 'aquarium_whale_telegraph') {
+        continue;
+      }
 
       if (z.kind === 'bowler_my_lane') {
         if (!owner || !owner.alive || !owner.imaginationReleased) {
@@ -6556,7 +7428,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         z.life = owner.releaseTimer;
         continue;
       } else if (z.kind === 'click_strike') {
-        // Giant cursor click telegraph -> detonates on expiration
+        // Giant cursor click telegraph -> detonates on expiration (+ DOUBLE CLICK passive)
         if (z.life <= dt * 1.1) {
           const dmg = Math.max(8, Math.round(z.tickTimer));
           const strikeId = `cstrike_${z.id}`;
@@ -6582,13 +7454,40 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
                 const castDist = Math.hypot(f.x - z.originX, f.z - z.originZ);
                 finalStrikeDmg = Math.max(2, Math.round(dmg * getOptimalRangeMultiplier(castDist)));
               }
-              this.applyDamage(f, owner, finalStrikeDmg, (dx / len) * 6.5, (dz / len) * 6.5, z.color, z.phase > 0, {
-                attackId: strikeId,
-                hitStopTier: z.phase > 0 ? 'normal' : 'light',
-              });
+              // DOUBLE CLICK passive: hitting same enemy twice within 0.8s deals +6 bonus dmg & 30% slow for 0.5s (3s per-target CD)
+              let doubleClickProcced = false;
+              if (owner && owner.characterId === 'click' && z.phase === 0) {
+                const prevTs = owner.clickDoubleClickHits[f.id];
+                const onCd = (owner.clickDoubleClickCd[f.id] ?? 0) > 0;
+                if (prevTs !== undefined && this.elapsed - prevTs <= 0.8 && !onCd) {
+                  finalStrikeDmg += 6;
+                  doubleClickProcced = true;
+                  owner.clickDoubleClickCd[f.id] = 3.0;
+                  delete owner.clickDoubleClickHits[f.id];
+                } else {
+                  owner.clickDoubleClickHits[f.id] = this.elapsed;
+                }
+              }
+              const landed = this.applyDamage(
+                f,
+                owner,
+                finalStrikeDmg,
+                (dx / len) * 6.5,
+                (dz / len) * 6.5,
+                doubleClickProcced ? 0xa3e635 : z.color,
+                doubleClickProcced || z.phase > 0,
+                {
+                  attackId: strikeId,
+                  hitStopTier: doubleClickProcced || z.phase > 0 ? 'normal' : 'light',
+                }
+              );
+              if (landed && doubleClickProcced) {
+                f.slowTimer = Math.max(f.slowTimer, 0.5);
+                f.slowFactor = Math.min(f.slowFactor, 0.7);
+              }
             }
           }
-          // Also damage enemy mirror clones, paint creatures, and UNKNOWN separated souls
+          // Also damage enemy summons
           for (let si = this.summons.length - 1; si >= 0; si--) {
             const s = this.summons[si];
             if (!s || s.ownerId === z.ownerId) continue;
@@ -6600,16 +7499,16 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         }
         continue;
       } else if (z.kind === 'click_select') {
-        // CLICK Ult: SELECT ALL — 0.75s telegraph -> selects up to 3 enemies inside rectangle & moves them!
+        // CLICK Charge Attack: SELECT AREA (6m x 6m) -> deals 22 dmg & marks up to 3 enemies as Selected for 5s (cyan outline)
         if (z.life <= dt * 1.1) {
-          const hw = (z.width ?? 9.0) * 0.5;
-          const hd = (z.depth ?? 7.0) * 0.5;
+          const hw = (z.width ?? 6.0) * 0.5;
+          const hd = (z.depth ?? 6.0) * 0.5;
           const angle = Math.atan2(z.dirX, z.dirZ);
           const cos = Math.cos(-angle);
           const sin = Math.sin(-angle);
           const selected: FighterState[] = [];
           for (const f of this.fighters) {
-            if (!f.alive || f.id === z.ownerId) continue;
+            if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team)) continue;
             const rx = f.x - z.x;
             const rz = f.z - z.z;
             const lx = rx * cos - rz * sin;
@@ -6623,33 +7522,106 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             x: z.x,
             z: z.z,
             angle: Math.atan2(z.dirZ, z.dirX),
-            radius: 5.5,
+            radius: 4.2,
             arc: Math.PI * 2,
-            color: 0xa3e635,
+            color: 0x22d3ee,
             weaponId: 'mouse',
             isHeavy: true,
           });
+          const selDmg = Math.max(12, Math.round(z.tickTimer || 22));
           for (const target of selected.slice(0, 3)) {
-            const immune =
-              target.invulnTimer > 0 ||
-              target.rideTimer > 0 ||
-              target.nullWingTimer > 0 ||
-              target.positionControlImmunityTimer > 0;
-            if (!immune) {
-              target.positionControlImmunityTimer = 2.5;
-              const dest = this.findSafePoint(
-                target.x + z.dirX * 4.5,
-                target.z + z.dirZ * 4.5,
-                target.radius
-              );
-              target.x = dest.x;
-              target.z = dest.z;
-            }
-            this.applyDamage(target, owner, 22, z.dirX * 10, z.dirZ * 10, 0x22d3ee, true, {
+            const landed = this.applyDamage(target, owner, selDmg, z.dirX * 8, z.dirZ * 8, 0x22d3ee, true, {
               attackId: selAtkId,
-              hitStopTier: 'ult',
-              unparryable: true,
+              hitStopTier: 'normal',
             });
+            if (landed) {
+              target.clickSelectedTimer = 5.0;
+            }
+          }
+          this.zones.splice(i, 1);
+        }
+        continue;
+      } else if (z.kind === 'click_error_exe') {
+        // DESKTOP WORLD 2.0 App: ERROR.EXE — warns for 0.6s then explodes for 26 dmg + knockback
+        if (z.life <= dt * 1.1) {
+          const errId = `err_${z.id}`;
+          this.emit('slash', {
+            x: z.x,
+            z: z.z,
+            angle: 0,
+            radius: z.radius,
+            arc: Math.PI * 2,
+            color: 0xef4444,
+            weaponId: 'mouse',
+            isHeavy: true,
+          });
+          for (const f of this.fighters) {
+            if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team)) continue;
+            const dx = f.x - z.x;
+            const dz = f.z - z.z;
+            const d = Math.hypot(dx, dz);
+            if (d <= z.radius + f.radius) {
+              const l = d || 1;
+              this.applyDamage(f, owner, 26, (dx / l) * 14, (dz / l) * 14, 0xef4444, true, {
+                attackId: errId,
+                hitStopTier: 'heavy',
+              });
+            }
+          }
+          this.zones.splice(i, 1);
+        }
+        continue;
+      } else if (z.kind === 'click_task_telegraph') {
+        // CLICK Ultimate: TASK MANAGER — 0.45s telegraph -> applies chosen task to up to 3 enemies in range!
+        if (z.life <= dt * 1.1) {
+          const taskOpt = z.taskOption ?? 'attack';
+          const taskId = `task_${z.id}`;
+          this.emit('slash', {
+            x: z.x,
+            z: z.z,
+            angle: 0,
+            radius: z.radius,
+            arc: Math.PI * 2,
+            color: 0x22d3ee,
+            weaponId: 'mouse',
+            isHeavy: true,
+          });
+          if (taskOpt === 'summon') {
+            // SUMMON.exe: erase up to 2 normal enemy summons (NEVER Ult summons like Giant Luna or Ult Mirror Clones)
+            let erased = 0;
+            for (let si = this.summons.length - 1; si >= 0 && erased < 2; si--) {
+              const s = this.summons[si];
+              if (!s || s.ownerId === z.ownerId) continue;
+              const sOwner = this.fighters.find((ft) => ft.id === s.ownerId);
+              if (owner && sOwner && sOwner.team === owner.team) continue;
+              if (s.kind === 'cattia_giant_cat' || s.isUltClone) continue;
+              if (Math.hypot(s.x - z.x, s.z - z.z) <= z.radius + s.radius + 2.5) {
+                this.emit('reflect', { x: s.x, z: s.z, color: 0x22d3ee });
+                this.summons.splice(si, 1);
+                erased++;
+              }
+            }
+          } else {
+            const targets: FighterState[] = [];
+            for (const f of this.fighters) {
+              if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team)) continue;
+              if (Math.hypot(f.x - z.x, f.z - z.z) <= z.radius + f.radius) {
+                targets.push(f);
+              }
+            }
+            for (const target of targets.slice(0, 3)) {
+              this.applyDamage(target, owner, 18, 0, 0, 0x22d3ee, true, {
+                attackId: taskId,
+                hitStopTier: 'ult',
+                unparryable: true,
+              });
+              if (target.sealImmunityTimer <= 0) {
+                if (taskOpt === 'attack') target.sealAttackTimer = Math.max(target.sealAttackTimer, 2.0);
+                else if (taskOpt === 'skill') target.sealSkillTimer = Math.max(target.sealSkillTimer, 2.0);
+                else if (taskOpt === 'dash') target.sealDashTimer = Math.max(target.sealDashTimer, 2.0);
+                target.sealImmunityTimer = 6.0; // 2s seal + 4s immunity after
+              }
+            }
           }
           this.zones.splice(i, 1);
         }
@@ -7206,7 +8178,21 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       noUltCharge?: boolean;
     }
   ): boolean {
-    if (!target.alive || target.invulnTimer > 0) return false;
+    if (!target.alive) return false;
+    if (target.invulnTimer > 0) {
+      if (
+        target.characterId === 'cattia' &&
+        target.dashTimer > 0 &&
+        attacker &&
+        attacker.id !== target.id &&
+        attacker.team !== target.team &&
+        target.cattiaBondDodgeCd <= 0
+      ) {
+        target.cattiaBondDodgeCd = 0.6;
+        this.addCattiaBond(target, 20, 'ナイスかいひ♪');
+      }
+      return false;
+    }
     // Team friendly-fire guard (TEAM BATTLE & SANDBOX ally partner)
     if (attacker && attacker.id !== target.id && attacker.team === target.team) return false;
 
@@ -7245,6 +8231,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         isRanged: false,
       });
       this.triggerShigurePassive(target);
+      if (target.characterId === 'cattia') {
+        this.addCattiaBond(target, 20, 'ナイスパリィ♪');
+      }
       if (target.characterId === 'editor') {
         this.awardEditorEngagement(target, 2, 0);
         if (target.isPlayer) {
@@ -7536,8 +8525,18 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     victim.nullManifestKind = 'none';
 
     victim.clickMenuTimer = 0;
+    victim.clickTaskTimer = 0;
     victim.clickShieldTimer = 0;
     victim.clickShieldHp = 0;
+    victim.clickClipboard = [];
+    victim.clickActiveSlot = 0;
+    victim.clickDoubleClickHits = {};
+    victim.clickDoubleClickCd = {};
+    victim.clickSelectedTimer = 0;
+    victim.sealAttackTimer = 0;
+    victim.sealSkillTimer = 0;
+    victim.sealDashTimer = 0;
+    victim.sealImmunityTimer = 0;
 
     victim.progOptimizeTimer = 0;
     victim.progAllyOptimizeTimer = 0;
@@ -7565,6 +8564,13 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     victim.cattiaInSecondCat = false;
     victim.cattiaPounceReadyTimer = 0;
     victim.cattiaBehindAlertTimer = 0;
+    victim.cattiaFeintRecastTimer = 0;
+    victim.cattiaFeintProjId = null;
+    victim.cattiaBondDodgeCd = 0;
+    victim.aquariumFishStacks = 0;
+    victim.aquariumFishGainCd = 0;
+    victim.aquariumInSky = false;
+    this.projectiles = this.projectiles.filter((pr) => !(pr.ownerId === victim.id && pr.kind === 'cat_feint'));
     if (victim.characterId === 'cattia') {
       // Cat Clone Soul NEVER vanishes on KO — it snuggles beside CATTIA!
       victim.cattiaMood = 'snuggle';
@@ -7593,8 +8599,21 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     // Remove independent soul entities, mirror clones, prog CPUs, giant cat summon, desktop windows, and domains belonging to KO'd fighter
-    this.summons = this.summons.filter((s) => !(s.ownerId === victim.id && (s.kind === 'unknown_soul' || s.kind === 'mirror_clone' || s.kind === 'prog_cpu' || s.kind === 'cattia_giant_cat')));
-    this.zones = this.zones.filter((z) => !(z.ownerId === victim.id && (z.kind === 'cattia_purr_zone' || z.kind === 'cattia_second_cat')));
+    this.summons = this.summons.filter(
+      (s) =>
+        !(
+          s.ownerId === victim.id &&
+          (s.kind === 'unknown_soul' ||
+            s.kind === 'mirror_clone' ||
+            s.kind === 'prog_cpu' ||
+            s.kind === 'cattia_giant_cat' ||
+            s.kind === 'aquarium_fish' ||
+            s.kind === 'aquarium_jellyfish' ||
+            s.kind === 'aquarium_octopus' ||
+            s.kind === 'aquarium_ray')
+        )
+    );
+    this.zones = this.zones.filter((z) => !(z.ownerId === victim.id && (z.kind === 'cattia_purr_zone' || z.kind === 'cattia_second_cat' || z.kind === 'aquarium_sky')));
     this.walls = this.walls.filter((w) => !(w.ownerId === victim.id && (w.isDesktopWindow || w.isMovingPlatform)));
     this.zones = this.zones.filter(
       (z) =>
@@ -7910,29 +8929,492 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     return best;
   }
 
-  private executeClickMenuChoice(f: FighterState, choice: ClickMenuOption): void {
-    const atkId = `cmenu_${this.nextAttackId++}`;
-    if (choice === 'move') {
-      // Short-range blink along aim (safe clamp)
-      const dest = this.findSafePoint(f.x + f.facingX * 6.5, f.z + f.facingZ * 6.5, f.radius);
-      f.x = dest.x;
-      f.z = dest.z;
-      f.invulnTimer = Math.max(f.invulnTimer, 0.28);
-      this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 0x22d3ee });
-    } else if (choice === 'protect') {
-      // Short-duration firewall shield
-      f.clickShieldTimer = 2.4;
-      f.clickShieldHp = 50;
-      this.emit('reflect', { x: f.x, z: f.z, color: 0x22d3ee });
-    } else if (choice === 'attack') {
-      // Surrounding cursor AoE burst
-      this.performMeleeArc(f, 4.5, Math.PI * 2, 18, 13.0, 0xa3e635, true, atkId, 'normal');
+  private openClickContextMenu(f: FighterState): void {
+    // Toggle off without consuming CT or Imagination if already open
+    if (f.clickMenuTimer > 0) {
+      f.clickMenuTimer = 0;
+      return;
     }
+    const enemy = this.findDragTarget(f, f.facingX, f.facingZ);
+    const cursorX = this.clampArena(f.x + f.facingX * 5.8);
+    const cursorZ = this.clampArena(f.z + f.facingZ * 5.8);
+    if (enemy && enemy.team !== f.team) {
+      f.clickMenuContext = 'enemy';
+      f.clickMenuTargetId = enemy.id;
+      f.clickMenuTargetX = enemy.x;
+      f.clickMenuTargetZ = enemy.z;
+    } else {
+      // Check for nearby movable wall/window or static obstacle at cursor
+      const wall = this.walls.find((w) => Math.hypot(w.x - cursorX, w.z - cursorZ) <= 3.6);
+      const staticOb = CITY_CROSSING_OBSTACLES.find(
+        (ob) => Math.hypot(ob.x - cursorX, ob.z - cursorZ) <= Math.max(ob.w, ob.d) * 0.5 + 2.4
+      );
+      if (wall) {
+        f.clickMenuContext = 'terrain';
+        f.clickMenuTargetId = wall.id;
+        f.clickMenuTargetX = wall.x;
+        f.clickMenuTargetZ = wall.z;
+      } else if (staticOb) {
+        f.clickMenuContext = 'terrain';
+        f.clickMenuTargetId = `ob_${staticOb.id}`;
+        f.clickMenuTargetX = staticOb.x;
+        f.clickMenuTargetZ = staticOb.z;
+      } else {
+        f.clickMenuContext = 'self';
+        f.clickMenuTargetId = f.id;
+        f.clickMenuTargetX = f.x;
+        f.clickMenuTargetZ = f.z;
+      }
+    }
+    f.clickMenuTimer = 3.0;
+  }
+
+  private addClickClipboardItem(f: FighterState, item: ClickClipboardItem): void {
+    const maxSlots = f.imaginationReleased ? 5 : 3;
+    if (f.clickClipboard.length >= maxSlots) {
+      f.clickClipboard.shift();
+    }
+    f.clickClipboard.push(item);
+    f.clickActiveSlot = Math.max(0, f.clickClipboard.length - 1);
+  }
+
+  private executeClickMenuChoice(f: FighterState, choice: ClickMenuOption): void {
+    if (choice === 'cancel') return;
+    const w = WEAPONS.mouse;
+    const atkId = `cmenu_${this.nextAttackId++}`;
+
+    // PASTE from terrain menu shares Skill 2 PASTE logic & CT directly!
+    if (choice === 'paste_terrain') {
+      if (this.canUseSkill2(f)) {
+        this.executeSkill2(f);
+      }
+      return;
+    }
+
+    const cost = getEffectiveImagCost(f, w.combat.skill1Imagination);
+    if (f.imagination < cost) return;
+    f.imagination = Math.max(0, f.imagination - cost);
+    f.skill1Cooldown = Math.max(MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
+    f.skillGlowTimer = 0.75;
+    this.emit('skill', { fighterId: f.id, weaponId: 'mouse', slot: 1, x: f.x, z: f.z, color: 0x22d3ee });
+
+    if (choice === 'drag') {
+      const target =
+        this.fighters.find((ft) => ft.id === f.clickMenuTargetId && ft.alive && ft.team !== f.team) ??
+        this.findDragTarget(f, f.facingX, f.facingZ);
+      if (target && target.team !== f.team) {
+        const immune =
+          target.invulnTimer > 0 ||
+          target.rideTimer > 0 ||
+          target.nullWingTimer > 0 ||
+          target.clickShieldTimer > 0 ||
+          target.positionControlImmunityTimer > 0;
+        if (!immune) {
+          target.positionControlImmunityTimer = 2.5;
+          const dx = f.x - target.x;
+          const dz = f.z - target.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          const pullDist = Math.min(4.0, Math.max(0.8, dist - 1.4));
+          const rawX = target.x + (dx / dist) * pullDist;
+          const rawZ = target.z + (dz / dist) * pullDist;
+          const hitWall =
+            this.pointHitsStaticObstacle(rawX, rawZ, target.radius) ||
+            this.pointHitsAnyEnemyWall(rawX, rawZ, target.radius, target.id) ||
+            Math.abs(rawX) > ARENA_HALF_SIZE - target.radius ||
+            Math.abs(rawZ) > ARENA_HALF_SIZE - target.radius;
+          const dest = this.findSafePoint(rawX, rawZ, target.radius);
+          target.x = dest.x;
+          target.z = dest.z;
+          const dmg = 10 + (hitWall ? 8 : 0);
+          this.applyDamage(target, f, dmg, (dx / dist) * 6, (dz / dist) * 6, hitWall ? 0xfacc15 : 0x22d3ee, hitWall, {
+            attackId: atkId,
+            hitStopTier: hitWall ? 'normal' : 'light',
+          });
+          this.emit('slash', {
+            x: dest.x,
+            z: dest.z,
+            angle: Math.atan2(dz, dx),
+            radius: 2.2,
+            arc: Math.PI * 2,
+            color: hitWall ? 0xfacc15 : 0xa3e635,
+            weaponId: 'mouse',
+            isHeavy: hitWall,
+          });
+        }
+      }
+    } else if (choice === 'copy_enemy') {
+      const target =
+        this.fighters.find((ft) => ft.id === f.clickMenuTargetId && ft.alive && ft.team !== f.team) ??
+        this.findDragTarget(f, f.facingX, f.facingZ);
+      const src = target?.lastNormalAttack ?? f.lastNormalAttack;
+      if (target && src) {
+        const wDef = WEAPONS[src.weaponId];
+        this.addClickClipboardItem(f, {
+          id: `clip_${this.nextEntityId++}`,
+          kind: 'attack',
+          name: `${wDef.enName} 60%`,
+          icon: src.kind === 'melee_arc' ? '⚔' : '⚡',
+          color: src.color,
+          sourceWeaponId: src.weaponId,
+          sourceCharId: src.charId,
+          attackDamage: Math.max(4, Math.round(src.damage * 0.6)),
+          attackSpeed: src.speed || 24,
+          attackRange: src.range || 14,
+          attackKind: src.kind,
+        });
+        this.emit('reflect', { x: target.x, z: target.z, color: 0x22d3ee });
+      }
+    } else if (choice === 'cut') {
+      const target =
+        this.fighters.find((ft) => ft.id === f.clickMenuTargetId && ft.alive && ft.team !== f.team) ??
+        this.findDragTarget(f, f.facingX, f.facingZ);
+      if (target && target.team !== f.team) {
+        const wasSelected = target.clickSelectedTimer > 0;
+        target.clickSelectedTimer = 0;
+        const dmg = 20 + (wasSelected ? 6 : 0);
+        this.applyDamage(target, f, dmg, f.facingX * 9, f.facingZ * 9, 0xa3e635, true, {
+          attackId: atkId,
+          hitStopTier: 'normal',
+        });
+        this.emit('slash', {
+          x: target.x,
+          z: target.z,
+          angle: Math.atan2(f.facingZ, f.facingX),
+          radius: 2.6,
+          arc: 2.0,
+          color: 0xa3e635,
+          weaponId: 'mouse',
+          isHeavy: true,
+        });
+      }
+    } else if (choice === 'undo') {
+      // UNDO: return to safe position from ~2s ago (NO HP / energy / CT rewind)
+      let sample = f.clickUndoHistory[0];
+      const targetTime = this.elapsed - 2.0;
+      for (const h of f.clickUndoHistory) {
+        if (h.t <= targetTime) sample = h;
+      }
+      if (sample) {
+        const safe = this.findSafePoint(sample.x, sample.z, f.radius);
+        this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 0x22d3ee });
+        f.x = safe.x;
+        f.z = safe.z;
+        f.invulnTimer = Math.max(f.invulnTimer, 0.25);
+        this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 0xa3e635 });
+      }
+    } else if (choice === 'protect') {
+      // PROTECT: 20% max HP shield for 4s
+      f.clickShieldTimer = 4.0;
+      f.clickShieldHp = Math.max(20, Math.round(f.maxHp * 0.2));
+      this.emit('reflect', { x: f.x, z: f.z, color: 0x22d3ee });
+    } else if (choice === 'refresh') {
+      // REFRESH: +15 Imagination, -2s Skill 2 CT
+      f.imagination = Math.min(f.maxImagination, f.imagination + 15);
+      f.skill2Cooldown = Math.max(0, f.skill2Cooldown - 2.0);
+      this.emit('pickup', { x: f.x, z: f.z, effect: 'speed' });
+    } else if (choice === 'copy_terrain') {
+      const wall = this.walls.find((wl) => wl.id === f.clickMenuTargetId);
+      if (wall) {
+        this.addClickClipboardItem(f, {
+          id: `clip_${this.nextEntityId++}`,
+          kind: wall.isDesktopWindow ? 'window' : 'obstacle',
+          name: wall.isDesktopWindow ? 'WINDOW' : 'OBSTACLE',
+          icon: wall.isDesktopWindow ? '🪟' : '🧱',
+          color: wall.color,
+          width: Math.min(4.2, wall.width),
+          depth: Math.min(1.4, wall.depth),
+          hp: Math.min(80, wall.maxHp),
+          appKind: wall.desktopAppKind,
+        });
+      } else {
+        this.addClickClipboardItem(f, {
+          id: `clip_${this.nextEntityId++}`,
+          kind: 'obstacle',
+          name: 'COVER BLOCK',
+          icon: '🧱',
+          color: 0x22d3ee,
+          width: 3.4,
+          depth: 1.0,
+          hp: 65,
+        });
+      }
+      this.emit('reflect', { x: f.clickMenuTargetX, z: f.clickMenuTargetZ, color: 0xa3e635 });
+    } else if (choice === 'move_terrain') {
+      const wall =
+        this.walls.find((wl) => wl.id === f.clickMenuTargetId) ??
+        this.walls.find((wl) => wl.ownerId === f.id && (wl.isDesktopWindow || wl.isPastedObject));
+      if (wall) {
+        const destX = this.clampArena(f.x + f.facingX * 5.2);
+        const destZ = this.clampArena(f.z + f.facingZ * 5.2);
+        if (this.isSafeDesktopWindowSpot(destX, destZ, wall.width, f.id)) {
+          wall.x = destX;
+          wall.z = destZ;
+          wall.angle = Math.atan2(f.facingX, f.facingZ);
+          this.emit('reflect', { x: destX, z: destZ, color: 0x22d3ee });
+        }
+      }
+    }
+  }
+
+  private executeClickPaste(f: FighterState, attackId: string): void {
+    const slotIdx = Math.min(f.clickActiveSlot, Math.max(0, f.clickClipboard.length - 1));
+    const item = f.clickClipboard[slotIdx];
+    if (!item) {
+      // Empty clipboard: fire a crisp Giant Cursor Shot (18 dmg)
+      this.spawnProjectile(
+        f,
+        'click_heavy',
+        f.facingX,
+        f.facingZ,
+        24.0,
+        0.55,
+        18,
+        8.5,
+        0.75,
+        false,
+        true,
+        0x22d3ee,
+        attackId,
+        false,
+        0,
+        { isCopiedAttack: true }
+      );
+      return;
+    }
+
+    // Consume active clipboard slot
+    f.clickClipboard.splice(slotIdx, 1);
+    f.clickActiveSlot = Math.max(0, Math.min(f.clickActiveSlot, f.clickClipboard.length - 1));
+
+    if (item.kind === 'attack') {
+      const dmg = Math.max(4, item.attackDamage ?? 10);
+      if (item.attackKind === 'melee_arc') {
+        this.performMeleeArc(f, item.attackRange ?? 4.0, 1.9, dmg, 8.0, item.color, false, `${attackId}_paste`, 'normal');
+      } else {
+        const pKind = item.attackKind ?? 'click_dart';
+        const spd = item.attackSpeed ?? 24;
+        const life = Math.max(0.45, Math.min(0.9, (item.attackRange ?? 14) / Math.max(10, spd)));
+        this.spawnProjectile(
+          f,
+          pKind,
+          f.facingX,
+          f.facingZ,
+          spd,
+          0.44,
+          dmg,
+          6.5,
+          life,
+          false,
+          true,
+          item.color,
+          `${attackId}_paste`,
+          false,
+          0,
+          { isCopiedAttack: true }
+        );
+      }
+    } else if (item.kind === 'obstacle' || item.kind === 'window') {
+      // Cap max 3 pasted objects at once
+      const existingPasted = this.walls.filter((wl) => wl.ownerId === f.id && wl.isPastedObject);
+      if (existingPasted.length >= 3) {
+        const oldestIdx = this.walls.indexOf(existingPasted[0]);
+        if (oldestIdx >= 0) this.walls.splice(oldestIdx, 1);
+      }
+      const wx = this.clampArena(f.x + f.facingX * 4.6);
+      const wz = this.clampArena(f.z + f.facingZ * 4.6);
+      const safe = this.findSafePoint(wx, wz, 0.9);
+      this.walls.push({
+        id: `wall_${this.nextEntityId++}`,
+        ownerId: f.id,
+        x: safe.x,
+        z: safe.z,
+        angle: Math.atan2(f.facingX, f.facingZ),
+        width: item.width ?? 3.4,
+        depth: item.depth ?? 0.9,
+        hp: item.hp ?? 65,
+        maxHp: item.hp ?? 65,
+        life: 8.0,
+        maxLife: 8.0,
+        color: item.color,
+        isDesktopWindow: item.kind === 'window',
+        isPastedObject: true,
+        desktopAppKind: item.appKind,
+      });
+      this.emit('reflect', { x: safe.x, z: safe.z, color: item.color });
+    }
+  }
+
+  private launchClickDesktopApp(f: FighterState, app: ClickDesktopAppKind): void {
+    if (!f.imaginationReleased || f.characterId !== 'click') return;
+    f.clickDesktopAppCd = 0.45;
+    const curWindows = this.walls.filter((w) => w.ownerId === f.id && w.isDesktopWindow);
+
+    if (app === 'error') {
+      // ERROR.EXE: warning zone at aim spot -> explodes after 0.6s
+      const dist = this.resolveCastDist(f, 6.8, 1.5, 9.5);
+      const ex = this.clampArena(f.x + f.facingX * dist);
+      const ez = this.clampArena(f.z + f.facingZ * dist);
+      this.zones.push({
+        id: `zone_${this.nextEntityId++}`,
+        ownerId: f.id,
+        kind: 'click_error_exe',
+        x: ex,
+        z: ez,
+        dirX: f.facingX,
+        dirZ: f.facingZ,
+        radius: 3.1,
+        life: 0.6,
+        maxLife: 0.6,
+        tickTimer: 0,
+        phase: 0,
+        color: 0xef4444,
+      });
+      return;
+    }
+
+    if (app === 'portal') {
+      // PORTAL: links 2 windows (uses 2 window slots; trims oldest if > 2)
+      while (this.walls.filter((w) => w.ownerId === f.id && w.isDesktopWindow).length > 2) {
+        const oldest = this.walls.find((w) => w.ownerId === f.id && w.isDesktopWindow);
+        if (!oldest) break;
+        this.walls.splice(this.walls.indexOf(oldest), 1);
+      }
+      const p1 = this.findSafePoint(f.x + f.facingX * 2.4, f.z + f.facingZ * 2.4, 0.8);
+      const p2 = this.findSafePoint(f.x + f.facingX * 9.5, f.z + f.facingZ * 9.5, 0.8);
+      const id1 = `wall_${this.nextEntityId++}`;
+      const id2 = `wall_${this.nextEntityId++}`;
+      const life = Math.max(2.0, f.releaseTimer);
+      this.walls.push(
+        {
+          id: id1,
+          ownerId: f.id,
+          x: p1.x,
+          z: p1.z,
+          angle: Math.atan2(f.facingX, f.facingZ),
+          width: 2.2,
+          depth: 0.6,
+          hp: 65,
+          maxHp: 65,
+          life,
+          maxLife: 15.0,
+          color: 0x38bdf8,
+          isDesktopWindow: true,
+          desktopAppKind: 'portal',
+          portalPairId: id2,
+        },
+        {
+          id: id2,
+          ownerId: f.id,
+          x: p2.x,
+          z: p2.z,
+          angle: Math.atan2(f.facingX, f.facingZ),
+          width: 2.2,
+          depth: 0.6,
+          hp: 65,
+          maxHp: 65,
+          life,
+          maxLife: 15.0,
+          color: 0x38bdf8,
+          isDesktopWindow: true,
+          desktopAppKind: 'portal',
+          portalPairId: id1,
+        }
+      );
+      this.emit('reflect', { x: p1.x, z: p1.z, color: 0x38bdf8 });
+      return;
+    }
+
+    // Single-window apps: FIREWALL, TERMINAL, RECOVERY, RECYCLE BIN (max 4 windows total)
+    if (curWindows.length >= 4) {
+      const oldestIdx = this.walls.indexOf(curWindows[0]);
+      if (oldestIdx >= 0) this.walls.splice(oldestIdx, 1);
+    }
+    const wx = this.clampArena(f.x + f.facingX * 4.5);
+    const wz = this.clampArena(f.z + f.facingZ * 4.5);
+    const safe = this.findSafePoint(wx, wz, 0.9);
+    const colorMap: Record<ClickDesktopAppKind, number> = {
+      firewall: 0x22d3ee,
+      error: 0xef4444,
+      terminal: 0xa3e635,
+      recovery: 0x4ade80,
+      portal: 0x38bdf8,
+      recycle: 0xc084fc,
+    };
+    this.walls.push({
+      id: `wall_${this.nextEntityId++}`,
+      ownerId: f.id,
+      x: safe.x,
+      z: safe.z,
+      angle: Math.atan2(f.facingX, f.facingZ),
+      width: app === 'firewall' ? 4.2 : 2.8,
+      depth: 0.75,
+      hp: app === 'firewall' ? 95 : 65,
+      maxHp: app === 'firewall' ? 95 : 65,
+      life: Math.max(2.0, f.releaseTimer),
+      maxLife: 15.0,
+      color: colorMap[app],
+      isDesktopWindow: true,
+      desktopAppKind: app,
+      appTickTimer: 0.3,
+    });
+    this.emit('reflect', { x: safe.x, z: safe.z, color: colorMap[app] });
+  }
+
+  private openClickTaskManager(f: FighterState): void {
+    if (f.clickTaskTimer > 0) {
+      f.clickTaskTimer = 0;
+      return;
+    }
+    const dist = this.resolveCastDist(f, 5.5, 1.0, 9.0);
+    f.clickTaskCenterX = this.clampArena(f.x + f.facingX * dist);
+    f.clickTaskCenterZ = this.clampArena(f.z + f.facingZ * dist);
+    f.clickTaskTimer = 3.0;
+  }
+
+  private executeClickTaskChoice(f: FighterState, choice: ClickTaskOption): void {
+    if (choice === 'cancel') return;
+    const w = WEAPONS.mouse;
+    f.ultGauge = 0;
+    f.ultPendingCd = false;
+    f.ultCooldown = getWeaponUltCooldown('mouse');
+    f.skillGlowTimer = 1.6;
+    f.invulnTimer = Math.max(f.invulnTimer, 0.5);
+    f.combatLockTimer = Math.max(f.combatLockTimer, 2.5);
+    this.cameraShake = Math.max(this.cameraShake, 0.55);
+
+    this.emit('ult', {
+      fighterName: f.name,
+      soulName: w.soul.name,
+      ultName: `TASK MANAGER: ${choice.toUpperCase()}.exe`,
+      weaponName: w.name,
+      color: w.color,
+      isPlayer: f.isPlayer,
+      x: f.x,
+      z: f.z,
+    });
+    this.emitBanter(f, 'ult', true);
+
+    this.zones.push({
+      id: `zone_${this.nextEntityId++}`,
+      ownerId: f.id,
+      kind: 'click_task_telegraph',
+      x: f.clickTaskCenterX,
+      z: f.clickTaskCenterZ,
+      dirX: f.facingX,
+      dirZ: f.facingZ,
+      radius: 6.5,
+      life: 0.45,
+      maxLife: 0.45,
+      tickTimer: 0,
+      phase: 0,
+      color: 0x22d3ee,
+      taskOption: choice,
+    });
   }
 
   private spawnClickDesktopWindows(f: FighterState, count: number): void {
     const existing = this.walls.filter((w) => w.ownerId === f.id && w.isDesktopWindow).length;
-    const toSpawn = Math.min(count, Math.max(0, 3 - existing));
+    const toSpawn = Math.min(count, Math.max(0, 4 - existing));
     for (let i = 0; i < toSpawn; i++) {
       const lat = toSpawn === 2 ? (i === 0 ? -2.8 : 2.8) : 0;
       const wx = this.clampArena(f.x + f.facingX * 4.8 - f.facingZ * lat);
@@ -7946,12 +9428,13 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         angle: Math.atan2(f.facingX, f.facingZ),
         width: 3.6,
         depth: 0.7,
-        hp: 65,
-        maxHp: 65,
-        life: f.releaseTimer > 0 ? f.releaseTimer : RELEASE_MAX_DURATION,
-        maxLife: RELEASE_MAX_DURATION,
+        hp: 85,
+        maxHp: 85,
+        life: f.releaseTimer > 0 ? f.releaseTimer : 15.0,
+        maxLife: 15.0,
         color: 0x22d3ee,
         isDesktopWindow: true,
+        desktopAppKind: 'firewall',
       });
     }
   }
@@ -8894,10 +10377,108 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     this.emit('time_strike_sfx', { kind: 'midnight_bell', isPlayer: f.isPlayer });
   }
 
+  public getCattiaFeintProjectile(f: FighterState): ProjectileEntity | null {
+    if (f.characterId !== 'cattia' || f.cattiaFeintRecastTimer <= 0 || !f.cattiaFeintProjId) return null;
+    const p = this.projectiles.find((pr) => pr.id === f.cattiaFeintProjId && pr.ownerId === f.id && pr.kind === 'cat_feint');
+    return p ?? null;
+  }
+
+  public canRecastCattiaFeint(f: FighterState): boolean {
+    return this.getCattiaFeintProjectile(f) !== null;
+  }
+
+  private addCattiaBond(f: FighterState, amount: number, customWord?: string): void {
+    if (f.characterId !== 'cattia' || !f.alive || amount <= 0) return;
+    const prev = f.cattiaBondGauge;
+    f.cattiaBondGauge = Math.min(100, prev + amount);
+    if (prev < 100 && f.cattiaBondGauge >= 100) {
+      f.cattiaMood = 'fierce';
+      f.cattiaSoulWord = 'きずなMAX！いっしょにいこう♪';
+      f.cattiaSoulWordTimer = 2.2;
+      f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.5);
+      if (f.isPlayer) this.emit('cattia_sfx', { kind: 'meow', pitch: 1.45, isPlayer: true });
+    } else if (customWord) {
+      f.cattiaSoulWord = customWord;
+      f.cattiaSoulWordTimer = 1.4;
+    }
+  }
+
+  private addAquariumFish(f: FighterState, amount: number): void {
+    if (f.characterId !== 'aquarium' || !f.alive || amount <= 0) return;
+    if (f.aquariumFishGainCd > 0) return;
+    const maxStacks = f.imaginationReleased ? 8 : 5;
+    if (f.aquariumFishStacks >= maxStacks) return;
+    f.aquariumFishStacks = Math.min(maxStacks, f.aquariumFishStacks + amount);
+    f.aquariumFishGainCd = 1.0;
+  }
+
+  private executeCattiaFeintLeap(f: FighterState, feintProj: ProjectileEntity): void {
+    const w = WEAPONS[f.weaponId];
+    const startX = f.x;
+    const startZ = f.z;
+    const rawDx = feintProj.x - startX;
+    const rawDz = feintProj.z - startZ;
+    const rawDist = Math.hypot(rawDx, rawDz);
+    const dirX = rawDist > 0.05 ? rawDx / rawDist : f.facingX;
+    const dirZ = rawDist > 0.05 ? rawDz / rawDist : f.facingZ;
+
+    // Wall- and stage-bounds-safe destination resolution
+    let dest = this.findSafePoint(feintProj.x, feintProj.z, f.radius);
+    if (this.pointHitsAnyEnemyWall(dest.x, dest.z, f.radius * 0.92, f.id)) {
+      for (let t = 0.9; t >= 0.0; t -= 0.1) {
+        const cx = startX + (dest.x - startX) * t;
+        const cz = startZ + (dest.z - startZ) * t;
+        if (
+          !this.pointHitsAnyEnemyWall(cx, cz, f.radius * 0.92, f.id) &&
+          (this.isPointInEditorCut(cx, cz) || !this.pointHitsStaticObstacle(cx, cz, f.radius * 0.92))
+        ) {
+          dest = this.findSafePoint(cx, cz, f.radius);
+          break;
+        }
+      }
+    }
+
+    // Consume active phantom and start normal Skill 1 cooldown (never allow spamming the phantom)
+    const pIdx = this.projectiles.indexOf(feintProj);
+    if (pIdx >= 0) this.projectiles.splice(pIdx, 1);
+    f.cattiaFeintRecastTimer = 0;
+    f.cattiaFeintProjId = null;
+    f.skill1PendingCd = false;
+    f.skill1Cooldown = Math.max(MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
+
+    // Emit departure trail, leap to phantom position, and resolve collisions cleanly
+    this.emit('dash', { fighterId: f.id, x: startX, z: startZ, dirX, dirZ, color: 0x93c5fd });
+    f.x = dest.x;
+    f.z = dest.z;
+    this.resolveFighterCollisions(f, false);
+    if (rawDist > 0.15) {
+      f.facingX = dirX;
+      f.facingZ = dirZ;
+    }
+    f.vx = dirX * 5.0;
+    f.vz = dirZ * 5.0;
+    f.vy = Math.max(f.vy, 5.2);
+    f.invulnTimer = Math.max(f.invulnTimer, 0.15);
+    f.isCharging = false;
+    f.chargeTimer = 0;
+    f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.65);
+
+    // Immediately after leaping, next normal attack starts from the 3rd hit (lunging double-claw strike)
+    f.cattiaComboStep = 2;
+    f.cattiaComboResetTimer = 2.6;
+    f.cattiaSoulWord = 'とびつくよっ！';
+    f.cattiaSoulWordTimer = 1.6;
+
+    this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX, dirZ, color: 0xfef3c7 });
+    this.emit('cattia_sfx', { kind: 'meow', pitch: 1.4, isPlayer: f.isPlayer });
+  }
+
   public isSkill1Active(f: FighterState): boolean {
     if (f.weaponId === 'umbrella') return f.parryTimer > 0;
     if (f.weaponId === 'enigma') return f.unknownCannonTimer > 0;
     if (f.weaponId === 'eraser') return f.nullShieldTimer > 0;
+    if (f.weaponId === 'mouse') return f.clickMenuTimer > 0;
+    if (f.weaponId === 'catheadband') return this.canRecastCattiaFeint(f);
     return false;
   }
 
@@ -8905,7 +10486,6 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.weaponId === 'railway') return f.rideTimer > 0;
     if (f.weaponId === 'enigma') return f.unknownSeparatedTimer > 0 || f.unknownRushTimer > 0;
     if (f.weaponId === 'eraser') return f.nullWingTimer > 0;
-    if (f.weaponId === 'mouse') return f.clickMenuTimer > 0;
     if (f.weaponId === 'laptop') return f.progOptimizeTimer > 0;
     if (f.weaponId === 'glasses') return f.editorHyperTimer > 0;
     if (f.weaponId === 'catheadband') return this.zones.some((z) => z.ownerId === f.id && z.kind === 'cattia_purr_zone');
@@ -8917,6 +10497,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   public isUltActive(f: FighterState): boolean {
     if (f.weaponId === 'enigma') return f.unknownPossessedTimer > 0;
     if (f.weaponId === 'eraser') return f.nullUltComboTimer > 0;
+    if (f.weaponId === 'mouse') return f.clickTaskTimer > 0;
     if (f.weaponId === 'laptop') return this.zones.some((z) => z.ownerId === f.id && z.kind === 'prog_game_world');
     if (f.weaponId === 'glasses') return f.editorUploadLikesLeft > 0 || f.editorUploadCommentsLeft > 0;
     if (f.weaponId === 'catheadband') return this.summons.some((s) => s.ownerId === f.id && s.kind === 'cattia_giant_cat');
@@ -8930,7 +10511,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   public canUseSkill1(f: FighterState): boolean {
     if (!f.alive) return false;
-    if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
+    if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.sealSkillTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
+    if (this.canRecastCattiaFeint(f)) return true;
+    // CLICK Skill 1 Context Menu can be toggled/closed while open
+    if (f.weaponId === 'mouse' && f.clickMenuTimer > 0) return true;
     if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0) return false;
     if (f.characterId === 'unknown' && f.unknownSeparatedTimer > 0) return false;
     if (f.characterId === 'editor' && f.editorGlassesLostTimer > 0) return false;
@@ -8940,7 +10524,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   public canUseSkill2(f: FighterState): boolean {
     if (!f.alive) return false;
-    if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
+    if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.sealSkillTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
     if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0) return false;
     if (f.characterId === 'unknown' && f.unknownSeparatedTimer > 0) return false;
     if (f.characterId === 'editor' && f.editorGlassesLostTimer > 0) return false;
@@ -8955,6 +10539,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   public canUseUlt(f: FighterState): boolean {
     if (!f.alive) return false;
     if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
+    if (f.weaponId === 'mouse' && f.clickTaskTimer > 0) return true;
     if (f.ultPendingCd || this.isUltActive(f) || f.ultCooldown > 0) return false;
     if (f.ultGauge < 100) return false;
     if (f.characterId === 'unknown' && (f.unknownSeparatedTimer > 0 || f.unknownPossessedTimer > 0)) return false;

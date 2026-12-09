@@ -1,5 +1,6 @@
-export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch';
-export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos';
+export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl';
+export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium';
+export type AquariumCreatureKind = 'goldfish' | 'jellyfish' | 'octopus' | 'shark' | 'dolphin' | 'ray';
 export type ProgBalanceMode = 'CHAOS' | 'BALANCED' | 'QUALITY';
 export type CattiaMood = 'idle' | 'happy' | 'alert' | 'purr' | 'fierce' | 'snuggle';
 export type AnimFrameTier = 12 | 24 | 60;
@@ -56,7 +57,7 @@ export interface CharacterAppearance {
   scaleX: number;
   scaleY: number;
   scaleZ: number;
-  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat';
+  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress';
 }
 
 export interface CharacterDef {
@@ -152,7 +153,39 @@ export interface WeaponDef {
 
 export type NullForm = 'blade' | 'shot' | 'fist';
 export type NullFatigueKey = 'blade' | 'shot' | 'fist' | 'shield' | 'wing';
-export type ClickMenuOption = 'move' | 'protect' | 'attack';
+export type ClickMenuContext = 'enemy' | 'self' | 'terrain';
+export type ClickMenuOption =
+  | 'drag'
+  | 'copy_enemy'
+  | 'cut'
+  | 'undo'
+  | 'protect'
+  | 'refresh'
+  | 'copy_terrain'
+  | 'move_terrain'
+  | 'paste_terrain'
+  | 'cancel';
+export type ClickDesktopAppKind = 'firewall' | 'error' | 'terminal' | 'recovery' | 'portal' | 'recycle';
+export type ClickTaskOption = 'attack' | 'skill' | 'dash' | 'summon' | 'cancel';
+export type ClickClipboardKind = 'attack' | 'obstacle' | 'window' | 'summon';
+
+export interface ClickClipboardItem {
+  id: string;
+  kind: ClickClipboardKind;
+  name: string;
+  icon: string;
+  color: number;
+  sourceWeaponId?: WeaponId;
+  sourceCharId?: CharacterId;
+  attackDamage?: number;
+  attackSpeed?: number;
+  attackRange?: number;
+  attackKind?: ProjectileEntity['kind'] | 'melee_arc';
+  width?: number;
+  depth?: number;
+  hp?: number;
+  appKind?: ClickDesktopAppKind;
+}
 
 export interface AutoAimTarget {
   id: string;
@@ -178,6 +211,10 @@ export interface FighterInput {
   parryPressed: boolean;
   switchSlot: number; // -1 = no switch, 0..N = switch for future multi-weapon characters
   clickMenuChoice?: ClickMenuOption | null;
+  clickTaskChoice?: ClickTaskOption | null;
+  clickClipboardSelect?: number;
+  clickDesktopApp?: ClickDesktopAppKind | null;
+  aquariumCreatureChoice?: AquariumCreatureKind | null;
   constBuildChoice?: ConstBuildOption | null;
   curveSpin?: number; // -1..1 for BOWLER Curve Shot left/right curve control
   aimTargetDist?: number;
@@ -306,10 +343,40 @@ export interface FighterState {
   nullManifestTimer: number;
   nullManifestKind: 'none' | 'blade' | 'shot' | 'fist' | 'shield' | 'wing';
 
-  // CLICK-specific state (右クリックメニュー & PROTECTシールド)
-  clickMenuTimer: number;              // >0 while 2s context menu is open
+  // CLICK-specific state (CLIPBOARD / 右クリックメニュー / DOUBLE CLICK / UNDO / PROTECT / TASK MANAGER / DESKTOP WORLD 2.0)
+  clickMenuTimer: number;              // >0 while 3s context menu is open
+  clickMenuContext: ClickMenuContext;  // 'enemy' | 'self' | 'terrain'
+  clickMenuTargetId: string | null;    // target fighter or wall ID for context menu
+  clickMenuTargetX: number;
+  clickMenuTargetZ: number;
   clickShieldTimer: number;
   clickShieldHp: number;
+  clickClipboard: ClickClipboardItem[];
+  clickActiveSlot: number;             // 0..2 (or 0..4 during Release)
+  clickDoubleClickHits: Record<string, number>; // targetId -> last hit elapsed
+  clickDoubleClickCd: Record<string, number>;   // targetId -> remaining 3s CD
+  clickUndoHistory: Array<{ t: number; x: number; z: number }>;
+  clickUndoSampleTimer: number;
+  clickTaskTimer: number;              // >0 while 3s TASK MANAGER menu is open
+  clickTaskCenterX: number;
+  clickTaskCenterZ: number;
+  clickDesktopAppCd: number;
+  // Universal CLICK interaction states (on all fighters)
+  clickSelectedTimer: number;          // 5s cyan outline Selected state from SELECT AREA
+  sealAttackTimer: number;             // 2s normal attack seal from ATTACK.exe
+  sealSkillTimer: number;              // 2s skill seal from SKILL.exe
+  sealDashTimer: number;               // 2s dash seal from DASH.exe
+  sealImmunityTimer: number;           // brief immunity after seal to prevent seal-lock
+  portalTeleportCd: number;            // per-fighter portal cooldown
+  lastNormalAttack: {
+    weaponId: WeaponId;
+    charId: CharacterId;
+    damage: number;
+    speed: number;
+    range: number;
+    kind: ProjectileEntity['kind'] | 'melee_arc';
+    color: number;
+  } | null;
 
   // NORMAL PROGRAMMER-specific state (CHAOS & QUALITY / HELLO WORLD burst / OPTIMIZE / Bug debuffs)
   progChaos: number;                   // 0..100 (QUALITY = 100 - progChaos), starts at 50
@@ -370,6 +437,10 @@ export interface FighterState {
   cattiaMood: CattiaMood;              // drives cat clone soul ear/tail animation
   cattiaSoulWord: string;              // short cat soul text cue (e.g. 「まだあそぶ」)
   cattiaSoulWordTimer: number;
+  cattiaFeintRecastTimer: number;      // 2.0s window after Skill 1 to leap to phantom
+  cattiaFeintProjId: string | null;    // active cat_feint projectile ID for recast leap
+  cattiaBondGauge: number;             // 0..100 Bond Gauge with Luna (猫との絆)
+  cattiaBondDodgeCd: number;           // internal CD for dodge i-frame bond bonus
 
   // ANIMATION-specific state (誇張表現 / 中割り省略 / ループ再生 / ANIMATION OVERDRIVE / アニメの世界 / 作画枚数)
   animComboStep: number;               // 0, 1, 2
@@ -434,6 +505,13 @@ export interface FighterState {
   chronosAfterimageX: number;
   chronosAfterimageZ: number;
 
+  // AQUARIUM-specific state (小さな水族館 / 魚群 / 水流 / 空中水族館 / 深海からの訪問者)
+  aquariumFishStacks: number;          // 0..5 (0..8 during SKY AQUARIUM)
+  aquariumFishGainCd: number;          // 1.0s internal CD on gaining fish stacks
+  aquariumSkyTickTimer: number;        // +1 fish every 2.0s inside SKY AQUARIUM
+  aquariumCreature: AquariumCreatureKind; // selected creature during SKY AQUARIUM
+  aquariumInSky: boolean;              // true while inside own 8m SKY AQUARIUM domain
+
   // General Special Resonance active buff timers (capped, non-stacking)
   resonanceKind: SpecialResonanceKind | null;
   resonanceBuffTimer: number;
@@ -493,7 +571,7 @@ export interface ProjectileEntity {
   attackId: string;
   ownerId: string;
   weaponId: WeaponId;
-  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly';
+  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly' | 'aqua_shot' | 'aqua_burst' | 'aqua_shark' | 'aqua_whale';
   x: number;
   y: number;
   z: number;
@@ -535,6 +613,9 @@ export interface ProjectileEntity {
   frozenVz?: number;
   spinAngle?: number;
   wallBounceable?: boolean;
+  maxTravelDist?: number;
+  lingerStopped?: boolean;
+  isCopiedAttack?: boolean;
 }
 
 export interface WallEntity {
@@ -551,6 +632,10 @@ export interface WallEntity {
   maxLife: number;
   color: number;
   isDesktopWindow?: boolean;
+  isPastedObject?: boolean;
+  desktopAppKind?: ClickDesktopAppKind;
+  portalPairId?: string;
+  appTickTimer?: number;
   isMovingPlatform?: boolean;
   isConstBlock?: boolean;
   createdAt?: number;
@@ -567,7 +652,7 @@ export interface WallEntity {
 export interface SummonEntity {
   id: string;
   ownerId: string;
-  kind: 'paint_creature' | 'unknown_soul' | 'mirror_clone' | 'prog_cpu' | 'cattia_giant_cat' | 'anim_afterimage' | 'const_turret' | 'bowling_pin';
+  kind: 'paint_creature' | 'unknown_soul' | 'mirror_clone' | 'prog_cpu' | 'cattia_giant_cat' | 'anim_afterimage' | 'const_turret' | 'bowling_pin' | 'aquarium_fish' | 'aquarium_jellyfish' | 'aquarium_octopus' | 'aquarium_ray';
   x: number;
   z: number;
   vx: number;
@@ -600,6 +685,11 @@ export interface SummonEntity {
   // BOWLER pin & CHRONOS time-stop data
   pinIndex?: number;
   timeFrozenTimer?: number;
+  // AQUARIUM summons data
+  spawnX?: number;
+  spawnZ?: number;
+  rayBlocksLeft?: number;
+  isReleaseSummon?: boolean;
 }
 
 export interface ItemBoxEntity {
@@ -642,7 +732,7 @@ export interface TrackEntity {
 export interface ZoneEntity {
   id: string;
   ownerId: string;
-  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell';
+  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph';
   x: number;
   z: number;
   dirX: number;
@@ -675,6 +765,7 @@ export interface ZoneEntity {
   handHitCooldowns?: Record<string, number>;
   laneIndex?: number;
   timeStopTriggered?: boolean;
+  taskOption?: ClickTaskOption;
 }
 
 export interface SlashEffectEvent {
@@ -795,6 +886,8 @@ export interface GameHandle {
       unknownSoulHp: number | null;
       nullForm: NullForm;
       clickMenuTimer: number;
+      clickTaskTimer: number;
+      clickClipboardCount: number;
       progChaos: number;
       progMode: ProgBalanceMode;
       progOptimizeTimer: number;
@@ -823,6 +916,11 @@ export interface GameHandle {
       chronosClockHours: number;
       chronosTimeStopTimer: number;
       chronosInTimeDominion: boolean;
+      cattiaBondGauge: number;
+      cattiaFeintRecastTimer: number;
+      cattiaComboStep: number;
+      aquariumFishStacks: number;
+      aquariumCreature: AquariumCreatureKind;
       team: number;
       resonanceGauge: number;
       resonanceActive: boolean;

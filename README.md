@@ -1,17 +1,35 @@
-# PHANTOM VESSEL — ONLINE 17 / LOW LAG
+# PHANTOM VESSEL — ONLINE LIGHTWEIGHT / v1.1
 
-17キャラクター対応。クイックマッチ、6桁ルームコード、CPU補充（ホスト設定）、最大8人のオンライン戦。ソロ・実験場も維持。
+元のPillowfort版にオンライン対戦を追加。CLICKリワーク、AQUARIUMを含む18キャラクターの既存シミュレーションを使用します。
 
 ## 起動
-Node.js 22以上で `npm start` または `node pv-host.cjs`。事前ビルド済みのため npm install 不要。Windows は START_HOST.bat。 http://localhost:3035/ または /WW/ 。Tailscale Funnel は PUBLISH_WW.bat。
+Node.js 22推奨（サーバー実行は18以上）。ZIPを解凍し `START_HOST.bat` を起動、または次のコマンドを実行。
 
-## Render
-Static Site ではなく Web Service (Node) を選ぶ。Build Command: `npm run verify`、Start Command: `npm start`、Health Check Path: `/healthz`。PORT は Render が設定。GitHubから自動デプロイ可能。既存サービスが別のゲームなら設定変更が必要。サーバーの停止でルームは消える。無料プランはスリープや起動待ちがあり、低遅延を保証しない。
+```sh
+npm run prepare:host
+npm start
+```
 
-## 通信
-WebSocket / WSS、サーバー60Hz、状態同期10/20/30Hz、差分、定期完全同期、ACKは受信確認用、移動予測・補間、PING/FPS/SYNC表示。巻き戻し履歴と多重ヒット判定データを通信対象外にした。HUDの更新頻度を抑え、中画質以下の影を停止。
+`http://localhost:4173`。同じWi-Fiの別端末からはホストPCのLANアドレスとポート4173を使用。PCのファイアウォールによる接続許可が必要な場合があります。3D描画用のThree.jsは元のZIPと同様に外部CDNから読み込むため、ブラウザはインターネット接続が必要です。
 
-## 検証
-`npm run verify`、`node server/test-balance.cjs`。サーバー起動中に別端末で `node server/test-online.cjs` / `node server/test-latency.cjs`、`node server/test-performance.cjs`（Node22）。実機の通信と3D表示は別途確認が必要。
+## 対戦
+タイトルでキャラクターとルールを選択し「オンライン対戦」。ルームを作成、6桁コードで参加、またはクイック参加。2人以上で開始可能。DUELは2人、SOUL/TEAMは最大8人。CPU補充はホストが選択。iPadは軽量モード（30FPS、10Hz同期）が初期設定です。通常モードは約15Hz同期。自分の移動を視覚的に予測し、他者は補間します。サーバーが戦闘結果を決定します。
 
-ソースから再ビルドする場合は `npm install` と `npm run build`。Three.js の読み込みには CDN 接続が必要。
+一時的な通信停止は即時敗北にしません。WebSocket切断後も90秒間セッションを保持し、同じタブから自動復帰します。試合時間は進行し、未接続中は入力が中立になります。ページを再読み込みした場合の復帰は非対応です。明示的な退出、90秒超の切断、通常の試合時間終了は別扱いです。物理的な通信遅延やサーバー停止は回避できません。
+
+## GitHub上書き / Render
+既存リポジトリ `NekoNekoKoneKo222/origami-war` に反映するには、Git for Windowsを導入・認証してから解凍フォルダの `UPDATE_GITHUB.ps1` を実行してください。現在のmainをバックアップブランチへ保存した後、通常のコミットとして更新します（force pushなし）。
+
+Renderは **Web Service (Node)** として作成・設定してください。Static Siteではマルチプレイ用WebSocketサーバーは動きません。
+
+- Build Command: `npm run prepare:host`
+- Start Command: `npm start`
+- Health Check Path: `/healthz`
+- Branch: `main`
+
+Renderが指定するPORTを自動利用し、0.0.0.0にバインドします。prebuiltのクライアントとサーバーはnpm依存関係のインストールなしで起動可能です。ソースを編集して再ビルドする場合は `npm install --include=dev` と `npm run build` を実行してください。
+
+## テスト
+Node.js 22で `npm run test:online`。2 WebSocketクライアントでルーム作成、参加、CLICK/AQUARIUM、差分状態、移動、短時間切断、復帰、退出を検証します。
+
+実機iPadでのFPS・WAN遅延やRender本番での性能は別途検証が必要です。

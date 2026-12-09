@@ -327,6 +327,10 @@ export class AudioManager {
       case 'pocketwatch':
         this.playClockTick(0);
         break;
+      case 'fishbowl':
+        this.tone(420, 780, 0.14, 'sine', 0.18);
+        this.tone(620, 1080, 0.12, 'sine', 0.14);
+        break;
     }
   }
 

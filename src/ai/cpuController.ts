@@ -251,11 +251,30 @@ export class CpuController {
     if (mem.decisionTimer <= 0) {
       mem.decisionTimer = cfg.reaction;
 
-      // CLICK right-click menu immediate AI choice
+      // CLICK Task Manager & Right-Click Context Menu immediate AI choices
+      if (f.characterId === 'click' && f.clickTaskTimer > 0) {
+        const hasEnemyNormalSummon = sim.summons.some(
+          (s) => s.ownerId !== f.id && s.kind !== 'cattia_giant_cat' && !s.isUltClone && s.hp > 0
+        );
+        if (hasEnemyNormalSummon) out.clickTaskChoice = 'summon';
+        else if (dist < 5.5) out.clickTaskChoice = 'attack';
+        else if (Math.random() < 0.5) out.clickTaskChoice = 'skill';
+        else out.clickTaskChoice = 'dash';
+        return out;
+      }
       if (f.characterId === 'click' && f.clickMenuTimer > 0) {
-        if (lowHp || incomingThreat) out.clickMenuChoice = 'protect';
-        else if (isStationary || dist < 4.5) out.clickMenuChoice = 'attack';
-        else out.clickMenuChoice = 'move';
+        if (f.clickMenuContext === 'enemy') {
+          if (f.clickClipboard.length === 0) out.clickMenuChoice = 'copy_enemy';
+          else if (Math.random() < 0.5) out.clickMenuChoice = 'cut';
+          else out.clickMenuChoice = 'drag';
+        } else if (f.clickMenuContext === 'self') {
+          if (lowHp || incomingThreat) out.clickMenuChoice = 'protect';
+          else if (f.imagination < 45) out.clickMenuChoice = 'refresh';
+          else out.clickMenuChoice = 'undo';
+        } else {
+          if (f.clickClipboard.length > 0 && Math.random() < 0.5) out.clickMenuChoice = 'paste_terrain';
+          else out.clickMenuChoice = 'copy_terrain';
+        }
         return out;
       }
 
@@ -357,13 +376,20 @@ export class CpuController {
           return out;
         }
       } else if (f.characterId === 'click') {
-        // CLICK AI: Drag enemies to disrupt positioning & use Right-Click menu
-        if (f.skill1Cooldown <= 0 && f.imagination >= wDef.combat.skill1Imagination && dist > 3.5 && dist < 9.5 && Math.random() < cfg.skillRate * 0.65) {
-          out.skill1Pressed = true;
+        // CLICK AI: Context Menu (S1), Ctrl+V Paste (S2), Desktop World 2.0 Taskbar Apps
+        if (f.imaginationReleased && f.clickDesktopAppCd <= 0 && Math.random() < cfg.skillRate * 0.45) {
+          if (incomingThreat || lowHp) out.clickDesktopApp = 'firewall';
+          else if (f.imagination < 45) out.clickDesktopApp = 'recovery';
+          else if (dist < 8.5) out.clickDesktopApp = Math.random() < 0.5 ? 'error' : 'terminal';
+          else out.clickDesktopApp = 'recycle';
           return out;
         }
-        if (f.skill2Cooldown <= 0 && f.clickMenuTimer <= 0 && f.imagination >= wDef.combat.skill2Imagination && (lowHp || dist < 5.0 || dist > 9.0) && Math.random() < cfg.skillRate * 0.55) {
+        if (sim.canUseSkill2(f) && (f.clickClipboard.length > 0 || dist < 11.5) && Math.random() < cfg.skillRate * 0.65) {
           out.skill2Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill1(f) && f.clickMenuTimer <= 0 && (dist < 9.5 || lowHp) && Math.random() < cfg.skillRate * 0.6) {
+          out.skill1Pressed = true;
           return out;
         }
       } else if (f.characterId === 'programmer') {
@@ -448,7 +474,17 @@ export class CpuController {
           return out;
         }
       } else if (f.characterId === 'cattia') {
-        // CATTIA AI: agile melee combos, TAIL FEINT at mid-range, PURR TIME when HP < 72%, NINE LIVES near enemies
+        // CATTIA AI: agile melee combos, 12m TAIL FEINT + 2s recast leap (approach or escape), PURR TIME when HP < 72%
+        const feintProj = sim.getCattiaFeintProjectile(f);
+        if (!isStationary && feintProj && sim.canUseSkill1(f)) {
+          const projDistToTarget = Math.hypot(feintProj.x - target.x, feintProj.z - target.z);
+          const wantEscapeLeap = lowHp && projDistToTarget > dist + 2.5;
+          const wantApproachLeap = !lowHp && (projDistToTarget < dist - 2.0 || (projDistToTarget <= 4.2 && dist > 3.2));
+          if ((wantEscapeLeap || wantApproachLeap) && Math.random() < cfg.skillRate * 0.85) {
+            out.skill1Pressed = true;
+            return out;
+          }
+        }
         if (
           sim.canUseSkill2(f) &&
           (f.hp < f.maxHp * 0.72 || incomingThreat) &&
@@ -457,14 +493,18 @@ export class CpuController {
           out.skill2Pressed = true;
           return out;
         }
-        if (
-          sim.canUseSkill1(f) &&
-          dist >= 3.0 &&
-          dist <= 8.2 &&
-          Math.random() < cfg.skillRate * 0.65
-        ) {
-          out.skill1Pressed = true;
-          return out;
+        if (!feintProj && sim.canUseSkill1(f)) {
+          if (!isStationary && lowHp && dist < 5.5 && Math.random() < cfg.skillRate * 0.65) {
+            // Cast Tail Feint away from enemy to set up an escape leap!
+            out.aimX = -dirX;
+            out.aimZ = -dirZ;
+            out.skill1Pressed = true;
+            return out;
+          }
+          if (dist >= 3.2 && dist <= 11.8 && Math.random() < cfg.skillRate * 0.68) {
+            out.skill1Pressed = true;
+            return out;
+          }
         }
       } else if (f.characterId === 'animation') {
         // ANIMATION AI: Skill 1 blink-in at 3.5..7m, Skill 2 loop replay after recording normal attack
@@ -551,6 +591,22 @@ export class CpuController {
           return out;
         }
         if (sim.canUseSkill1(f) && dist <= 8.5 && Math.random() < cfg.skillRate * 0.68) {
+          out.skill1Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'aquarium') {
+        // AQUARIUM AI: build fish stacks, deploy Water Stream (S2), release Fish School / Sky Aquarium creatures (S1)
+        if (f.imaginationReleased && f.aquariumFishStacks >= 2) {
+          if (incomingThreat && f.aquariumFishStacks >= 3) out.aquariumCreatureChoice = 'ray';
+          else if (f.aquariumFishStacks >= 4 && dist <= 11.5) out.aquariumCreatureChoice = 'shark';
+          else if (dist < 6.5 && f.aquariumFishStacks >= 2) out.aquariumCreatureChoice = 'jellyfish';
+          else out.aquariumCreatureChoice = 'goldfish';
+        }
+        if (sim.canUseSkill2(f) && dist >= 4.0 && dist <= 13.0 && Math.random() < cfg.skillRate * 0.6) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill1(f) && (f.aquariumFishStacks >= 2 || dist <= 11.5) && Math.random() < cfg.skillRate * 0.72) {
           out.skill1Pressed = true;
           return out;
         }

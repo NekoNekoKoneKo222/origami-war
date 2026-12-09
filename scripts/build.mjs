@@ -64,10 +64,13 @@ async function build() {
     format: 'esm',
     target: 'es2022',
     sourcemap: false,
+    minify: true,
     outfile: path.join(distDir, 'bundle.js'),
     external: ['three', 'three/*', '@dimforge/rapier3d-compat'],
     nodePaths,
   });
+
+  await esbuild.build({entryPoints:[path.join(rootDir,'server','engine-entry.ts')],bundle:true,platform:'node',format:'cjs',target:'node18',outfile:path.join(rootDir,'server','engine.cjs')});
 
   // 3. Assemble standalone static site inside dist/ for Render / static hosts
   console.log('[build] Copying static assets into dist/...');
@@ -84,7 +87,7 @@ async function build() {
   const rawHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
   const standaloneHtml = rawHtml
     .replace(/<script\s+src="https:\/\/www\.gstatic\.com\/pillowfort\/storage\/v1\.js"[^>]*><\/script>/g, '')
-    .replace('src="dist/bundle.js?v=17"', 'src="bundle.js?v=17"');
+    .replace('src="dist/bundle.js"', 'src="bundle.js"');
   fs.writeFileSync(path.join(distDir, 'index.html'), standaloneHtml, 'utf8');
 
   console.log('[build] Done! Static site ready in ./dist');

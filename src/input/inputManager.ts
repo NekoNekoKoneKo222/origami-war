@@ -1,4 +1,4 @@
-import { AimActionKind, AimPreviewState, AutoAimTarget, ClickMenuOption, ConstBuildOption, FighterInput, FighterState } from '../types';
+import { AimActionKind, AimPreviewState, AquariumCreatureKind, AutoAimTarget, ClickDesktopAppKind, ClickMenuOption, ClickTaskOption, ConstBuildOption, FighterInput, FighterState } from '../types';
 import { WEAPONS } from '../data/weapons';
 import type { BattleSimulation } from '../sim/simulation';
 
@@ -8,7 +8,7 @@ const TOUCH_DRAG_THRESHOLD_PX = 14;
 
 /**
  * Unified Human Input Manager:
- * - PC: WASD + Mouse aim (default) + Auto-Aim toggle / Shift+Attack/Skill + Left Click + Space + Q/E/R/F + 1/2/3
+ * - PC: WASD + Mouse aim (default) + Auto-Aim toggle / Shift+Attack/Skill + Left Click + Space + Q/E/R/F + 1/2/3/4/5/6
  * - Mobile / iPad: Twin-stick virtual controls + Quick-Tap Auto-Aim / Drag-to-Aim right stick & skill buttons
  * - Hardware Gamepad: Standard Gamepad API support
  */
@@ -34,6 +34,11 @@ export class InputManager {
   private parryQueued = false;
   private switchSlotQueued = -1;
   private clickMenuChoiceQueued: ClickMenuOption | null = null;
+  private clickMenuDigitQueued = -1;
+  private clickTaskChoiceQueued: ClickTaskOption | null = null;
+  private clickClipboardSelectQueued = -1;
+  private clickDesktopAppQueued: ClickDesktopAppKind | null = null;
+  private aquariumCreatureQueued: AquariumCreatureKind | null = null;
   private constBuildChoiceQueued: ConstBuildOption | null = null;
   private curveSpin = 0.5;
   private prevPadButtons: boolean[] = [];
@@ -282,14 +287,17 @@ export class InputManager {
 
     if (this.btnS1) {
       const locked = unknownSep || editorNoGlasses;
+      const feintRecast = sim ? sim.canRecastCattiaFeint(player) : false;
       const active = sim ? sim.isSkill1Active(player) : player.skill1PendingCd;
       const ready = sim ? sim.canUseSkill1(player) : !locked && !active && player.skill1Cooldown <= 0;
-      this.btnS1.classList.toggle('locked', locked);
-      this.btnS1.classList.toggle('skill-active', active);
-      this.btnS1.classList.toggle('on-cd', !ready && !active);
+      this.btnS1.classList.toggle('locked', locked && !feintRecast);
+      this.btnS1.classList.toggle('skill-active', active && !feintRecast);
+      this.btnS1.classList.toggle('recast-ready', feintRecast);
+      this.btnS1.classList.toggle('on-cd', !ready && !active && !feintRecast);
       const sub = this.btnS1.querySelector('small');
       if (sub) {
-        if (editorNoGlasses) sub.textContent = 'メガネ紛失';
+        if (feintRecast) sub.textContent = `飛びつく ${player.cattiaFeintRecastTimer.toFixed(1)}s`;
+        else if (editorNoGlasses) sub.textContent = 'メガネ紛失';
         else if (locked) sub.textContent = '🔒ロック';
         else if (active) sub.textContent = 'ACTIVE';
         else if (player.skill1Cooldown > 0) sub.textContent = `${player.skill1Cooldown.toFixed(1)}s`;
@@ -378,7 +386,7 @@ export class InputManager {
     }
   }
 
-  public sampleInput(playerX: number, playerZ: number, fallbackAimX: number, fallbackAimZ: number): FighterInput {
+  public sampleInput(playerX: number, playerZ: number, fallbackAimX: number, fallbackAimZ: number, player?: FighterState): FighterInput {
     let moveX = 0;
     let moveZ = 0;
 
@@ -521,6 +529,39 @@ export class InputManager {
       this.lastAimZ = aimZ / aLen;
     }
 
+    let resolvedClickMenu = this.clickMenuChoiceQueued;
+    let resolvedClickTask = this.clickTaskChoiceQueued;
+    let resolvedClipboardSlot = this.clickClipboardSelectQueued;
+    if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'click') {
+      const d = this.clickMenuDigitQueued;
+      if (player.clickTaskTimer > 0 && !resolvedClickTask) {
+        const taskOpts: ClickTaskOption[] = ['attack', 'skill', 'dash', 'summon', 'cancel'];
+        if (d < taskOpts.length) resolvedClickTask = taskOpts[d];
+      } else if (player.clickMenuTimer > 0 && !resolvedClickMenu) {
+        if (d === 9) {
+          resolvedClickMenu = 'cancel';
+        } else {
+          const ctxMap: Record<'enemy' | 'self' | 'terrain', ClickMenuOption[]> = {
+            enemy: ['drag', 'copy_enemy', 'cut'],
+            self: ['undo', 'protect', 'refresh'],
+            terrain: ['copy_terrain', 'move_terrain', 'paste_terrain'],
+          };
+          const list = ctxMap[player.clickMenuContext];
+          if (d < list.length) resolvedClickMenu = list[d];
+        }
+      } else if (resolvedClipboardSlot < 0 && d >= 0 && d < 5) {
+        resolvedClipboardSlot = d;
+      }
+    }
+
+    let resolvedAquariumCreature = this.aquariumCreatureQueued;
+    if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'aquarium' && player.imaginationReleased && !resolvedAquariumCreature) {
+      const creatures: AquariumCreatureKind[] = ['goldfish', 'jellyfish', 'octopus', 'shark', 'dolphin', 'ray'];
+      if (this.clickMenuDigitQueued < creatures.length) {
+        resolvedAquariumCreature = creatures[this.clickMenuDigitQueued];
+      }
+    }
+
     const input: FighterInput = {
       moveX,
       moveZ,
@@ -534,7 +575,11 @@ export class InputManager {
       releaseTogglePressed: this.releaseToggleQueued,
       parryPressed: this.parryQueued,
       switchSlot: this.switchSlotQueued,
-      clickMenuChoice: this.clickMenuChoiceQueued,
+      clickMenuChoice: resolvedClickMenu,
+      clickTaskChoice: resolvedClickTask,
+      clickClipboardSelect: resolvedClipboardSlot,
+      clickDesktopApp: this.clickDesktopAppQueued,
+      aquariumCreatureChoice: resolvedAquariumCreature,
       constBuildChoice: this.constBuildChoiceQueued,
       curveSpin: this.curveSpin,
       aimTargetDist,
@@ -549,6 +594,11 @@ export class InputManager {
     this.parryQueued = false;
     this.switchSlotQueued = -1;
     this.clickMenuChoiceQueued = null;
+    this.clickMenuDigitQueued = -1;
+    this.clickTaskChoiceQueued = null;
+    this.clickClipboardSelectQueued = -1;
+    this.clickDesktopAppQueued = null;
+    this.aquariumCreatureQueued = null;
     this.constBuildChoiceQueued = null;
 
     return input;
@@ -591,6 +641,11 @@ export class InputManager {
     this.parryQueued = false;
     this.switchSlotQueued = -1;
     this.clickMenuChoiceQueued = null;
+    this.clickMenuDigitQueued = -1;
+    this.clickTaskChoiceQueued = null;
+    this.clickClipboardSelectQueued = -1;
+    this.clickDesktopAppQueued = null;
+    this.aquariumCreatureQueued = null;
     this.constBuildChoiceQueued = null;
     this.prevPadButtons = [];
   }
@@ -609,6 +664,22 @@ export class InputManager {
 
   public triggerClickMenuChoice(choice: ClickMenuOption): void {
     this.clickMenuChoiceQueued = choice;
+  }
+
+  public triggerClickTaskChoice(choice: ClickTaskOption): void {
+    this.clickTaskChoiceQueued = choice;
+  }
+
+  public triggerClickClipboardSelect(slot: number): void {
+    this.clickClipboardSelectQueued = slot;
+  }
+
+  public triggerClickDesktopApp(app: ClickDesktopAppKind): void {
+    this.clickDesktopAppQueued = app;
+  }
+
+  public triggerAquariumCreature(creature: AquariumCreatureKind): void {
+    this.aquariumCreatureQueued = creature;
   }
 
   public triggerConstBuildChoice(choice: ConstBuildOption): void {
@@ -632,16 +703,29 @@ export class InputManager {
         if (e.code === 'KeyR') this.ultQueued = true;
         if (e.code === 'KeyF') this.releaseToggleQueued = true;
         if (e.code === 'Digit1') {
-          this.clickMenuChoiceQueued = 'move';
+          this.clickMenuDigitQueued = 0;
           this.constBuildChoiceQueued = 'turret';
         }
         if (e.code === 'Digit2') {
-          this.clickMenuChoiceQueued = 'protect';
+          this.clickMenuDigitQueued = 1;
           this.constBuildChoiceQueued = 'jumppad';
         }
         if (e.code === 'Digit3') {
-          this.clickMenuChoiceQueued = 'attack';
+          this.clickMenuDigitQueued = 2;
           this.constBuildChoiceQueued = 'shelter';
+        }
+        if (e.code === 'Digit4') {
+          this.clickMenuDigitQueued = 3;
+        }
+        if (e.code === 'Digit5') {
+          this.clickMenuDigitQueued = 4;
+        }
+        if (e.code === 'Digit6') {
+          this.clickMenuDigitQueued = 5;
+        }
+        if (e.code === 'KeyX' || e.code === 'Digit0') {
+          this.clickMenuDigitQueued = 9;
+          this.clickTaskChoiceQueued = 'cancel';
         }
         if (e.code === 'KeyZ') {
           this.curveSpin = Math.max(-1, Math.round((this.curveSpin - 0.25) * 100) / 100);
@@ -818,12 +902,16 @@ export class InputManager {
           this.parryQueued = true;
           return;
         }
+        if (act === 's1' && btn.classList.contains('recast-ready')) {
+          this.skill1Queued = true;
+          return;
+        }
         if (this.skillPointerId !== null) return;
-        // Block aiming and activation while on cooldown, locked, or currently active
+        // Block aiming and activation while on cooldown, locked, or currently active (except recast-ready)
         if (
           btn.classList.contains('on-cd') ||
           btn.classList.contains('locked') ||
-          btn.classList.contains('skill-active')
+          (btn.classList.contains('skill-active') && !btn.classList.contains('recast-ready'))
         ) {
           return;
         }
@@ -902,6 +990,7 @@ export class InputManager {
         const skill = this.activeSkillAim;
         const btnBlocked =
           this.activeSkillBtn !== null &&
+          !this.activeSkillBtn.classList.contains('recast-ready') &&
           (this.activeSkillBtn.classList.contains('on-cd') ||
             this.activeSkillBtn.classList.contains('locked') ||
             this.activeSkillBtn.classList.contains('skill-active'));

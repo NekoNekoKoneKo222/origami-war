@@ -882,5 +882,58 @@ export function renderCharacterPortraitSVG(charId: CharacterId, compact = false)
           </g>
         </svg>
       `;
+
+    case 'aquarium':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="AQUARIUM portrait">
+          <defs>
+            <linearGradient id="bg-aquarium" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#082f49"/>
+              <stop offset="100%" stop-color="#0ea5e9"/>
+            </linearGradient>
+            <radialGradient id="glow-aquarium" cx="0.5" cy="0.45" r="0.6">
+              <stop offset="0%" stop-color="#bae6fd" stop-opacity="0.52"/>
+              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-aquarium)"/>
+          <rect width="180" height="200" fill="url(#glow-aquarium)"/>
+          <!-- Floating bubbles -->
+          <g fill="none" stroke="#e0f2fe" stroke-opacity="0.55" stroke-width="1.6">
+            <circle cx="32" cy="46" r="8"/>
+            <circle cx="48" cy="30" r="4"/>
+            <circle cx="152" cy="118" r="6"/>
+            <circle cx="28" cy="120" r="5"/>
+          </g>
+          <!-- White & light-blue aquarium dress -->
+          <path d="M22 200 C30 144, 52 132, 90 132 C128 132, 150 144, 158 200 Z" fill="#e0f2fe" stroke="#38bdf8" stroke-width="2.5"/>
+          <path d="M58 134 L90 176 L122 134 L110 124 L70 124 Z" fill="#38bdf8" stroke="#ffffff" stroke-width="2"/>
+          <!-- Little Fishbowl held in front -->
+          <circle cx="90" cy="172" r="22" fill="#7dd3fc" fill-opacity="0.45" stroke="#ffffff" stroke-width="2"/>
+          <path d="M70 174 Q90 182 110 174 A20 20 0 0 1 70 174 Z" fill="#38bdf8" fill-opacity="0.65"/>
+          <ellipse cx="86" cy="175" rx="6" ry="3.5" fill="#fb923c"/>
+          <polygon points="80,175 74,171 74,179" fill="#fb923c"/>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="20" rx="7" fill="#fde4d2"/>
+          <ellipse cx="90" cy="84" rx="30" ry="34" fill="#fee9da" stroke="#0c4a6e" stroke-width="1.8"/>
+          <!-- Soft sky-blue wavy hair -->
+          <path d="M50 100 C48 48, 66 30, 90 30 C114 30, 132 48, 130 100 L118 72 L104 60 L90 74 L76 60 L62 72 Z" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>
+          <!-- Gentle bright ocean-blue eyes & warm smile -->
+          <circle cx="76" cy="87" r="3.8" fill="#0369a1"/>
+          <circle cx="77.5" cy="85.5" r="1.5" fill="#ffffff"/>
+          <circle cx="104" cy="87" r="3.8" fill="#0369a1"/>
+          <circle cx="105.5" cy="85.5" r="1.5" fill="#ffffff"/>
+          <path d="M83 102 Q90 108 97 102" fill="none" stroke="#9a6b5c" stroke-width="2" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Fin (translucent orange-white goldfish!) -->
+          <g transform="translate(142, 46)">
+            <circle cx="0" cy="0" r="18" fill="#38bdf8" fill-opacity="0.32"/>
+            <ellipse cx="0" cy="0" rx="11" ry="7" fill="#fb923c" fill-opacity="0.9" stroke="#fff7ed" stroke-width="1.5"/>
+            <polygon points="10,0 18,-7 16,0 18,7" fill="#fdba74" fill-opacity="0.85"/>
+            <circle cx="-4" cy="-1.5" r="1.8" fill="#0f172a"/>
+            <circle cx="-13" cy="-8" r="2.5" fill="none" stroke="#e0f2fe" stroke-width="1.3"/>
+            <circle cx="-16" cy="-14" r="1.8" fill="none" stroke="#e0f2fe" stroke-width="1.2"/>
+          </g>
+        </svg>
+      `;
   }
 }
