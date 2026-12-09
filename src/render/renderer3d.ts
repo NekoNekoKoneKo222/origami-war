@@ -129,6 +129,8 @@ export class BattleRenderer3D {
   private padMeshes = new Map<string, THREE.Group>();
   private trackMeshes = new Map<string, THREE.Group>();
   private zoneMeshes = new Map<string, THREE.Group>();
+  private circuitWirePool: THREE.Mesh[] = [];
+  private circuitWireGeo = new THREE.PlaneGeometry(0.16, 1.0);
 
   private particles: ShardParticle[] = [];
   private particleCursor = 0;
@@ -240,6 +242,11 @@ export class BattleRenderer3D {
       pocketwatch,
       toolbox,
       chemkit,
+      toymousetrap,
+      redbutton,
+      slimejar,
+      blankcards,
+      deckcase,
       vending,
       trafficLight,
       planter,
@@ -263,6 +270,11 @@ export class BattleRenderer3D {
       loadModel(WEAPONS.pocketwatch.modelPath, false),
       loadModel(WEAPONS.toolbox.modelPath, false),
       loadModel(WEAPONS.chemkit.modelPath, false),
+      loadModel(WEAPONS.toymousetrap.modelPath, false),
+      loadModel(WEAPONS.redbutton.modelPath, false),
+      loadModel(WEAPONS.slimejar.modelPath, false),
+      loadModel(WEAPONS.blankcards.modelPath, false),
+      loadModel(WEAPONS.deckcase.modelPath, false),
       loadModel('assets/models/prop_vending.glb', false),
       loadModel('assets/models/prop_traffic_light.glb', false),
       loadModel('assets/models/prop_planter.glb', false),
@@ -293,6 +305,11 @@ export class BattleRenderer3D {
       ['pocketwatch', pocketwatch],
       ['toolbox', toolbox],
       ['chemkit', chemkit],
+      ['toymousetrap', toymousetrap],
+      ['redbutton', redbutton],
+      ['slimejar', slimejar],
+      ['blankcards', blankcards],
+      ['deckcase', deckcase],
     ];
     for (const [id, obj] of wMap) {
       if (obj) this.weaponTemplates[id] = obj;
@@ -1072,6 +1089,57 @@ export class BattleRenderer3D {
         this.scene.remove(grp);
         this.zoneMeshes.delete(id);
       }
+    }
+
+    // 8b. Render pooled colored circuit wires (SWITCH) & chain links (MOUSETRAP)
+    let wireUsed = 0;
+    const drawWire = (x1: number, z1: number, x2: number, z2: number, colorHex: number): void => {
+      if (wireUsed >= 32) return;
+      let mesh = this.circuitWirePool[wireUsed];
+      if (!mesh) {
+        mesh = new THREE.Mesh(
+          this.circuitWireGeo,
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
+        );
+        mesh.rotation.x = -Math.PI / 2;
+        this.scene.add(mesh);
+        this.circuitWirePool.push(mesh);
+      }
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.max(0.15, Math.hypot(dx, dz));
+      mesh.visible = true;
+      mesh.position.set((x1 + x2) * 0.5, 0.11, (z1 + z2) * 0.5);
+      mesh.scale.set(1, len, 1);
+      mesh.rotation.set(-Math.PI / 2, 0, -Math.atan2(dx, dz));
+      (mesh.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
+      wireUsed++;
+    };
+
+    for (const z of sim.zones) {
+      if (z.kind === 'switch_device' && z.switchTargets && z.switchTargets.length > 0) {
+        for (const tid of z.switchTargets) {
+          const dst = sim.zones.find((t) => t.id === tid);
+          if (dst) drawWire(z.x, z.z, dst.x, dst.z, z.color || 0x22d3ee);
+        }
+      }
+    }
+    // MOUSETRAP linked trap chain lines
+    const linkedByOwner = new Map<string, typeof sim.zones>();
+    for (const z of sim.zones) {
+      if (z.trapLinked && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house') {
+        const arr = linkedByOwner.get(z.ownerId) ?? [];
+        arr.push(z);
+        linkedByOwner.set(z.ownerId, arr);
+      }
+    }
+    for (const arr of linkedByOwner.values()) {
+      for (let i = 0; i < arr.length - 1; i++) {
+        drawWire(arr[i].x, arr[i].z, arr[i + 1].x, arr[i + 1].z, 0xf97316);
+      }
+    }
+    for (let i = wireUsed; i < this.circuitWirePool.length; i++) {
+      this.circuitWirePool[i].visible = false;
     }
 
     // 9. Update pooled Fantasy Shard sprites & timed VFX planes
@@ -2521,6 +2589,110 @@ export class BattleRenderer3D {
       tBlue.position.set(0.16, 0.06, 0.20);
       torsoGrp.add(collar, coatHem, belt, tRed, tBlue);
       torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'prankster_hoodie') {
+      // MOUSETRAP: Sideways amber prankster cap with purple spring antenna + dark charcoal hoodie & orange gadget pouch
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), toon(0xf59e0b));
+      cap.position.set(0, 0.24, 0);
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.16), toon(0x1c1917));
+      brim.position.set(0.20, 0.23, 0.04);
+      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.18, 8), toon(0xa855f7, 0xa855f7, 0.45));
+      antenna.position.set(0, 0.46, 0);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), toon(0xf97316, 0xf97316, 0.6));
+      tip.position.set(0, 0.56, 0);
+      headGrp.add(cap, brim, antenna, tip);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const hood = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.06, 6, 12), toon(0xf97316));
+      hood.rotation.x = Math.PI / 2;
+      hood.position.set(0, 0.34, -0.04);
+      const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.14, 0.12), toon(0xf59e0b));
+      pouch.position.set(0.24, 0.04, 0.14);
+      torsoGrp.add(hood, pouch);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'gadget_vest') {
+      // SWITCH: Metallic silver headband with cyan LED + crimson-white gadget vest & chest red button emblem
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.03, 6, 14), toon(0xcbd5e1));
+      band.rotation.x = Math.PI / 2;
+      band.position.set(0, 0.25, 0);
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), toon(0x22d3ee, 0x22d3ee, 0.7));
+      led.position.set(0, 0.25, 0.25);
+      headGrp.add(band, led);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const btnBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.05, 12), toon(0xcbd5e1));
+      btnBase.rotation.x = Math.PI / 2;
+      btnBase.position.set(0, 0.18, 0.24);
+      const btnRed = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 12), toon(0xef4444, 0xef4444, 0.65));
+      btnRed.rotation.x = Math.PI / 2;
+      btnRed.position.set(0, 0.18, 0.27);
+      const padL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.22), toon(0xcbd5e1));
+      padL.position.set(-0.32, 0.32, 0);
+      const padR = padL.clone();
+      padR.position.x = 0.32;
+      torsoGrp.add(btnBase, btnRed, padL, padR);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'slime_parka') {
+      // SLIME: Mint translucent slime hair-drop clip + oversized mint-white parka with pastel pink ribbon
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const drop = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), toon(0xf472b6, 0xf472b6, 0.45));
+      drop.position.set(-0.18, 0.29, 0.16);
+      const drop2 = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), toon(0x34d399, 0x34d399, 0.45));
+      drop2.position.set(0.18, 0.29, 0.14);
+      headGrp.add(drop, drop2);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.15, 12), toon(0x34d399, 0x34d399, 0.25));
+      collar.position.set(0, 0.35, 0);
+      const bow = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.07), toon(0xf472b6));
+      bow.position.set(0, 0.26, 0.24);
+      const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.40, 0.22, 14), toon(0xecfdf5));
+      hem.position.set(0, -0.05, 0);
+      torsoGrp.add(collar, bow, hem);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'designer_apron') {
+      // CARD MAKER: Indigo-cream designer coat, golden hairpin, and floating belt cards
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const pin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.04), toon(0xf59e0b, 0xf59e0b, 0.5));
+      pin.position.set(0.16, 0.26, 0.20);
+      headGrp.add(pin);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const scarf = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.32, 0.14, 12), toon(0xfef9c3));
+      scarf.position.set(0, 0.34, 0);
+      const cardL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.02), toon(0xfef9c3, 0x6366f1, 0.35));
+      cardL.position.set(-0.28, 0.04, 0.14);
+      const cardR = cardL.clone();
+      cardR.position.x = 0.28;
+      torsoGrp.add(scarf, cardL, cardR);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'duelist_coat') {
+      // DUELIST: High-collar navy-gold duelist coat, crimson lapel, and glowing cyan mana crystal brooch
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.26, 0.22, 12, 1, true), toon(0x1e1b4b, 0xeab308, 0.25));
+      collar.position.set(0, 0.38, -0.02);
+      const coatHem = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.42, 0.32, 14), toon(0x1e1b4b));
+      coatHem.position.set(0, -0.08, 0);
+      const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), toon(0x38bdf8, 0x38bdf8, 0.7));
+      brooch.position.set(0, 0.20, 0.26);
+      const goldTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.29, 0.06, 12), toon(0xeab308, 0xeab308, 0.35));
+      goldTrim.position.set(0, 0.04, 0);
+      torsoGrp.add(collar, coatHem, brooch, goldTrim);
+      torsoParent.add(torsoGrp);
     }
   }
 
@@ -2994,6 +3166,77 @@ export class BattleRenderer3D {
       );
       manual.position.set(0.32, 0.18, 0);
       grp.add(glassL, glassR, orbRing, manual);
+    } else if (wid === 'toymousetrap') {
+      // MOUSETRAP Clone Soul (トリック): Mischievous amber-purple spirit with mouse ears & glowing spring halo
+      const earL = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+      );
+      earL.position.set(-0.20, 0.22, 0);
+      const earR = earL.clone();
+      earR.position.x = 0.20;
+      const springRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.30, 0.025, 6, 16),
+        new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.85 })
+      );
+      springRing.rotation.x = Math.PI / 2.6;
+      grp.add(earL, earR, springRing);
+    } else if (wid === 'redbutton') {
+      // SWITCH Clone Soul (リレー): Clockwork engineer spirit with spinning amber gear halo & cyan spark antenna
+      const gearHalo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.32, 0.032, 6, 10),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+      );
+      gearHalo.rotation.x = Math.PI / 2;
+      gearHalo.position.y = 0.24;
+      const btnCrown = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.10, 0.10, 0.07, 12),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      btnCrown.position.y = 0.28;
+      grp.add(gearHalo, btnCrown);
+    } else if (wid === 'slimejar') {
+      // SLIME Clone Soul (メルト): Squishy translucent mint-pink slime spirit with orbiting bubbles
+      const gelAura = new THREE.Mesh(
+        new THREE.SphereGeometry(0.31, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.42 })
+      );
+      const bubble1 = new THREE.Mesh(
+        new THREE.SphereGeometry(0.075, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.85 })
+      );
+      bubble1.position.set(0.28, 0.20, 0.08);
+      const bubble2 = new THREE.Mesh(
+        new THREE.SphereGeometry(0.06, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.85 })
+      );
+      bubble2.position.set(-0.26, 0.14, -0.06);
+      grp.add(gelAura, bubble1, bubble2);
+    } else if (wid === 'blankcards') {
+      // CARD MAKER Clone Soul (ルール): Game designer spirit framed by glowing golden card border & glasses
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.62, 0.03),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, wireframe: true })
+      );
+      const card = new THREE.Mesh(
+        new THREE.BoxGeometry(0.20, 0.28, 0.02),
+        new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
+      );
+      card.position.set(0.32, 0.12, 0);
+      grp.add(frame, card);
+    } else if (wid === 'deckcase') {
+      // DUELIST Clone Soul (ドロー): Radiant gold & cyan card spirit with hovering holographic mana diamond
+      const diamond = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.14, 0),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.88 })
+      );
+      diamond.position.set(0, 0.36, 0);
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.32, 0.025, 6, 16),
+        new THREE.MeshBasicMaterial({ color: 0xeab308 })
+      );
+      halo.rotation.x = Math.PI / 2.2;
+      grp.add(diamond, halo);
     }
     return grp;
   }
@@ -4065,6 +4308,114 @@ export class BattleRenderer3D {
       return grp;
     }
 
+    if (s.kind === 'mousetrap_decoy') {
+      // MOUSETRAP Skill 2 「おとり」: Mischievous amber-purple decoy puppet with ticking spring halo
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.38, 1.15, 10),
+        new THREE.MeshToonMaterial({ color: 0x1c1917, emissive: 0xf59e0b, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient })
+      );
+      body.position.y = 0.6;
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 10, 8),
+        new THREE.MeshToonMaterial({ color: 0xfde047, emissive: 0xf97316, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient })
+      );
+      head.position.y = 1.35;
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.62, 0.05, 6, 16),
+        new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.78 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.12;
+      grp.add(body, head, ring);
+      return grp;
+    }
+
+    if (s.kind === 'duel_monster' || s.kind === 'duel_legend') {
+      // DUELIST Summoned Monsters, Fusion Monsters & Legendary Ace Summons
+      const isLegend = s.kind === 'duel_legend';
+      const isFusion = Boolean(s.duelFusionKind);
+      const evolved = Boolean(s.duelEvolved);
+      const scale = isLegend ? 1.65 : isFusion ? 1.42 : evolved ? 1.25 : 1.0;
+      const col = s.color;
+      const baseRing = new THREE.Mesh(
+        new THREE.RingGeometry(s.radius * 0.72, s.radius * 1.08, 20),
+        new THREE.MeshBasicMaterial({
+          color: isLegend ? 0xfef08a : isFusion ? 0x38bdf8 : evolved ? 0xeab308 : col,
+          transparent: true,
+          opacity: 0.88,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      baseRing.rotation.x = -Math.PI / 2;
+      baseRing.position.y = 0.07;
+
+      // Mimic disguised as treasure chest!
+      if (!isLegend && !isFusion && s.duelCardKind === 'mimic' && !s.duelMimicRevealed) {
+        const chest = new THREE.Mesh(
+          new THREE.BoxGeometry(0.95, 0.68, 0.72),
+          new THREE.MeshToonMaterial({ color: 0xb45309, emissive: 0xf59e0b, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient })
+        );
+        chest.position.y = 0.38;
+        const clasp = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.22, 0.76),
+          new THREE.MeshBasicMaterial({ color: 0xfef08a })
+        );
+        clasp.position.y = 0.42;
+        grp.add(baseRing, chest, clasp);
+        return grp;
+      }
+
+      const bodyGeo =
+        isLegend && s.duelLegendKind === 'aegis_titan'
+          ? new THREE.CylinderGeometry(0.62 * scale, 0.78 * scale, 1.25 * scale, 8)
+          : isLegend && s.duelLegendKind === 'phantom_emperor'
+            ? new THREE.ConeGeometry(0.55 * scale, 1.35 * scale, 6)
+            : isLegend || s.duelCardKind === 'dragon' || s.duelFusionKind === 'arcane_dragon'
+              ? new THREE.OctahedronGeometry(0.56 * scale, 1)
+              : s.duelCardKind === 'golem' ||
+                  s.duelCardKind === 'mech_knight' ||
+                  s.duelFusionKind === 'slime_golem' ||
+                  s.duelFusionKind === 'guardian_titan'
+                ? new THREE.BoxGeometry(0.88 * scale, 1.15 * scale, 0.88 * scale)
+                : new THREE.IcosahedronGeometry(0.48 * scale, 1);
+
+      const body = new THREE.Mesh(
+        bodyGeo,
+        new THREE.MeshToonMaterial({
+          color: col,
+          emissive: isLegend ? 0xf97316 : isFusion ? 0x38bdf8 : col,
+          emissiveIntensity: isLegend ? 0.68 : isFusion ? 0.58 : evolved ? 0.5 : 0.36,
+          gradientMap: this.tex.toonGradient,
+        })
+      );
+      body.position.y = 0.68 * scale;
+      grp.add(baseRing, body);
+
+      if (isLegend || s.duelCardKind === 'dragon' || s.duelFusionKind === 'arcane_dragon') {
+        const wingL = new THREE.Mesh(
+          new THREE.BoxGeometry(0.95 * scale, 0.12, 0.55 * scale),
+          new THREE.MeshBasicMaterial({ color: isLegend ? 0xfef08a : 0xeab308, transparent: true, opacity: 0.84 })
+        );
+        wingL.position.set(-0.78 * scale, 0.85 * scale, -0.1);
+        wingL.rotation.z = 0.32;
+        const wingR = wingL.clone();
+        wingR.position.x = 0.78 * scale;
+        wingR.rotation.z = -0.32;
+        grp.add(wingL, wingR);
+      }
+      if (evolved || isLegend || isFusion) {
+        const crown = new THREE.Mesh(
+          new THREE.TorusGeometry(0.48 * scale, 0.05, 6, 16),
+          new THREE.MeshBasicMaterial({ color: isFusion ? 0x38bdf8 : 0xfef08a })
+        );
+        crown.rotation.x = Math.PI / 2;
+        crown.position.y = 1.48 * scale;
+        grp.add(crown);
+      }
+      return grp;
+    }
+
     // Default: IROHA Paint creature summon
     const body = new THREE.Mesh(
       new THREE.IcosahedronGeometry(s.radius, 1),
@@ -4253,6 +4604,89 @@ export class BattleRenderer3D {
       );
       halo.rotation.x = Math.PI / 2;
       grp.add(body, neck, halo);
+      return grp;
+    }
+    if (kind === 'mousetrap_snap' || kind === 'mousetrap_heavy') {
+      const grp = new THREE.Group();
+      const s = kind === 'mousetrap_heavy' ? 1.35 : 0.92;
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46 * s, 0.08 * s, 0.62 * s),
+        new THREE.MeshToonMaterial({ color: 0xf59e0b, emissive: 0xf97316, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient })
+      );
+      const bail = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24 * s, 0.035 * s, 6, 12, Math.PI),
+        new THREE.MeshBasicMaterial({ color: 0xa855f7 })
+      );
+      bail.position.y = 0.08 * s;
+      grp.add(board, bail);
+      return grp;
+    }
+    if (kind === 'switch_bolt' || kind === 'switch_pulse' || kind === 'switch_laser') {
+      const grp = new THREE.Group();
+      if (kind === 'switch_laser') {
+        const beam = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.14, 2.2, 8),
+          new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+        );
+        beam.rotation.x = Math.PI / 2;
+        grp.add(beam);
+      } else {
+        const btn = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius * 0.9, radius * 1.0, 0.24, 12),
+          new THREE.MeshToonMaterial({ color, emissive: color, emissiveIntensity: 0.65, gradientMap: this.tex.toonGradient })
+        );
+        const rim = new THREE.Mesh(
+          new THREE.TorusGeometry(radius * 1.05, 0.05, 6, 14),
+          new THREE.MeshBasicMaterial({ color: 0xcbd5e1 })
+        );
+        rim.rotation.x = Math.PI / 2;
+        grp.add(btn, rim);
+      }
+      return grp;
+    }
+    if (kind === 'slime_grab') {
+      const grp = new THREE.Group();
+      const fist = new THREE.Mesh(
+        new THREE.SphereGeometry(radius * 1.1, 12, 10),
+        new THREE.MeshToonMaterial({ color: 0x34d399, emissive: 0x34d399, emissiveIntensity: 0.55, transparent: true, opacity: 0.85, gradientMap: this.tex.toonGradient })
+      );
+      const trail = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.24, 1.8, 8),
+        new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.68 })
+      );
+      trail.rotation.x = Math.PI / 2;
+      trail.position.z = -0.9;
+      grp.add(fist, trail);
+      return grp;
+    }
+    if (kind === 'card_blank' || kind === 'card_proto' || kind === 'card_custom') {
+      const grp = new THREE.Group();
+      const s = kind === 'card_blank' ? 1.0 : 1.35;
+      const card = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42 * s, 0.04, 0.58 * s),
+        new THREE.MeshToonMaterial({ color: 0xfef9c3, emissive: color, emissiveIntensity: 0.6, gradientMap: this.tex.toonGradient })
+      );
+      const glow = new THREE.Mesh(
+        new THREE.RingGeometry(0.32 * s, 0.44 * s, 14),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+      );
+      glow.rotation.x = -Math.PI / 2;
+      grp.add(card, glow);
+      return grp;
+    }
+    if (kind === 'duel_bolt' || kind === 'duel_sacrifice' || kind === 'duel_monster_shot') {
+      const grp = new THREE.Group();
+      const s = kind === 'duel_sacrifice' ? 1.65 : 1.0;
+      const core = new THREE.Mesh(
+        new THREE.OctahedronGeometry(radius * s, 0),
+        new THREE.MeshToonMaterial({ color, emissive: color, emissiveIntensity: 0.72, gradientMap: this.tex.toonGradient })
+      );
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * 1.2 * s, 0.05, 6, 14),
+        new THREE.MeshBasicMaterial({ color: 0xeab308 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      grp.add(core, ring);
       return grp;
     }
     if (kind === 'bowling_ball' || kind === 'bowling_curve' || kind === 'bowling_giant') {
@@ -4762,6 +5196,223 @@ export class BattleRenderer3D {
         tube.position.set(Math.cos(a) * (z.radius - 0.5), 0.78, Math.sin(a) * (z.radius - 0.5));
         grp.add(tube);
       }
+      return grp;
+    }
+    if (
+      kind === 'mousetrap_snare' ||
+      kind === 'mousetrap_pitfall' ||
+      kind === 'mousetrap_spring' ||
+      kind === 'mousetrap_bomb_box' ||
+      kind === 'mousetrap_fake_heal'
+    ) {
+      const col =
+        kind === 'mousetrap_pitfall'
+          ? 0x1c1917
+          : kind === 'mousetrap_spring'
+            ? 0xa855f7
+            : kind === 'mousetrap_bomb_box'
+              ? 0xef4444
+              : kind === 'mousetrap_fake_heal'
+                ? 0x22c55e
+                : 0xf59e0b;
+      const base = new THREE.Mesh(
+        new THREE.CircleGeometry(z.radius, 18),
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: kind === 'mousetrap_pitfall' ? 0.72 : 0.35, side: THREE.DoubleSide, depthWrite: false })
+      );
+      base.rotation.x = -Math.PI / 2;
+      base.position.y = 0.04;
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius - 0.18, z.radius, 18),
+        new THREE.MeshBasicMaterial({ color: z.trapLinked ? 0xf97316 : 0xfde047, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+      );
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.05;
+      grp.add(base, rim);
+      if (kind === 'mousetrap_snare') {
+        const board = new THREE.Mesh(
+          new THREE.BoxGeometry(0.75, 0.12, 1.05),
+          new THREE.MeshToonMaterial({ color: 0xf59e0b, emissive: 0xf97316, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient })
+        );
+        board.position.y = 0.08;
+        const cheese = new THREE.Mesh(
+          new THREE.BoxGeometry(0.26, 0.16, 0.22),
+          new THREE.MeshBasicMaterial({ color: 0xfde047 })
+        );
+        cheese.position.set(0, 0.20, 0.25);
+        grp.add(board, cheese);
+      } else if (kind === 'mousetrap_spring') {
+        const coil = new THREE.Mesh(
+          new THREE.TorusGeometry(0.55, 0.09, 6, 14),
+          new THREE.MeshBasicMaterial({ color: 0xa855f7 })
+        );
+        coil.rotation.x = Math.PI / 2;
+        coil.position.y = 0.18;
+        grp.add(coil);
+      } else if (kind === 'mousetrap_bomb_box') {
+        const crate = new THREE.Mesh(
+          new THREE.BoxGeometry(0.72, 0.62, 0.72),
+          new THREE.MeshToonMaterial({ color: 0xef4444, emissive: 0xf97316, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient })
+        );
+        crate.position.y = 0.34;
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(0.76, 0.14, 0.76),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+        );
+        stripe.position.y = 0.36;
+        grp.add(crate, stripe);
+      } else if (kind === 'mousetrap_fake_heal') {
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(0.62, 0.62, 0.62),
+          new THREE.MeshToonMaterial({ color: 0x22c55e, emissive: 0xf97316, emissiveIntensity: 0.3, gradientMap: this.tex.toonGradient })
+        );
+        box.position.y = 0.42;
+        grp.add(box);
+      }
+      return grp;
+    }
+    if (kind === 'mousetrap_house') {
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(z.radius, 8),
+        new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius - 0.35, z.radius, 8),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+      grp.add(floor, ring);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const post = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 1.8, 0.32),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xf59e0b : 0xa855f7, transparent: true, opacity: 0.65 })
+        );
+        post.position.set(Math.cos(a) * (z.radius - 0.6), 0.9, Math.sin(a) * (z.radius - 0.6));
+        grp.add(post);
+      }
+      return grp;
+    }
+    if (kind === 'switch_device') {
+      const devCol = z.color || 0xef4444;
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.62, 0.72, 0.22, 12),
+        new THREE.MeshToonMaterial({ color: 0xcbd5e1, emissive: devCol, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient })
+      );
+      pad.position.y = 0.12;
+      const coreGeo =
+        z.switchDeviceKind === 'sensor'
+          ? new THREE.ConeGeometry(0.32, 0.56, 8)
+          : z.switchDeviceKind === 'timer'
+            ? new THREE.CylinderGeometry(0.34, 0.34, 0.32, 12)
+            : z.switchDeviceKind === 'button'
+              ? new THREE.CylinderGeometry(0.45, 0.5, 0.35, 14)
+              : new THREE.SphereGeometry(0.28, 10, 8);
+      const core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: devCol }));
+      core.position.y = 0.40;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius - 0.18, z.radius, 20),
+        new THREE.MeshBasicMaterial({ color: z.switchLinked ? 0x22d3ee : devCol, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+      grp.add(pad, core, ring);
+      if (z.switchLinked && z.originX !== undefined && z.originZ !== undefined) {
+        const dx = z.originX - z.x;
+        const dz = z.originZ - z.z;
+        const len = Math.max(0.2, Math.hypot(dx, dz));
+        const cable = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.14, len),
+          new THREE.MeshBasicMaterial({ color: devCol, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })
+        );
+        cable.rotation.x = -Math.PI / 2;
+        cable.rotation.z = -Math.atan2(dx, dz);
+        cable.position.set(dx * 0.5, 0.08, dz * 0.5);
+        grp.add(cable);
+      }
+      return grp;
+    }
+    if (kind === 'switch_big_button') {
+      // SWITCH Ultimate 「絶対に押すな！」: Giant glossy red push-button on metallic silver base!
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.55, 1.75, 0.35, 18),
+        new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: this.tex.toonGradient })
+      );
+      base.position.y = 0.18;
+      const btn = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.18, 1.25, 0.62, 18),
+        new THREE.MeshToonMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.72, gradientMap: this.tex.toonGradient })
+      );
+      btn.position.y = 0.58;
+      const warn = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius - 0.25, z.radius, 24),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+      );
+      warn.rotation.x = -Math.PI / 2;
+      warn.position.y = 0.06;
+      grp.add(base, btn, warn);
+      return grp;
+    }
+    if (kind === 'switch_lab') {
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(z.radius, 12),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius - 0.32, z.radius, 12),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+      grp.add(floor, ring);
+      return grp;
+    }
+    if (kind === 'slime_trap' || kind === 'slime_pool' || kind === 'slime_predation') {
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(z.radius, 24),
+        new THREE.MeshBasicMaterial({
+          color: kind === 'slime_predation' ? 0xf472b6 : 0x34d399,
+          transparent: true,
+          opacity: kind === 'slime_pool' ? 0.34 : 0.48,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0.04;
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius - 0.22, z.radius, 24),
+        new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.05;
+      grp.add(floor, rim);
+      if (kind === 'slime_predation') {
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(z.radius * 0.58, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          new THREE.MeshToonMaterial({ color: 0x34d399, emissive: 0xf472b6, emissiveIntensity: 0.45, transparent: true, opacity: 0.62, gradientMap: this.tex.toonGradient })
+        );
+        grp.add(dome);
+      }
+      return grp;
+    }
+    if (kind === 'card_trap' || kind === 'card_delay_aoe' || kind === 'card_studio' || kind === 'duel_field') {
+      const col = kind === 'duel_field' ? 0xeab308 : kind === 'card_studio' ? 0x6366f1 : z.color;
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(z.radius, kind === 'duel_field' || kind === 'card_studio' ? 4 : 20),
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: kind === 'duel_field' || kind === 'card_studio' ? 0.20 : 0.36, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0.04;
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius - 0.25, z.radius, kind === 'duel_field' || kind === 'card_studio' ? 4 : 20),
+        new THREE.MeshBasicMaterial({ color: kind === 'duel_field' ? 0x38bdf8 : 0xf59e0b, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+      );
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.05;
+      grp.add(floor, rim);
       return grp;
     }
     if (kind === 'anim_world') {

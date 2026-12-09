@@ -337,7 +337,47 @@ export class AudioManager {
       case 'chemkit':
         this.playChemBubble();
         break;
+      case 'toymousetrap':
+        this.playMousetrapSnap();
+        break;
+      case 'redbutton':
+        this.playSwitchClick();
+        break;
+      case 'slimejar':
+        this.playSlimeSquish();
+        break;
+      case 'blankcards':
+        this.playCardFlick();
+        break;
+      case 'deckcase':
+        this.playDuelDraw();
+        break;
     }
+  }
+
+  public playCardFlick(): void {
+    this.tone(860, 1420, 0.06, 'triangle', 0.18);
+    this.tone(540, 960, 0.08, 'sine', 0.12);
+  }
+
+  public playDuelDraw(): void {
+    this.tone(520, 1180, 0.09, 'sawtooth', 0.16);
+    this.tone(780, 1560, 0.08, 'triangle', 0.15);
+  }
+
+  public playMousetrapSnap(): void {
+    this.tone(920, 260, 0.08, 'square', 0.22);
+    this.tone(420, 140, 0.10, 'triangle', 0.16);
+  }
+
+  public playSwitchClick(): void {
+    this.tone(680, 1180, 0.07, 'square', 0.2);
+    this.tone(1040, 760, 0.09, 'triangle', 0.15);
+  }
+
+  public playSlimeSquish(): void {
+    this.tone(240, 560, 0.13, 'sine', 0.22);
+    this.tone(480, 290, 0.11, 'triangle', 0.16);
   }
 
   public playChemBubble(): void {

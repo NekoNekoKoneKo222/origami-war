@@ -869,6 +869,133 @@ export class PredictiveAimReticle {
         }
         break;
       }
+
+      case 'toymousetrap': {
+        // MOUSETRAP: Mini mousetrap lane (normal), Heavy snap + 2.2m AoE (charge), Snare trap placement (S1), Decoy placement (S2), Chain Trap link ring (Ult)
+        if (action === 'normal') {
+          this.showLane(0, sim, p, dirX, dirZ, 12.2, 0.9, 0.4, false, false, 0xf59e0b, opacity, elapsed);
+        } else if (action === 'charge') {
+          this.showLane(0, sim, p, dirX, dirZ, 11.5, 1.15, 0.52, false, false, 0xf97316, opacity * 0.85, elapsed);
+          const bx = this.clampArena(p.x + dirX * 9.0);
+          const bz = this.clampArena(p.z + dirZ * 9.0);
+          this.showCircle(bx, bz, 2.2, 0xa855f7, opacity, elapsed, false);
+        } else if (action === 'skill1') {
+          const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(7.5, p.autoAimTargetDist)) : 5.0;
+          const tx = this.clampArena(p.x + dirX * castDist);
+          const tz = this.clampArena(p.z + dirZ * castDist);
+          this.showCircle(tx, tz, 1.7, 0xf59e0b, opacity, elapsed, true);
+        } else if (action === 'skill2') {
+          const tx = this.clampArena(p.x + dirX * 3.0);
+          const tz = this.clampArena(p.z + dirZ * 3.0);
+          this.showCircle(tx, tz, 3.6, 0xa855f7, opacity, elapsed, true);
+        } else {
+          this.showCircle(p.x, p.z, 13.5, 0xf97316, opacity * 0.85, elapsed, false);
+        }
+        break;
+      }
+
+      case 'redbutton': {
+        // SWITCH: Switch bolt lane (normal), Overload piercing pulse (charge), Device placement circle (S1), Circuit link ring (S2), Giant Red Button placement (Ult)
+        if (action === 'normal') {
+          this.showLane(0, sim, p, dirX, dirZ, 12.5, 0.9, 0.4, false, false, 0xef4444, opacity, elapsed);
+        } else if (action === 'charge') {
+          this.showLane(0, sim, p, dirX, dirZ, 13.5, 1.25, 0.52, false, false, 0x22d3ee, opacity, elapsed);
+        } else if (action === 'skill1') {
+          const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(7.5, p.autoAimTargetDist)) : 5.2;
+          const tx = this.clampArena(p.x + dirX * castDist);
+          const tz = this.clampArena(p.z + dirZ * castDist);
+          const devCol =
+            p.switchSelectedDevice === 'bomb'
+              ? 0xef4444
+              : p.switchSelectedDevice === 'spring'
+                ? 0xf59e0b
+                : p.switchSelectedDevice === 'laser'
+                  ? 0x22d3ee
+                  : 0xa855f7;
+          this.showCircle(tx, tz, p.switchSelectedDevice === 'bomb' ? 3.4 : 2.8, devCol, opacity, elapsed, true);
+          if (p.switchSelectedDevice === 'laser') {
+            this.showLane(0, sim, p, dirX, dirZ, 12.0, 1.0, 0.45, false, false, 0x22d3ee, opacity * 0.75, elapsed);
+          }
+        } else if (action === 'skill2') {
+          this.showCircle(p.x, p.z, 12.0, 0x22d3ee, opacity * 0.8, elapsed, false);
+        } else {
+          const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(6.5, p.autoAimTargetDist)) : 4.5;
+          const tx = this.clampArena(p.x + dirX * castDist);
+          const tz = this.clampArena(p.z + dirZ * castDist);
+          this.showCircle(tx, tz, 4.8, 0xef4444, opacity, elapsed, true);
+        }
+        break;
+      }
+
+      case 'slimejar': {
+        // SLIME: Slime slap cone (normal), Slime Hammer AoE (charge), Sticky Catch 12m/15.5m grab lane (S1), Sticky Trap circle (S2), Predation giant dome (Ult)
+        if (action === 'normal') {
+          this.showArc(p.x, p.z, Math.atan2(dirX, dirZ), 4.8, 1.65, 0x34d399, opacity);
+        } else if (action === 'charge') {
+          const bx = this.clampArena(p.x + dirX * 2.8);
+          const bz = this.clampArena(p.z + dirZ * 2.8);
+          this.showCircle(bx, bz, 3.2, 0xf472b6, opacity, elapsed, true);
+        } else if (action === 'skill1') {
+          const grabRange = p.slimeInPool ? 15.5 : 12.0;
+          this.showLane(0, sim, p, dirX, dirZ, grabRange, 1.2, 0.56, false, false, 0x34d399, opacity, elapsed);
+        } else if (action === 'skill2') {
+          const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(7.0, p.autoAimTargetDist)) : 4.8;
+          const tx = this.clampArena(p.x + dirX * castDist);
+          const tz = this.clampArena(p.z + dirZ * castDist);
+          this.showCircle(tx, tz, 1.8, 0x67e8f9, opacity, elapsed, true);
+        } else {
+          const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(6.5, p.autoAimTargetDist)) : 4.5;
+          const tx = this.clampArena(p.x + dirX * castDist);
+          const tz = this.clampArena(p.z + dirZ * castDist);
+          this.showCircle(tx, tz, 6.2, 0x34d399, opacity, elapsed, true);
+        }
+        break;
+      }
+
+      case 'blankcards': {
+        if (action === 'normal') {
+          this.showLane(0, sim, p, dirX, dirZ, 12.5, 0.9, 0.4, false, false, 0x6366f1, opacity, elapsed);
+        } else if (action === 'charge') {
+          this.showLane(0, sim, p, dirX, dirZ, 12.0, 1.2, 0.54, false, false, 0xf59e0b, opacity, elapsed);
+        } else if (action === 'skill1') {
+          this.showCircle(p.x, p.z, 2.3, 0x6366f1, opacity, elapsed, false);
+        } else if (action === 'skill2') {
+          const activeCard = p.cardDeck[p.cardActiveIdx] ?? null;
+          const method = activeCard?.method ?? p.cardDraftMethod;
+          if (method === 'aoe' || method === 'trap') {
+            const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(8.5, p.autoAimTargetDist)) : 5.5;
+            const tx = this.clampArena(p.x + dirX * castDist);
+            const tz = this.clampArena(p.z + dirZ * castDist);
+            this.showCircle(tx, tz, method === 'aoe' ? 3.6 : 2.1, 0x22d3ee, opacity, elapsed, true);
+          } else {
+            this.showLane(0, sim, p, dirX, dirZ, 13.5, 1.1, 0.48, false, false, 0x6366f1, opacity, elapsed);
+          }
+        } else {
+          this.showLane(0, sim, p, dirX, dirZ, 13.5, 1.5, 0.6, false, false, 0xf59e0b, opacity, elapsed);
+        }
+        break;
+      }
+
+      case 'deckcase': {
+        if (action === 'normal') {
+          this.showLane(0, sim, p, dirX, dirZ, 12.5, 0.9, 0.4, false, false, 0xeab308, opacity, elapsed);
+        } else if (action === 'charge') {
+          this.showLane(0, sim, p, dirX, dirZ, 14.0, 1.4, 0.62, false, false, 0xdc2626, opacity, elapsed);
+        } else if (action === 'skill1') {
+          this.showCircle(p.x, p.z, 2.2, 0x38bdf8, opacity, elapsed, false);
+        } else if (action === 'skill2') {
+          const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(6.5, p.autoAimTargetDist)) : 4.2;
+          const tx = this.clampArena(p.x + dirX * castDist);
+          const tz = this.clampArena(p.z + dirZ * castDist);
+          this.showCircle(tx, tz, 2.2, 0xeab308, opacity, elapsed, true);
+        } else {
+          const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(6.5, p.autoAimTargetDist)) : 4.5;
+          const tx = this.clampArena(p.x + dirX * castDist);
+          const tz = this.clampArena(p.z + dirZ * castDist);
+          this.showCircle(tx, tz, 3.8, 0xdc2626, opacity, elapsed, true);
+        }
+        break;
+      }
     }
   }
 

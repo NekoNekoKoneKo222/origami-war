@@ -1,7 +1,43 @@
-export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit';
-export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist';
+export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit' | 'toymousetrap' | 'redbutton' | 'slimejar' | 'blankcards' | 'deckcase';
+export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist' | 'mousetrap' | 'switch' | 'slime' | 'card_maker' | 'duelist';
 export type AquariumCreatureKind = 'goldfish' | 'jellyfish' | 'octopus' | 'shark' | 'dolphin' | 'ray';
 export type ChemReagentKind = 'red' | 'blue' | 'green';
+export type MousetrapTrapKind = 'snare' | 'spring' | 'bomb_box' | 'pitfall' | 'fake_heal';
+export type MousetrapGimmickKind = 'pitfall' | 'spring' | 'fake_heal';
+export type SwitchDeviceKind = 'bomb' | 'spring' | 'laser' | 'emp' | 'sensor' | 'timer' | 'button';
+export type SwitchLogicGate = 'OR' | 'AND' | 'NOT' | 'DELAY';
+export type CardMethodKind = 'line' | 'aoe' | 'homing' | 'trap';
+export type CardElementKind = 'fire' | 'water' | 'electric' | 'ice' | 'none';
+export type CardEffectKind = 'heal' | 'slow' | 'pull' | 'knockback';
+export type CardTriggerKind = 'instant' | 'delay' | 'proximity';
+export interface CraftedCardDef {
+  id: string;
+  name: string;
+  author?: string;
+  artIcon?: string;
+  method: CardMethodKind;
+  element: CardElementKind;
+  effect: CardEffectKind;
+  secondaryEffect?: CardEffectKind;
+  trigger: CardTriggerKind;
+  cost: number;
+  power: number;
+  craftPoints?: number;
+  cardCode?: string;
+  isStudioSpecial?: boolean;
+}
+export type DuelistCardKind = 'slime' | 'golem' | 'mage' | 'assassin' | 'healer' | 'dragon' | 'mimic' | 'mech_knight';
+export type DuelistFusionKind = 'slime_golem' | 'arcane_dragon' | 'shadow_mech' | 'guardian_titan';
+export type DuelistLegendKind = 'omega_dragon' | 'aegis_titan' | 'phantom_emperor';
+export type DuelistDeckCardEntry =
+  | { kind: 'monster'; monster: DuelistCardKind }
+  | { kind: 'spell'; cardId: string; card: CraftedCardDef };
+export interface SavedDuelistDeck {
+  id: string;
+  name: string;
+  legend: DuelistLegendKind;
+  cards: DuelistDeckCardEntry[];
+}
 export type TitanPartKey = 'rightArm' | 'leftArm' | 'legs' | 'armor' | 'core';
 export interface TitanPartState {
   hp: number;
@@ -65,7 +101,7 @@ export interface CharacterAppearance {
   scaleX: number;
   scaleY: number;
   scaleZ: number;
-  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat';
+  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat' | 'prankster_hoodie' | 'gadget_vest' | 'slime_parka' | 'designer_apron' | 'duelist_coat';
 }
 
 export interface CharacterDef {
@@ -225,6 +261,26 @@ export interface FighterInput {
   aquariumCreatureChoice?: AquariumCreatureKind | null;
   constBuildChoice?: ConstBuildOption | null;
   chemMixChoice?: ChemReagentKind | null;
+  mousetrapTrapChoice?: MousetrapTrapKind | null;
+  mousetrapGimmickChoice?: MousetrapGimmickKind | null;
+  switchDeviceChoice?: SwitchDeviceKind | null;
+  switchLogicGateChoice?: SwitchLogicGate | null;
+  switchWirePair?: { fromId: string; toId: string } | null;
+  cardCycleField?: 'method' | 'element' | 'effect' | 'secondaryEffect' | 'trigger' | null;
+  cardDraftPatch?: {
+    name?: string;
+    method?: CardMethodKind;
+    element?: CardElementKind;
+    effect?: CardEffectKind;
+    secondaryEffect?: CardEffectKind | null;
+    trigger?: CardTriggerKind;
+  } | null;
+  cardCraftNow?: boolean;
+  cardLoadSaved?: CraftedCardDef | null;
+  cardSelectIdx?: number;
+  duelistSelectHandIdx?: number;
+  duelistFusePressed?: boolean;
+  duelistEvolvePressed?: boolean;
   curveSpin?: number; // -1..1 for BOWLER Curve Shot left/right curve control
   aimTargetDist?: number;
   autoAimUsed?: boolean;
@@ -539,6 +595,54 @@ export interface FighterState {
   chemChainQueue: Array<{ x: number; z: number; kind: ChemReagentKind }>; // queued chain reaction detonations
   chemChainTimer: number;                 // cadence timer between chain reaction detonations
 
+  // MOUSETRAP-specific state (いたずら成功 / 仕掛け完了 / おとり / 連鎖トラップ / いたずら屋敷)
+  mousetrapSelectedTrap: MousetrapTrapKind; // 'snare' | 'spring' | 'bomb_box' | 'pitfall' | 'fake_heal'
+  mousetrapMindStacks: number;            // 0..4 (+6% attack & trap dmg per stack)
+  mousetrapMindDecayTimer: number;
+  mousetrapChainActiveTimer: number;      // >0 while traps are linked for sequential cascade
+  mousetrapChainQueue: Array<{ x: number; z: number; kind: string; step: number }>;
+  mousetrapChainTimer: number;
+  mousetrapChainHits: Record<string, number>; // per-enemy total chain damage cap (max 68)
+  mousetrapInHouse: boolean;              // true while inside own 7m いたずら屋敷 domain
+  mousetrapGimmickCd: number;             // internal CD for spawning prank house gimmicks
+
+  // SWITCH-specific state (からくり回路網 / 装置設置 / 回路接続 / 絶対に押すな！ / からくり実験室)
+  switchSelectedDevice: SwitchDeviceKind; // 'bomb' | 'spring' | 'laser' | 'emp' | 'sensor' | 'timer' | 'button'
+  switchLogicGate: SwitchLogicGate;       // 'OR' | 'AND' | 'NOT' | 'DELAY' during からくり実験室
+  switchInLab: boolean;                   // true while inside own 7m からくり実験室 domain
+  switchNotPulseTimer: number;            // NOT-gate periodic pulse timer during からくり実験室
+  switchNextNodeNum: number;              // 1..N label for placed devices in circuit editor
+
+  // SLIME-specific & universal sticky debuff state (粘着性 / 粘着キャッチ / べたべたトラップ / スライム捕食 / スライムプール)
+  slimeStickyStacks: number;              // 0..3 universal sticky slow stacks on any fighter
+  slimeStickyTimer: number;               // decays sticky stacks after 5s
+  slimeAtkSlowTimer: number;              // attack speed slow applied to giant robots on Sticky Catch hit
+  slimeInPool: boolean;                   // true while SLIME is inside own 7.2m スライムプール
+  slimePoolSlowed: boolean;               // true while enemy is inside enemy スライムプール
+
+  // CARD MAKER-specific state (カード制作 / オリジナルカード / カード発動 / 新カードパック / カード開発室)
+  cardCraftPoints: number;                // 0..100 gained by hitting enemies
+  cardDraftName: string;
+  cardDraftMethod: CardMethodKind;
+  cardDraftElement: CardElementKind;
+  cardDraftEffect: CardEffectKind;
+  cardDraftSecondaryEffect: CardEffectKind | null;
+  cardDraftTrigger: CardTriggerKind;
+  cardDeck: CraftedCardDef[];             // up to 5 crafted custom cards in active hand
+  cardActiveIdx: number;                  // 0..4 selected card for Skill 2
+  cardPackQueue: CraftedCardDef[];        // queued booster pack casts (up to 5)
+  cardPackTimer: number;
+  cardInStudio: boolean;                  // true while inside own 7m カード開発室
+
+  // DUELIST-specific state (デッキ＆マナ / 生贄 / ドロー / 召喚 / 切り札召喚 / DUEL FIELD)
+  duelistMana: number;                    // 0..10
+  duelistDeckTemplate: DuelistDeckCardEntry[]; // configured 16-card deck template for reshuffle
+  duelistDeck: DuelistDeckCardEntry[];    // remaining draw pile
+  duelistHand: DuelistDeckCardEntry[];    // up to 5 cards in hand
+  duelistSelectedHandIdx: number;         // 0..4
+  duelistLegendKind: DuelistLegendKind;   // configured legendary trump monster
+  duelistInField: boolean;                // true while inside own 7.5m DUEL FIELD
+
   // General Special Resonance active buff timers (capped, non-stacking)
   resonanceKind: SpecialResonanceKind | null;
   resonanceBuffTimer: number;
@@ -598,7 +702,7 @@ export interface ProjectileEntity {
   attackId: string;
   ownerId: string;
   weaponId: WeaponId;
-  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly' | 'aqua_shot' | 'aqua_burst' | 'aqua_shark' | 'aqua_whale' | 'crusher_drill' | 'crusher_stop_plug' | 'crusher_demo_arm' | 'chem_flask' | 'chem_heavy';
+  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly' | 'aqua_shot' | 'aqua_burst' | 'aqua_shark' | 'aqua_whale' | 'crusher_drill' | 'crusher_stop_plug' | 'crusher_demo_arm' | 'chem_flask' | 'chem_heavy' | 'mousetrap_snap' | 'mousetrap_heavy' | 'switch_bolt' | 'switch_pulse' | 'switch_laser' | 'slime_grab' | 'card_blank' | 'card_proto' | 'card_custom' | 'duel_bolt' | 'duel_sacrifice' | 'duel_monster_shot';
   x: number;
   y: number;
   z: number;
@@ -647,6 +751,9 @@ export interface ProjectileEntity {
   armorPiercePct?: number;
   titanPartDmgMult?: number;
   chemKind?: ChemReagentKind;
+  cardElement?: CardElementKind;
+  cardEffect?: CardEffectKind;
+  cardSecondaryEffect?: CardEffectKind;
 }
 
 export interface WallEntity {
@@ -684,7 +791,7 @@ export interface WallEntity {
 export interface SummonEntity {
   id: string;
   ownerId: string;
-  kind: 'paint_creature' | 'unknown_soul' | 'mirror_clone' | 'prog_cpu' | 'cattia_giant_cat' | 'anim_afterimage' | 'const_turret' | 'bowling_pin' | 'aquarium_fish' | 'aquarium_jellyfish' | 'aquarium_octopus' | 'aquarium_ray';
+  kind: 'paint_creature' | 'unknown_soul' | 'mirror_clone' | 'prog_cpu' | 'cattia_giant_cat' | 'anim_afterimage' | 'const_turret' | 'bowling_pin' | 'aquarium_fish' | 'aquarium_jellyfish' | 'aquarium_octopus' | 'aquarium_ray' | 'mousetrap_decoy' | 'duel_monster' | 'duel_legend';
   x: number;
   z: number;
   vx: number;
@@ -723,6 +830,13 @@ export interface SummonEntity {
   spawnZ?: number;
   rayBlocksLeft?: number;
   isReleaseSummon?: boolean;
+  // DUELIST monster summon data
+  duelCardKind?: DuelistCardKind;
+  duelFusionKind?: DuelistFusionKind;
+  duelLegendKind?: DuelistLegendKind;
+  duelEvolved?: boolean;
+  duelMimicRevealed?: boolean;
+  trapLinked?: boolean;
 }
 
 export interface ItemBoxEntity {
@@ -765,8 +879,22 @@ export interface TrackEntity {
 export interface ZoneEntity {
   id: string;
   ownerId: string;
-  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph' | 'crusher_factory' | 'crusher_disassemble' | 'crusher_ult_telegraph' | 'chem_trace' | 'chem_reaction' | 'chem_lab';
+  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph' | 'crusher_factory' | 'crusher_disassemble' | 'crusher_ult_telegraph' | 'chem_trace' | 'chem_reaction' | 'chem_lab' | 'mousetrap_snare' | 'mousetrap_house' | 'mousetrap_pitfall' | 'mousetrap_spring' | 'mousetrap_bomb_box' | 'mousetrap_fake_heal' | 'switch_device' | 'switch_big_button' | 'switch_lab' | 'slime_trap' | 'slime_predation' | 'slime_pool' | 'card_trap' | 'card_delay_aoe' | 'card_studio' | 'duel_field';
   chemKind?: ChemReagentKind;
+  trapArmedTimer?: number;
+  trapLinked?: boolean;
+  switchDeviceKind?: SwitchDeviceKind;
+  switchNodeNum?: number;
+  switchLinked?: boolean;
+  switchTargets?: string[];
+  switchGate?: SwitchLogicGate;
+  switchDelayPending?: number;
+  switchDelayPower?: number;
+  switchSensorActive?: boolean;
+  switchTimerAccum?: number;
+  switchRetriggerCd?: number;
+  slimeEnhanced?: boolean;
+  cardDef?: CraftedCardDef;
   x: number;
   z: number;
   dirX: number;
@@ -849,6 +977,9 @@ export interface SaveData {
     totalKOs: number;
     bestKOs: number;
   };
+  savedCards: CraftedCardDef[];
+  duelistDecks: SavedDuelistDeck[];
+  activeDuelistDeckId: string;
 }
 
 export interface KillFeedEntry {

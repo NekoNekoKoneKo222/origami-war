@@ -1,4 +1,4 @@
-import { AimActionKind, AimPreviewState, AquariumCreatureKind, AutoAimTarget, ChemReagentKind, ClickDesktopAppKind, ClickMenuOption, ClickTaskOption, ConstBuildOption, FighterInput, FighterState } from '../types';
+import { AimActionKind, AimPreviewState, AquariumCreatureKind, AutoAimTarget, CardEffectKind, CardElementKind, CardMethodKind, CardTriggerKind, ChemReagentKind, ClickDesktopAppKind, ClickMenuOption, ClickTaskOption, ConstBuildOption, CraftedCardDef, FighterInput, FighterState, MousetrapGimmickKind, MousetrapTrapKind, SwitchDeviceKind, SwitchLogicGate } from '../types';
 import { WEAPONS } from '../data/weapons';
 import type { BattleSimulation } from '../sim/simulation';
 
@@ -41,6 +41,19 @@ export class InputManager {
   private aquariumCreatureQueued: AquariumCreatureKind | null = null;
   private constBuildChoiceQueued: ConstBuildOption | null = null;
   private chemMixQueued: ChemReagentKind | null = null;
+  private mousetrapTrapQueued: MousetrapTrapKind | null = null;
+  private mousetrapGimmickQueued: MousetrapGimmickKind | null = null;
+  private switchDeviceQueued: SwitchDeviceKind | null = null;
+  private switchLogicGateQueued: SwitchLogicGate | null = null;
+  private switchWirePairQueued: { fromId: string; toId: string } | null = null;
+  private cardCycleFieldQueued: 'method' | 'element' | 'effect' | 'secondaryEffect' | 'trigger' | null = null;
+  private cardDraftPatchQueued: FighterInput['cardDraftPatch'] = null;
+  private cardCraftNowQueued = false;
+  private cardLoadSavedQueued: CraftedCardDef | null = null;
+  private cardSelectIdxQueued = -1;
+  private duelistSelectHandIdxQueued = -1;
+  private duelistFuseQueued = false;
+  private duelistEvolveQueued = false;
   private curveSpin = 0.5;
   private prevPadButtons: boolean[] = [];
 
@@ -571,6 +584,38 @@ export class InputManager {
       }
     }
 
+    let resolvedMousetrapTrap = this.mousetrapTrapQueued;
+    let resolvedMousetrapGimmick = this.mousetrapGimmickQueued;
+    if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'mousetrap' && !resolvedMousetrapTrap) {
+      const traps: MousetrapTrapKind[] = player.imaginationReleased
+        ? ['snare', 'spring', 'bomb_box', 'pitfall', 'fake_heal']
+        : ['snare', 'spring', 'bomb_box', 'pitfall'];
+      if (this.clickMenuDigitQueued < traps.length) {
+        resolvedMousetrapTrap = traps[this.clickMenuDigitQueued];
+      }
+    }
+
+    let resolvedSwitchDevice = this.switchDeviceQueued;
+    let resolvedSwitchLogicGate = this.switchLogicGateQueued;
+    if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'switch') {
+      const devs: SwitchDeviceKind[] = ['bomb', 'spring', 'laser', 'emp', 'sensor', 'timer', 'button'];
+      if (!resolvedSwitchDevice && this.clickMenuDigitQueued < devs.length) {
+        resolvedSwitchDevice = devs[this.clickMenuDigitQueued];
+      }
+    }
+
+    let resolvedCardCycle = this.cardCycleFieldQueued;
+    if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'card_maker' && !resolvedCardCycle) {
+      if (this.clickMenuDigitQueued < player.cardDeck.length && this.cardSelectIdxQueued < 0) {
+        this.cardSelectIdxQueued = this.clickMenuDigitQueued;
+      }
+    }
+
+    let resolvedDuelHand = this.duelistSelectHandIdxQueued;
+    if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'duelist' && resolvedDuelHand < 0 && this.clickMenuDigitQueued < 5) {
+      resolvedDuelHand = this.clickMenuDigitQueued;
+    }
+
     const input: FighterInput = {
       moveX,
       moveZ,
@@ -591,6 +636,19 @@ export class InputManager {
       aquariumCreatureChoice: resolvedAquariumCreature,
       constBuildChoice: this.constBuildChoiceQueued,
       chemMixChoice: resolvedChemMix,
+      mousetrapTrapChoice: resolvedMousetrapTrap,
+      mousetrapGimmickChoice: resolvedMousetrapGimmick,
+      switchDeviceChoice: resolvedSwitchDevice,
+      switchLogicGateChoice: resolvedSwitchLogicGate,
+      switchWirePair: this.switchWirePairQueued,
+      cardCycleField: resolvedCardCycle,
+      cardDraftPatch: this.cardDraftPatchQueued,
+      cardCraftNow: this.cardCraftNowQueued,
+      cardLoadSaved: this.cardLoadSavedQueued,
+      cardSelectIdx: this.cardSelectIdxQueued,
+      duelistSelectHandIdx: resolvedDuelHand,
+      duelistFusePressed: this.duelistFuseQueued,
+      duelistEvolvePressed: this.duelistEvolveQueued,
       curveSpin: this.curveSpin,
       aimTargetDist,
       autoAimUsed,
@@ -611,6 +669,19 @@ export class InputManager {
     this.aquariumCreatureQueued = null;
     this.constBuildChoiceQueued = null;
     this.chemMixQueued = null;
+    this.mousetrapTrapQueued = null;
+    this.mousetrapGimmickQueued = null;
+    this.switchDeviceQueued = null;
+    this.switchLogicGateQueued = null;
+    this.switchWirePairQueued = null;
+    this.cardCycleFieldQueued = null;
+    this.cardDraftPatchQueued = null;
+    this.cardCraftNowQueued = false;
+    this.cardLoadSavedQueued = null;
+    this.cardSelectIdxQueued = -1;
+    this.duelistSelectHandIdxQueued = -1;
+    this.duelistFuseQueued = false;
+    this.duelistEvolveQueued = false;
 
     return input;
   }
@@ -659,6 +730,19 @@ export class InputManager {
     this.aquariumCreatureQueued = null;
     this.constBuildChoiceQueued = null;
     this.chemMixQueued = null;
+    this.mousetrapTrapQueued = null;
+    this.mousetrapGimmickQueued = null;
+    this.switchDeviceQueued = null;
+    this.switchLogicGateQueued = null;
+    this.switchWirePairQueued = null;
+    this.cardCycleFieldQueued = null;
+    this.cardDraftPatchQueued = null;
+    this.cardCraftNowQueued = false;
+    this.cardLoadSavedQueued = null;
+    this.cardSelectIdxQueued = -1;
+    this.duelistSelectHandIdxQueued = -1;
+    this.duelistFuseQueued = false;
+    this.duelistEvolveQueued = false;
     this.prevPadButtons = [];
   }
 
@@ -702,13 +786,72 @@ export class InputManager {
     this.chemMixQueued = reagent;
   }
 
+  public triggerMousetrapTrap(trap: MousetrapTrapKind): void {
+    this.mousetrapTrapQueued = trap;
+  }
+
+  public triggerMousetrapGimmick(gimmick: MousetrapGimmickKind): void {
+    this.mousetrapGimmickQueued = gimmick;
+  }
+
+  public triggerSwitchDevice(device: SwitchDeviceKind): void {
+    this.switchDeviceQueued = device;
+  }
+
+  public triggerSwitchLogicGate(gate: SwitchLogicGate): void {
+    this.switchLogicGateQueued = gate;
+  }
+
+  public triggerSwitchWirePair(fromId: string, toId: string): void {
+    this.switchWirePairQueued = { fromId, toId };
+  }
+
+  public triggerCardCycleField(field: 'method' | 'element' | 'effect' | 'secondaryEffect' | 'trigger'): void {
+    this.cardCycleFieldQueued = field;
+  }
+
+  public triggerCardDraftPatch(patch: NonNullable<FighterInput['cardDraftPatch']>): void {
+    this.cardDraftPatchQueued = { ...(this.cardDraftPatchQueued ?? {}), ...patch };
+  }
+
+  public triggerCardCraftNow(): void {
+    this.cardCraftNowQueued = true;
+  }
+
+  public triggerCardLoadSaved(card: CraftedCardDef): void {
+    this.cardLoadSavedQueued = card;
+  }
+
+  public triggerCardSelectIdx(idx: number): void {
+    this.cardSelectIdxQueued = idx;
+  }
+
+  public triggerDuelistHandSelect(idx: number): void {
+    this.duelistSelectHandIdxQueued = idx;
+  }
+
+  public triggerDuelistFuse(): void {
+    this.duelistFuseQueued = true;
+  }
+
+  public triggerDuelistEvolve(): void {
+    this.duelistEvolveQueued = true;
+  }
+
   private bindKeyboardAndMouse(): void {
     window.addEventListener('keydown', (e) => {
       this.onUserGesture();
+      const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
+      const typingInField = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
       if (e.code === 'Escape') {
+        if (typingInField) {
+          (document.activeElement as HTMLElement)?.blur();
+          return;
+        }
         this.onPauseToggle();
         return;
       }
+      if (typingInField) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         e.preventDefault();
       }
@@ -721,6 +864,9 @@ export class InputManager {
         if (e.code === 'Digit1') {
           this.clickMenuDigitQueued = 0;
           this.constBuildChoiceQueued = 'turret';
+        }
+        if (e.code === 'Digit7') {
+          this.clickMenuDigitQueued = 6;
         }
         if (e.code === 'Digit2') {
           this.clickMenuDigitQueued = 1;

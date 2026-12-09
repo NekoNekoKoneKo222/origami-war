@@ -1,5 +1,9 @@
 import {
   AquariumCreatureKind,
+  CardEffectKind,
+  CardElementKind,
+  CardMethodKind,
+  CardTriggerKind,
   CharacterId,
   ChemReagentKind,
   ClickDesktopAppKind,
@@ -8,15 +12,22 @@ import {
   ConstBuildOption,
   CpuBehavior,
   CpuDifficulty,
+  CraftedCardDef,
   CutInEvent,
+  DuelistCardKind,
+  FighterInput,
   FighterState,
   GameMode,
   GameSettings,
   KillFeedEntry,
+  MousetrapGimmickKind,
+  MousetrapTrapKind,
   SandboxSettings,
   SaveData,
   ScreenState,
   SoulQuoteEvent,
+  SwitchDeviceKind,
+  SwitchLogicGate,
 } from '../types';
 import { WEAPONS } from '../data/weapons';
 import { CHARACTER_LIST, CHARACTERS } from '../data/characters';
@@ -33,6 +44,19 @@ import {
   isMeleeArchetype,
 } from '../sim/simulation';
 import { renderCharacterPortraitSVG } from './portraits';
+import { CardDeckModals } from './cardDeckModals';
+import {
+  calculateCardBalance,
+  CARD_EFFECT_LABELS,
+  CARD_ELEMENT_CSS,
+  CARD_ELEMENT_LABELS,
+  CARD_METHOD_LABELS,
+  CARD_TRIGGER_LABELS,
+  DUELIST_MONSTER_META,
+  getDeckEntryCost,
+  getDeckEntryName,
+  validateAndNormalizeCard,
+} from '../data/cardAndDeckSystem';
 
 export interface UICallbacks {
   onStartMatch: (mode: GameMode) => void;
@@ -51,6 +75,21 @@ export interface UICallbacks {
   onSelectAquariumCreature: (creature: AquariumCreatureKind) => void;
   onSelectConstBuild: (choice: ConstBuildOption) => void;
   onSelectChemReagent: (reagent: ChemReagentKind) => void;
+  onSelectMousetrapTrap: (trap: MousetrapTrapKind) => void;
+  onSelectMousetrapGimmick: (gimmick: MousetrapGimmickKind) => void;
+  onSelectSwitchDevice: (device: SwitchDeviceKind) => void;
+  onSelectSwitchLogicGate: (gate: SwitchLogicGate) => void;
+  onWireSwitchDevices: (fromId: string, toId: string) => void;
+  onCycleCardField: (field: 'method' | 'element' | 'effect' | 'secondaryEffect' | 'trigger') => void;
+  onPatchCardDraft: (patch: NonNullable<FighterInput['cardDraftPatch']>) => void;
+  onCraftCardNow: () => void;
+  onSaveCraftedCard: (card: CraftedCardDef) => void;
+  onLoadSavedCard: (card: CraftedCardDef) => void;
+  onSelectCardSlot: (idx: number) => void;
+  onSelectDuelistHand: (idx: number) => void;
+  onDuelistFuse: () => void;
+  onDuelistEvolve: () => void;
+  onSaveDataUpdated: (save: SaveData) => void;
   onSpawnSandboxCpu: (behavior: CpuBehavior, charChoice: CharacterId | 'random') => void;
   onRemoveSandboxCpu: (id: string) => void;
   onClearSandboxCpus: () => void;
@@ -81,6 +120,11 @@ export class UIManager {
   private settingsOpen = false;
   private paused = false;
   private sandboxCollapsed = false;
+  private cardDeckModals!: CardDeckModals;
+  private switchCircuitOpen = false;
+  private switchWireSourceId: string | null = null;
+  private cardCreatorOpen = false;
+  private lastPlayerRef: FighterState | null = null;
 
   private quoteTimeout: number | null = null;
   private cutInTimeout: number | null = null;
@@ -159,12 +203,19 @@ export class UIManager {
     this.cb = cb;
     this.previewCharId = save.selectedCharacter;
     this.buildDOM();
+    this.cardDeckModals = new CardDeckModals(this.root, this.save, {
+      onSaveChanged: (updated) => {
+        this.save = updated;
+        this.cb.onSaveDataUpdated(updated);
+      },
+    });
     this.setScreen('title');
   }
 
   public syncSave(save: SaveData): void {
     this.save = save;
     this.previewCharId = save.selectedCharacter;
+    this.cardDeckModals.syncSave(save);
     this.refreshTitleUI();
     this.refreshCharacterSelectUI();
     this.refreshSettingsUI();
@@ -527,6 +578,42 @@ export class UIManager {
       this.hudPassiveBadge.classList.toggle('active', p.chemFormula.length >= 2 || p.chemInLab);
       this.hudPassiveBadge.style.borderColor = p.chemInLab ? '#22d3ee' : '#84cc16';
       this.hudPassiveBadge.style.color = p.chemInLab ? '#a5f3fc' : '#bef264';
+    } else if (p.characterId === 'mousetrap') {
+      const traps = sim.zones.filter((z) => z.ownerId === p.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house').length;
+      const houseTag = p.mousetrapInHouse ? ' 🏚いたずら屋敷' : '';
+      this.hudPassiveBadge.textContent = `罠:${traps}/${p.imaginationReleased ? 8 : 4} | いたずら成功:${p.mousetrapMindStacks}/4${houseTag}`;
+      this.hudPassiveBadge.classList.toggle('active', p.mousetrapMindStacks > 0 || p.mousetrapInHouse);
+      this.hudPassiveBadge.style.borderColor = p.mousetrapInHouse ? '#a855f7' : '#f59e0b';
+      this.hudPassiveBadge.style.color = p.mousetrapInHouse ? '#e9d5ff' : '#fde047';
+    } else if (p.characterId === 'switch') {
+      const devs = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'switch_device');
+      const linked = devs.filter((z) => z.switchLinked || (z.switchTargets && z.switchTargets.length > 0)).length;
+      const labTag = p.switchInLab ? ` ⚡${p.switchLogicGate}回路` : '';
+      this.hudPassiveBadge.textContent = `装置:${devs.length}/${p.imaginationReleased ? 8 : 6} (接続:${linked})${labTag}`;
+      this.hudPassiveBadge.classList.toggle('active', linked > 0 || p.switchInLab);
+      this.hudPassiveBadge.style.borderColor = p.switchInLab ? '#22d3ee' : '#ef4444';
+      this.hudPassiveBadge.style.color = p.switchInLab ? '#a5f3fc' : '#fca5a5';
+    } else if (p.characterId === 'slime') {
+      const traps = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'slime_trap').length;
+      const poolTag = p.slimeInPool ? ' 🫧スライムプール(15.5m)' : '';
+      this.hudPassiveBadge.textContent = `粘着罠:${traps}/3 | キャッチ:${p.slimeInPool ? '15.5m' : '12m'}${poolTag}`;
+      this.hudPassiveBadge.classList.toggle('active', p.slimeInPool || traps > 0);
+      this.hudPassiveBadge.style.borderColor = p.slimeInPool ? '#f472b6' : '#34d399';
+      this.hudPassiveBadge.style.color = p.slimeInPool ? '#fbcfe8' : '#a7f3d0';
+    } else if (p.characterId === 'card_maker') {
+      const studioTag = p.cardInStudio ? ' ✨開発室(2重効果)' : '';
+      this.hudPassiveBadge.textContent = `制作Pt:${Math.floor(p.cardCraftPoints)}/100 | 所持:${p.cardDeck.length}/5${studioTag}`;
+      this.hudPassiveBadge.classList.toggle('active', p.cardDeck.length > 0 || p.cardInStudio);
+      this.hudPassiveBadge.style.borderColor = p.cardInStudio ? '#f59e0b' : '#6366f1';
+      this.hudPassiveBadge.style.color = p.cardInStudio ? '#fde68a' : '#c7d2fe';
+    } else if (p.characterId === 'duelist') {
+      const mons = sim.summons.filter((s) => s.ownerId === p.id && (s.kind === 'duel_monster' || s.kind === 'duel_legend')).length;
+      const maxM = p.imaginationReleased || p.duelistInField ? 6 : 4;
+      const fieldTag = p.duelistInField ? ' 🃏DUEL FIELD' : '';
+      this.hudPassiveBadge.textContent = `マナ:${Math.floor(p.duelistMana)}/10 | 山札:${p.duelistDeck.length} | 召喚:${mons}/${maxM}${fieldTag}`;
+      this.hudPassiveBadge.classList.toggle('active', p.duelistMana >= 3 || p.duelistInField);
+      this.hudPassiveBadge.style.borderColor = p.duelistInField ? '#38bdf8' : '#eab308';
+      this.hudPassiveBadge.style.color = p.duelistInField ? '#bae6fd' : '#fef08a';
     } else {
       const passiveActive = p.passiveReady || p.passiveBuffTimer > 0;
       this.hudPassiveBadge.textContent = passiveActive
@@ -883,6 +970,260 @@ export class UIManager {
           ${mixButtonsHtml}
         `;
       }
+    } else if (p.characterId === 'mousetrap') {
+      this.lastPlayerRef = p;
+      this.hudCreativeStripEl.style.display = 'flex';
+      const ownTraps = sim.zones.filter((z) => z.ownerId === p.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house');
+      const linkedCnt = ownTraps.filter((z) => z.trapLinked).length;
+      const maxTraps = p.imaginationReleased ? 8 : 4;
+      const sig = `mt|${p.mousetrapSelectedTrap}|${ownTraps.length}|${maxTraps}|${linkedCnt}|${p.mousetrapMindStacks}|${p.imaginationReleased ? 1 : 0}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = p.imaginationReleased ? 'rgba(168, 85, 247, 0.92)' : 'rgba(245, 158, 11, 0.85)';
+        const trapBtns: Array<[MousetrapTrapKind, string, string]> = [
+          ['snare', '[1]🪤ネズミ捕り', '#f59e0b'],
+          ['spring', '[2]🌀バネ床', '#a855f7'],
+          ['bomb_box', '[3]💣爆発箱', '#ef4444'],
+          ['pitfall', '[4]🕳落とし穴', '#94a3b8'],
+        ];
+        if (p.imaginationReleased) {
+          trapBtns.push(['fake_heal', '[5]🎁偽回復', '#22c55e']);
+        }
+        const btnHtml = trapBtns
+          .map(
+            ([k, lbl, col]) =>
+              `<button type="button" class="click-app-btn" data-mt-trap="${k}" style="border-color:${col};${p.mousetrapSelectedTrap === k ? 'background:rgba(255,255,255,0.22);font-weight:700;' : ''}">${lbl}</button>`
+          )
+          .join('');
+        const chainBadge = linkedCnt > 0 ? `🔗連鎖接続:${linkedCnt}` : '未接続 ([R]連鎖トラップ)';
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#fde047">🪤 罠:${ownTraps.length}/${maxTraps} ${p.imaginationReleased ? '🏚屋敷展開中' : ''}</span>
+            <span style="color:#e9d5ff">${chainBadge}</span>
+          </div>
+          <div class="click-taskbar-row">${btnHtml}</div>
+        `;
+      }
+    } else if (p.characterId === 'switch') {
+      this.lastPlayerRef = p;
+      this.hudCreativeStripEl.style.display = 'flex';
+      const devs = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'switch_device');
+      const wireCount = devs.reduce((acc, d) => acc + (d.switchTargets?.length ?? 0), 0);
+      const maxDevs = p.imaginationReleased ? 8 : 6;
+      const devSig = devs.map((d) => `${d.id}:${d.switchNodeNum ?? 0}:${d.switchTargets?.length ?? 0}`).join(',');
+      const sig = `sw|${p.switchSelectedDevice}|${p.switchLogicGate}|${devSig}|${this.switchCircuitOpen ? 1 : 0}|${this.switchWireSourceId ?? ''}|${p.imaginationReleased ? 1 : 0}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = p.imaginationReleased ? 'rgba(34, 211, 238, 0.92)' : 'rgba(239, 68, 68, 0.85)';
+        const devBtns: Array<[SwitchDeviceKind, string, string]> = [
+          ['bomb', '💣爆発', '#ef4444'],
+          ['spring', '🌀バネ', '#f59e0b'],
+          ['laser', '⚡レーザー', '#22d3ee'],
+          ['emp', '🧲拘束', '#a855f7'],
+          ['sensor', '📡センサー', '#10b981'],
+          ['timer', '⏱タイマー', '#3b82f6'],
+          ['button', '🔴ボタン', '#f43f5e'],
+        ];
+        const devShortIcon: Record<SwitchDeviceKind, string> = {
+          bomb: '💣',
+          spring: '🌀',
+          laser: '⚡',
+          emp: '🧲',
+          sensor: '📡',
+          timer: '⏱',
+          button: '🔴',
+        };
+        const devHtml = devBtns
+          .map(
+            ([k, lbl, col]) =>
+              `<button type="button" class="click-app-btn" data-sw-dev="${k}" style="border-color:${col};${p.switchSelectedDevice === k ? 'background:rgba(255,255,255,0.24);font-weight:700;' : ''}">${lbl}</button>`
+          )
+          .join('');
+        const gates: SwitchLogicGate[] = ['OR', 'AND', 'NOT', 'DELAY'];
+        const nextGate = gates[(gates.indexOf(p.switchLogicGate) + 1) % gates.length];
+        const gateHtml = p.imaginationReleased
+          ? `<button type="button" class="click-app-btn" data-sw-gate="${nextGate}" style="border-color:#22d3ee;color:#a5f3fc;font-weight:700">論理:${p.switchLogicGate}</button>`
+          : '';
+        let circuitHtml = '';
+        if (this.switchCircuitOpen) {
+          const chips =
+            devs.length > 0
+              ? devs
+                  .map((d) => {
+                    const dk = d.switchDeviceKind ?? 'bomb';
+                    const isSrc = this.switchWireSourceId === d.id;
+                    const targets = (d.switchTargets ?? [])
+                      .map((tid) => {
+                        const td = devs.find((x) => x.id === tid);
+                        return td ? `#${td.switchNodeNum ?? '?'}` : '';
+                      })
+                      .filter(Boolean)
+                      .join(',');
+                    return `<button type="button" class="click-app-btn" data-sw-node="${d.id}" style="border-color:${isSrc ? '#fde047' : '#22d3ee'};${isSrc ? 'background:rgba(250,204,21,0.28);font-weight:700;' : ''}">#${d.switchNodeNum ?? '?'}${devShortIcon[dk]}${targets ? `→${targets}` : ''}</button>`;
+                  })
+                  .join('')
+              : '<span style="color:#94a3b8;font-size:11px">[Q]で装置を設置してからタップ接続！</span>';
+          circuitHtml = `
+            <div class="pv-inline-drawer">
+              <div class="pv-drawer-hint">${this.switchWireSourceId ? '🎯 接続先の装置をタップ！（同じ組で解除・循環禁止）' : '🔌 接続元の装置をタップ → 接続先をタップ（移動しながら操作OK）'}</div>
+              <div class="click-taskbar-row">${chips}</div>
+            </div>
+          `;
+        }
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#fca5a5">🔴 装置:${devs.length}/${maxDevs} (配線:${wireCount})</span>
+            <div style="display:flex;gap:5px;align-items:center">
+              ${gateHtml}
+              <button type="button" class="click-app-btn" data-sw-editor-toggle="1" style="border-color:#22d3ee;color:#a5f3fc">${this.switchCircuitOpen ? '▲ 回路を畳む' : '🔌 回路エディター'}</button>
+            </div>
+          </div>
+          <div class="click-taskbar-row">${devHtml}</div>
+          ${circuitHtml}
+        `;
+      }
+    } else if (p.characterId === 'slime') {
+      this.lastPlayerRef = p;
+      this.hudCreativeStripEl.style.display = 'flex';
+      const traps = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'slime_trap').length;
+      let maxEnemySticky = 0;
+      for (const ft of sim.fighters) {
+        if (ft.alive && ft.id !== p.id && ft.team !== p.team && ft.slimeStickyStacks > maxEnemySticky) {
+          maxEnemySticky = ft.slimeStickyStacks;
+        }
+      }
+      const sig = `sl|${traps}|${maxEnemySticky}|${p.slimeInPool ? 1 : 0}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = p.slimeInPool ? 'rgba(244, 114, 182, 0.92)' : 'rgba(52, 211, 153, 0.85)';
+        const dots = [0, 1, 2].map((i) => (i < maxEnemySticky ? '🟢' : '⚪')).join('');
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#a7f3d0">🫧 べたべたトラップ: <b>${traps}/3</b> ${p.slimeInPool ? '✦強化中' : ''}</span>
+            <span style="color:#fbcfe8">敵の粘着ゲージ: ${dots} (${maxEnemySticky}/3)</span>
+          </div>
+          <div class="creative-strip-row" style="font-size:11px;color:#cbd5e1">
+            <span>[E]罠設置 → [Q]粘着キャッチ(${p.slimeInPool ? '15.5m' : '12m'})で罠へ引き寄せ！</span>
+            <span>${maxEnemySticky >= 3 ? '🔥 粘着MAX！キャッチで追加ダメ！' : ''}</span>
+          </div>
+        `;
+      }
+    } else if (p.characterId === 'card_maker') {
+      this.lastPlayerRef = p;
+      this.hudCreativeStripEl.style.display = 'flex';
+      const studio = p.imaginationReleased || p.cardInStudio;
+      const deckSig = p.cardDeck.map((c) => `${c.id}:${c.name}`).join(',');
+      const sig = `cm|${Math.floor(p.cardCraftPoints)}|${p.cardDraftMethod}|${p.cardDraftElement}|${p.cardDraftEffect}|${p.cardDraftSecondaryEffect ?? ''}|${p.cardDraftTrigger}|${deckSig}|${p.cardActiveIdx}|${studio ? 1 : 0}|${this.cardCreatorOpen ? 1 : 0}|${this.save.savedCards.length}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = studio ? 'rgba(245, 158, 11, 0.92)' : 'rgba(99, 102, 241, 0.88)';
+        const bal = calculateCardBalance(
+          p.cardDraftMethod,
+          p.cardDraftElement,
+          p.cardDraftEffect,
+          p.cardDraftTrigger,
+          studio ? p.cardDraftSecondaryEffect : null,
+          p.cardCraftPoints,
+          studio
+        );
+        const deckHtml =
+          p.cardDeck.length > 0
+            ? `<div class="click-taskbar-row">${p.cardDeck
+                .map(
+                  (c, idx) =>
+                    `<button type="button" class="click-app-btn" data-cm-slot="${idx}" style="border-color:${idx === p.cardActiveIdx ? '#f59e0b' : CARD_ELEMENT_CSS[c.element]};${idx === p.cardActiveIdx ? 'background:rgba(245,158,11,0.24);font-weight:700;' : ''}">[${idx + 1}] ${c.name}(${c.cost})</button>`
+                )
+                .join('')}</div>`
+            : '<div style="font-size:11px;color:#94a3b8">手札なし — [Q]または「カード制作」でオリジナルカードを作成！</div>';
+
+        let drawerHtml = '';
+        if (this.cardCreatorOpen) {
+          const secBtn = studio
+            ? `<button type="button" class="click-app-btn" data-cm-cycle="secondaryEffect" style="border-color:#f59e0b;color:#fde68a">効果2:${p.cardDraftSecondaryEffect ? CARD_EFFECT_LABELS[p.cardDraftSecondaryEffect] : 'なし'}</button>`
+            : '';
+          const savedQuick =
+            this.save.savedCards.length > 0
+              ? `<div class="click-taskbar-row" style="margin-top:4px"><span style="font-size:10px;color:#cbd5e1">保存庫から読込:</span>${this.save.savedCards
+                  .slice(0, 4)
+                  .map((sc) => `<button type="button" class="click-app-btn" data-cm-load-saved="${sc.id}" style="border-color:${CARD_ELEMENT_CSS[sc.element]}">📥${sc.name}</button>`)
+                  .join('')}</div>`
+              : '';
+          drawerHtml = `
+            <div class="pv-inline-drawer">
+              <div class="click-taskbar-row" style="align-items:center">
+                <input type="text" class="pv-hud-name-input" data-cm-name-input="1" maxlength="18" placeholder="カード名（空欄で自動命名）" value="${p.cardDraftName.replace(/"/g, '&quot;')}" />
+                <span style="font-size:11px;color:#fde68a">威力${bal.power} / コスト${bal.cost} / 必要Pt:${bal.craftPoints}</span>
+              </div>
+              <div class="click-taskbar-row">
+                <button type="button" class="click-app-btn" data-cm-cycle="method">方法:${CARD_METHOD_LABELS[p.cardDraftMethod]}</button>
+                <button type="button" class="click-app-btn" data-cm-cycle="element">属性:${CARD_ELEMENT_LABELS[p.cardDraftElement]}</button>
+                <button type="button" class="click-app-btn" data-cm-cycle="effect">効果:${CARD_EFFECT_LABELS[p.cardDraftEffect]}</button>
+                ${secBtn}
+                <button type="button" class="click-app-btn" data-cm-cycle="trigger">条件:${CARD_TRIGGER_LABELS[p.cardDraftTrigger]}</button>
+              </div>
+              <div class="click-taskbar-row">
+                <button type="button" class="click-app-btn" data-cm-craft-now="1" style="border-color:#34d399;color:#a7f3d0;font-weight:700">✨ 制作して手札へ</button>
+                <button type="button" class="click-app-btn" data-cm-save-cur="1" style="border-color:#f59e0b;color:#fde68a">💾 選択中カードを保存庫へ</button>
+              </div>
+              ${savedQuick}
+            </div>
+          `;
+        }
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#c7d2fe">🃏 制作Pt:${Math.floor(p.cardCraftPoints)}/100 | 所持:${p.cardDeck.length}/5 ${studio ? '✦開発室(効果2解放)' : ''}</span>
+            <button type="button" class="click-app-btn" data-cm-editor-toggle="1" style="border-color:#818cf8;color:#e0e7ff">${this.cardCreatorOpen ? '▲ エディターを畳む' : '🛠 カード制作'}</button>
+          </div>
+          ${deckHtml}
+          ${drawerHtml}
+        `;
+      }
+    } else if (p.characterId === 'duelist') {
+      this.lastPlayerRef = p;
+      this.hudCreativeStripEl.style.display = 'flex';
+      const manaInt = Math.floor(p.duelistMana * 2);
+      const mons = sim.summons.filter((s) => s.ownerId === p.id && (s.kind === 'duel_monster' || s.kind === 'duel_legend'));
+      const maxMons = p.imaginationReleased || p.duelistInField ? 6 : 4;
+      const fusionAvail = p.imaginationReleased || p.duelistInField ? sim.findAvailableDuelistFusion(p) : null;
+      const canEvolve =
+        (p.imaginationReleased || p.duelistInField) &&
+        p.duelistMana >= 2 &&
+        mons.some((s) => s.kind === 'duel_monster' && !s.duelEvolved && !s.duelFusionKind);
+      const handSig = p.duelistHand.map((e) => (e.kind === 'monster' ? e.monster : `s:${e.cardId}`)).join(',');
+      const sig = `duel|${manaInt}|${handSig}|${p.duelistSelectedHandIdx}|${p.duelistDeck.length}|${mons.length}|${maxMons}|${fusionAvail?.recipe.kind ?? ''}|${canEvolve ? 1 : 0}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = p.imaginationReleased || p.duelistInField ? 'rgba(56, 189, 248, 0.92)' : 'rgba(234, 179, 8, 0.85)';
+        const handHtml =
+          p.duelistHand.length > 0
+            ? p.duelistHand
+                .map((entry, idx) => {
+                  const nm = getDeckEntryName(entry);
+                  const cost = getDeckEntryCost(entry);
+                  const ok = p.duelistMana >= cost;
+                  const sel = idx === p.duelistSelectedHandIdx;
+                  const icon = entry.kind === 'monster' ? DUELIST_MONSTER_META[entry.monster].icon : '✦';
+                  const badgeCol = entry.kind === 'spell' ? '#a855f7' : ok ? '#38bdf8' : '#64748b';
+                  return `<button type="button" class="click-app-btn" data-duel-hand="${idx}" style="border-color:${sel ? '#eab308' : badgeCol};opacity:${ok ? 1 : 0.58};${sel ? 'background:rgba(234,179,8,0.24);font-weight:700;' : ''}">[${idx + 1}]${icon}${nm}(${cost})</button>`;
+                })
+                .join('')
+            : '<span style="color:#94a3b8;font-size:11px">手札なし — [Q]ドローで補充</span>';
+        const specialRow =
+          fusionAvail || canEvolve
+            ? `<div class="click-taskbar-row">
+                ${fusionAvail ? `<button type="button" class="click-app-btn" data-duel-fuse="1" style="border-color:#38bdf8;background:rgba(56,189,248,0.22);color:#e0f2fe;font-weight:700">✨ 融合召喚：${fusionAvail.recipe.name}</button>` : ''}
+                ${canEvolve ? `<button type="button" class="click-app-btn" data-duel-evolve="1" style="border-color:#eab308;color:#fef08a">⬆ 進化召喚(マナ2)</button>` : ''}
+              </div>`
+            : '';
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#fef08a">💎 マナ:${p.duelistMana.toFixed(1)}/10 | 召喚:${mons.length}/${maxMons} ${p.imaginationReleased || p.duelistInField ? '✦DUEL FIELD' : ''}</span>
+            <span style="color:#7dd3fc">手札:${p.duelistHand.length}/5 山札:${p.duelistDeck.length}/16</span>
+          </div>
+          <div class="click-taskbar-row">${handHtml}</div>
+          ${specialRow}
+        `;
+      }
     } else {
       this.hudCreativeStripEl.style.display = 'none';
       this.lastClickStripSig = '';
@@ -1064,10 +1405,31 @@ export class UIManager {
                             ? '✦ 巨大解体工場'
                             : p.characterId === 'chemist'
                               ? '✦ 空想研究室'
-                              : '✦ 空想解放';
+                              : p.characterId === 'mousetrap'
+                                ? '✦ いたずら屋敷'
+                                : p.characterId === 'switch'
+                                  ? '✦ からくり実験室'
+                                  : p.characterId === 'slime'
+                                    ? '✦ スライムプール'
+                                    : p.characterId === 'card_maker'
+                                      ? '✦ カード開発室'
+                                      : p.characterId === 'duelist'
+                                        ? '✦ DUEL FIELD'
+                                        : '✦ 空想解放';
       const relActive = p.imaginationReleased;
       const relLocked = unknownSep || editorNoGlasses;
-      const minRelCost = p.characterId === 'bowler' || p.characterId === 'chronos' || p.characterId === 'crusher' || p.characterId === 'chemist' ? 15 : 30;
+      const minRelCost =
+        p.characterId === 'bowler' ||
+        p.characterId === 'chronos' ||
+        p.characterId === 'crusher' ||
+        p.characterId === 'chemist' ||
+        p.characterId === 'mousetrap' ||
+        p.characterId === 'switch' ||
+        p.characterId === 'slime' ||
+        p.characterId === 'card_maker' ||
+        p.characterId === 'duelist'
+          ? 15
+          : 30;
       const relReady = !relLocked && !relActive && p.releaseCooldown <= 0 && p.imagination >= minRelCost;
       this.hudCdRelease.textContent = editorNoGlasses
         ? 'メガネ紛失'
@@ -1269,6 +1631,8 @@ export class UIManager {
               </div>
               <div class="inspector-info" id="inspector-info"></div>
               <div class="char-select-actions">
+                <button type="button" id="btn-open-card-studio" class="btn-secondary pv-studio-btn">🛠 カード工房・共有</button>
+                <button type="button" id="btn-open-deck-builder" class="btn-secondary pv-deck-btn">🃏 デッキ構築</button>
                 <button id="btn-try-sandbox" class="btn-secondary btn-sandbox-try">自由実験場（SANDBOX）で試す</button>
                 <button id="btn-deploy-char" class="btn-primary btn-deploy">このキャラクターで出撃</button>
               </div>
@@ -1697,7 +2061,115 @@ export class UIManager {
         const reagent = appBtn.dataset.chemReagent as ChemReagentKind | undefined;
         if (reagent) {
           this.cb.onSelectChemReagent(reagent);
+          return;
         }
+        const mtTrap = appBtn.dataset.mtTrap as MousetrapTrapKind | undefined;
+        if (mtTrap) {
+          this.cb.onSelectMousetrapTrap(mtTrap);
+          return;
+        }
+        const mtGimmick = appBtn.dataset.mtGimmick as MousetrapGimmickKind | undefined;
+        if (mtGimmick) {
+          this.cb.onSelectMousetrapGimmick(mtGimmick);
+          return;
+        }
+        const swDev = appBtn.dataset.swDev as SwitchDeviceKind | undefined;
+        if (swDev) {
+          this.cb.onSelectSwitchDevice(swDev);
+          return;
+        }
+        const swGate = appBtn.dataset.swGate as SwitchLogicGate | undefined;
+        if (swGate) {
+          this.cb.onSelectSwitchLogicGate(swGate);
+          return;
+        }
+        if (appBtn.dataset.swEditorToggle) {
+          this.switchCircuitOpen = !this.switchCircuitOpen;
+          if (!this.switchCircuitOpen) this.switchWireSourceId = null;
+          this.lastClickStripSig = '';
+          return;
+        }
+        const swNode = appBtn.dataset.swNode;
+        if (swNode) {
+          if (!this.switchWireSourceId) {
+            this.switchWireSourceId = swNode;
+          } else if (this.switchWireSourceId === swNode) {
+            this.switchWireSourceId = null;
+          } else {
+            this.cb.onWireSwitchDevices(this.switchWireSourceId, swNode);
+            this.switchWireSourceId = null;
+          }
+          this.lastClickStripSig = '';
+          return;
+        }
+        if (appBtn.dataset.cmEditorToggle) {
+          this.cardCreatorOpen = !this.cardCreatorOpen;
+          this.lastClickStripSig = '';
+          return;
+        }
+        const cmCycle = appBtn.dataset.cmCycle as 'method' | 'element' | 'effect' | 'secondaryEffect' | 'trigger' | undefined;
+        if (cmCycle) {
+          this.cb.onCycleCardField(cmCycle);
+          return;
+        }
+        if (appBtn.dataset.cmCraftNow) {
+          this.cb.onCraftCardNow();
+          return;
+        }
+        if (appBtn.dataset.cmSaveCur) {
+          const p = this.lastPlayerRef;
+          if (p) {
+            const curCard = p.cardDeck[p.cardActiveIdx];
+            const toSave = curCard
+              ? validateAndNormalizeCard(curCard)
+              : validateAndNormalizeCard(
+                  {
+                    name: p.cardDraftName,
+                    author: p.name,
+                    method: p.cardDraftMethod,
+                    element: p.cardDraftElement,
+                    effect: p.cardDraftEffect,
+                    secondaryEffect: p.imaginationReleased || p.cardInStudio ? (p.cardDraftSecondaryEffect ?? undefined) : undefined,
+                    trigger: p.cardDraftTrigger,
+                    isStudioSpecial: p.imaginationReleased || p.cardInStudio,
+                  },
+                  p.cardCraftPoints
+                );
+            this.cb.onSaveCraftedCard(toSave);
+          }
+          return;
+        }
+        const cmLoadId = appBtn.dataset.cmLoadSaved;
+        if (cmLoadId) {
+          const found = this.save.savedCards.find((c) => c.id === cmLoadId);
+          if (found) this.cb.onLoadSavedCard(found);
+          return;
+        }
+        if (appBtn.dataset.cmSlot !== undefined) {
+          const idx = Number(appBtn.dataset.cmSlot);
+          if (!Number.isNaN(idx)) this.cb.onSelectCardSlot(idx);
+          return;
+        }
+        if (appBtn.dataset.duelHand !== undefined) {
+          const idx = Number(appBtn.dataset.duelHand);
+          if (!Number.isNaN(idx)) this.cb.onSelectDuelistHand(idx);
+          return;
+        }
+        if (appBtn.dataset.duelFuse) {
+          this.cb.onDuelistFuse();
+          return;
+        }
+        if (appBtn.dataset.duelEvolve) {
+          this.cb.onDuelistEvolve();
+          return;
+        }
+      }
+    });
+    // Allow typing custom card name inside in-match Card Creator without blocking movement when unfocused
+    this.hudCreativeStripEl.addEventListener('input', (e) => {
+      const inp = e.target as HTMLInputElement | null;
+      if (inp && inp.dataset.cmNameInput) {
+        this.cb.onPatchCardDraft({ name: inp.value });
       }
     });
     // CONSTRUCTION build menu buttons (PC click & iPad touch tap without pausing!)
@@ -1726,6 +2198,14 @@ export class UIManager {
     });
     this.root.querySelector('#btn-settings')!.addEventListener('click', () => this.toggleSettings(true));
     this.root.querySelector('#btn-loadout-back')!.addEventListener('click', () => this.cb.onCloseCharacterSelect());
+
+    // Pre-match Card Studio & Duelist Deck Builder modals
+    this.root.querySelector('#btn-open-card-studio')!.addEventListener('click', () => {
+      this.cardDeckModals.openCardStudio();
+    });
+    this.root.querySelector('#btn-open-deck-builder')!.addEventListener('click', () => {
+      this.cardDeckModals.openDeckBuilder();
+    });
 
     // Character Select direct launch buttons
     this.root.querySelector('#btn-try-sandbox')!.addEventListener('click', () => {

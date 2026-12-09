@@ -1,8 +1,8 @@
 {
   "name": "phantom-vessel",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
-  "description": "PHANTOM VESSEL — 3D action battle web game",
+  "description": "PHANTOM VESSEL \u2014 3D action battle web game",
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",

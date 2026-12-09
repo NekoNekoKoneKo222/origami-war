@@ -4,6 +4,10 @@ import {
   AnimFrameTier,
   AquariumCreatureKind,
   AutoAimTarget,
+  CardEffectKind,
+  CardElementKind,
+  CardMethodKind,
+  CardTriggerKind,
   CharacterId,
   ChemReagentKind,
   ClickClipboardItem,
@@ -13,13 +17,20 @@ import {
   ClickTaskOption,
   ConstBuildOption,
   CpuBehavior,
+  CraftedCardDef,
   CutInEvent,
+  DuelistCardKind,
+  DuelistDeckCardEntry,
+  DuelistFusionKind,
+  DuelistLegendKind,
   FighterInput,
   FighterState,
   GameMode,
   ItemBoxEntity,
   JumpPadEntity,
   KillFeedEntry,
+  MousetrapGimmickKind,
+  MousetrapTrapKind,
   MusicBeatRating,
   MusicBpm,
   NullFatigueKey,
@@ -27,10 +38,13 @@ import {
   ProgBalanceMode,
   ProjectileEntity,
   SandboxSettings,
+  SavedDuelistDeck,
   SlashEffectEvent,
   SoulQuoteEvent,
   SpecialResonanceKind,
   SummonEntity,
+  SwitchDeviceKind,
+  SwitchLogicGate,
   TitanPartKey,
   TitanPartState,
   TrackEntity,
@@ -41,6 +55,17 @@ import {
 import { WEAPONS } from '../data/weapons';
 import { CHARACTER_LIST, CHARACTERS } from '../data/characters';
 import { ARENA_HALF_SIZE, CITY_CROSSING_OBSTACLES, CITY_CROSSING_SPAWNS } from '../data/mapCityCrossing';
+import {
+  calculateCardBalance,
+  createDefaultDuelistDeck,
+  DUELIST_FUSION_RECIPES,
+  DUELIST_LEGEND_META,
+  DUELIST_MONSTER_META,
+  getDeckEntryCost,
+  getDuelistFusionMeta,
+  sanitizeDuelistDeck,
+  validateAndNormalizeCard,
+} from '../data/cardAndDeckSystem';
 
 export const FIXED_DT = 1 / 60;
 export const MATCH_DURATION = 300; // 5 minutes
@@ -214,7 +239,8 @@ export function isMeleeArchetype(charId: CharacterId): boolean {
     charId === 'animation' ||
     charId === 'construction' ||
     charId === 'chronos' ||
-    charId === 'crusher'
+    charId === 'crusher' ||
+    charId === 'slime'
   );
 }
 
@@ -230,7 +256,11 @@ export function isRangedNormalAttack(f: FighterState): boolean {
     f.characterId === 'musician' ||
     f.characterId === 'bowler' ||
     f.characterId === 'aquarium' ||
-    f.characterId === 'chemist'
+    f.characterId === 'chemist' ||
+    f.characterId === 'mousetrap' ||
+    f.characterId === 'switch' ||
+    f.characterId === 'card_maker' ||
+    f.characterId === 'duelist'
   );
 }
 
@@ -244,6 +274,7 @@ export function getFighterCombatArchetype(f: FighterState): CombatArchetype {
     case 'shigure':
     case 'animation':
     case 'chronos':
+    case 'slime':
       return 'normal_melee';
     case 'signal':
     case 'construction':
@@ -258,6 +289,10 @@ export function getFighterCombatArchetype(f: FighterState): CombatArchetype {
     case 'bowler':
     case 'aquarium':
     case 'chemist':
+    case 'mousetrap':
+    case 'switch':
+    case 'card_maker':
+    case 'duelist':
       return 'mid_range';
     case 'rail':
     case 'mirror':
@@ -296,6 +331,19 @@ export function computeNormalAttackInterval(f: FighterState, postComboBonus = 0)
     const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
     return Math.max(0.36, (0.55 + postComboBonus) / (optMult * domSlow));
   }
+  // MOUSETRAP / SWITCH / SLIME / CARD MAKER / DUELIST balanced mid/close-mid attack intervals
+  if (
+    f.characterId === 'mousetrap' ||
+    f.characterId === 'switch' ||
+    f.characterId === 'slime' ||
+    f.characterId === 'card_maker' ||
+    f.characterId === 'duelist'
+  ) {
+    const base = f.characterId === 'mousetrap' ? 0.50 : 0.48;
+    const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
+    const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+    return Math.max(0.34, (base + postComboBonus) / (optMult * domSlow));
+  }
 
   // BOWLER strict minimum attack interval: 1.2s shared across ranged roll & melee swing (no rapid switch!)
   if (f.characterId === 'bowler') {
@@ -317,7 +365,7 @@ export function computeNormalAttackInterval(f: FighterState, postComboBonus = 0)
   const arch = getFighterCombatArchetype(f);
   const base = BASE_ATTACK_INTERVAL[arch] + postComboBonus;
   const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
-  const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+  const domSlow = (f.chronosSlowedByDominion ? 0.85 : 1.0) * (f.slimeAtkSlowTimer > 0 ? 0.72 : 1.0);
 
   let totalSpdMult = optMult;
   let floor = MIN_ATTACK_INTERVAL_FLOOR[arch];
@@ -397,6 +445,7 @@ export interface SimEvents {
   }) => void;
   bowler_banner: (data: { text: string; sub: string; color: string; isPlayer: boolean }) => void;
   special_resonance: (data: { kind: SpecialResonanceKind; title: string; subtitle: string; color: string; isPlayerInvolved: boolean }) => void;
+  card_crafted: (data: { fighterId: string; isPlayer: boolean; card: CraftedCardDef }) => void;
   gameover: (data: { rankings: FighterState[] }) => void;
 }
 
@@ -421,6 +470,13 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     playerInvincible: false,
     autoRespawnCpu: true,
   };
+  public playerDuelistDeck: SavedDuelistDeck = createDefaultDuelistDeck();
+  public playerSavedCards: CraftedCardDef[] = [];
+
+  public setPlayerLoadoutConfig(deck: SavedDuelistDeck, savedCards: CraftedCardDef[]): void {
+    this.playerDuelistDeck = sanitizeDuelistDeck(deck);
+    this.playerSavedCards = savedCards.slice(0, 20).map((c) => validateAndNormalizeCard(c));
+  }
 
   public fighters: FighterState[] = [];
   public projectiles: ProjectileEntity[] = [];
@@ -959,6 +1015,40 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       chemLastColorIdx: 0,
       chemChainQueue: [],
       chemChainTimer: 0,
+      mousetrapSelectedTrap: 'snare',
+      mousetrapMindStacks: 0,
+      mousetrapMindDecayTimer: 0,
+      mousetrapChainActiveTimer: 0,
+      mousetrapChainQueue: [],
+      mousetrapChainTimer: 0,
+      mousetrapChainHits: {},
+      mousetrapInHouse: false,
+      mousetrapGimmickCd: 0,
+      switchSelectedDevice: 'bomb',
+      switchLogicGate: 'OR',
+      switchInLab: false,
+      switchNotPulseTimer: 0,
+      switchNextNodeNum: 1,
+      slimeStickyStacks: 0,
+      slimeStickyTimer: 0,
+      slimeAtkSlowTimer: 0,
+      slimeInPool: false,
+      slimePoolSlowed: false,
+      cardCraftPoints: 25,
+      cardDraftName: '',
+      cardDraftMethod: 'line',
+      cardDraftElement: 'fire',
+      cardDraftEffect: 'knockback',
+      cardDraftSecondaryEffect: null,
+      cardDraftTrigger: 'instant',
+      cardDeck: isPlayer ? this.playerSavedCards.slice(0, 3).map((c) => ({ ...c })) : [],
+      cardActiveIdx: 0,
+      cardPackQueue: [],
+      cardPackTimer: 0,
+      cardInStudio: false,
+      duelistMana: 5,
+      ...this.buildInitialDuelistState(isPlayer),
+      duelistInField: false,
       resonanceKind: null,
       resonanceBuffTimer: 0,
       resonanceProcCd: 0,
@@ -1242,7 +1332,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.characterId === 'bowler' ||
       f.characterId === 'chronos' ||
       f.characterId === 'crusher' ||
-      f.characterId === 'chemist'
+      f.characterId === 'chemist' ||
+      f.characterId === 'mousetrap' ||
+      f.characterId === 'switch' ||
+      f.characterId === 'slime' ||
+      f.characterId === 'card_maker' ||
+      f.characterId === 'duelist'
         ? 25.0
         : RELEASE_COOLDOWN;
 
@@ -1294,6 +1389,40 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.releaseCooldown = 25.0;
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chem_lab'));
       f.chemInLab = false;
+    } else if (f.characterId === 'mousetrap') {
+      // いたずら屋敷 ends: 25s CT & remove house domain + prank gimmicks
+      f.releaseCooldown = 25.0;
+      this.zones = this.zones.filter(
+        (z) =>
+          !(
+            z.ownerId === f.id &&
+            (z.kind === 'mousetrap_house' ||
+              z.kind === 'mousetrap_pitfall' ||
+              z.kind === 'mousetrap_spring' ||
+              z.kind === 'mousetrap_fake_heal')
+          )
+      );
+      f.mousetrapInHouse = false;
+    } else if (f.characterId === 'switch') {
+      // からくり実験室 ends: 25s CT & remove lab domain
+      f.releaseCooldown = 25.0;
+      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'switch_lab'));
+      f.switchInLab = false;
+    } else if (f.characterId === 'slime') {
+      // スライムプール ends: 25s CT & remove pool domain
+      f.releaseCooldown = 25.0;
+      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'slime_pool'));
+      f.slimeInPool = false;
+    } else if (f.characterId === 'card_maker') {
+      // カード開発室 ends: 25s CT & remove studio domain
+      f.releaseCooldown = 25.0;
+      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'card_studio'));
+      f.cardInStudio = false;
+    } else if (f.characterId === 'duelist') {
+      // DUEL FIELD ends: 25s CT & remove duel field domain
+      f.releaseCooldown = 25.0;
+      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'duel_field'));
+      f.duelistInField = false;
     }
 
     const w = WEAPONS[f.weaponId];
@@ -1801,6 +1930,212 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.passiveReady = f.chemFormula.length >= 2 || f.chemInLab;
     }
 
+    // Universal SLIME sticky stack decay, giant-robot attack slow decay & enemy slime_pool slow flag
+    if (f.slimeStickyTimer > 0) {
+      f.slimeStickyTimer = Math.max(0, f.slimeStickyTimer - dt);
+      if (f.slimeStickyTimer <= 0) f.slimeStickyStacks = 0;
+    }
+    if (f.slimeAtkSlowTimer > 0) {
+      f.slimeAtkSlowTimer = Math.max(0, f.slimeAtkSlowTimer - dt);
+    }
+    f.slimePoolSlowed = false;
+    for (const z of this.zones) {
+      if (z.kind === 'slime_pool' && z.ownerId !== f.id) {
+        const zOwner = this.fighters.find((o) => o.id === z.ownerId);
+        if ((!zOwner || zOwner.team !== f.team) && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+          f.slimePoolSlowed = true;
+          break;
+        }
+      }
+    }
+
+    // MOUSETRAP update: trap type selector, mindgame decay, escalating chain trap queue, prank house
+    if (f.characterId === 'mousetrap') {
+      if (rawInp.mousetrapTrapChoice) {
+        if (rawInp.mousetrapTrapChoice === 'fake_heal' && !f.imaginationReleased) {
+          f.mousetrapSelectedTrap = 'snare';
+        } else {
+          f.mousetrapSelectedTrap = rawInp.mousetrapTrapChoice;
+        }
+      }
+      if (!f.imaginationReleased && f.mousetrapSelectedTrap === 'fake_heal') {
+        f.mousetrapSelectedTrap = 'snare';
+      }
+      f.mousetrapGimmickCd = Math.max(0, f.mousetrapGimmickCd - dt);
+      if (f.mousetrapMindStacks > 0) {
+        f.mousetrapMindDecayTimer -= dt;
+        if (f.mousetrapMindDecayTimer <= 0) {
+          f.mousetrapMindStacks = Math.max(0, f.mousetrapMindStacks - 1);
+          f.mousetrapMindDecayTimer = 4.0;
+        }
+      }
+      if (f.mousetrapChainActiveTimer > 0) {
+        f.mousetrapChainActiveTimer = Math.max(0, f.mousetrapChainActiveTimer - dt);
+      }
+      if (f.mousetrapChainQueue.length > 0) {
+        f.mousetrapChainTimer -= dt;
+        if (f.mousetrapChainTimer <= 0) {
+          const next = f.mousetrapChainQueue.shift()!;
+          f.mousetrapChainTimer = 0.20;
+          this.detonateMousetrapChainNode(f, next.x, next.z, next.step);
+        }
+      }
+      f.mousetrapInHouse = false;
+      for (const z of this.zones) {
+        if (z.ownerId === f.id && z.kind === 'mousetrap_house' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+          f.mousetrapInHouse = true;
+          break;
+        }
+      }
+      if (f.imaginationReleased && rawInp.mousetrapGimmickChoice && f.mousetrapGimmickCd <= 0) {
+        this.spawnMousetrapPrankGimmick(f, rawInp.mousetrapGimmickChoice);
+      }
+      f.passiveReady = f.mousetrapMindStacks > 0 || f.mousetrapInHouse;
+    }
+
+    // SWITCH update: 7-device selector, event-driven circuit wiring, logic gates (AND/OR/NOT/DELAY)
+    if (f.characterId === 'switch') {
+      if (rawInp.switchDeviceChoice) {
+        f.switchSelectedDevice = rawInp.switchDeviceChoice;
+      }
+      if (rawInp.switchLogicGateChoice && f.imaginationReleased) {
+        f.switchLogicGate = rawInp.switchLogicGateChoice;
+      }
+      if (rawInp.switchWirePair) {
+        this.toggleSwitchWire(f, rawInp.switchWirePair.fromId, rawInp.switchWirePair.toId);
+      }
+      f.switchInLab = false;
+      for (const z of this.zones) {
+        if (z.ownerId === f.id && z.kind === 'switch_lab' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+          f.switchInLab = true;
+          break;
+        }
+      }
+      if (f.imaginationReleased && f.switchLogicGate === 'NOT') {
+        f.switchNotPulseTimer -= dt;
+        if (f.switchNotPulseTimer <= 0) {
+          f.switchNotPulseTimer = 2.6;
+          const enemyNearSelf = this.fighters.some(
+            (e) => e.alive && e.id !== f.id && e.team !== f.team && Math.hypot(e.x - f.x, e.z - f.z) <= 3.5
+          );
+          if (!enemyNearSelf) {
+            this.triggerAllSwitchDevices(f, 0.92);
+          }
+        }
+      }
+      f.passiveReady =
+        f.switchInLab ||
+        this.zones.some(
+          (z) => z.ownerId === f.id && z.kind === 'switch_device' && (z.switchLinked || (z.switchTargets && z.switchTargets.length > 0))
+        );
+    }
+
+    // SLIME update: Slime Pool membership
+    if (f.characterId === 'slime') {
+      f.slimeInPool = false;
+      for (const z of this.zones) {
+        if (z.ownerId === f.id && z.kind === 'slime_pool' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+          f.slimeInPool = true;
+          break;
+        }
+      }
+      f.passiveReady = f.slimeInPool;
+    }
+
+    // CARD MAKER update: draft editor patches, field cycling, crafting, saved card loading, booster pack queue
+    if (f.characterId === 'card_maker') {
+      if (rawInp.cardDraftPatch) {
+        const p = rawInp.cardDraftPatch;
+        if (p.name !== undefined) f.cardDraftName = p.name.slice(0, 18);
+        if (p.method) f.cardDraftMethod = p.method;
+        if (p.element) f.cardDraftElement = p.element;
+        if (p.effect) f.cardDraftEffect = p.effect;
+        if (p.secondaryEffect !== undefined) {
+          f.cardDraftSecondaryEffect = f.imaginationReleased || f.cardInStudio ? p.secondaryEffect : null;
+        }
+        if (p.trigger) f.cardDraftTrigger = p.trigger;
+      }
+      if (rawInp.cardCycleField) {
+        this.cycleCardDraftField(f, rawInp.cardCycleField);
+      }
+      if (rawInp.cardLoadSaved) {
+        const clean = validateAndNormalizeCard(rawInp.cardLoadSaved);
+        if (f.cardDeck.length >= 5) f.cardDeck.shift();
+        f.cardDeck.push(clean);
+        f.cardActiveIdx = f.cardDeck.length - 1;
+      }
+      if (rawInp.cardCraftNow && f.alive) {
+        this.craftCustomCard(f);
+      }
+      if (rawInp.cardSelectIdx !== undefined && rawInp.cardSelectIdx >= 0 && rawInp.cardSelectIdx < f.cardDeck.length) {
+        f.cardActiveIdx = rawInp.cardSelectIdx;
+      }
+      if (f.cardPackQueue.length > 0) {
+        f.cardPackTimer -= dt;
+        if (f.cardPackTimer <= 0) {
+          const card = f.cardPackQueue.shift()!;
+          f.cardPackTimer = 0.34;
+          this.castCraftedCard(f, card, `pack_${this.nextAttackId++}`, true);
+        }
+      }
+      f.cardInStudio = false;
+      for (const z of this.zones) {
+        if (z.ownerId === f.id && z.kind === 'card_studio' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+          f.cardInStudio = true;
+          break;
+        }
+      }
+      f.passiveReady = f.cardDeck.length > 0 || f.cardInStudio;
+      // Special CARD MAKER x DUELIST cross-character banter trigger
+      if (f.crusherRivalBanterCd > 0) f.crusherRivalBanterCd = Math.max(0, f.crusherRivalBanterCd - dt);
+      if (this.elapsed >= 3.2 && f.crusherRivalBanterCd <= 0) {
+        const duelistF = this.fighters.find((ft) => ft.alive && ft.characterId === 'duelist' && ft.id !== f.id);
+        if (duelistF && (f.isPlayer || duelistF.isPlayer)) {
+          f.crusherRivalBanterCd = 42.0;
+          this.emit('quote', {
+            fighterId: f.id,
+            dreamerName: 'CARD MAKER × DUELIST',
+            dreamerLine: '「新しいカード作ったから使ってみて！」「コスト1で攻撃力999！？ 何考えてるの！？」',
+            soulName: 'ルール × ドロー',
+            soulLine: '「だからバランス調整しろって言っただろ！」「……大会では禁止カードだね。」',
+            text: '「コスト1で攻撃力999！？」「……大会では禁止カードだね。」',
+            color: '#6366f1',
+          } satisfies SoulQuoteEvent);
+        }
+      }
+    }
+
+    // DUELIST update: continuous mana regen (max 10), 5-card hand selection, Fusion/Evolution in DUEL FIELD
+    if (f.characterId === 'duelist') {
+      f.duelistInField = false;
+      for (const z of this.zones) {
+        if (z.ownerId === f.id && z.kind === 'duel_field' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+          f.duelistInField = true;
+          break;
+        }
+      }
+      const manaRate = f.duelistInField || f.imaginationReleased ? 2.1 : 0.90;
+      f.duelistMana = Math.min(10, f.duelistMana + manaRate * dt);
+      if (
+        rawInp.duelistSelectHandIdx !== undefined &&
+        rawInp.duelistSelectHandIdx >= 0 &&
+        rawInp.duelistSelectHandIdx < f.duelistHand.length
+      ) {
+        f.duelistSelectedHandIdx = rawInp.duelistSelectHandIdx;
+      }
+      if (f.duelistSelectedHandIdx >= f.duelistHand.length) {
+        f.duelistSelectedHandIdx = Math.max(0, f.duelistHand.length - 1);
+      }
+      if (f.alive && (f.imaginationReleased || f.duelistInField)) {
+        if (rawInp.duelistFusePressed) {
+          this.tryDuelistFusionSummon(f);
+        } else if (rawInp.duelistEvolvePressed) {
+          this.tryDuelistEvolutionSummon(f);
+        }
+      }
+      f.passiveReady = f.duelistMana >= 3 || f.duelistInField;
+    }
+
     // General Special Resonance buff decay & CAT TOWER periodic cat leap
     if (f.resonanceBuffTimer > 0) {
       f.resonanceBuffTimer = Math.max(0, f.resonanceBuffTimer - dt);
@@ -2128,10 +2463,32 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         this.deactivateRelease(f, true);
       } else if (
         f.releaseCooldown <= 0 &&
-        f.imagination >= (f.characterId === 'bowler' || f.characterId === 'chronos' || f.characterId === 'crusher' || f.characterId === 'chemist' ? 15 : RELEASE_MIN_IMAG)
+        f.imagination >=
+          (f.characterId === 'bowler' ||
+          f.characterId === 'chronos' ||
+          f.characterId === 'crusher' ||
+          f.characterId === 'chemist' ||
+          f.characterId === 'mousetrap' ||
+          f.characterId === 'switch' ||
+          f.characterId === 'slime' ||
+          f.characterId === 'card_maker' ||
+          f.characterId === 'duelist'
+            ? 15
+            : RELEASE_MIN_IMAG)
       ) {
         if (!(this.sandboxInfinite && f.isPlayer)) {
-          const actCost = f.characterId === 'bowler' || f.characterId === 'chronos' || f.characterId === 'crusher' || f.characterId === 'chemist' ? 15 : RELEASE_ACTIVATION_COST;
+          const actCost =
+            f.characterId === 'bowler' ||
+            f.characterId === 'chronos' ||
+            f.characterId === 'crusher' ||
+            f.characterId === 'chemist' ||
+            f.characterId === 'mousetrap' ||
+            f.characterId === 'switch' ||
+            f.characterId === 'slime' ||
+            f.characterId === 'card_maker' ||
+            f.characterId === 'duelist'
+              ? 15
+              : RELEASE_ACTIVATION_COST;
           f.imagination = Math.max(0, f.imagination - actCost);
         }
         f.imaginationReleased = true;
@@ -2371,6 +2728,106 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             color: 0x84cc16,
           });
           f.chemInLab = true;
+        } else if (f.characterId === 'mousetrap') {
+          // いたずら屋敷 — PRANK HOUSE (7m, 12s, spawns 1 pitfall + 1 spring + 1 fake heal immediately)
+          this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'mousetrap_house'));
+          this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: 'mousetrap_house',
+            x: f.x,
+            z: f.z,
+            dirX: f.facingX,
+            dirZ: f.facingZ,
+            radius: 7.0,
+            life: RELEASE_MAX_DURATION,
+            maxLife: RELEASE_MAX_DURATION,
+            tickTimer: 0,
+            phase: 0,
+            color: 0xa855f7,
+          });
+          f.mousetrapInHouse = true;
+          this.spawnMousetrapPrankGimmick(f, 'pitfall', f.x + 2.8, f.z);
+          this.spawnMousetrapPrankGimmick(f, 'spring', f.x - 2.6, f.z + 1.8);
+          this.spawnMousetrapPrankGimmick(f, 'fake_heal', f.x, f.z - 2.8);
+          f.mousetrapGimmickCd = 0;
+        } else if (f.characterId === 'switch') {
+          // からくり実験室 — CLOCKWORK LAB (7m, 12s, enables OR/AND/NOT logic circuits)
+          this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'switch_lab'));
+          this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: 'switch_lab',
+            x: f.x,
+            z: f.z,
+            dirX: f.facingX,
+            dirZ: f.facingZ,
+            radius: 7.0,
+            life: RELEASE_MAX_DURATION,
+            maxLife: RELEASE_MAX_DURATION,
+            tickTimer: 0,
+            phase: 0,
+            color: 0x22d3ee,
+          });
+          f.switchInLab = true;
+          f.switchNotPulseTimer = 1.6;
+        } else if (f.characterId === 'slime') {
+          // スライムプール — SLIME POOL (7.2m, 12s, self +28% speed, enemy -28% slow, S1 pull 15.5m)
+          this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'slime_pool'));
+          this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: 'slime_pool',
+            x: f.x,
+            z: f.z,
+            dirX: f.facingX,
+            dirZ: f.facingZ,
+            radius: 7.2,
+            life: RELEASE_MAX_DURATION,
+            maxLife: RELEASE_MAX_DURATION,
+            tickTimer: 0,
+            phase: 0,
+            color: 0x34d399,
+          });
+          f.slimeInPool = true;
+        } else if (f.characterId === 'card_maker') {
+          // カード開発室 — CARD STUDIO (7m, 12s, 2x craft points & Dual-Effect Special Cards)
+          this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'card_studio'));
+          this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: 'card_studio',
+            x: f.x,
+            z: f.z,
+            dirX: f.facingX,
+            dirZ: f.facingZ,
+            radius: 7.0,
+            life: RELEASE_MAX_DURATION,
+            maxLife: RELEASE_MAX_DURATION,
+            tickTimer: 0,
+            phase: 0,
+            color: 0x6366f1,
+          });
+          f.cardInStudio = true;
+        } else if (f.characterId === 'duelist') {
+          // DUEL FIELD (7.5m, 12s, 2.2x mana regen & Fusion/Evolution Summon)
+          this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'duel_field'));
+          this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: 'duel_field',
+            x: f.x,
+            z: f.z,
+            dirX: f.facingX,
+            dirZ: f.facingZ,
+            radius: 7.5,
+            life: RELEASE_MAX_DURATION,
+            maxLife: RELEASE_MAX_DURATION,
+            tickTimer: 0,
+            phase: 0,
+            color: 0xeab308,
+          });
+          f.duelistInField = true;
         }
 
         this.emit('release', {
@@ -2798,6 +3255,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       if (f.characterId === 'rail' && !onTrack && f.passiveBuffTimer > 0) {
         buffMult *= 1.15;
       }
+      if (f.slimeInPool) buffMult *= 1.28;
       buffMult = Math.min(MAX_MOVE_SPEED_BUFF_MULT, buffMult);
 
       // Compute slows WITHOUT unlimited stacking: take the strongest active slow, floored at MIN_SLOW_SPEED_MULT (0.50)
@@ -2811,6 +3269,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       if (f.slowTimer > 0) slowMult = Math.min(slowMult, f.slowFactor);
       if (f.inDreamLeakZone) slowMult = Math.min(slowMult, 0.75);
       if (f.chronosSlowedByDominion) slowMult = Math.min(slowMult, 0.75);
+      if (f.slimePoolSlowed) slowMult = Math.min(slowMult, 0.72);
+      if (f.slimeStickyStacks > 0) {
+        const stickyFactor = f.slimeStickyStacks >= 3 ? 0.68 : f.slimeStickyStacks === 2 ? 0.80 : 0.90;
+        slowMult = Math.min(slowMult, stickyFactor);
+      }
       // Enemy inside an opposing CATTIA's SECOND CAT zone suffers -25% movement speed (non-stacking)
       for (const sz of this.zones) {
         if (sz.kind === 'cattia_second_cat' && sz.ownerId !== f.id) {
@@ -3826,6 +4289,123 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         );
         break;
       }
+      case 'toymousetrap': {
+        // MOUSETRAP Normal Attack: 「ミニネズミ捕り投げ」
+        const mindMult = 1 + f.mousetrapMindStacks * 0.06;
+        const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult * mindMult));
+        this.spawnProjectile(
+          f,
+          'mousetrap_snap',
+          f.facingX,
+          f.facingZ,
+          21.5 * rangedSpdMult,
+          0.42,
+          dmg,
+          4.5,
+          0.56 * rangedRangeMult,
+          false,
+          true,
+          0xf59e0b,
+          attackId,
+          false,
+          0,
+          { deflectable: true, applyOptimalRange: true }
+        );
+        break;
+      }
+      case 'redbutton': {
+        // SWITCH Normal Attack: 「スイッチ弾」
+        const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult));
+        this.spawnProjectile(
+          f,
+          'switch_bolt',
+          f.facingX,
+          f.facingZ,
+          22.0 * rangedSpdMult,
+          0.42,
+          dmg,
+          4.5,
+          0.56 * rangedRangeMult,
+          false,
+          true,
+          0xef4444,
+          attackId,
+          false,
+          0,
+          { deflectable: true, applyOptimalRange: true }
+        );
+        // SWITCH AND-gate in からくり実験室: attacking while an enemy is near a linked device triggers overcharged pulse!
+        if (f.imaginationReleased && f.switchLogicGate === 'AND') {
+          const enemyNearDev = this.zones.some(
+            (z) =>
+              z.ownerId === f.id &&
+              z.kind === 'switch_device' &&
+              z.switchLinked &&
+              this.fighters.some((e) => e.alive && e.team !== f.team && Math.hypot(e.x - z.x, e.z - z.z) <= z.radius + 1.8)
+          );
+          if (enemyNearDev) this.triggerAllSwitchDevices(f, 1.35);
+        }
+        break;
+      }
+      case 'slimejar': {
+        // SLIME Normal Attack: 「スライムスラップ」 — stretchy close-mid slime arm applying +1 粘着性!
+        const dmg = Math.max(5, Math.round(w.combat.normalDamage * totalDmgMult));
+        this.applySafeForwardLunge(f, 0.35);
+        this.performMeleeArc(f, 4.8, 1.65, dmg, 5.5, 0x34d399, false, attackId, 'normal');
+        for (const e of this.fighters) {
+          if (!e.alive || e.id === f.id || e.team === f.team) continue;
+          if (e.recentHitAttackIds.has(attackId)) {
+            this.applySlimeStickyStack(e, 1);
+          }
+        }
+        break;
+      }
+      case 'blankcards': {
+        // CARD MAKER Normal Attack: 「白紙カード投げ」 — grants 制作Pt on hit
+        const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult));
+        this.spawnProjectile(
+          f,
+          'card_blank',
+          f.facingX,
+          f.facingZ,
+          22.5 * rangedSpdMult,
+          0.42,
+          dmg,
+          4.2,
+          0.56 * rangedRangeMult,
+          false,
+          true,
+          0x6366f1,
+          attackId,
+          false,
+          0,
+          { deflectable: true, applyOptimalRange: true }
+        );
+        break;
+      }
+      case 'deckcase': {
+        // DUELIST Normal Attack: 「カードエネルギー弾」
+        const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult));
+        this.spawnProjectile(
+          f,
+          'duel_bolt',
+          f.facingX,
+          f.facingZ,
+          22.5 * rangedSpdMult,
+          0.42,
+          dmg,
+          4.2,
+          0.56 * rangedRangeMult,
+          false,
+          true,
+          0xeab308,
+          attackId,
+          false,
+          0,
+          { deflectable: true, applyOptimalRange: true }
+        );
+        break;
+      }
     }
   }
 
@@ -3873,6 +4453,134 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           false,
           0,
           { deflectable: true, chemKind }
+        );
+        break;
+      }
+      case 'toymousetrap': {
+        // MOUSETRAP Charge Attack: 「ジャンボバネ捕り」 — heavy spring trap bursting in 2.2m AoE + slow
+        const mindMult = 1 + f.mousetrapMindStacks * 0.06;
+        this.spawnProjectile(
+          f,
+          'mousetrap_heavy',
+          f.facingX,
+          f.facingZ,
+          19.0,
+          0.52,
+          Math.round(w.combat.chargeDamage * mindMult),
+          9.0,
+          0.58,
+          false,
+          true,
+          0xf97316,
+          attackId,
+          false,
+          0,
+          { deflectable: true, slowDuration: 1.2, slowFactor: 0.72 }
+        );
+        break;
+      }
+      case 'redbutton': {
+        // SWITCH Charge Attack: 「オーバーロードパルス」 — piercing cyan-red bolt that remotely triggers own devices it passes!
+        this.spawnProjectile(
+          f,
+          'switch_pulse',
+          f.facingX,
+          f.facingZ,
+          23.5,
+          0.54,
+          w.combat.chargeDamage,
+          9.5,
+          0.58,
+          true,
+          true,
+          0x22d3ee,
+          attackId,
+          false,
+          0,
+          { maxPierceHits: 2 }
+        );
+        break;
+      }
+      case 'slimejar': {
+        // SLIME Charge Attack: 「スライムハンマー」 — giant slime hammer slam ahead (3.2m AoE + knockback + 粘着性+1)
+        const bx = this.clampArena(f.x + f.facingX * 2.8);
+        const bz = this.clampArena(f.z + f.facingZ * 2.8);
+        this.emit('slash', {
+          x: bx,
+          z: bz,
+          angle: baseAngle,
+          radius: 3.2,
+          arc: Math.PI * 2,
+          color: 0xf472b6,
+          weaponId: 'slimejar',
+          isHeavy: true,
+        });
+        for (const other of this.fighters) {
+          if (!other.alive || other.id === f.id || other.team === f.team) continue;
+          const dx = other.x - bx;
+          const dz = other.z - bz;
+          const d = Math.hypot(dx, dz);
+          if (d <= 3.2 + other.radius) {
+            const len = d || 1;
+            const landed = this.applyDamage(other, f, w.combat.chargeDamage, (dx / len) * 12.5, (dz / len) * 12.5, 0xf472b6, true, {
+              attackId,
+              hitStopTier: 'heavy',
+            });
+            if (landed) this.applySlimeStickyStack(other, 1);
+          }
+        }
+        this.cameraShake = Math.max(this.cameraShake, 0.25);
+        break;
+      }
+      case 'blankcards': {
+        // CARD MAKER Charge Attack: 「試作品 — PROTOTYPE」 — unstable card orb with random element effect
+        const elems: CardElementKind[] = ['fire', 'water', 'electric', 'ice'];
+        const el = elems[Math.floor(Math.random() * elems.length)];
+        this.spawnProjectile(
+          f,
+          'card_proto',
+          f.facingX,
+          f.facingZ,
+          20.0,
+          0.54,
+          w.combat.chargeDamage,
+          9.0,
+          0.58,
+          false,
+          true,
+          this.getCardElementColor(el),
+          attackId,
+          false,
+          0,
+          { deflectable: true, cardElement: el, cardEffect: el === 'ice' ? 'slow' : 'knockback' }
+        );
+        break;
+      }
+      case 'deckcase': {
+        // DUELIST Charge Attack: 「生贄 — SACRIFICE」 — consumes 1 own summoned monster for a 36-dmg piercing wave + 2 Mana!
+        const sacIdx = this.summons.findIndex((s) => s.ownerId === f.id && (s.kind === 'duel_monster' || s.kind === 'duel_legend'));
+        const hasSac = sacIdx >= 0;
+        if (hasSac) {
+          this.summons.splice(sacIdx, 1);
+          f.duelistMana = Math.min(10, f.duelistMana + 2.0);
+        }
+        this.spawnProjectile(
+          f,
+          'duel_sacrifice',
+          f.facingX,
+          f.facingZ,
+          hasSac ? 25.0 : 21.0,
+          hasSac ? 0.68 : 0.50,
+          hasSac ? 36 : 22,
+          hasSac ? 13.0 : 8.5,
+          0.60,
+          hasSac,
+          true,
+          hasSac ? 0xdc2626 : 0xeab308,
+          attackId,
+          false,
+          0,
+          { maxPierceHits: hasSac ? 3 : 1 }
         );
         break;
       }
@@ -5097,6 +5805,151 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         this.cameraShake = Math.max(this.cameraShake, 0.28);
         break;
       }
+      case 'toymousetrap': {
+        // MOUSETRAP Skill 1: 「仕掛け完了」 — selectable trap (snare/spring/bomb_box/pitfall, +fake_heal in Release), max 4 (8 in いたずら屋敷)
+        const dist = this.resolveCastDist(f, 5.0, 1.5, 7.5);
+        const tx = this.clampArena(f.x + f.facingX * dist);
+        const tz = this.clampArena(f.z + f.facingZ * dist);
+        const maxTraps = f.imaginationReleased ? 8 : 4;
+        const ownTraps = this.zones.filter(
+          (z) =>
+            z.ownerId === f.id &&
+            (z.kind === 'mousetrap_snare' ||
+              z.kind === 'mousetrap_spring' ||
+              z.kind === 'mousetrap_bomb_box' ||
+              z.kind === 'mousetrap_pitfall' ||
+              z.kind === 'mousetrap_fake_heal')
+        );
+        if (ownTraps.length >= maxTraps) {
+          const oldest = ownTraps[0];
+          const oi = this.zones.indexOf(oldest);
+          if (oi >= 0) this.zones.splice(oi, 1);
+        }
+        const sel = f.mousetrapSelectedTrap === 'fake_heal' && !f.imaginationReleased ? 'snare' : f.mousetrapSelectedTrap;
+        const zoneKind: ZoneEntity['kind'] =
+          sel === 'spring'
+            ? 'mousetrap_spring'
+            : sel === 'bomb_box'
+              ? 'mousetrap_bomb_box'
+              : sel === 'pitfall'
+                ? 'mousetrap_pitfall'
+                : sel === 'fake_heal'
+                  ? 'mousetrap_fake_heal'
+                  : 'mousetrap_snare';
+        const col =
+          sel === 'spring'
+            ? 0xa855f7
+            : sel === 'bomb_box'
+              ? 0xef4444
+              : sel === 'pitfall'
+                ? 0x1c1917
+                : sel === 'fake_heal'
+                  ? 0x22c55e
+                  : 0xf59e0b;
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: zoneKind,
+          x: tx,
+          z: tz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: sel === 'bomb_box' ? 2.1 : 1.75,
+          life: 20.0,
+          maxLife: 20.0,
+          tickTimer: 0,
+          phase: 0,
+          color: col,
+          trapArmedTimer: f.imaginationReleased ? 0.18 : 0.38,
+          trapLinked: f.mousetrapChainActiveTimer > 0,
+        });
+        // Faster trap placement during Release 「いたずら屋敷」
+        if (f.imaginationReleased && f.skill1Cooldown > 0) {
+          f.skill1Cooldown = Math.max(2.2, f.skill1Cooldown * 0.65);
+        }
+        break;
+      }
+      case 'redbutton': {
+        // SWITCH Skill 1: 「装置設置」 — 7 devices (bomb/spring/laser/emp/sensor/timer/button), max 6 (8 in Lab)
+        const dist = this.resolveCastDist(f, 5.2, 1.5, 7.5);
+        const tx = this.clampArena(f.x + f.facingX * dist);
+        const tz = this.clampArena(f.z + f.facingZ * dist);
+        const maxDevs = f.imaginationReleased ? 8 : 6;
+        const ownDevs = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'switch_device');
+        if (ownDevs.length >= maxDevs) {
+          const removed = ownDevs[0];
+          const oi = this.zones.indexOf(removed);
+          if (oi >= 0) this.zones.splice(oi, 1);
+          for (const d of ownDevs) {
+            if (d.switchTargets) d.switchTargets = d.switchTargets.filter((tid) => tid !== removed.id);
+          }
+        }
+        const kind = f.switchSelectedDevice;
+        const devCol = this.getSwitchDeviceColor(kind);
+        const nodeNum = f.switchNextNodeNum++;
+        const newZone: ZoneEntity = {
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: 'switch_device',
+          switchDeviceKind: kind,
+          switchNodeNum: nodeNum,
+          switchLinked: false,
+          switchTargets: [],
+          switchGate: f.imaginationReleased ? f.switchLogicGate : 'OR',
+          switchRetriggerCd: 0,
+          switchSensorActive: false,
+          switchTimerAccum: 0,
+          x: tx,
+          z: tz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: kind === 'sensor' ? 3.4 : kind === 'bomb' ? 3.2 : kind === 'button' ? 1.8 : 2.6,
+          life: 28.0,
+          maxLife: 28.0,
+          tickTimer: 0,
+          phase: 0,
+          color: devCol,
+        };
+        this.zones.push(newZone);
+        break;
+      }
+      case 'slimejar': {
+        // SLIME Skill 1: 「粘着キャッチ」 (CD 11s, Imag 20) — stretchy slime arm up to 12m (15.5m in Slime Pool) pulling enemy safely!
+        const maxDist = f.slimeInPool ? 15.5 : 12.0;
+        const speed = 26.0;
+        this.spawnProjectile(
+          f,
+          'slime_grab',
+          f.facingX,
+          f.facingZ,
+          speed,
+          0.56,
+          14,
+          0,
+          maxDist / speed,
+          false,
+          true,
+          0x34d399,
+          attackId,
+          false,
+          0,
+          { maxTravelDist: maxDist }
+        );
+        break;
+      }
+      case 'blankcards': {
+        // CARD MAKER Skill 1: 「オリジナルカード」 (CD 10.5s, Imag 18) — forges balanced custom card from draft
+        this.craftCustomCard(f);
+        break;
+      }
+      case 'deckcase': {
+        // DUELIST Skill 1: 「ドロー」 (CD 10s, Imag 14) — draws 1 card from 16-card deck (cannot exceed 5-card hand limit)
+        if (f.duelistHand.length < 5) {
+          this.drawDuelistCard(f, 1);
+          f.duelistMana = Math.min(10, f.duelistMana + 1.5);
+        }
+        break;
+      }
     }
   }
 
@@ -5540,6 +6393,128 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       case 'chemkit': {
         // CHEMIST Skill 2: 「化学反応」 (CD 12s, Imag 25) — detonates formula-specific chemical reaction at aimed point!
         this.executeChemReaction(f, attackId);
+        break;
+      }
+      case 'toymousetrap': {
+        // MOUSETRAP Skill 2: 「おとり」 (CD 12.5s, Imag 22) — spawns decoy puppet (max 2) that explodes when attacked!
+        const ownDecoys = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'mousetrap_decoy');
+        if (ownDecoys.length >= 2) {
+          const oi = this.summons.indexOf(ownDecoys[0]);
+          if (oi >= 0) this.summons.splice(oi, 1);
+        }
+        const tx = this.clampArena(f.x + f.facingX * 2.6);
+        const tz = this.clampArena(f.z + f.facingZ * 2.6);
+        this.summons.push({
+          id: `sum_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: 'mousetrap_decoy',
+          x: tx,
+          z: tz,
+          vx: 0,
+          vz: 0,
+          facingX: f.facingX,
+          facingZ: f.facingZ,
+          radius: 0.72,
+          hp: 70,
+          maxHp: 70,
+          life: 12.0,
+          maxLife: 12.0,
+          color: 0xf59e0b,
+          attackCooldown: 0,
+          telegraphTimer: 0,
+          trapLinked: f.mousetrapChainActiveTimer > 0,
+        });
+        break;
+      }
+      case 'redbutton': {
+        // SWITCH Skill 2: 「回路接続」 (CD 11s, Imag 18) — links devices with colored circuit wires & triggers them!
+        const ownDevs = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'switch_device');
+        if (ownDevs.length === 0) {
+          const tx = this.clampArena(f.x + f.facingX * 4.5);
+          const tz = this.clampArena(f.z + f.facingZ * 4.5);
+          const dk = this.isSwitchTriggerDevice(f.switchSelectedDevice) ? 'bomb' : f.switchSelectedDevice;
+          this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: 'switch_device',
+            switchDeviceKind: dk,
+            switchNodeNum: f.switchNextNodeNum++,
+            switchLinked: true,
+            switchTargets: [],
+            switchGate: f.imaginationReleased ? f.switchLogicGate : 'OR',
+            switchRetriggerCd: 0,
+            originX: f.x,
+            originZ: f.z,
+            x: tx,
+            z: tz,
+            dirX: f.facingX,
+            dirZ: f.facingZ,
+            radius: 3.2,
+            life: 28.0,
+            maxLife: 28.0,
+            tickTimer: 0,
+            phase: 0,
+            color: this.getSwitchDeviceColor(dk),
+          });
+        } else {
+          // Auto-wire any trigger devices without targets to all actuator devices (cycle-safe!)
+          const triggers = ownDevs.filter((d) => this.isSwitchTriggerDevice(d.switchDeviceKind ?? 'bomb'));
+          const actuators = ownDevs.filter((d) => !this.isSwitchTriggerDevice(d.switchDeviceKind ?? 'bomb'));
+          for (const tr of triggers) {
+            if (!tr.switchTargets || tr.switchTargets.length === 0) {
+              tr.switchTargets = actuators.map((a) => a.id);
+            }
+          }
+          for (const d of ownDevs) {
+            d.switchLinked = true;
+            d.originX = f.x;
+            d.originZ = f.z;
+          }
+        }
+        this.triggerAllSwitchDevices(f, 1.0);
+        break;
+      }
+      case 'slimejar': {
+        // SLIME Skill 2: 「べたべたトラップ」 (CD 11.5s, Imag 22) — places sticky snare trap (max 3, 1.5s root; enhanced in Slime Pool!)
+        const dist = this.resolveCastDist(f, 4.8, 1.5, 7.0);
+        const tx = this.clampArena(f.x + f.facingX * dist);
+        const tz = this.clampArena(f.z + f.facingZ * dist);
+        const ownTraps = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'slime_trap');
+        if (ownTraps.length >= 3) {
+          const oi = this.zones.indexOf(ownTraps[0]);
+          if (oi >= 0) this.zones.splice(oi, 1);
+        }
+        const enhanced = f.slimeInPool || f.imaginationReleased;
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: 'slime_trap',
+          slimeEnhanced: enhanced,
+          x: tx,
+          z: tz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: enhanced ? 2.35 : 1.8,
+          life: 18.0,
+          maxLife: 18.0,
+          tickTimer: 0,
+          phase: 0,
+          color: enhanced ? 0x10b981 : 0x34d399,
+          trapArmedTimer: 0.35,
+        });
+        break;
+      }
+      case 'blankcards': {
+        // CARD MAKER Skill 2: 「カード発動」 (CD 10.5s, Imag 20) — casts selected crafted card (or starter card)
+        const card =
+          f.cardDeck[f.cardActiveIdx] ??
+          this.buildCraftedCardObject(f, f.cardDraftMethod, f.cardDraftElement, f.cardDraftEffect, f.cardDraftTrigger);
+        this.castCraftedCard(f, card, attackId, false);
+        break;
+      }
+      case 'deckcase': {
+        // DUELIST Skill 2: 「召喚」 (CD 10.5s, Imag 18) — summons selected monster card from hand using Mana (Fusion/Evolution in DUEL FIELD!)
+        this.executeDuelistSummon(f);
         break;
       }
     }
@@ -6094,6 +7069,192 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         f.chemChainTimer = 0.05;
         break;
       }
+      case 'toymousetrap': {
+        // MOUSETRAP Ultimate: 「連鎖トラップ — CHAIN TRAP」 (CD 35s) — links all active traps/decoys so 1 trigger cascades with escalating dmg!
+        f.mousetrapChainActiveTimer = 12.0;
+        f.mousetrapChainHits = {};
+        const ownTrapZones = this.zones.filter(
+          (z) =>
+            z.ownerId === f.id &&
+            (z.kind === 'mousetrap_snare' ||
+              z.kind === 'mousetrap_pitfall' ||
+              z.kind === 'mousetrap_spring' ||
+              z.kind === 'mousetrap_bomb_box' ||
+              z.kind === 'mousetrap_fake_heal')
+        );
+        const ownDecoys = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'mousetrap_decoy');
+        if (ownTrapZones.length + ownDecoys.length === 0) {
+          const baseA = Math.atan2(f.facingZ, f.facingX);
+          for (let k = -1; k <= 1; k++) {
+            const ang = baseA + k * 0.55;
+            const tx = this.clampArena(f.x + Math.cos(ang) * 4.8);
+            const tz = this.clampArena(f.z + Math.sin(ang) * 4.8);
+            this.zones.push({
+              id: `zone_${this.nextEntityId++}`,
+              ownerId: f.id,
+              kind: k === 0 ? 'mousetrap_bomb_box' : 'mousetrap_snare',
+              x: tx,
+              z: tz,
+              dirX: f.facingX,
+              dirZ: f.facingZ,
+              radius: 1.85,
+              life: 10.0,
+              maxLife: 10.0,
+              tickTimer: 0,
+              phase: 0,
+              color: 0xf97316,
+              trapArmedTimer: 0,
+              trapLinked: true,
+            });
+          }
+          this.triggerMousetrapChain(f, f.x + f.facingX * 4.8, f.z + f.facingZ * 4.8);
+        } else {
+          for (const z of ownTrapZones) z.trapLinked = true;
+          for (const s of ownDecoys) s.trapLinked = true;
+          const trigZone = ownTrapZones.find((z) =>
+            this.fighters.some((e) => e.alive && e.team !== f.team && Math.hypot(e.x - z.x, e.z - z.z) <= z.radius + 2.4)
+          );
+          if (trigZone) this.triggerMousetrapChain(f, trigZone.x, trigZone.z);
+        }
+        break;
+      }
+      case 'redbutton': {
+        // SWITCH Ultimate: 「絶対に押すな！ — DO NOT PRESS!」 (CD 35s) — places giant red button linked to all devices!
+        const dist = this.resolveCastDist(f, 4.5, 1.5, 6.5);
+        const tx = this.clampArena(f.x + f.facingX * dist);
+        const tz = this.clampArena(f.z + f.facingZ * dist);
+        this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'switch_big_button'));
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: 'switch_big_button',
+          x: tx,
+          z: tz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: 2.2,
+          life: 14.0,
+          maxLife: 14.0,
+          tickTimer: 0,
+          phase: 0,
+          color: 0xef4444,
+          trapArmedTimer: 0.45,
+        });
+        const ownDevs = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'switch_device');
+        if (ownDevs.length < 2) {
+          const extraKinds: SwitchDeviceKind[] = ['bomb', 'emp'];
+          for (let k = ownDevs.length; k < 2; k++) {
+            const ang = k * Math.PI + Math.atan2(f.facingZ, f.facingX);
+            const dx = this.clampArena(tx + Math.cos(ang) * 3.4);
+            const dz = this.clampArena(tz + Math.sin(ang) * 3.4);
+            const dk = extraKinds[k];
+            this.zones.push({
+              id: `zone_${this.nextEntityId++}`,
+              ownerId: f.id,
+              kind: 'switch_device',
+              switchDeviceKind: dk,
+              switchNodeNum: f.switchNextNodeNum++,
+              switchLinked: true,
+              switchTargets: [],
+              switchGate: 'OR',
+              switchRetriggerCd: 0,
+              originX: tx,
+              originZ: tz,
+              x: dx,
+              z: dz,
+              dirX: f.facingX,
+              dirZ: f.facingZ,
+              radius: 3.2,
+              life: 18.0,
+              maxLife: 18.0,
+              tickTimer: 0,
+              phase: 0,
+              color: this.getSwitchDeviceColor(dk),
+            });
+          }
+        }
+        for (const z of this.zones) {
+          if (z.ownerId === f.id && z.kind === 'switch_device') {
+            z.switchLinked = true;
+            z.originX = tx;
+            z.originZ = tz;
+          }
+        }
+        break;
+      }
+      case 'slimejar': {
+        // SLIME Ultimate: 「PREDATION — スライム捕食」 (CD 35s) — giant slime dome pulling enemies inward then bursting!
+        const dist = this.resolveCastDist(f, 4.5, 1.5, 6.5);
+        const tx = this.clampArena(f.x + f.facingX * dist);
+        const tz = this.clampArena(f.z + f.facingZ * dist);
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: 'slime_predation',
+          x: tx,
+          z: tz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: 6.2,
+          life: 2.4,
+          maxLife: 2.4,
+          tickTimer: 0,
+          phase: 0,
+          color: 0x34d399,
+        });
+        break;
+      }
+      case 'blankcards': {
+        // CARD MAKER Ultimate: 「新カードパック — BOOSTER PACK」 (CD 35s) — fires up to 5 crafted cards sequentially at 0.72x combo power!
+        const pack: CraftedCardDef[] = f.cardDeck.slice(0, 5).map((c) => ({
+          ...c,
+          power: Math.max(10, Math.round(c.power * 0.72)),
+        }));
+        const promoMethods: CardMethodKind[] = ['line', 'aoe', 'homing', 'line', 'aoe'];
+        const promoElems: CardElementKind[] = ['fire', 'ice', 'electric', 'water', 'fire'];
+        const promoEffects: CardEffectKind[] = ['knockback', 'slow', 'pull', 'heal', 'knockback'];
+        while (pack.length < 5) {
+          const idx = pack.length;
+          const base = this.buildCraftedCardObject(f, promoMethods[idx], promoElems[idx], promoEffects[idx], 'instant');
+          pack.push({ ...base, power: Math.max(10, Math.round(base.power * 0.72)) });
+        }
+        f.cardPackQueue = pack;
+        f.cardPackTimer = 0.05;
+        break;
+      }
+      case 'deckcase': {
+        // DUELIST Ultimate: 「切り札召喚 — ACE SUMMON」 (CD 35s) — summons configured Legendary Trump Monster + restores +3 Mana!
+        const dist = this.resolveCastDist(f, 4.5, 1.5, 6.5);
+        const tx = this.clampArena(f.x + f.facingX * dist);
+        const tz = this.clampArena(f.z + f.facingZ * dist);
+        f.duelistMana = Math.min(10, f.duelistMana + 3.0);
+        const legKind = f.duelistLegendKind ?? 'omega_dragon';
+        const legMeta = DUELIST_LEGEND_META[legKind];
+        this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.kind === 'duel_legend'));
+        this.summons.push({
+          id: `sum_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: 'duel_legend',
+          duelCardKind: 'dragon',
+          duelLegendKind: legKind,
+          duelEvolved: true,
+          x: tx,
+          z: tz,
+          vx: 0,
+          vz: 0,
+          facingX: f.facingX,
+          facingZ: f.facingZ,
+          radius: legKind === 'aegis_titan' ? 1.35 : 1.25,
+          hp: legMeta.hp,
+          maxHp: legMeta.hp,
+          life: 16.0,
+          maxLife: 16.0,
+          color: legMeta.color,
+          attackCooldown: 0.4,
+          telegraphTimer: 0,
+        });
+        break;
+      }
     }
   }
 
@@ -6249,7 +7410,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     attackId = `proj_${this.nextAttackId++}`,
     unparryable = false,
     backOffset = 0,
-    extra?: Partial<Pick<ProjectileEntity, 'slowDuration' | 'slowFactor' | 'bouncesLeft' | 'reflectedCloneIds' | 'cracked' | 'isMimic' | 'isSplitChild' | 'noUltCharge' | 'homing' | 'maxPierceHits' | 'deflectable' | 'applyOptimalRange' | 'beatRating' | 'curveAccel' | 'pierceDmgDecay' | 'perEnemyHitCooldown' | 'isBowlerFrameThrow' | 'isBowlerTurkey' | 'isBowlerUltBall' | 'spinAngle' | 'wallBounceable' | 'maxTravelDist' | 'lingerStopped' | 'isCopiedAttack' | 'structDmgMult' | 'armorPiercePct' | 'titanPartDmgMult' | 'chemKind'>>,
+    extra?: Partial<Pick<ProjectileEntity, 'slowDuration' | 'slowFactor' | 'bouncesLeft' | 'reflectedCloneIds' | 'cracked' | 'isMimic' | 'isSplitChild' | 'noUltCharge' | 'homing' | 'maxPierceHits' | 'deflectable' | 'applyOptimalRange' | 'beatRating' | 'curveAccel' | 'pierceDmgDecay' | 'perEnemyHitCooldown' | 'isBowlerFrameThrow' | 'isBowlerTurkey' | 'isBowlerUltBall' | 'spinAngle' | 'wallBounceable' | 'maxTravelDist' | 'lingerStopped' | 'isCopiedAttack' | 'structDmgMult' | 'armorPiercePct' | 'titanPartDmgMult' | 'chemKind' | 'cardElement' | 'cardEffect' | 'cardSecondaryEffect'>>,
     originOverride?: { x: number; z: number }
   ): void {
     const startOffset = owner.radius + radius + 0.15 - backOffset;
@@ -6871,6 +8032,61 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
               }
             }
           }
+          // MOUSETRAP Charge: 2.2m snappy AoE splash + slow
+          if (owner && p.kind === 'mousetrap_heavy') {
+            this.emit('slash', { x: p.x, z: p.z, angle: 0, radius: 2.2, arc: Math.PI * 2, color: 0xf97316, weaponId: 'toymousetrap', isHeavy: true });
+            for (const near of this.fighters) {
+              if (!near.alive || near.id === p.ownerId || near.id === f.id || near.team === owner.team) continue;
+              const nd = Math.hypot(near.x - p.x, near.z - p.z);
+              if (nd <= 2.2 + near.radius) {
+                const nl = nd || 1;
+                this.applyDamage(near, owner, Math.round(p.damage * 0.65), ((near.x - p.x) / nl) * 7.0, ((near.z - p.z) / nl) * 7.0, 0xf97316, true, {
+                  attackId: `${p.attackId}_mt_aoe`,
+                  hitStopTier: 'normal',
+                });
+                near.slowTimer = Math.max(near.slowTimer, 1.2);
+                near.slowFactor = Math.min(near.slowFactor, 0.72);
+              }
+            }
+          }
+          // SWITCH Charge: Overload Pulse remotely triggers own devices near hit point
+          if (owner && p.kind === 'switch_pulse') {
+            for (const z of this.zones) {
+              if (z.ownerId === owner.id && z.kind === 'switch_device' && Math.hypot(z.x - p.x, z.z - p.z) <= 5.5) {
+                this.activateSwitchDevice(owner, z, 1.15);
+              }
+            }
+          }
+          // SLIME Skill 1 「粘着キャッチ」: wall-safe pull (giant robots receive slow + atk slow instead of full pull) + +16 bonus at 3 stacks!
+          if (landed && owner && p.kind === 'slime_grab') {
+            const wasMaxSticky = f.slimeStickyStacks >= 3;
+            this.applySlimeStickyStack(f, 1);
+            const isGiantRobot = f.constTitanTimer > 0;
+            if (isGiantRobot) {
+              // Giant robots are not fully pulled — apply strong slow + attack speed debuff instead
+              f.slowTimer = Math.max(f.slowTimer, 2.8);
+              f.slowFactor = Math.min(f.slowFactor, 0.58);
+              f.slimeAtkSlowTimer = Math.max(f.slimeAtkSlowTimer, 2.8);
+            } else if (f.positionControlImmunityTimer <= 0) {
+              const goalX = this.clampArena(owner.x + owner.facingX * (owner.radius + f.radius + 0.85));
+              const goalZ = this.clampArena(owner.z + owner.facingZ * (owner.radius + f.radius + 0.85));
+              this.pullFighterSafely(f, goalX, goalZ);
+              f.positionControlImmunityTimer = 1.5;
+            }
+            if (wasMaxSticky) {
+              this.applyDamage(f, owner, 16, 0, 0, 0xf472b6, true, {
+                attackId: `${p.attackId}_sticky_bonus`,
+                hitStopTier: 'heavy',
+              });
+            }
+          }
+          // CARD MAKER Normal/Charge/Custom: grant 制作Pt on hit & apply custom card effects!
+          if (landed && owner && (p.kind === 'card_blank' || p.kind === 'card_proto' || p.kind === 'card_custom')) {
+            const ptGain = (p.kind === 'card_blank' ? 12 : 18) * (owner.cardInStudio ? 2 : 1);
+            owner.cardCraftPoints = Math.min(100, owner.cardCraftPoints + ptGain);
+            if (p.cardEffect) this.applyCardEffectOnHit(owner, f, p.cardEffect);
+            if (p.cardSecondaryEffect) this.applyCardEffectOnHit(owner, f, p.cardSecondaryEffect);
+          }
           // NORMAL PROGRAMMER VERSION UPDATE: code projectiles split into 2 mini code shots on enemy hit (never re-split!)
           if (
             landed &&
@@ -6953,6 +8169,256 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       if (s.kind === 'bowling_pin') {
         // Static attackable bowling pin (knocked down by BOWLER ball chain or enemy damage)
+        continue;
+      }
+
+      if (s.kind === 'mousetrap_decoy') {
+        // MOUSETRAP Skill 2 「おとり」: explodes if damaged (hp < maxHp) or enemy steps directly on it near end!
+        if (s.hp < s.maxHp) {
+          this.explodeMousetrapDecoy(owner, s);
+          this.summons.splice(i, 1);
+          continue;
+        }
+        continue;
+      }
+
+      if (s.kind === 'duel_monster' || s.kind === 'duel_legend') {
+        // DUELIST Summoned Monsters, Fusion Monsters & Legendary Ace Summons!
+        const isLegend = s.kind === 'duel_legend';
+        const kind = s.duelCardKind ?? 'slime';
+        const fusion = s.duelFusionKind;
+        const legendKind = s.duelLegendKind ?? 'omega_dragon';
+        const evoMult = fusion ? 1.45 : s.duelEvolved ? 1.35 : 1.0;
+        s.attackCooldown = Math.max(0, s.attackCooldown - dt);
+
+        // Healer / Guardian Titan / Aegis Titan healing aura (heals allies AND friendly summons!)
+        const isHealerType =
+          (!isLegend && (kind === 'healer' || fusion === 'guardian_titan')) ||
+          (isLegend && legendKind === 'aegis_titan');
+        if (isHealerType && !isLegend && kind === 'healer' && !fusion) {
+          const dx = owner.x - s.x;
+          const dz = owner.z - s.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 2.6) {
+            s.x = this.clampArena(s.x + (dx / d) * 6.5 * dt);
+            s.z = this.clampArena(s.z + (dz / d) * 6.5 * dt);
+          }
+          if (s.attackCooldown <= 0) {
+            s.attackCooldown = 2.0;
+            const healAmt = Math.round(9 * evoMult);
+            for (const ally of this.fighters) {
+              if (!ally.alive || ally.team !== owner.team) continue;
+              if (Math.hypot(ally.x - s.x, ally.z - s.z) <= 5.8) {
+                ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
+              }
+            }
+            for (const allySum of this.summons) {
+              if (allySum.ownerId === owner.id && allySum.id !== s.id && Math.hypot(allySum.x - s.x, allySum.z - s.z) <= 6.2) {
+                allySum.hp = Math.min(allySum.maxHp, allySum.hp + healAmt);
+              }
+            }
+          }
+          continue;
+        }
+
+        // Mimic: stays disguised as treasure chest until an enemy gets within 3.2m, then ambushes with burst + stun!
+        if (!isLegend && !fusion && kind === 'mimic' && !s.duelMimicRevealed) {
+          const victim = this.fighters.find(
+            (f) => f.alive && f.id !== owner.id && f.team !== owner.team && Math.hypot(f.x - s.x, f.z - s.z) <= 3.2 + f.radius
+          );
+          if (victim) {
+            s.duelMimicRevealed = true;
+            const atkId = `dmimic_${this.nextAttackId++}`;
+            this.emit('slash', { x: s.x, z: s.z, angle: 0, radius: 3.4, arc: Math.PI * 2, color: 0xf59e0b, weaponId: 'deckcase', isHeavy: true });
+            const landed = this.applyDamage(victim, owner, Math.round(22 * evoMult), 0, 0, 0xf59e0b, true, {
+              attackId: atkId,
+              hitStopTier: 'normal',
+              noUltCharge: true,
+            });
+            if (landed && victim.stunImmunityTimer <= 0) {
+              victim.stunTimer = Math.max(victim.stunTimer, 1.0);
+              victim.stunImmunityTimer = 3.2;
+            }
+            s.attackCooldown = 1.4;
+          }
+          continue;
+        }
+
+        // Find nearest enemy (Golem & Guardian Titan & Aegis Titan prioritize enemies threatening owner)
+        const isGuardType =
+          (!isLegend && (kind === 'golem' || fusion === 'slime_golem' || fusion === 'guardian_titan')) ||
+          (isLegend && legendKind === 'aegis_titan');
+        let nearest: FighterState | null = null;
+        let bestDist = 17.0;
+        for (const f of this.fighters) {
+          if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+          const d = isGuardType ? Math.hypot(f.x - owner.x, f.z - owner.z) : Math.hypot(f.x - s.x, f.z - s.z);
+          if (d < bestDist) {
+            bestDist = d;
+            nearest = f;
+          }
+        }
+
+        // Golem / Guardian / Aegis stays close to owner when no enemy is within 7m
+        if (isGuardType && (!nearest || bestDist > 7.5)) {
+          const gdx = owner.x + owner.facingX * 2.2 - s.x;
+          const gdz = owner.z + owner.facingZ * 2.2 - s.z;
+          const gd = Math.hypot(gdx, gdz);
+          if (gd > 1.2) {
+            s.x = this.clampArena(s.x + (gdx / gd) * 6.0 * dt);
+            s.z = this.clampArena(s.z + (gdz / gd) * 6.0 * dt);
+          }
+        }
+
+        if (nearest) {
+          let goalX = nearest.x;
+          let goalZ = nearest.z;
+          // Assassin / Shadow Mech / Phantom Emperor flanks behind enemy!
+          const isFlanker =
+            (!isLegend && (kind === 'assassin' || fusion === 'shadow_mech')) ||
+            (isLegend && legendKind === 'phantom_emperor');
+          if (isFlanker) {
+            goalX = this.clampArena(nearest.x - nearest.facingX * 1.4);
+            goalZ = this.clampArena(nearest.z - nearest.facingZ * 1.4);
+          }
+          const dx = nearest.x - s.x;
+          const dz = nearest.z - s.z;
+          const d = Math.hypot(dx, dz) || 1;
+          s.facingX = dx / d;
+          s.facingZ = dz / d;
+
+          const isRangedMon =
+            isLegend ||
+            kind === 'mage' ||
+            kind === 'dragon' ||
+            fusion === 'arcane_dragon';
+          const desiredDist = isRangedMon ? 6.5 : 1.65;
+          const spd =
+            isLegend
+              ? legendKind === 'phantom_emperor'
+                ? 11.2
+                : 7.8
+              : fusion === 'shadow_mech' || kind === 'assassin'
+                ? 10.8
+                : isGuardType
+                  ? 5.6
+                  : 7.2;
+
+          if (d > desiredDist) {
+            const mdx = goalX - s.x;
+            const mdz = goalZ - s.z;
+            const md = Math.hypot(mdx, mdz) || 1;
+            const nx = this.clampArena(s.x + (mdx / md) * spd * dt);
+            const nz = this.clampArena(s.z + (mdz / md) * spd * dt);
+            if (!this.pointHitsStaticObstacle(nx, nz, s.radius * 0.7)) {
+              s.x = nx;
+              s.z = nz;
+            }
+          }
+
+          if (s.attackCooldown <= 0 && d <= (isRangedMon ? 13.0 : 2.5 + nearest.radius)) {
+            s.attackCooldown = isLegend ? 1.05 : isFlanker ? 0.85 : 1.40;
+
+            // Guardian Titan / Aegis Titan periodic heal pulse on attack cycle
+            if (isHealerType) {
+              const healAmt = isLegend ? 10 : 8;
+              for (const ally of this.fighters) {
+                if (ally.alive && ally.team === owner.team && Math.hypot(ally.x - s.x, ally.z - s.z) <= 6.0) {
+                  ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
+                }
+              }
+            }
+
+            if (isLegend && legendKind === 'phantom_emperor') {
+              // 3-way phantom energy burst
+              const baseA = Math.atan2(s.facingZ, s.facingX);
+              for (const off of [-0.24, 0, 0.24]) {
+                this.spawnProjectile(
+                  owner,
+                  'duel_monster_shot',
+                  Math.cos(baseA + off),
+                  Math.sin(baseA + off),
+                  23.0,
+                  0.48,
+                  16,
+                  7.0,
+                  0.60,
+                  false,
+                  true,
+                  s.color,
+                  `dleg_${this.nextAttackId++}`,
+                  false,
+                  0,
+                  { noUltCharge: true }
+                );
+                const lastP = this.projectiles[this.projectiles.length - 1];
+                if (lastP) {
+                  lastP.x = s.x + s.facingX * 0.9;
+                  lastP.z = s.z + s.facingZ * 0.9;
+                }
+              }
+            } else if (isRangedMon) {
+              const isFireAoE = (isLegend && legendKind === 'omega_dragon') || kind === 'dragon' || fusion === 'arcane_dragon';
+              const dmg = Math.round((isLegend ? 24 : fusion === 'arcane_dragon' ? 22 : kind === 'dragon' ? 19 : 12) * evoMult);
+              this.spawnProjectile(
+                owner,
+                'duel_monster_shot',
+                s.facingX,
+                s.facingZ,
+                21.0,
+                isFireAoE ? 0.65 : 0.42,
+                dmg,
+                isFireAoE ? 9.5 : 5.0,
+                0.68,
+                isFireAoE,
+                true,
+                s.color,
+                `dmon_${this.nextAttackId++}`,
+                false,
+                0,
+                { noUltCharge: true, maxPierceHits: isFireAoE ? 3 : 1 }
+              );
+              const lastP = this.projectiles[this.projectiles.length - 1];
+              if (lastP) {
+                lastP.x = s.x + s.facingX * 0.9;
+                lastP.z = s.z + s.facingZ * 0.9;
+              }
+              if (isFireAoE && d <= 4.8) {
+                this.emit('slash', { x: nearest.x, z: nearest.z, angle: 0, radius: 3.4, arc: Math.PI * 2, color: s.color, weaponId: 'deckcase', isHeavy: true });
+              }
+            } else {
+              const isAntiMech = kind === 'mech_knight' || fusion === 'shadow_mech';
+              const isTargetGiant = nearest.constTitanTimer > 0;
+              const baseDmg = kind === 'golem' || isAntiMech || fusion ? 17 : kind === 'assassin' ? 16 : 11;
+              const dmg = Math.round(baseDmg * evoMult * (isAntiMech && isTargetGiant ? 1.65 : 1.0));
+              this.applyDamage(nearest, owner, dmg, s.facingX * 7.5, s.facingZ * 7.5, s.color, true, {
+                attackId: `dmon_${this.nextAttackId++}`,
+                hitStopTier: 'light',
+                noUltCharge: true,
+              });
+              // Mech Knight / Shadow Mech also deals heavy bonus damage to nearby enemy walls/structures
+              if (isAntiMech) {
+                for (let wi = this.walls.length - 1; wi >= 0; wi--) {
+                  const w = this.walls[wi];
+                  if (w.ownerId === owner.id) continue;
+                  if (Math.hypot(w.x - s.x, w.z - s.z) <= 3.6) {
+                    w.hp -= Math.round(28 * evoMult);
+                    if (w.hp <= 0) this.walls.splice(wi, 1);
+                  }
+                }
+              }
+              // Slime & Slime Golem pulls hit enemy slightly toward it & slows
+              if (kind === 'slime' || fusion === 'slime_golem') {
+                nearest.slowTimer = Math.max(nearest.slowTimer, 1.4);
+                nearest.slowFactor = Math.min(nearest.slowFactor, 0.72);
+                if (nearest.positionControlImmunityTimer <= 0 && nearest.constTitanTimer <= 0) {
+                  this.pullFighterSafely(nearest, s.x + s.facingX * 1.4, s.z + s.facingZ * 1.4);
+                  nearest.positionControlImmunityTimer = 2.0;
+                }
+              }
+            }
+          }
+        }
         continue;
       }
 
@@ -7845,6 +9311,231 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           continue;
         }
         z.life = owner.releaseTimer;
+        continue;
+      } else if (
+        z.kind === 'mousetrap_house' ||
+        z.kind === 'switch_lab' ||
+        z.kind === 'slime_pool' ||
+        z.kind === 'card_studio' ||
+        z.kind === 'duel_field'
+      ) {
+        if (!owner || !owner.alive || !owner.imaginationReleased) {
+          this.zones.splice(i, 1);
+          continue;
+        }
+        z.life = owner.releaseTimer;
+        continue;
+      } else if (
+        z.kind === 'mousetrap_snare' ||
+        z.kind === 'mousetrap_pitfall' ||
+        z.kind === 'mousetrap_spring' ||
+        z.kind === 'mousetrap_bomb_box' ||
+        z.kind === 'mousetrap_fake_heal'
+      ) {
+        if (z.trapArmedTimer && z.trapArmedTimer > 0) {
+          z.trapArmedTimer = Math.max(0, z.trapArmedTimer - dt);
+          continue;
+        }
+        if (!owner) continue;
+        let triggered = false;
+        for (const ft of this.fighters) {
+          if (!ft.alive || ft.id === owner.id) continue;
+          const dist = Math.hypot(ft.x - z.x, ft.z - z.z);
+          if (dist > z.radius + ft.radius * 0.45) continue;
+          if (ft.team === owner.team) {
+            if (z.kind === 'mousetrap_spring') {
+              ft.speedBuffTimer = Math.max(ft.speedBuffTimer, 1.8);
+            }
+            continue;
+          }
+          // Enemy triggered the trap!
+          triggered = true;
+          this.fireMousetrapZoneEffect(owner, z, ft);
+          this.grantMousetrapMindStack(owner);
+          break;
+        }
+        if (triggered) {
+          const wasLinked = Boolean(z.trapLinked) || owner.mousetrapChainActiveTimer > 0;
+          const zx = z.x;
+          const zz = z.z;
+          this.zones.splice(i, 1);
+          if (wasLinked) this.triggerMousetrapChain(owner, zx, zz);
+        }
+        continue;
+      } else if (z.kind === 'switch_device') {
+        if (z.switchRetriggerCd && z.switchRetriggerCd > 0) {
+          z.switchRetriggerCd = Math.max(0, z.switchRetriggerCd - dt);
+        }
+        if (!owner) continue;
+        // Handle DELAY gate pending countdown (only ticks when an event scheduled it!)
+        if (z.switchDelayPending && z.switchDelayPending > 0) {
+          z.switchDelayPending -= dt;
+          if (z.switchDelayPending <= 0) {
+            z.switchDelayPending = 0;
+            const pow = z.switchDelayPower ?? 1.0;
+            this.propagateSwitchSignal(owner, z, pow, new Set<string>([z.id]), 0);
+          }
+        }
+        if (z.switchLinked) {
+          const bigBtn = this.zones.find((b) => b.ownerId === owner.id && b.kind === 'switch_big_button');
+          z.originX = bigBtn ? bigBtn.x : owner.x;
+          z.originZ = bigBtn ? bigBtn.z : owner.z;
+        }
+        const devKind = z.switchDeviceKind ?? 'bomb';
+        // Event-driven trigger devices: sensor (proximity edge), timer (periodic tick), button (step-on)
+        if (devKind === 'sensor') {
+          const enemyNear = this.fighters.some(
+            (ft) => ft.alive && ft.id !== owner.id && ft.team !== owner.team && Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.4
+          );
+          const wasActive = Boolean(z.switchSensorActive);
+          z.switchSensorActive = enemyNear;
+          if (enemyNear && !wasActive && (!z.switchRetriggerCd || z.switchRetriggerCd <= 0)) {
+            z.switchRetriggerCd = owner.imaginationReleased ? 1.4 : 2.2;
+            this.fireSwitchTriggerNode(owner, z, 1.05);
+          }
+        } else if (devKind === 'timer') {
+          z.switchTimerAccum = (z.switchTimerAccum ?? 0) + dt;
+          const period = owner.imaginationReleased ? 2.6 : 3.5;
+          if (z.switchTimerAccum >= period) {
+            z.switchTimerAccum = 0;
+            this.fireSwitchTriggerNode(owner, z, 1.0);
+          }
+        } else if (devKind === 'button') {
+          if (!z.switchRetriggerCd || z.switchRetriggerCd <= 0) {
+            const pressed = this.fighters.some(
+              (ft) => ft.alive && Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.35
+            );
+            if (pressed) {
+              z.switchRetriggerCd = owner.imaginationReleased ? 1.6 : 2.5;
+              this.fireSwitchTriggerNode(owner, z, 1.15);
+            }
+          }
+        } else if (owner.imaginationReleased && owner.switchLogicGate === 'OR' && z.switchLinked && (!z.switchRetriggerCd || z.switchRetriggerCd <= 0)) {
+          // OR-gate during からくり実験室: enemy stepping on any linked actuator triggers linked devices!
+          const stepped = this.fighters.some(
+            (ft) => ft.alive && ft.team !== owner.team && Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.4
+          );
+          if (stepped) {
+            this.triggerAllSwitchDevices(owner, 1.15);
+          }
+        }
+        continue;
+      } else if (z.kind === 'switch_big_button') {
+        if (z.trapArmedTimer && z.trapArmedTimer > 0) {
+          z.trapArmedTimer = Math.max(0, z.trapArmedTimer - dt);
+          continue;
+        }
+        if (!owner) continue;
+        // Anyone (self, ally, or enemy!) stepping on the Giant Red Button presses it!
+        const pressed = this.fighters.some((ft) => ft.alive && Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.35);
+        if (pressed) {
+          const atkId = `bigbtn_${this.nextAttackId++}`;
+          this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: 4.8, arc: Math.PI * 2, color: 0xef4444, weaponId: 'redbutton', isHeavy: true });
+          for (const ft of this.fighters) {
+            if (!ft.alive || ft.id === owner.id || ft.team === owner.team) continue;
+            const dx = ft.x - z.x;
+            const dz = ft.z - z.z;
+            const d = Math.hypot(dx, dz);
+            if (d <= 4.8 + ft.radius) {
+              const len = d || 1;
+              this.applyDamage(ft, owner, 32, (dx / len) * 14.0, (dz / len) * 14.0, 0xef4444, true, {
+                attackId: atkId,
+                hitStopTier: 'ult',
+                noUltCharge: true,
+              });
+            }
+          }
+          this.triggerAllSwitchDevices(owner, 1.45, true);
+          this.cameraShake = Math.max(this.cameraShake, 0.55);
+          this.zones.splice(i, 1);
+        }
+        continue;
+      } else if (z.kind === 'slime_trap') {
+        if (z.trapArmedTimer && z.trapArmedTimer > 0) {
+          z.trapArmedTimer = Math.max(0, z.trapArmedTimer - dt);
+          continue;
+        }
+        if (!owner) continue;
+        let sprung = false;
+        for (const ft of this.fighters) {
+          if (!ft.alive || ft.id === owner.id || ft.team === owner.team) continue;
+          if (Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.45) {
+            sprung = true;
+            const dmg = z.slimeEnhanced ? 20 : 14;
+            const stacks = z.slimeEnhanced ? 2 : 1;
+            const landed = this.applyDamage(ft, owner, dmg, 0, 0, 0x34d399, true, { attackId: `strap_${z.id}`, hitStopTier: 'normal' });
+            if (landed) {
+              this.applySlimeStickyStack(ft, stacks);
+              if (ft.stunImmunityTimer <= 0) {
+                ft.stunTimer = Math.max(ft.stunTimer, 1.5);
+                ft.stunImmunityTimer = 3.5;
+              }
+            }
+            break;
+          }
+        }
+        if (sprung) this.zones.splice(i, 1);
+        continue;
+      } else if (z.kind === 'slime_predation') {
+        if (!owner) continue;
+        // Pull nearby enemies smoothly inward (wall-safe; reduced pull on giant robots), then burst!
+        for (const ft of this.fighters) {
+          if (!ft.alive || ft.id === owner.id || ft.team === owner.team) continue;
+          const dx = z.x - ft.x;
+          const dz = z.z - ft.z;
+          const d = Math.hypot(dx, dz);
+          if (d <= z.radius + ft.radius && d > 0.6) {
+            const pullSpd = ft.constTitanTimer > 0 ? 1.6 : 5.4;
+            const stepX = ft.x + (dx / d) * pullSpd * dt;
+            const stepZ = ft.z + (dz / d) * pullSpd * dt;
+            if (!this.pointHitsStaticObstacle(stepX, stepZ, ft.radius * 0.85)) {
+              ft.x = this.clampArena(stepX);
+              ft.z = this.clampArena(stepZ);
+            }
+          }
+        }
+        if (z.life <= dt * 1.5) {
+          const atkId = `pred_${this.nextAttackId++}`;
+          this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: z.radius, arc: Math.PI * 2, color: 0xf472b6, weaponId: 'slimejar', isHeavy: true });
+          for (const ft of this.fighters) {
+            if (!ft.alive || ft.id === owner.id || ft.team === owner.team) continue;
+            const dx = ft.x - z.x;
+            const dz = ft.z - z.z;
+            const d = Math.hypot(dx, dz);
+            if (d <= z.radius + ft.radius) {
+              const len = d || 1;
+              const landed = this.applyDamage(ft, owner, 34, (dx / len) * 14.0, (dz / len) * 14.0, 0xf472b6, true, {
+                attackId: atkId,
+                hitStopTier: 'ult',
+                noUltCharge: true,
+              });
+              if (landed) this.applySlimeStickyStack(ft, 2);
+            }
+          }
+          this.cameraShake = Math.max(this.cameraShake, 0.5);
+          this.zones.splice(i, 1);
+        }
+        continue;
+      } else if (z.kind === 'card_trap' || z.kind === 'card_delay_aoe') {
+        if (!owner || !z.cardDef) continue;
+        if (z.kind === 'card_delay_aoe') {
+          if (z.life <= dt * 1.5) {
+            this.detonateCraftedCardAoE(owner, z.cardDef, z.x, z.z, `cdel_${this.nextAttackId++}`);
+            this.zones.splice(i, 1);
+          }
+          continue;
+        }
+        if (z.trapArmedTimer && z.trapArmedTimer > 0) {
+          z.trapArmedTimer = Math.max(0, z.trapArmedTimer - dt);
+          continue;
+        }
+        const hitEnemy = this.fighters.some(
+          (ft) => ft.alive && ft.id !== owner.id && ft.team !== owner.team && Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.45
+        );
+        if (hitEnemy) {
+          this.detonateCraftedCardAoE(owner, z.cardDef, z.x, z.z, `ctrap_${this.nextAttackId++}`);
+          this.zones.splice(i, 1);
+        }
         continue;
       } else if (z.kind === 'chem_trace') {
         z.tickTimer += dt;
@@ -9217,6 +10908,20 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     victim.chemInLab = false;
     victim.chemChainQueue = [];
     victim.chemChainTimer = 0;
+    victim.mousetrapChainActiveTimer = 0;
+    victim.mousetrapChainQueue = [];
+    victim.mousetrapChainTimer = 0;
+    victim.mousetrapChainHits = {};
+    victim.mousetrapInHouse = false;
+    victim.switchInLab = false;
+    victim.slimeStickyStacks = 0;
+    victim.slimeStickyTimer = 0;
+    victim.slimeInPool = false;
+    victim.slimePoolSlowed = false;
+    victim.cardPackQueue = [];
+    victim.cardPackTimer = 0;
+    victim.cardInStudio = false;
+    victim.duelistInField = false;
     this.projectiles = this.projectiles.filter((pr) => !(pr.ownerId === victim.id && pr.kind === 'cat_feint'));
     if (victim.characterId === 'cattia') {
       // Cat Clone Soul NEVER vanishes on KO — it snuggles beside CATTIA!
@@ -11180,6 +12885,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.weaponId === 'chemkit' && f.chemMenuTimer > 0) return true;
     if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0) return false;
     if (f.characterId === 'unknown' && f.unknownSeparatedTimer > 0) return false;
+    if (f.characterId === 'duelist' && f.duelistHand.length >= 5) return false;
     if (f.characterId === 'editor' && f.editorGlassesLostTimer > 0) return false;
     if (f.characterId === 'construction' && f.constTitanTimer > 0 && f.crusherMachineStopTimer > 0) return false;
     const cost = getEffectiveImagCost(f, WEAPONS[f.weaponId].combat.skill1Imagination);
@@ -11634,6 +13340,867 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
     }
     this.cameraShake = Math.max(this.cameraShake, 0.28);
+  }
+
+  // ===================== MOUSETRAP HELPERS =====================
+  private grantMousetrapMindStack(owner: FighterState): void {
+    // Passive 「いたずら成功」: recover Imagination (+12) and boost speed & mindgame stacks
+    owner.mousetrapMindStacks = Math.min(4, owner.mousetrapMindStacks + 1);
+    owner.mousetrapMindDecayTimer = 6.0;
+    owner.imagination = Math.min(owner.maxImagination, owner.imagination + 12);
+    owner.speedBuffTimer = Math.max(owner.speedBuffTimer, 2.5);
+  }
+
+  private fireMousetrapZoneEffect(owner: FighterState, z: ZoneEntity, primaryTarget?: FighterState): void {
+    const mindMult = 1 + owner.mousetrapMindStacks * 0.06;
+    const atkId = `mtrap_${z.id}_${this.nextAttackId++}`;
+    if (z.kind === 'mousetrap_snare') {
+      if (primaryTarget) {
+        const landed = this.applyDamage(primaryTarget, owner, Math.round(20 * mindMult), 0, 0, 0xf59e0b, true, {
+          attackId: atkId,
+          hitStopTier: 'normal',
+        });
+        if (landed && primaryTarget.stunImmunityTimer <= 0) {
+          primaryTarget.stunTimer = Math.max(primaryTarget.stunTimer, 1.15);
+          primaryTarget.stunImmunityTimer = 3.2;
+        }
+      }
+    } else if (z.kind === 'mousetrap_pitfall') {
+      this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: z.radius + 0.6, arc: Math.PI * 2, color: 0x3f3f46, weaponId: 'toymousetrap', isHeavy: false });
+      for (const ft of this.fighters) {
+        if (!ft.alive || ft.id === owner.id || ft.team === owner.team) continue;
+        if (Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + 0.6 + ft.radius) {
+          const landed = this.applyDamage(ft, owner, Math.round(16 * mindMult), 0, 0, 0x3f3f46, true, {
+            attackId: atkId,
+            hitStopTier: 'normal',
+          });
+          if (landed) {
+            ft.slowTimer = Math.max(ft.slowTimer, 2.4);
+            ft.slowFactor = Math.min(ft.slowFactor, 0.50);
+          }
+        }
+      }
+    } else if (z.kind === 'mousetrap_spring') {
+      this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: z.radius + 0.8, arc: Math.PI * 2, color: 0xa855f7, weaponId: 'toymousetrap', isHeavy: true });
+      for (const ft of this.fighters) {
+        if (!ft.alive || ft.id === owner.id || ft.team === owner.team) continue;
+        const dist = Math.hypot(ft.x - z.x, ft.z - z.z);
+        if (dist <= z.radius + 0.8 + ft.radius) {
+          const len = dist || 1;
+          this.applyDamage(ft, owner, Math.round(14 * mindMult), ((ft.x - z.x) / len) * 17.5, ((ft.z - z.z) / len) * 17.5, 0xa855f7, true, {
+            attackId: atkId,
+            hitStopTier: 'normal',
+          });
+        }
+      }
+    } else if (z.kind === 'mousetrap_bomb_box') {
+      const blastRad = 3.6;
+      this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: blastRad, arc: Math.PI * 2, color: 0xef4444, weaponId: 'toymousetrap', isHeavy: true });
+      for (const ft of this.fighters) {
+        if (!ft.alive || ft.id === owner.id || ft.team === owner.team) continue;
+        const dist = Math.hypot(ft.x - z.x, ft.z - z.z);
+        if (dist <= blastRad + ft.radius) {
+          const len = dist || 1;
+          this.applyDamage(ft, owner, Math.round(24 * mindMult), ((ft.x - z.x) / len) * 13.5, ((ft.z - z.z) / len) * 13.5, 0xef4444, true, {
+            attackId: atkId,
+            hitStopTier: 'heavy',
+          });
+        }
+      }
+      this.cameraShake = Math.max(this.cameraShake, 0.28);
+    } else if (z.kind === 'mousetrap_fake_heal') {
+      const blastRad = 3.2;
+      this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: blastRad, arc: Math.PI * 2, color: 0xf97316, weaponId: 'toymousetrap', isHeavy: true });
+      for (const ft of this.fighters) {
+        if (!ft.alive || ft.id === owner.id || ft.team === owner.team) continue;
+        const dist = Math.hypot(ft.x - z.x, ft.z - z.z);
+        if (dist <= blastRad + ft.radius) {
+          const len = dist || 1;
+          this.applyDamage(ft, owner, Math.round(24 * mindMult), ((ft.x - z.x) / len) * 13.0, ((ft.z - z.z) / len) * 13.0, 0xf97316, true, {
+            attackId: atkId,
+            hitStopTier: 'heavy',
+          });
+        }
+      }
+    }
+  }
+
+  private explodeMousetrapDecoy(owner: FighterState, s: SummonEntity): void {
+    const atkId = `decoy_${this.nextAttackId++}`;
+    this.emit('slash', { x: s.x, z: s.z, angle: 0, radius: 3.6, arc: Math.PI * 2, color: 0xa855f7, weaponId: 'toymousetrap', isHeavy: true });
+    const mindMult = 1 + owner.mousetrapMindStacks * 0.06;
+    for (const ft of this.fighters) {
+      if (!ft.alive || ft.id === owner.id || ft.team === owner.team) continue;
+      const dx = ft.x - s.x;
+      const dz = ft.z - s.z;
+      const d = Math.hypot(dx, dz);
+      if (d <= 3.6 + ft.radius) {
+        const len = d || 1;
+        this.applyDamage(ft, owner, Math.round(26 * mindMult), (dx / len) * 14.0, (dz / len) * 14.0, 0xa855f7, true, {
+          attackId: atkId,
+          hitStopTier: 'heavy',
+        });
+      }
+    }
+    // Skill 2 「おとり」 also triggers nearby traps around the decoy!
+    const nearTrapRadius = owner.imaginationReleased ? 9.5 : 6.5;
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const z = this.zones[i];
+      if (
+        z.ownerId === owner.id &&
+        (z.kind === 'mousetrap_snare' ||
+          z.kind === 'mousetrap_pitfall' ||
+          z.kind === 'mousetrap_spring' ||
+          z.kind === 'mousetrap_bomb_box' ||
+          z.kind === 'mousetrap_fake_heal') &&
+        Math.hypot(z.x - s.x, z.z - s.z) <= nearTrapRadius
+      ) {
+        this.fireMousetrapZoneEffect(owner, z);
+        this.zones.splice(i, 1);
+      }
+    }
+    this.grantMousetrapMindStack(owner);
+    this.cameraShake = Math.max(this.cameraShake, 0.3);
+    if (s.trapLinked || owner.mousetrapChainActiveTimer > 0) {
+      this.triggerMousetrapChain(owner, s.x, s.z);
+    }
+  }
+
+  private triggerMousetrapChain(owner: FighterState, originX?: number, originZ?: number): void {
+    const chainRange = owner.imaginationReleased ? 12.5 : 8.5;
+    const ox = originX ?? owner.x;
+    const oz = originZ ?? owner.z;
+    const candidates: Array<{ x: number; z: number; kind: string; dist: number }> = [];
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const z = this.zones[i];
+      if (
+        z.ownerId === owner.id &&
+        (z.kind === 'mousetrap_snare' ||
+          z.kind === 'mousetrap_pitfall' ||
+          z.kind === 'mousetrap_spring' ||
+          z.kind === 'mousetrap_bomb_box' ||
+          z.kind === 'mousetrap_fake_heal')
+      ) {
+        const d = Math.hypot(z.x - ox, z.z - oz);
+        if (d <= chainRange || z.trapLinked) {
+          candidates.push({ x: z.x, z: z.z, kind: z.kind, dist: d });
+          this.zones.splice(i, 1);
+        }
+      }
+    }
+    for (let i = this.summons.length - 1; i >= 0; i--) {
+      const s = this.summons[i];
+      if (s.ownerId === owner.id && s.kind === 'mousetrap_decoy') {
+        const d = Math.hypot(s.x - ox, s.z - oz);
+        if (d <= chainRange || s.trapLinked) {
+          candidates.push({ x: s.x, z: s.z, kind: 'decoy', dist: d });
+          this.summons.splice(i, 1);
+        }
+      }
+    }
+    // Order nearest-first and cap at 8 nodes to prevent infinite loops!
+    candidates.sort((a, b) => a.dist - b.dist);
+    const capped = candidates.slice(0, 8);
+    if (capped.length > 0) {
+      owner.mousetrapChainQueue = capped.map((c, idx) => ({ x: c.x, z: c.z, kind: c.kind, step: idx }));
+      owner.mousetrapChainTimer = 0.08;
+    }
+    owner.mousetrapChainActiveTimer = 0;
+  }
+
+  private detonateMousetrapChainNode(owner: FighterState, x: number, z: number, step = 0): void {
+    const atkId = `mtchain_${this.nextAttackId++}`;
+    const escalate = 1 + Math.min(0.6, step * 0.15); // Escalating damage per chain step (capped at 1.6x)
+    const rad = owner.imaginationReleased ? 4.2 : 3.8;
+    this.emit('slash', { x, z, angle: 0, radius: rad, arc: Math.PI * 2, color: 0xf97316, weaponId: 'toymousetrap', isHeavy: true });
+    for (const ft of this.fighters) {
+      if (!ft.alive || ft.id === owner.id || ft.team === owner.team) continue;
+      const dx = ft.x - x;
+      const dz = ft.z - z;
+      const d = Math.hypot(dx, dz);
+      if (d <= rad + ft.radius) {
+        const dealt = owner.mousetrapChainHits[ft.id] ?? 0;
+        const capRemain = Math.max(0, 68 - dealt);
+        if (capRemain <= 0) continue;
+        const dmg = Math.min(Math.round(18 * escalate), capRemain);
+        owner.mousetrapChainHits[ft.id] = dealt + dmg;
+        const len = d || 1;
+        this.applyDamage(ft, owner, dmg, (dx / len) * 11.0, (dz / len) * 11.0, 0xf97316, true, {
+          attackId: atkId,
+          hitStopTier: 'normal',
+          noUltCharge: true,
+        });
+      }
+    }
+    this.cameraShake = Math.max(this.cameraShake, 0.25);
+  }
+
+  private spawnMousetrapPrankGimmick(owner: FighterState, gimmick: MousetrapGimmickKind, fx?: number, fz?: number): void {
+    const kind =
+      gimmick === 'pitfall' ? 'mousetrap_pitfall' : gimmick === 'spring' ? 'mousetrap_spring' : 'mousetrap_fake_heal';
+    const maxTraps = owner.imaginationReleased ? 8 : 4;
+    const ownTraps = this.zones.filter(
+      (z) =>
+        z.ownerId === owner.id &&
+        (z.kind === 'mousetrap_snare' ||
+          z.kind === 'mousetrap_pitfall' ||
+          z.kind === 'mousetrap_spring' ||
+          z.kind === 'mousetrap_bomb_box' ||
+          z.kind === 'mousetrap_fake_heal')
+    );
+    if (ownTraps.length >= maxTraps) {
+      const oi = this.zones.indexOf(ownTraps[0]);
+      if (oi >= 0) this.zones.splice(oi, 1);
+    }
+    const tx = this.clampArena(fx ?? owner.x + owner.facingX * 3.6);
+    const tz = this.clampArena(fz ?? owner.z + owner.facingZ * 3.6);
+    this.zones.push({
+      id: `zone_${this.nextEntityId++}`,
+      ownerId: owner.id,
+      kind,
+      x: tx,
+      z: tz,
+      dirX: owner.facingX,
+      dirZ: owner.facingZ,
+      radius: 1.75,
+      life: 16.0,
+      maxLife: 16.0,
+      tickTimer: 0,
+      phase: 0,
+      color: gimmick === 'spring' ? 0xa855f7 : gimmick === 'fake_heal' ? 0x22c55e : 0x1c1917,
+      trapArmedTimer: 0.2,
+      trapLinked: owner.mousetrapChainActiveTimer > 0,
+    });
+    owner.mousetrapGimmickCd = 2.0;
+  }
+
+  // ===================== SWITCH HELPERS =====================
+  private isSwitchTriggerDevice(kind: SwitchDeviceKind): boolean {
+    return kind === 'sensor' || kind === 'timer' || kind === 'button';
+  }
+
+  private getSwitchDeviceColor(kind: SwitchDeviceKind): number {
+    switch (kind) {
+      case 'bomb':
+        return 0xef4444;
+      case 'spring':
+        return 0xf59e0b;
+      case 'laser':
+        return 0x22d3ee;
+      case 'emp':
+        return 0xa855f7;
+      case 'sensor':
+        return 0x10b981;
+      case 'timer':
+        return 0x3b82f6;
+      case 'button':
+        return 0xf43f5e;
+    }
+  }
+
+  /** Cycle-checked directed wire toggle between two SWITCH devices (forbids infinite loops!). */
+  private toggleSwitchWire(owner: FighterState, fromId: string, toId: string): void {
+    if (fromId === toId) return;
+    const from = this.zones.find((z) => z.id === fromId && z.ownerId === owner.id && z.kind === 'switch_device');
+    const to = this.zones.find((z) => z.id === toId && z.ownerId === owner.id && z.kind === 'switch_device');
+    if (!from || !to) return;
+    if (!from.switchTargets) from.switchTargets = [];
+    const existingIdx = from.switchTargets.indexOf(toId);
+    if (existingIdx >= 0) {
+      from.switchTargets.splice(existingIdx, 1);
+      return;
+    }
+    // Cycle detection BFS: ensure `to` cannot already reach `from`
+    const visited = new Set<string>();
+    const queue = [toId];
+    while (queue.length > 0) {
+      const curId = queue.shift()!;
+      if (curId === fromId) return; // Would form a cycle — rejected!
+      if (visited.has(curId)) continue;
+      visited.add(curId);
+      const cur = this.zones.find((z) => z.id === curId && z.ownerId === owner.id && z.kind === 'switch_device');
+      if (cur?.switchTargets) {
+        for (const nxt of cur.switchTargets) {
+          if (!visited.has(nxt)) queue.push(nxt);
+        }
+      }
+    }
+    from.switchTargets.push(toId);
+    from.switchLinked = true;
+    to.switchLinked = true;
+  }
+
+  private fireSwitchTriggerNode(owner: FighterState, trigger: ZoneEntity, powerMult: number): void {
+    const gate: SwitchLogicGate = owner.imaginationReleased ? owner.switchLogicGate : 'OR';
+    if (gate === 'DELAY') {
+      trigger.switchDelayPending = 1.1;
+      trigger.switchDelayPower = powerMult * 1.15;
+      return;
+    }
+    if (gate === 'AND') {
+      // AND gate: requires either >=2 trigger devices active or an enemy near any device
+      const triggers = this.zones.filter(
+        (z) => z.ownerId === owner.id && z.kind === 'switch_device' && this.isSwitchTriggerDevice(z.switchDeviceKind ?? 'bomb')
+      );
+      if (triggers.length >= 2) {
+        const activeCount = triggers.filter(
+          (t) => t.id === trigger.id || t.switchSensorActive || (t.switchRetriggerCd && t.switchRetriggerCd > 0)
+        ).length;
+        if (activeCount < 2) return;
+      }
+    }
+    this.propagateSwitchSignal(owner, trigger, powerMult, new Set<string>([trigger.id]), 0);
+  }
+
+  /** Event-driven signal propagation with visited set & depth cap (zero per-frame recalculation, no cycles). */
+  private propagateSwitchSignal(
+    owner: FighterState,
+    source: ZoneEntity,
+    powerMult: number,
+    visited: Set<string>,
+    depth: number
+  ): void {
+    if (depth >= 8) return;
+    const targets = source.switchTargets ?? [];
+    let activatedCount = 0;
+    if (targets.length > 0) {
+      for (const tid of targets) {
+        if (visited.has(tid)) continue;
+        visited.add(tid);
+        const target = this.zones.find((z) => z.id === tid && z.ownerId === owner.id && z.kind === 'switch_device');
+        if (!target) continue;
+        if (this.isSwitchTriggerDevice(target.switchDeviceKind ?? 'bomb')) {
+          this.propagateSwitchSignal(owner, target, powerMult, visited, depth + 1);
+        } else if (this.activateSwitchDevice(owner, target, powerMult, false)) {
+          activatedCount++;
+          if (target.switchTargets && target.switchTargets.length > 0) {
+            this.propagateSwitchSignal(owner, target, powerMult, visited, depth + 1);
+          }
+        }
+      }
+    } else {
+      // Fallback: if trigger has no explicit wires yet, fire nearest actuator within 8m
+      const nearAct = this.zones.find(
+        (z) =>
+          z.ownerId === owner.id &&
+          z.kind === 'switch_device' &&
+          !this.isSwitchTriggerDevice(z.switchDeviceKind ?? 'bomb') &&
+          Math.hypot(z.x - source.x, z.z - source.z) <= 8.5
+      );
+      if (nearAct && this.activateSwitchDevice(owner, nearAct, powerMult, false)) {
+        activatedCount++;
+      }
+    }
+    if (activatedCount > 0) {
+      owner.imagination = Math.min(owner.maxImagination, owner.imagination + Math.min(18, activatedCount * 6));
+      owner.speedBuffTimer = Math.max(owner.speedBuffTimer, 2.0);
+    }
+  }
+
+  private triggerAllSwitchDevices(owner: FighterState, powerMult = 1.0, ignoreCd = false): void {
+    let activatedCount = 0;
+    for (const z of this.zones) {
+      if (
+        z.ownerId === owner.id &&
+        z.kind === 'switch_device' &&
+        !this.isSwitchTriggerDevice(z.switchDeviceKind ?? 'bomb') &&
+        (z.switchLinked || ignoreCd)
+      ) {
+        if (this.activateSwitchDevice(owner, z, powerMult, ignoreCd)) {
+          activatedCount++;
+        }
+      }
+    }
+    if (activatedCount > 0) {
+      owner.imagination = Math.min(owner.maxImagination, owner.imagination + Math.min(18, activatedCount * 6));
+      owner.speedBuffTimer = Math.max(owner.speedBuffTimer, 2.0);
+    }
+  }
+
+  private activateSwitchDevice(owner: FighterState, z: ZoneEntity, powerMult = 1.0, ignoreCd = false): boolean {
+    if (!ignoreCd && z.switchRetriggerCd && z.switchRetriggerCd > 0) return false;
+    const kind = z.switchDeviceKind ?? 'bomb';
+    if (this.isSwitchTriggerDevice(kind)) return false;
+    z.switchRetriggerCd = owner.imaginationReleased ? 1.4 : 2.2;
+    const atkId = `swdev_${this.nextAttackId++}`;
+    if (kind === 'laser') {
+      this.spawnProjectile(
+        owner,
+        'switch_laser',
+        z.dirX,
+        z.dirZ,
+        28.0,
+        0.48,
+        Math.round(22 * powerMult),
+        6.0,
+        0.42,
+        true,
+        true,
+        0x22d3ee,
+        atkId,
+        false,
+        0,
+        { maxPierceHits: 3 }
+      );
+      const lastP = this.projectiles[this.projectiles.length - 1];
+      if (lastP) {
+        lastP.x = z.x;
+        lastP.z = z.z;
+      }
+      return true;
+    }
+    const rad = kind === 'bomb' ? 3.5 : kind === 'emp' ? 3.2 : 2.8;
+    const col = kind === 'bomb' ? 0xef4444 : kind === 'emp' ? 0xa855f7 : 0xf59e0b;
+    this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: rad, arc: Math.PI * 2, color: col, weaponId: 'redbutton', isHeavy: true });
+    for (const ft of this.fighters) {
+      if (!ft.alive) continue;
+      const dx = ft.x - z.x;
+      const dz = ft.z - z.z;
+      const d = Math.hypot(dx, dz);
+      if (d > rad + ft.radius) continue;
+      if (ft.team === owner.team) {
+        if (kind === 'spring') ft.speedBuffTimer = Math.max(ft.speedBuffTimer, 2.0);
+        continue;
+      }
+      const len = d || 1;
+      if (kind === 'bomb') {
+        this.applyDamage(ft, owner, Math.round(26 * powerMult), (dx / len) * 13.5, (dz / len) * 13.5, col, true, {
+          attackId: atkId,
+          hitStopTier: 'heavy',
+        });
+      } else if (kind === 'spring') {
+        this.applyDamage(ft, owner, Math.round(14 * powerMult), (dx / len) * 17.0, (dz / len) * 17.0, col, true, {
+          attackId: atkId,
+          hitStopTier: 'normal',
+        });
+      } else if (kind === 'emp') {
+        const landed = this.applyDamage(ft, owner, Math.round(16 * powerMult), 0, 0, col, true, {
+          attackId: atkId,
+          hitStopTier: 'normal',
+        });
+        if (landed && ft.stunImmunityTimer <= 0) {
+          ft.stunTimer = Math.max(ft.stunTimer, 1.1);
+          ft.stunImmunityTimer = 3.2;
+        }
+      }
+    }
+    return true;
+  }
+
+  // ===================== SLIME HELPERS =====================
+  private applySlimeStickyStack(target: FighterState, amount = 1): void {
+    target.slimeStickyStacks = Math.min(3, target.slimeStickyStacks + amount);
+    target.slimeStickyTimer = 5.0;
+  }
+
+  private pullFighterSafely(target: FighterState, goalX: number, goalZ: number): void {
+    const steps = 10;
+    const dx = (goalX - target.x) / steps;
+    const dz = (goalZ - target.z) / steps;
+    for (let i = 0; i < steps; i++) {
+      const nx = this.clampArena(target.x + dx);
+      const nz = this.clampArena(target.z + dz);
+      if (this.pointHitsStaticObstacle(nx, nz, target.radius * 0.9) || this.pointHitsAnyEnemyWall(nx, nz, target.radius * 0.9, target.id)) {
+        break;
+      }
+      target.x = nx;
+      target.z = nz;
+    }
+  }
+
+  // ===================== CARD MAKER HELPERS =====================
+  private getCardElementColor(el: CardElementKind): number {
+    if (el === 'fire') return 0xef4444;
+    if (el === 'water') return 0x38bdf8;
+    if (el === 'electric') return 0xfacc15;
+    if (el === 'ice') return 0x67e8f9;
+    return 0x6366f1;
+  }
+
+  private cycleCardDraftField(f: FighterState, field: 'method' | 'element' | 'effect' | 'secondaryEffect' | 'trigger'): void {
+    if (field === 'method') {
+      const list: CardMethodKind[] = ['line', 'homing', 'aoe', 'trap'];
+      f.cardDraftMethod = list[(list.indexOf(f.cardDraftMethod) + 1) % list.length];
+    } else if (field === 'element') {
+      const list: CardElementKind[] = ['fire', 'water', 'electric', 'ice', 'none'];
+      f.cardDraftElement = list[(list.indexOf(f.cardDraftElement) + 1) % list.length];
+    } else if (field === 'effect') {
+      const list: CardEffectKind[] = ['heal', 'slow', 'pull', 'knockback'];
+      f.cardDraftEffect = list[(list.indexOf(f.cardDraftEffect) + 1) % list.length];
+    } else if (field === 'secondaryEffect') {
+      const list: Array<CardEffectKind | null> = [null, 'heal', 'slow', 'pull', 'knockback'];
+      const curIdx = list.indexOf(f.cardDraftSecondaryEffect);
+      f.cardDraftSecondaryEffect = list[(curIdx + 1) % list.length];
+    } else {
+      const list: CardTriggerKind[] = ['instant', 'delay', 'proximity'];
+      f.cardDraftTrigger = list[(list.indexOf(f.cardDraftTrigger) + 1) % list.length];
+    }
+  }
+
+  private buildCraftedCardObject(
+    f: FighterState,
+    method: CardMethodKind,
+    element: CardElementKind,
+    effect: CardEffectKind,
+    trigger: CardTriggerKind,
+    customName?: string,
+    secondaryEffect?: CardEffectKind | null
+  ): CraftedCardDef {
+    const studioBonus = f.imaginationReleased || f.cardInStudio;
+    return validateAndNormalizeCard(
+      {
+        id: `card_${this.nextEntityId++}`,
+        name: customName || undefined,
+        author: f.name,
+        method,
+        element,
+        effect,
+        secondaryEffect: studioBonus ? (secondaryEffect ?? undefined) : undefined,
+        trigger,
+        isStudioSpecial: studioBonus,
+      },
+      f.cardCraftPoints
+    );
+  }
+
+  private craftCustomCard(f: FighterState): void {
+    const studioBonus = f.imaginationReleased || f.cardInStudio;
+    const secEff = studioBonus ? f.cardDraftSecondaryEffect : null;
+    const bal = calculateCardBalance(
+      f.cardDraftMethod,
+      f.cardDraftElement,
+      f.cardDraftEffect,
+      f.cardDraftTrigger,
+      secEff,
+      f.cardCraftPoints,
+      studioBonus
+    );
+    const card = this.buildCraftedCardObject(
+      f,
+      f.cardDraftMethod,
+      f.cardDraftElement,
+      f.cardDraftEffect,
+      f.cardDraftTrigger,
+      f.cardDraftName,
+      secEff
+    );
+    if (f.cardDeck.length >= 5) f.cardDeck.shift();
+    f.cardDeck.push(card);
+    f.cardActiveIdx = f.cardDeck.length - 1;
+    f.cardCraftPoints = Math.max(0, f.cardCraftPoints - Math.min(f.cardCraftPoints, Math.round(bal.craftPoints * 0.55)));
+    this.emit('card_crafted', { fighterId: f.id, isPlayer: f.isPlayer, card });
+  }
+
+  private castCraftedCard(f: FighterState, card: CraftedCardDef, attackId: string, isUltPack: boolean): void {
+    const col = this.getCardElementColor(card.element);
+    const secondaryEffect: CardEffectKind | undefined =
+      card.secondaryEffect ??
+      (card.isStudioSpecial ? (card.effect === 'heal' ? 'slow' : 'heal') : undefined);
+    if (card.method === 'trap' || card.trigger === 'proximity') {
+      const dist = this.resolveCastDist(f, 5.2, 1.5, 8.0);
+      this.zones.push({
+        id: `zone_${this.nextEntityId++}`,
+        ownerId: f.id,
+        kind: 'card_trap',
+        cardDef: card,
+        x: this.clampArena(f.x + f.facingX * dist),
+        z: this.clampArena(f.z + f.facingZ * dist),
+        dirX: f.facingX,
+        dirZ: f.facingZ,
+        radius: 2.1,
+        life: 14.0,
+        maxLife: 14.0,
+        tickTimer: 0,
+        phase: 0,
+        color: col,
+        trapArmedTimer: 0.35,
+      });
+      return;
+    }
+    if (card.method === 'aoe' || card.trigger === 'delay') {
+      const dist = this.resolveCastDist(f, 5.6, 1.5, 8.5);
+      const tx = this.clampArena(f.x + f.facingX * dist);
+      const tz = this.clampArena(f.z + f.facingZ * dist);
+      if (card.trigger === 'delay') {
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: 'card_delay_aoe',
+          cardDef: card,
+          x: tx,
+          z: tz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: 3.6,
+          life: 1.0,
+          maxLife: 1.0,
+          tickTimer: 0,
+          phase: 0,
+          color: col,
+        });
+      } else {
+        this.detonateCraftedCardAoE(f, card, tx, tz, attackId, isUltPack);
+      }
+      return;
+    }
+    this.spawnProjectile(
+      f,
+      'card_custom',
+      f.facingX,
+      f.facingZ,
+      card.method === 'homing' ? 18.0 : 23.0,
+      0.50,
+      card.power,
+      card.effect === 'knockback' ? 12.0 : 6.0,
+      0.72,
+      false,
+      true,
+      col,
+      attackId,
+      false,
+      0,
+      {
+        homing: card.method === 'homing',
+        noUltCharge: isUltPack,
+        cardElement: card.element,
+        cardEffect: card.effect,
+        cardSecondaryEffect: secondaryEffect,
+      }
+    );
+  }
+
+  private detonateCraftedCardAoE(owner: FighterState, card: CraftedCardDef, x: number, z: number, attackId: string, noUlt = false): void {
+    const col = this.getCardElementColor(card.element);
+    const rad = 3.6;
+    this.emit('slash', { x, z, angle: 0, radius: rad, arc: Math.PI * 2, color: col, weaponId: 'blankcards', isHeavy: true });
+    const secEff = card.secondaryEffect ?? (card.isStudioSpecial ? (card.effect === 'slow' ? 'knockback' : 'slow') : undefined);
+    if (card.effect === 'heal' || secEff === 'heal') {
+      owner.hp = Math.min(owner.maxHp, owner.hp + 10);
+    }
+    for (const ft of this.fighters) {
+      if (!ft.alive || ft.id === owner.id || ft.team === owner.team) continue;
+      const dx = ft.x - x;
+      const dz = ft.z - z;
+      const d = Math.hypot(dx, dz);
+      if (d <= rad + ft.radius) {
+        const len = d || 1;
+        const kb = card.effect === 'knockback' || secEff === 'knockback' ? 13.5 : 6.0;
+        const landed = this.applyDamage(ft, owner, card.power, (dx / len) * kb, (dz / len) * kb, col, true, {
+          attackId,
+          hitStopTier: 'normal',
+          noUltCharge: noUlt,
+        });
+        if (landed) {
+          this.applyCardEffectOnHit(owner, ft, card.effect);
+          if (secEff) {
+            this.applyCardEffectOnHit(owner, ft, secEff);
+          }
+        }
+      }
+    }
+  }
+
+  private applyCardEffectOnHit(owner: FighterState, target: FighterState, eff: CardEffectKind): void {
+    if (eff === 'heal') {
+      owner.hp = Math.min(owner.maxHp, owner.hp + 10);
+    } else if (eff === 'slow') {
+      target.slowTimer = Math.max(target.slowTimer, 2.0);
+      target.slowFactor = Math.min(target.slowFactor, 0.65);
+    } else if (eff === 'pull' && target.positionControlImmunityTimer <= 0 && target.constTitanTimer <= 0) {
+      const goalX = this.clampArena(owner.x + owner.facingX * 2.4);
+      const goalZ = this.clampArena(owner.z + owner.facingZ * 2.4);
+      this.pullFighterSafely(target, goalX, goalZ);
+      target.positionControlImmunityTimer = 1.6;
+    } else if (eff === 'knockback') {
+      const dx = target.x - owner.x;
+      const dz = target.z - owner.z;
+      const d = Math.hypot(dx, dz) || 1;
+      target.vx += (dx / d) * 10.0;
+      target.vz += (dz / d) * 10.0;
+    }
+  }
+
+  // ===================== DUELIST HELPERS =====================
+  private shuffleDeckEntries(entries: DuelistDeckCardEntry[]): DuelistDeckCardEntry[] {
+    const copy = entries.map((e) => (e.kind === 'monster' ? { ...e } : { ...e, card: { ...e.card } }));
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  private buildInitialDuelistState(isPlayer: boolean): {
+    duelistDeckTemplate: DuelistDeckCardEntry[];
+    duelistDeck: DuelistDeckCardEntry[];
+    duelistHand: DuelistDeckCardEntry[];
+    duelistSelectedHandIdx: number;
+    duelistLegendKind: DuelistLegendKind;
+  } {
+    const cfg = isPlayer ? sanitizeDuelistDeck(this.playerDuelistDeck) : createDefaultDuelistDeck();
+    const deck = this.shuffleDeckEntries(cfg.cards);
+    const hand: DuelistDeckCardEntry[] = [];
+    for (let i = 0; i < 3 && deck.length > 0; i++) {
+      hand.push(deck.pop()!);
+    }
+    return {
+      duelistDeckTemplate: cfg.cards,
+      duelistDeck: deck,
+      duelistHand: hand,
+      duelistSelectedHandIdx: 0,
+      duelistLegendKind: cfg.legend,
+    };
+  }
+
+  private drawDuelistCard(f: FighterState, count = 1): void {
+    for (let i = 0; i < count; i++) {
+      if (f.duelistHand.length >= 5) break; // Strict max hand 5
+      if (f.duelistDeck.length === 0) {
+        const tpl = f.duelistDeckTemplate.length === 16 ? f.duelistDeckTemplate : createDefaultDuelistDeck().cards;
+        f.duelistDeck = this.shuffleDeckEntries(tpl);
+      }
+      const drawn = f.duelistDeck.pop();
+      if (drawn) f.duelistHand.push(drawn);
+    }
+  }
+
+  /** Returns the first available Fusion recipe matching 2 active summons owned by f. */
+  public findAvailableDuelistFusion(f: FighterState): { recipe: (typeof DUELIST_FUSION_RECIPES)[number]; a: SummonEntity; b: SummonEntity } | null {
+    const mons = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'duel_monster' && !s.duelFusionKind);
+    for (const recipe of DUELIST_FUSION_RECIPES) {
+      const [m1, m2] = recipe.ingredients;
+      const a = mons.find((s) => s.duelCardKind === m1);
+      const b = mons.find((s) => s.duelCardKind === m2 && s.id !== a?.id);
+      if (a && b) return { recipe, a, b };
+    }
+    return null;
+  }
+
+  private tryDuelistFusionSummon(f: FighterState): boolean {
+    if (!f.imaginationReleased && !f.duelistInField) return false;
+    const match = this.findAvailableDuelistFusion(f);
+    if (!match) return false;
+    const { recipe, a, b } = match;
+    const fx = (a.x + b.x) * 0.5;
+    const fz = (a.z + b.z) * 0.5;
+    this.summons = this.summons.filter((s) => s.id !== a.id && s.id !== b.id);
+    this.summons.push({
+      id: `sum_${this.nextEntityId++}`,
+      ownerId: f.id,
+      kind: 'duel_monster',
+      duelCardKind: recipe.ingredients[1],
+      duelFusionKind: recipe.kind,
+      duelEvolved: true,
+      x: this.clampArena(fx),
+      z: this.clampArena(fz),
+      vx: 0,
+      vz: 0,
+      facingX: f.facingX,
+      facingZ: f.facingZ,
+      radius: 1.08,
+      hp: recipe.hp,
+      maxHp: recipe.hp,
+      life: 18.0,
+      maxLife: 18.0,
+      color: recipe.color,
+      attackCooldown: 0.35,
+      telegraphTimer: 0,
+    });
+    this.emit('slash', { x: fx, z: fz, angle: 0, radius: 3.4, arc: Math.PI * 2, color: recipe.color, weaponId: 'deckcase', isHeavy: true });
+    return true;
+  }
+
+  private tryDuelistEvolutionSummon(f: FighterState): boolean {
+    if (!f.imaginationReleased && !f.duelistInField) return false;
+    if (f.duelistMana < 2) return false;
+    const target = this.summons.find((s) => s.ownerId === f.id && s.kind === 'duel_monster' && !s.duelEvolved && !s.duelFusionKind);
+    if (!target) return false;
+    f.duelistMana = Math.max(0, f.duelistMana - 2);
+    target.duelEvolved = true;
+    target.maxHp = Math.round(target.maxHp * 1.45);
+    target.hp = Math.min(target.maxHp, target.hp + Math.round(target.maxHp * 0.45));
+    target.life = Math.min(target.maxLife, target.life + 6.0);
+    target.radius = Math.min(1.1, target.radius * 1.18);
+    this.emit('slash', { x: target.x, z: target.z, angle: 0, radius: 2.8, arc: Math.PI * 2, color: 0x38bdf8, weaponId: 'deckcase', isHeavy: true });
+    return true;
+  }
+
+  private executeDuelistSummon(f: FighterState): void {
+    if (f.duelistHand.length === 0) {
+      this.drawDuelistCard(f, 1);
+      if (f.duelistHand.length === 0) return;
+    }
+    let idx = Math.max(0, Math.min(f.duelistHand.length - 1, f.duelistSelectedHandIdx));
+    let entry = f.duelistHand[idx];
+    let cost = getDeckEntryCost(entry);
+    if (f.duelistMana < cost) {
+      const altIdx = f.duelistHand.findIndex((e) => getDeckEntryCost(e) <= f.duelistMana);
+      if (altIdx >= 0) {
+        idx = altIdx;
+        entry = f.duelistHand[idx];
+        cost = getDeckEntryCost(entry);
+      } else {
+        return; // Not enough mana for any card in hand
+      }
+    }
+    f.duelistMana = Math.max(0, f.duelistMana - cost);
+    f.duelistHand.splice(idx, 1);
+    if (f.duelistHand.length < 2) this.drawDuelistCard(f, 1);
+
+    // If it's a CARD MAKER custom Spell Card, cast it directly!
+    if (entry.kind === 'spell') {
+      const validated = validateAndNormalizeCard(entry.card);
+      this.castCraftedCard(f, validated, `duelspell_${this.nextAttackId++}`, false);
+      return;
+    }
+
+    const kind = entry.monster;
+    const existing = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'duel_monster');
+    const maxMons = f.imaginationReleased || f.duelistInField ? 6 : 4;
+
+    // During DUEL FIELD, if summoning the same monster type already on field, trigger Evolution Summon!
+    if (f.imaginationReleased || f.duelistInField) {
+      const sameMon = existing.find((s) => s.duelCardKind === kind && !s.duelEvolved && !s.duelFusionKind);
+      if (sameMon) {
+        sameMon.duelEvolved = true;
+        sameMon.maxHp = Math.round(sameMon.maxHp * 1.45);
+        sameMon.hp = sameMon.maxHp;
+        sameMon.life = sameMon.maxLife;
+        sameMon.radius = Math.min(1.1, sameMon.radius * 1.18);
+        this.emit('slash', { x: sameMon.x, z: sameMon.z, angle: 0, radius: 2.8, arc: Math.PI * 2, color: 0x38bdf8, weaponId: 'deckcase', isHeavy: true });
+        return;
+      }
+    }
+
+    if (existing.length >= maxMons) {
+      const oi = this.summons.indexOf(existing[0]);
+      if (oi >= 0) this.summons.splice(oi, 1);
+    }
+
+    const meta = DUELIST_MONSTER_META[kind];
+    const dist = this.resolveCastDist(f, 4.0, 1.5, 6.5);
+    this.summons.push({
+      id: `sum_${this.nextEntityId++}`,
+      ownerId: f.id,
+      kind: 'duel_monster',
+      duelCardKind: kind,
+      duelEvolved: false,
+      duelMimicRevealed: false,
+      x: this.clampArena(f.x + f.facingX * dist),
+      z: this.clampArena(f.z + f.facingZ * dist),
+      vx: 0,
+      vz: 0,
+      facingX: f.facingX,
+      facingZ: f.facingZ,
+      radius: kind === 'dragon' || kind === 'golem' ? 0.95 : 0.72,
+      hp: meta.hp,
+      maxHp: meta.hp,
+      life: 16.0,
+      maxLife: 16.0,
+      color: meta.color,
+      attackCooldown: 0.4,
+      telegraphTimer: 0,
+    });
   }
 
   private clampArena(v: number): number {

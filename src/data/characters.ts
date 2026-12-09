@@ -1,6 +1,6 @@
 import { CharacterDef, CharacterId, WeaponId } from '../types';
 
-export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist'];
+export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist'];
 
 export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   phone: 'rei',
@@ -23,6 +23,11 @@ export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   fishbowl: 'aquarium',
   toolbox: 'crusher',
   chemkit: 'chemist',
+  toymousetrap: 'mousetrap',
+  redbutton: 'switch',
+  slimejar: 'slime',
+  blankcards: 'card_maker',
+  deckcase: 'duelist',
 };
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
@@ -2001,6 +2006,501 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
         {
           dreamerLine: '「新しい試験管セット完了！ 第2実験スタートだよ！」',
           soulLine: '「今度こそマニュアル通りに進めるぞ！」',
+        },
+      ],
+    },
+  },
+
+  mousetrap: {
+    id: 'mousetrap',
+    name: 'MOUSETRAP',
+    jpName: 'マウストラップ',
+    codename: 'DREAMER-21',
+    role: '罠設置・心理戦・中距離',
+    summary: 'いたずらが大好きで、友達を驚かせるために罠を作り続ける少年と、罠を見破るのが得意なクローン魂「トリック」のペア。拘束罠・爆発するおとり・連鎖トラップ・いたずら屋敷で相手の行動を読み切る心理戦ファイター。',
+    personality: 'ニヤリと笑いながら次のいたずらを企む策士な少年。トリックがわざと罠に引っかかってくれるおかげで毎日どんどん改良されている。',
+    affinityNote: 'アンバーとダークチャコールにネオンオレンジ＆パープルのアクセント。トリックの毒舌アドバイスと少年の奇抜な発想が噛み合うと誰も抜け出せない罠屋敷が完成する。',
+    color: '#f59e0b',
+    colorHex: 0xf59e0b,
+    accentHex: 0xa855f7,
+    weapons: ['toymousetrap'],
+    passive: {
+      name: 'いたずら成功 — PRANK SUCCESS',
+      shortTag: '罠回復＆心理戦',
+      desc: '敵が自身の罠・おとり・偽回復に引っかかるたび、空想力+12回復＆2.5秒加速し「心理戦スタック」（最大4・1層ごとに攻撃＆罠威力+6%）を獲得する。',
+    },
+    normalDesc: '【ミニネズミ捕り投げ】小型のネズミ捕りを投げて攻撃する（間隔0.50秒・13ダメ）。',
+    chargeDesc: '【ジャンボバネ捕り】着弾時に半径2.2mへバネが弾け、ダメージ（24）と1.2秒スローを与える。',
+    releaseDesc: '【いたずら屋敷 — PRANK HOUSE】周囲7mにいたずら屋敷を展開（初回15・毎秒5・最大12秒・解除後CD25秒）。罠上限8個・設置速度上昇・偽回復アイテム設置解禁・連鎖範囲拡大！',
+    appearance: {
+      coatColor: 0x1c1917,
+      accentColor: 0xf59e0b,
+      secondaryColor: 0xa855f7,
+      hairColor: 0x292524,
+      scaleX: 0.96,
+      scaleY: 0.96,
+      scaleZ: 0.96,
+      outfitStyle: 'prankster_hoodie',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「ねえトリック、新作のネズミ捕り試してみてよ！ 今回は絶対バレない自信あるんだ！」',
+          soulLine: '「そんな簡単な罠に引っかかるかよ！ ……ほら、バネの角度が3ミリ甘いんだよな。」',
+        },
+        {
+          dreamerLine: '「おとりの人形、僕にそっくりでしょ？ 殴ったらドカンって弾けるんだよ！」',
+          soulLine: '「はは、わざと引っかかってやったぜ。爆発のタイミングは合格点だ！」',
+        },
+        {
+          dreamerLine: '「相手がどっちに逃げるか……先読みして罠を置くのが最高に楽しいんだよね！」',
+          soulLine: '「読み合いで勝ってこそ本物のトリックスターだ。行くぞ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「よーし、どっきり大作戦スタート！ どこに逃げても罠だらけだよ！」',
+          soulLine: '「そんな簡単な罠に引っかかるかよ！ ……って言わせないくらい巧妙に仕掛けろよな！」',
+        },
+        {
+          dreamerLine: '「ほらほら、足元に気をつけないとパチンって挟まれちゃうよ〜？」',
+          soulLine: '「相手の癖を見抜くのが先決だ。心理戦、始めようぜ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「仕掛け完了っと！ 絶対ここを通ると思ったんだよね！」',
+          soulLine: '「そんな簡単な罠に引っかかるかよ！ ……いや、意外と死角に置いたな？」',
+        },
+        {
+          dreamerLine: '「はい、おとり設置！ 本物はこっちでーす！」',
+          soulLine: '「偽物を殴ったらドカンだぜ！ 引っかかる顔が目に浮かぶな！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「ようこそ、僕の『いたずら屋敷』へ！ 落とし穴も偽回復も全部入りだよ！」',
+          soulLine: '「おいおい、部屋ごと改造したのか！？ ま、罠だらけでワクワクしてきたぜ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「全部の罠を繋げちゃうよ——『連鎖トラップ』、スイッチオン！！」',
+          soulLine: '「1つ踏んだら終わりだぜ！ ドミノ倒しみたいに全部まとめてパチンといこう！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「あははっ！ 見事に引っかかったね、大成功！」',
+          soulLine: '「見事な読み勝ちだ！ ……ま、俺なら見破ってたけどな！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うわっ、自分の罠より先にやられちゃった……！」',
+          soulLine: '「おいおい、警戒が甘すぎるぜ！ 5秒で改良版を組んでやり返そう！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「さっきの反省を活かして、改良トラップいくよー！」',
+          soulLine: '「よし、次はもっとひねりの効いた罠で驚かせてやれ！」',
+        },
+      ],
+    },
+  },
+
+  switch: {
+    id: 'switch',
+    name: 'SWITCH',
+    jpName: 'スイッチ',
+    codename: 'DREAMER-22',
+    role: '装置設置・回路構築・条件発動',
+    summary: '赤い押しボタンスイッチを愛する少年と、元からくり技師のクローン魂「リレー」のペア。7種の装置を設置して回路エディターで接続し、巨大赤ボタンと論理回路（AND/OR/NOT/DELAY）で戦場を巨大な仕掛け盤に変える。',
+    personality: '「押すな」と言われるほど押したくなる好奇心旺盛な少年。リレーが苦労して組んだ精密からくりを笑顔で全起動させては怒られている。',
+    affinityNote: 'クリムゾンレッド・白・メタリックシルバーに電撃シアン＆アンバーの回路発光。センサーやタイマーで条件発動する回路構築が持ち味。',
+    color: '#ef4444',
+    colorHex: 0xef4444,
+    accentHex: 0x22d3ee,
+    weapons: ['redbutton'],
+    passive: {
+      name: 'からくり回路網 — RELAY CIRCUIT',
+      shortTag: '回路連動＆回復',
+      desc: '最大6個（実験室中は8個）の装置を設置し回路接続で条件発動。回路経由で装置が発動するたび空想力+6回復＆2秒間移動速度+12%。',
+    },
+    normalDesc: '【スイッチ弾】小型のスイッチ型空想弾を中距離へ発射（間隔0.48秒・13ダメ）。',
+    chargeDesc: '【オーバーロードパルス】貫通する高電圧パルス（23ダメ）。通過した自分の装置を遠隔起動する！',
+    releaseDesc: '【からくり実験室 — CLOCKWORK LAB】周囲7mを論理回路フィールドへ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。AND／OR／NOT／DELAY論理回路を切替可能＆装置上限8個！',
+    appearance: {
+      coatColor: 0xf8fafc,
+      accentColor: 0xef4444,
+      secondaryColor: 0x22d3ee,
+      hairColor: 0x334155,
+      scaleX: 0.97,
+      scaleY: 0.98,
+      scaleZ: 0.97,
+      outfitStyle: 'gadget_vest',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「リレー！ この新しい赤いボタン、押したらどうなるの！？ 押していい！？」',
+          soulLine: '「だから押すなって言っただろ！！ まだ安全リレーの調整中なんだよ！」',
+        },
+        {
+          dreamerLine: '「爆発装置とレーザーと電磁拘束、全部ひとつのスイッチに繋いじゃおうよ！」',
+          soulLine: '「無茶苦茶な並列回路組みやがって……しゃあない、配線の最適化は俺がやる！」',
+        },
+        {
+          dreamerLine: '「絶対に押すなって書かれたボタンが一番光ってるの、最高だよね！」',
+          soulLine: '「敵も味方もお前も、誰も彼も押しやがるから困るんだよ……」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「よーし、装置を並べてスイッチオン！ ぜんぶ同時に動かしてみよう！」',
+          soulLine: '「まずは回路設計から落ち着いて始めろ！ 勝手に押すなよ！」',
+        },
+        {
+          dreamerLine: '「今日のからくりもピカピカだね！ 早く押したいな〜！」',
+          soulLine: '「はぁ……だから押すなって言っただろ！ せめて敵が近づいてからにしろ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「ここに装置をペタッと設置！ 次はどれにしようかな！」',
+          soulLine: '「設置角度よし！ ちゃんと回路を繋いでから起動しろよ！」',
+        },
+        {
+          dreamerLine: '「回路接続完了！ せーのっ、ポチッとな！！」',
+          soulLine: '「全装置一斉通電！？ だから押すなって言っただろ！！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「ANDもORもNOTもDELAYも全部つなぐよ！ からくり実験室、起動！！」',
+          soulLine: '「論理回路フル稼働だ！ 条件が噛み合えば誰も止められんぞ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「特大の赤いボタン、置いちゃった！ ……『絶対に押すな！』だよ！」',
+          soulLine: '「おい待て、自分で押す気か！？ だから押すなって言っただろおおお！！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「やったー！ 大爆発の大成功だね、リレー！」',
+          soulLine: '「威力は申し分ないが……少しは計画的に押してくれ！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うわーん、配線がショートしちゃった……！」',
+          soulLine: '「無茶な過負荷をかけるからだ！ 5秒でヒューズを交換して復帰するぞ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「電源復旧！ さあ、次のボタン押しに行こう！」',
+          soulLine: '「回路チェック完了だ。今度こそ完璧なタイミングで押せ！」',
+        },
+      ],
+    },
+  },
+
+  slime: {
+    id: 'slime',
+    name: 'SLIME',
+    jpName: 'スライム',
+    codename: 'DREAMER-23',
+    role: '近接・引き寄せ・拘束・トラップ',
+    summary: '透明な容器に入ったスライムを大切にする少女と、自由に形を変えられる甘えん坊のクローン魂「メルト」のペア。粘着スタックで敵の足を奪い、最大12mの粘着キャッチとべたべたトラップ、巨大スライム捕食で逃がさない。',
+    personality: '穏やかで優しい少女。いつも腕にむにゅっとくっついてくるメルトを可愛がっており、息の合った伸縮コンボで相手を包み込む。',
+    affinityNote: '半透明のミント・ライムグリーンにパステルピンク＆シアンと透明ガラスの煌めき。罠を設置してから敵を引きずり込む戦術が極めて強力。',
+    color: '#34d399',
+    colorHex: 0x34d399,
+    accentHex: 0xf472b6,
+    weapons: ['slimejar'],
+    passive: {
+      name: '粘着性 — STICKINESS',
+      shortTag: '粘着スロー(最大3)',
+      desc: '攻撃命中ごとに敵へスライムが付着（最大3段階・5秒持続）。段階ごとに移動速度低下（-10%/-20%/-32%）。最大段階の敵に「粘着キャッチ」を当てると追加ダメージ！巨大ロボには移動＆攻撃速度低下を付与。',
+    },
+    normalDesc: '【スライムスラップ】スライムの腕をびよんと伸ばして前方を叩く近中距離攻撃（間隔0.48秒・15ダメ・粘着+1）。',
+    chargeDesc: '【スライムハンマー】巨大なスライムハンマーを形成して地面に叩きつけ、周囲3.2mへ28ダメ＆ノックバック＋粘着+1。',
+    releaseDesc: '【スライムプール — SLIME POOL】周囲7.2mを巨大なスライムの沼へ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。自身移動+28%・敵移動-28%・粘着キャッチ射程15.5m・スライムの罠を強化！',
+    appearance: {
+      coatColor: 0xecfdf5,
+      accentColor: 0x34d399,
+      secondaryColor: 0xf472b6,
+      hairColor: 0x34d399,
+      scaleX: 0.95,
+      scaleY: 0.96,
+      scaleZ: 0.95,
+      outfitStyle: 'slime_parka',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「メルト、また腕にぴったりくっついてるよ？ ぷにぷにしてて気持ちいいね。」',
+          soulLine: '「むにゅ〜！（もっとくっつきたい！） 離れちゃやだよ〜！」',
+        },
+        {
+          dreamerLine: '「今日のスライム、透明感があってすっごくよく伸びそう！」',
+          soulLine: '「えへへ、12メートルくらいならびよーんと伸ばせるよ！ 任せて！」',
+        },
+        {
+          dreamerLine: '「べたべたにして動けなくしたら、優しく捕まえちゃおうね。」',
+          soulLine: '「むにゅ〜！ ぎゅーって引き寄せて、ハンマーでぽこんっだね！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「容器のフタを開けるね。行こう、メルト！」',
+          soulLine: '「むにゅ〜！（もっとくっつきたい！） みんなまとめてくっつけちゃうよ〜！」',
+        },
+        {
+          dreamerLine: '「ぷにぷにだけど、逃がさないからね？」',
+          soulLine: '「びよーんと伸びる準備、ばっちりだよ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「伸びて、メルト！ 粘着キャッチ！」',
+          soulLine: '「むにゅ〜！ つかまえたっ、こっちにおいで〜！」',
+        },
+        {
+          dreamerLine: '「足元にべたべたトラップ、ぺたっと置いておくね。」',
+          soulLine: '「踏んだら最後、1.5秒は動けないよ〜♪」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「あたり一面、メルトの海にしちゃおう——スライムプール！」',
+          soulLine: '「わーい！ ぷるぷるの沼だよ！ もっと遠くまで伸ばせちゃう！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「大きく膨らんで、ぜんぶ包み込もう——『スライム捕食』！」',
+          soulLine: '「むにゅにゅ〜っ！ 吸い込んで……せーのっ、パチンッ！！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「きれいに捕まえられたね、えらいよメルト♪」',
+          soulLine: '「むにゅ〜！（もっとくっつきたい！） なでなでして〜！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「きゃっ、スライムが飛び散っちゃった……！」',
+          soulLine: '「うにゅぅ……5秒で元のかたちに集まり直すよぉ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「メルトも容器に戻ったね。もう一回いこう！」',
+          soulLine: '「ぷるんと復活！ 今度はもっとぴったりくっつくよ！」',
+        },
+      ],
+    },
+  },
+
+  card_maker: {
+    id: 'card_maker',
+    name: 'CARD MAKER',
+    jpName: 'カードメーカー',
+    codename: 'DREAMER-24',
+    role: '自由な能力制作・カード発動',
+    summary: '白紙のカードとペンで自分だけの能力をデザインして戦うクリエイターと、元カードゲーム開発者のクローン魂「ルール」のペア。カード制作エディターでオリジナルカードを設計・保存・共有し、新カードパックで連続コンボを叩き込む。',
+    personality: '「こんな最強カード思いついた！」と目を輝かせる自由奔放な発明家。バランス崩壊カードを量産してはルールに即座にナーフ修正されている。',
+    affinityNote: 'インディゴ・クリーム・ゴールドインクのクリエイター装束。制作したカードは試合後も保存＆カードコードで共有でき、DUELISTのデッキにもスペルカードとして登録可能！',
+    color: '#6366f1',
+    colorHex: 0x6366f1,
+    accentHex: 0xf59e0b,
+    weapons: ['blankcards'],
+    passive: {
+      name: 'カード制作 — CARD CRAFT',
+      shortTag: '制作Pt＆カード保存',
+      desc: '敵への攻撃命中で制作ポイント（0〜100）を獲得。制作ポイントを消費してバランス自動査定済みのオリジナルカードを制作・保存・共有できる！',
+    },
+    normalDesc: '【白紙カード投げ】鋭い白紙のカードを中距離へ飛ばす（間隔0.48秒・13ダメ・制作Pt+12）。',
+    chargeDesc: '【試作品 — PROTOTYPE】制作途中のカードから不安定な空想エネルギー（25ダメ＋ランダム属性効果）を放つ。',
+    releaseDesc: '【カード開発室 — CARD STUDIO】周囲7mをカード開発室へ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。追加効果を最大2種類まで組み合わせ可能＆制作ポイント獲得効率2倍！',
+    appearance: {
+      coatColor: 0x312e81,
+      accentColor: 0x6366f1,
+      secondaryColor: 0xf59e0b,
+      hairColor: 0x1e1b4b,
+      scaleX: 0.96,
+      scaleY: 0.98,
+      scaleZ: 0.96,
+      outfitStyle: 'designer_apron',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「ねえルール！ コスト1で攻撃力999のオリジナルカード描いたんだけど！」',
+          soulLine: '「そのカード、強すぎるから修正しようか。まずはコストとダメージを常識の範囲に収めろ！」',
+        },
+        {
+          dreamerLine: '「炎属性の追尾弾に引き寄せと回復を付けたら最強じゃない！？」',
+          soulLine: '「カード開発室なら複数効果も許してやる。……ちゃんとテストプレイしてからな！」',
+        },
+        {
+          dreamerLine: '「白紙のカードとペンさえあれば、どんな戦術だって描けるんだ！」',
+          soulLine: '「創造力は満点だ。バランス調整は俺が引き受けてやるよ。」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「新しいデッキコンセプト、実戦テスト開始だよ！」',
+          soulLine: '「そのカード、強すぎるから修正しようか。……まずは制作ポイントを集めろ！」',
+        },
+        {
+          dreamerLine: '「まずは白紙カードで相手を観察して、特効カードを作っちゃおう！」',
+          soulLine: '「よし、環境メタに合わせた構築を見せてみろ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「オリジナルカード完成！ これぞ僕だけの最強デザイン！」',
+          soulLine: '「そのカード、強すぎるから修正しようか。……まあ、コスト相応に調整しておいたぞ！」',
+        },
+        {
+          dreamerLine: '「自作カード発動！ テキスト通りの効果、食らってみな！」',
+          soulLine: '「効果処理確認よし！ 綺麗にコンボが通ったな！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「ここからは特別仕様——『カード開発室』オープン！！」',
+          soulLine: '「複数能力の特殊カード解禁だ！ ……大会では禁止カードになるぞこれ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「ぜんぶ詰め込んだよ——『新カードパック』、開封スタート！！」',
+          soulLine: '「最大5枚連続コンボだと！？ 威力は調整しておいたが……派手でヨシ！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「やったー！ 新作カード、採用決定だねルール！」',
+          soulLine: '「強すぎたな……試合後に下方修正パッチを当てておくぞ。」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うわーん、テストプレイでボツになっちゃった……！」',
+          soulLine: '「弱点が見つかって良かったじゃないか。5秒で上方修正して復帰するぞ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「ver.2.0のカード案できたよ！ さあリベンジ！」',
+          soulLine: '「調整完了だ。今度こそ完璧なバランスで押し切れ！」',
+        },
+      ],
+    },
+  },
+
+  duelist: {
+    id: 'duelist',
+    name: 'DUELIST',
+    jpName: 'デュエリスト',
+    codename: 'DREAMER-25',
+    role: 'モンスター召喚・デッキ構築・マナ管理',
+    summary: '自分だけの16枚デッキ（最大2枚制限）と最大10のマナを操り、8種のモンスター・CARD MAKERのスペルカード・伝説の切り札を召喚するカードバトラーと、不屈のクローン魂「ドロー」のペア。DUEL FIELDで融合＆進化召喚を繰り出す。',
+    personality: 'どんなピンチでも逆転のトップドローを信じ続ける熱いデュエリスト。モンスターたちを仲間として大切に扱う。',
+    affinityNote: 'ロイヤルゴールド・ディープネイビー・クリムゾンのデュエリストコート。試合前のデッキ構築でCARD MAKERの自作カードをスペルカードとして組み込める！',
+    color: '#eab308',
+    colorHex: 0xeab308,
+    accentHex: 0xdc2626,
+    weapons: ['deckcase'],
+    passive: {
+      name: 'デッキ＆マナ — DECK & MANA',
+      shortTag: 'マナ管理＆5枚手札',
+      desc: '最大マナ10（時間経過回復）・最大手札5枚・16枚デッキ。通常時最大4体（DUEL FIELD中6体）までモンスターを召喚でき、スペルカードも発動可能！',
+    },
+    normalDesc: '【カードエネルギー弾】カードから小さな空想エネルギー弾を発射（間隔0.48秒・13ダメ）。',
+    chargeDesc: '【生贄 — SACRIFICE】自分の召喚モンスター1体を消費して超強力な貫通空想弾（36ダメ＋マナ+2）を放つ！召喚物がいない時は通常のチャージ弾を発射。',
+    releaseDesc: '【DUEL FIELD】周囲7.5mをカードゲームフィールドへ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。マナ回復速度上昇・召喚上限6体・融合召喚＆進化召喚が解禁！',
+    appearance: {
+      coatColor: 0x1e1b4b,
+      accentColor: 0xeab308,
+      secondaryColor: 0xdc2626,
+      hairColor: 0x0f172a,
+      scaleX: 0.98,
+      scaleY: 1.02,
+      scaleZ: 0.98,
+      outfitStyle: 'duelist_coat',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「16枚のデッキ構築は完璧だ。マナの巡りも最高、行こうドロー！」',
+          soulLine: '「おう！ どんな逆境でも、俺たちのデッキは必ず応えてくれるぜ！」',
+        },
+        {
+          dreamerLine: '「スライムで盤面を繋いで、マナが溜まったらドラゴン召喚だ！」',
+          soulLine: '「ヒーラーやゴーレムも忘れんなよ！ 状況に応じた手札選びが勝負の鍵だ！」',
+        },
+        {
+          dreamerLine: '「切り札を引いた時の高揚感……これがカードバトルの醍醐味だよな！」',
+          soulLine: '「まだ負けてない！ 次のドローがある！ いつだって全力で行くぜ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「デュエル開始！ 手札よし、マナチャージ開始！」',
+          soulLine: '「さあ、最高の初手を決めてやろうぜ！」',
+        },
+        {
+          dreamerLine: '「俺のターンだ！ モンスターたち、力を貸してくれ！」',
+          soulLine: '「まだ負けてない！ 次のドローがある！ ガンガン展開しようぜ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「俺のターン——ドロー！！ この1枚に賭ける！」',
+          soulLine: '「いい引きだ！ マナも乗ってきたぜ！」',
+        },
+        {
+          dreamerLine: '「マナ消費——モンスター召喚！ 戦場へ出ろ！」',
+          soulLine: '「ナイス盤面展開だ！ そのまま押し切れ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「フィールド魔法発動——『DUEL FIELD』展開！！」',
+          soulLine: '「マナ回復爆上がりだ！ 融合・進化召喚で一気に決めようぜ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「これが俺のデッキの頂点——『切り札召喚』、降臨せよ！！」',
+          soulLine: '「伝説級モンスター降臨だ！！ 逆転の切り札、見せてやれ！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「チェックメイト！ 俺たちのデッキの勝利だ！」',
+          soulLine: '「完璧なプレイングだったぜ！ 次のマッチも勝とう！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「くっ……ライフが尽きたか……！」',
+          soulLine: '「まだ負けてない！ 次のドローがある！ 5秒後に逆転だ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「デッキをシャッフルし直した！ ここから逆転劇の始まりだ！」',
+          soulLine: '「まだ負けてない！ 次のドローがある！ 行くぞ！」',
         },
       ],
     },

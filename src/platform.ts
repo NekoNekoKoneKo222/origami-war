@@ -1,5 +1,6 @@
-import { CharacterId, GameSettings, SaveData, WeaponId } from './types';
+import { CharacterId, CraftedCardDef, GameSettings, SaveData, SavedDuelistDeck, WeaponId } from './types';
 import { CHARACTER_LIST, WEAPON_TO_CHARACTER } from './data/characters';
+import { createDefaultDuelistDeck, sanitizeDuelistDeck, validateAndNormalizeCard } from './data/cardAndDeckSystem';
 
 const STORAGE_KEY = 'phantom_vessel_save_v2';
 const VALID_CHARACTERS: Set<CharacterId> = new Set(CHARACTER_LIST);
@@ -27,6 +28,9 @@ export const DEFAULT_SAVE: SaveData = {
     totalKOs: 0,
     bestKOs: 0,
   },
+  savedCards: [],
+  duelistDecks: [createDefaultDuelistDeck()],
+  activeDuelistDeckId: 'deck_default_balanced',
 };
 
 const memFallback = new Map<string, string>();
@@ -65,6 +69,27 @@ function sanitizeSave(raw: unknown): SaveData {
     pcAutoAim: Boolean(rawSettings.pcAutoAim),
   };
   const rawRec = (obj.records && typeof obj.records === 'object' ? obj.records : {}) as Partial<SaveData['records']>;
+
+  const savedCards: CraftedCardDef[] = Array.isArray(obj.savedCards)
+    ? obj.savedCards
+        .filter((c) => c && typeof c === 'object')
+        .slice(0, 20)
+        .map((c) => validateAndNormalizeCard(c))
+    : [];
+
+  const duelistDecks: SavedDuelistDeck[] =
+    Array.isArray(obj.duelistDecks) && obj.duelistDecks.length > 0
+      ? obj.duelistDecks
+          .filter((d) => d && typeof d === 'object')
+          .slice(0, 5)
+          .map((d) => sanitizeDuelistDeck(d))
+      : [createDefaultDuelistDeck()];
+
+  const activeDuelistDeckId =
+    typeof obj.activeDuelistDeckId === 'string' && duelistDecks.some((d) => d.id === obj.activeDuelistDeckId)
+      ? obj.activeDuelistDeckId
+      : duelistDecks[0].id;
+
   return {
     schemaVersion: 2,
     selectedCharacter,
@@ -76,6 +101,9 @@ function sanitizeSave(raw: unknown): SaveData {
       totalKOs: Number.isFinite(rawRec.totalKOs) ? Number(rawRec.totalKOs) : 0,
       bestKOs: Number.isFinite(rawRec.bestKOs) ? Number(rawRec.bestKOs) : 0,
     },
+    savedCards,
+    duelistDecks,
+    activeDuelistDeckId,
   };
 }
 

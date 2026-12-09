@@ -101,7 +101,7 @@ export class CpuController {
     }
 
     // Find best target (nearest alive enemy fighter, or a nearby enemy UNKNOWN separated soul)
-    let target: { x: number; z: number } | null = null;
+    let target: { x: number; z: number; vx?: number; vz?: number; constTitanTimer?: number } | null = null;
     let bestScore = Infinity;
     for (const other of sim.fighters) {
       if (!other.alive || other.id === f.id || other.team === f.team) continue;
@@ -689,6 +689,127 @@ export class CpuController {
         if (f.chemFormula.length < needCount && sim.canUseSkill1(f) && Math.random() < cfg.skillRate * 0.72) {
           out.skill1Pressed = true;
           return out;
+        }
+      } else if (f.characterId === 'mousetrap') {
+        // MOUSETRAP AI: predict enemy path, rotate all 4 trap types (+fake_heal in Release), deploy decoy when pressured
+        if (target) {
+          const predX = target.x + (target.vx ?? 0) * 0.45 - f.x;
+          const predZ = target.z + (target.vz ?? 0) * 0.45 - f.z;
+          const plen = Math.hypot(predX, predZ) || 1;
+          out.aimX = predX / plen;
+          out.aimZ = predZ / plen;
+        }
+        if (f.imaginationReleased && f.mousetrapGimmickCd <= 0 && Math.random() < 0.25) {
+          const gimmicks: Array<'pitfall' | 'spring' | 'fake_heal'> = ['pitfall', 'spring', 'fake_heal'];
+          out.mousetrapGimmickChoice = gimmicks[Math.floor(Math.random() * gimmicks.length)];
+        }
+        if (sim.canUseSkill1(f) && dist <= 9.0 && Math.random() < cfg.skillRate * 0.76) {
+          const trapTypes: Array<'snare' | 'spring' | 'bomb_box' | 'pitfall' | 'fake_heal'> = f.imaginationReleased
+            ? ['snare', 'bomb_box', 'spring', 'pitfall', 'fake_heal']
+            : ['snare', 'bomb_box', 'spring', 'pitfall'];
+          const ownTrapCount = sim.zones.filter((z) => z.ownerId === f.id && z.kind.startsWith('mousetrap_')).length;
+          out.mousetrapTrapChoice = trapTypes[ownTrapCount % trapTypes.length];
+          out.skill1Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill2(f) && (dist <= 6.8 || lowHp) && Math.random() < cfg.skillRate * 0.70) {
+          out.skill2Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'switch') {
+        // SWITCH AI: build compact smart circuit (sensor/timer + bomb/emp/laser), wire & pulse with S2
+        const ownDevs = sim.zones.filter((z) => z.ownerId === f.id && z.kind === 'switch_device');
+        const hasTrigger = ownDevs.some(
+          (z) => z.switchDeviceKind === 'sensor' || z.switchDeviceKind === 'timer' || z.switchDeviceKind === 'button'
+        );
+        const actuators = ownDevs.filter(
+          (z) => z.switchDeviceKind !== 'sensor' && z.switchDeviceKind !== 'timer' && z.switchDeviceKind !== 'button'
+        );
+        if (f.imaginationReleased && Math.random() < 0.08) {
+          const gates: Array<'OR' | 'AND' | 'NOT' | 'DELAY'> = ['OR', 'AND', 'NOT', 'DELAY'];
+          out.switchLogicGateChoice = gates[Math.floor(Math.random() * gates.length)];
+        }
+        if (actuators.length >= 2 && sim.canUseSkill2(f) && dist <= 12.0 && Math.random() < cfg.skillRate * 0.78) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill1(f) && dist <= 9.5 && Math.random() < cfg.skillRate * 0.76) {
+          if (!hasTrigger && actuators.length >= 1) {
+            out.switchDeviceChoice = Math.random() < 0.6 ? 'sensor' : 'timer';
+          } else {
+            const devs: Array<'bomb' | 'emp' | 'laser' | 'spring'> = ['bomb', 'emp', 'laser', 'spring'];
+            out.switchDeviceChoice = devs[actuators.length % devs.length];
+          }
+          out.skill1Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'slime') {
+        // SLIME AI: place sticky trap first (S2), then pull enemies into traps with Sticky Catch (S1)!
+        const ownTraps = sim.zones.filter((z) => z.ownerId === f.id && z.kind === 'slime_trap');
+        const grabRange = f.slimeInPool ? 15.0 : 11.8;
+        if (ownTraps.length < 2 && sim.canUseSkill2(f) && dist <= 8.0 && Math.random() < cfg.skillRate * 0.74) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill1(f) && dist > 3.2 && dist <= grabRange && Math.random() < cfg.skillRate * 0.78) {
+          out.skill1Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill2(f) && dist <= 7.5 && Math.random() < cfg.skillRate * 0.65) {
+          out.skill2Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'card_maker') {
+        // CARD MAKER AI: craft situation-aware cards (heal when low HP, homing when far, aoe+kb when close) and cast!
+        if (f.cardDeck.length < 3 && sim.canUseSkill1(f) && Math.random() < cfg.skillRate * 0.75) {
+          const desiredMethod = dist > 8.5 ? 'homing' : dist < 4.8 ? 'aoe' : 'line';
+          const desiredEffect = lowHp ? 'heal' : dist < 5.0 ? 'knockback' : 'slow';
+          const elems: Array<'fire' | 'water' | 'electric' | 'ice' | 'none'> = ['fire', 'electric', 'ice', 'water'];
+          out.cardDraftPatch = {
+            method: desiredMethod,
+            element: elems[f.cardDeck.length % elems.length],
+            effect: desiredEffect,
+            secondaryEffect: f.imaginationReleased ? (lowHp ? 'knockback' : 'heal') : null,
+            trigger: 'instant',
+          };
+          out.skill1Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill2(f) && dist <= 11.5 && Math.random() < cfg.skillRate * 0.76) {
+          out.skill2Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'duelist') {
+        // DUELIST AI: manage 5-card hand & mana, fuse/evolve in DUEL FIELD, summon context-appropriate monsters!
+        if ((f.imaginationReleased || f.duelistInField) && sim.findAvailableDuelistFusion(f)) {
+          out.duelistFusePressed = true;
+          return out;
+        }
+        if (f.duelistHand.length < 4 && sim.canUseSkill1(f) && Math.random() < cfg.skillRate * 0.72) {
+          out.skill1Pressed = true;
+          return out;
+        }
+        if (f.duelistMana >= 2 && f.duelistHand.length > 0 && sim.canUseSkill2(f) && Math.random() < cfg.skillRate * 0.78) {
+          // Pick best affordable card in hand
+          let bestIdx = -1;
+          let bestScore = -1;
+          for (let hi = 0; hi < f.duelistHand.length; hi++) {
+            const entry = f.duelistHand[hi];
+            const cost = entry.kind === 'spell' ? entry.card.cost : entry.monster === 'dragon' ? 7 : entry.monster === 'mech_knight' ? 5 : entry.monster === 'golem' || entry.monster === 'assassin' ? 4 : entry.monster === 'slime' ? 2 : 3;
+            if (f.duelistMana < cost) continue;
+            let sc = cost;
+            if (lowHp && entry.kind === 'monster' && entry.monster === 'healer') sc += 6;
+            if (target && (target.constTitanTimer ?? 0) > 0 && entry.kind === 'monster' && entry.monster === 'mech_knight') sc += 6;
+            if (sc > bestScore) {
+              bestScore = sc;
+              bestIdx = hi;
+            }
+          }
+          if (bestIdx >= 0) {
+            out.duelistSelectHandIdx = bestIdx;
+            out.skill2Pressed = true;
+            return out;
+          }
         }
       } else if (f.imagination >= 30 && Math.random() < cfg.skillRate * 0.45) {
         if (f.skill1Cooldown <= 0 && dist < pref + 3.5) {

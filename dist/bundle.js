@@ -71,6 +71,48 @@ class PhantomVesselApp {
             onSelectAquariumCreature: (creature) => this.input.triggerAquariumCreature(creature),
             onSelectConstBuild: (choice) => this.input.triggerConstBuildChoice(choice),
             onSelectChemReagent: (reagent) => this.input.triggerChemMixChoice(reagent),
+            onSelectMousetrapTrap: (trap) => this.input.triggerMousetrapTrap(trap),
+            onSelectMousetrapGimmick: (gimmick) => this.input.triggerMousetrapGimmick(gimmick),
+            onSelectSwitchDevice: (device) => this.input.triggerSwitchDevice(device),
+            onSelectSwitchLogicGate: (gate) => this.input.triggerSwitchLogicGate(gate),
+            onWireSwitchDevices: (fromId, toId) => this.input.triggerSwitchWirePair(fromId, toId),
+            onCycleCardField: (field) => this.input.triggerCardCycleField(field),
+            onPatchCardDraft: (patch) => this.input.triggerCardDraftPatch(patch),
+            onCraftCardNow: () => {
+                this.audio.playClick();
+                this.input.triggerCardCraftNow();
+            },
+            onSaveCraftedCard: (card) => {
+                this.audio.playPickup();
+                if (!this.save.savedCards.some((c) => c.id === card.id)) {
+                    if (this.save.savedCards.length >= 20)
+                        this.save.savedCards.pop();
+                    this.save.savedCards.unshift(card);
+                    this.syncSimLoadoutConfig();
+                    this.ui.syncSave(this.save);
+                    void (0, platform_1.persistSaveData)(this.save);
+                }
+            },
+            onLoadSavedCard: (card) => {
+                this.audio.playClick();
+                this.input.triggerCardLoadSaved(card);
+            },
+            onSelectCardSlot: (idx) => this.input.triggerCardSelectIdx(idx),
+            onSelectDuelistHand: (idx) => this.input.triggerDuelistHandSelect(idx),
+            onDuelistFuse: () => {
+                this.audio.playPickup();
+                this.input.triggerDuelistFuse();
+            },
+            onDuelistEvolve: () => {
+                this.audio.playPickup();
+                this.input.triggerDuelistEvolve();
+            },
+            onSaveDataUpdated: (updated) => {
+                this.audio.playClick();
+                this.save = updated;
+                this.syncSimLoadoutConfig();
+                void (0, platform_1.persistSaveData)(this.save);
+            },
             onSpawnSandboxCpu: (behavior, charChoice) => {
                 this.audio.playClick();
                 this.sim.spawnSandboxCpu(behavior, charChoice);
@@ -97,17 +139,28 @@ class PhantomVesselApp {
                 this.updateHandleState();
             },
         });
+        // Prevent iPad/mobile long-press context menu and accidental double-tap zoom inside game view
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+        uiRoot.addEventListener('contextmenu', (e) => {
+            const tag = e.target?.tagName;
+            if (tag !== 'INPUT' && tag !== 'TEXTAREA')
+                e.preventDefault();
+        });
         this.weaponPreview = new renderer3d_1.WeaponPreview3D(this.ui.previewCanvas);
         this.online = new online_1.PVOnline(this);
         this.wireSimEvents();
         this.exposeWindowGame();
+        // Start live demo background on City Crossing immediately
+        this.syncSimLoadoutConfig();
         this.sim.reset('soul_battle', this.save.selectedCharacter);
+        // Load 3D GLB assets and persisted save asynchronously without blocking boot
         void this.renderer3d.loadAssets().then(() => {
             this.renderer3d.resetVisuals();
             this.weaponPreview.setCharacterGroup(this.renderer3d.createCharacterPreviewGroup(this.save.selectedCharacter));
         });
         void (0, platform_1.loadSaveData)().then((loaded) => {
             this.save = loaded;
+            this.syncSimLoadoutConfig();
             this.applySettings(this.save.settings, false);
             this.ui.syncSave(this.save);
             this.weaponPreview.setCharacterGroup(this.renderer3d.createCharacterPreviewGroup(this.save.selectedCharacter));
@@ -115,6 +168,12 @@ class PhantomVesselApp {
         });
         this.lastFrameMs = performance.now();
         requestAnimationFrame((t) => this.loop(t));
+    }
+    syncSimLoadoutConfig() {
+        const activeDeck = this.save.duelistDecks.find((d) => d.id === this.save.activeDuelistDeckId) ?? this.save.duelistDecks[0];
+        if (activeDeck) {
+            this.sim.setPlayerLoadoutConfig(activeDeck, this.save.savedCards);
+        }
     }
     wireSimEvents() {
         this.sim.on('hit', (ev) => {
@@ -333,6 +392,7 @@ class PhantomVesselApp {
         this.screen = 'playing';
         this.cpu.difficulty = this.save.settings.difficulty;
         this.cpu.reset();
+        this.syncSimLoadoutConfig();
         this.sim.reset(mode, this.save.selectedCharacter);
         this.renderer3d.resetVisuals();
         this.input.clearState();
@@ -406,10 +466,13 @@ class PhantomVesselApp {
     }
     loop(_rafTime) {
         requestAnimationFrame((t) => this.loop(t));
+        // Decoupled fixed 60Hz simulation & 30/60FPS rendering via performance.now()
         const now = performance.now();
         const rawDt = Math.max(0, (now - this.lastFrameMs) / 1000);
         this.lastFrameMs = now;
+        // Clamp large elapsed times (e.g. background tab return) so objects never teleport
         const dt = Math.min(rawDt, 0.1);
+        // 1. ALWAYS run fixed 60Hz simulation accumulator regardless of 30FPS/60FPS render cap!
         if (this.online.active) {
             this.online.step();
             this.accumulator = 0;
@@ -427,6 +490,7 @@ class PhantomVesselApp {
                 this.accumulator = 0;
             }
         }
+        // 2. Render throttling for 30FPS lightweight mode / LOW preset (simulation already ran above!)
         const cap30 = !this.online.active && (this.save.settings.fps30Mode || this.save.settings.qualityPreset === 'low') || this.online.active && !this.online.lite && this.save.settings.fps30Mode;
         this.renderAccum += dt;
         if (cap30 && this.renderAccum < 1 / 30 - 0.001) {
@@ -742,9 +806,10 @@ new PhantomVesselApp();
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PVOnline = void 0;
+// Online presentation only; the authoritative battle runs on the Node server.
 const PV_ARRAYS = ['fighters', 'projectiles', 'walls', 'summons', 'itemBoxes', 'jumpPads', 'tracks', 'zones', 'killFeed'];
-const PV_EDGES = ['dashPressed', 'skill1Pressed', 'skill2Pressed', 'ultPressed', 'releaseTogglePressed', 'parryPressed'];
-const PV_OPTIONS = ['chemMixChoice', 'clickMenuChoice', 'clickTaskChoice', 'clickDesktopApp', 'aquariumCreatureChoice', 'constBuildChoice', 'switchSlot', 'clickClipboardSelect'];
+const PV_EDGES = ['dashPressed', 'skill1Pressed', 'skill2Pressed', 'ultPressed', 'releaseTogglePressed', 'parryPressed', 'cardCraftNow', 'duelistFusePressed', 'duelistEvolvePressed'];
+const PV_OPTIONS = ['chemMixChoice', 'clickMenuChoice', 'clickTaskChoice', 'clickDesktopApp', 'aquariumCreatureChoice', 'constBuildChoice', 'switchSlot', 'clickClipboardSelect', 'mousetrapTrapChoice', 'mousetrapGimmickChoice', 'switchDeviceChoice', 'switchLogicGateChoice', 'switchWirePair', 'cardCycleField', 'cardDraftPatch', 'cardLoadSaved', 'cardSelectIdx', 'duelistSelectHandIdx'];
 class PVOnline {
     app;
     active = false;
@@ -848,7 +913,7 @@ class PVOnline {
     }
     $(id) { return this.panel.querySelector('#' + id); }
     status(s) { this.$('pv-status').textContent = s; }
-    join(extra) { this.pending = { type: 'join', mode: this.app.save.mode === 'sandbox' ? 'duel' : this.app.save.mode, char: this.app.save.selectedCharacter, ...extra }; this.wants = true; if (!this.send(this.pending)) {
+    join(extra) { this.pending = { type: 'join', mode: this.app.save.mode === 'sandbox' ? 'duel' : this.app.save.mode, char: this.app.save.selectedCharacter, deck: this.app.save.duelistDecks.find((d) => d.id === this.app.save.activeDuelistDeckId), savedCards: this.app.save.savedCards.slice(0, 20), ...extra }; this.wants = true; if (!this.send(this.pending)) {
         this.status('接続中…');
         this.connect();
     }
@@ -1021,6 +1086,7 @@ class PVOnline {
         for (const k of this.positions.keys())
             if (!seen.has(k))
                 this.positions.delete(k);
+        // Reconcile only on a new snapshot, not against the same stale position every render.
         this.history = this.history.filter(h => h.seq > (m.ack || 0) && now - h.t < 350);
         this.lastServerAck = m.ack || 0;
         const horizon = Math.min(0.15, Math.max(0, (this.rtt || 0) / 2000));
@@ -1055,7 +1121,7 @@ class PVOnline {
         if (i[k])
             this.queued[k] = true; for (const k of PV_OPTIONS)
         if (i[k] != null && i[k] !== -1)
-            this.queued[k] = i[k]; const now = performance.now(), urgent = Object.keys(this.queued).length > 0 || !this.lastInput || i.attackHeld !== this.lastInput.attackHeld; const changed = !this.lastInput || ['moveX', 'moveZ', 'aimX', 'aimZ', 'curveSpin', 'aimTargetDist'].some(k => Math.abs((i[k] || 0) - (this.lastInput[k] || 0)) > .025); if (urgent || now - this.lastSent >= 150 || (changed && now - this.lastSent >= 33)) {
+            this.queued[k] = k === 'cardDraftPatch' ? { ...this.queued[k], ...i[k] } : i[k]; const now = performance.now(), urgent = Object.keys(this.queued).length > 0 || !this.lastInput || i.attackHeld !== this.lastInput.attackHeld; const changed = !this.lastInput || ['moveX', 'moveZ', 'aimX', 'aimZ', 'curveSpin', 'aimTargetDist'].some(k => Math.abs((i[k] || 0) - (this.lastInput[k] || 0)) > .025); if (urgent || now - this.lastSent >= 150 || (changed && now - this.lastSent >= 33)) {
         const seq = this.inputSeq + 1;
         if (this.send({ type: 'input', seq, input: { ...i, ...this.queued } })) {
             this.inputSeq = seq;
@@ -1160,14 +1226,16 @@ const eventemitter3_1 = __importDefault(require("eventemitter3"));
 const weapons_1 = require("src/data/weapons.ts");
 const characters_1 = require("src/data/characters.ts");
 const mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
+const cardAndDeckSystem_1 = require("src/data/cardAndDeckSystem.ts");
 exports.FIXED_DT = 1 / 60;
-exports.MATCH_DURATION = 300;
-exports.RESPAWN_TIME = 5.0;
+exports.MATCH_DURATION = 300; // 5 minutes
+exports.RESPAWN_TIME = 5.0; // 5-second lightweight respawn
 const BASE_MOVE_SPEED = 9.2;
 const DASH_SPEED = 24.5;
 const DASH_DURATION = 0.19;
 const DASH_COOLDOWN = 1.6;
 const GRAVITY = 28.0;
+// Imagination Release (空想解放) constants
 exports.RELEASE_MIN_IMAG = 30;
 exports.RELEASE_ACTIVATION_COST = 15;
 exports.RELEASE_DRAIN_PER_SEC = 5;
@@ -1179,17 +1247,20 @@ function getWeaponUltCooldown(wid) {
     const custom = weapons_1.WEAPONS[wid].combat.ultCooldown;
     if (custom !== undefined)
         return Math.max(exports.MIN_ULT_COOLDOWN, custom);
+    // Stronger domain/summon/possession ults = 35s, high-impact line/storm ults = 32s, combo ult = 30s
     if (wid === 'eraser')
         return 30.0;
     if (wid === 'umbrella' || wid === 'railway')
         return 32.0;
     return 35.0;
 }
+// NULL Imagination Fatigue multipliers (1st: 100%, 2nd: 85%, 3rd: 65%, 4th: 40%, 5th+: 20%)
 exports.NULL_FATIGUE_MULT = [1.0, 0.85, 0.65, 0.4, 0.2];
 function getNullFatigueMultiplier(uses) {
     const idx = Math.min(4, Math.max(0, Math.floor(uses)));
     return exports.NULL_FATIGUE_MULT[idx];
 }
+// NORMAL PROGRAMMER CHAOS & QUALITY balance helpers
 function getProgBalanceMode(chaos) {
     if (chaos >= 80)
         return 'CHAOS';
@@ -1207,6 +1278,7 @@ function getProgImagCost(f, baseCost) {
         return Math.max(1, Math.round(baseCost * 0.8));
     return baseCost;
 }
+// EDITOR PITCH UP playback speed tiers (1.0 -> 1.15 -> 1.3 -> 1.5 -> max 2.0x)
 exports.EDITOR_PITCH_SPEEDS = [1.0, 1.15, 1.3, 1.5, 2.0];
 function getEditorPitchMultiplier(step) {
     return exports.EDITOR_PITCH_SPEEDS[Math.min(4, Math.max(0, Math.floor(step)))];
@@ -1234,14 +1306,17 @@ exports.MAX_STANDARD_ATTACK_SPEED_MULT = 1.5;
 exports.MAX_EDITOR_ATTACK_SPEED_MULT = 2.0;
 exports.MAX_MOVE_SPEED_BUFF_MULT = 1.45;
 exports.MIN_SLOW_SPEED_MULT = 0.5;
+// Common Normal-Attack Imagination Fatigue (1st:100%, 2nd:100%, 3rd:90%, 4th:80%, 5th+:70%)
 exports.COMMON_FATIGUE_MULT = [1.0, 1.0, 0.9, 0.8, 0.7];
 exports.COMMON_FATIGUE_RECOVERY_DELAY = 2.0;
 exports.COMMON_FATIGUE_RECOVERY_RATE = 1.25;
+// Ranged normal attack adjustments (rebalanced so ranged and melee are both strong)
 exports.RANGED_NORMAL_DMG_MULT = 1.0;
 exports.RANGED_NORMAL_SPEED_MULT = 1.0;
 exports.RANGED_NORMAL_RANGE_MULT = 1.0;
 exports.RANGED_ATTACK_SLOW_MULT = 0.85;
 exports.RANGED_POST_ATTACK_SLOW_SEC = 0.15;
+// Melee archetype buffs & Imagination Deflect (空想弾き)
 exports.MELEE_HP_MULT = 1.15;
 exports.MELEE_SPEED_MULT = 1.1;
 exports.MELEE_DASH_MULT = 1.2;
@@ -1310,7 +1385,8 @@ function isMeleeArchetype(charId) {
         charId === 'animation' ||
         charId === 'construction' ||
         charId === 'chronos' ||
-        charId === 'crusher');
+        charId === 'crusher' ||
+        charId === 'slime');
 }
 function isRangedNormalAttack(f) {
     if (f.characterId === 'null')
@@ -1324,7 +1400,11 @@ function isRangedNormalAttack(f) {
         f.characterId === 'musician' ||
         f.characterId === 'bowler' ||
         f.characterId === 'aquarium' ||
-        f.characterId === 'chemist');
+        f.characterId === 'chemist' ||
+        f.characterId === 'mousetrap' ||
+        f.characterId === 'switch' ||
+        f.characterId === 'card_maker' ||
+        f.characterId === 'duelist');
 }
 function getFighterCombatArchetype(f) {
     switch (f.characterId) {
@@ -1336,6 +1416,7 @@ function getFighterCombatArchetype(f) {
         case 'shigure':
         case 'animation':
         case 'chronos':
+        case 'slime':
             return 'normal_melee';
         case 'signal':
         case 'construction':
@@ -1350,6 +1431,10 @@ function getFighterCombatArchetype(f) {
         case 'bowler':
         case 'aquarium':
         case 'chemist':
+        case 'mousetrap':
+        case 'switch':
+        case 'card_maker':
+        case 'duelist':
             return 'mid_range';
         case 'rail':
         case 'mirror':
@@ -1369,25 +1454,41 @@ function getOptimalRangeMultiplier(travelDist) {
     return 0.88 + ((travelDist - 2.0) / 2.0) * 0.12;
 }
 function computeNormalAttackInterval(f, postComboBonus = 0) {
+    // CLICK Rework: crisp 0.32s LEFT CLICK normal attack interval (supports DOUBLE CLICK within 0.8s)
     if (f.characterId === 'click') {
         const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
         const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
         return Math.max(0.24, (0.32 + postComboBonus) / (optMult * domSlow));
     }
+    // AQUARIUM: 0.40s mid-range Aqua Shot interval
     if (f.characterId === 'aquarium') {
         const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
         const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
         return Math.max(0.28, (0.40 + postComboBonus) / (optMult * domSlow));
     }
+    // CHEMIST: 0.55s mid-range colored reagent flask interval
     if (f.characterId === 'chemist') {
         const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
         const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
         return Math.max(0.36, (0.55 + postComboBonus) / (optMult * domSlow));
     }
+    // MOUSETRAP / SWITCH / SLIME / CARD MAKER / DUELIST balanced mid/close-mid attack intervals
+    if (f.characterId === 'mousetrap' ||
+        f.characterId === 'switch' ||
+        f.characterId === 'slime' ||
+        f.characterId === 'card_maker' ||
+        f.characterId === 'duelist') {
+        const base = f.characterId === 'mousetrap' ? 0.50 : 0.48;
+        const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
+        const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+        return Math.max(0.34, (base + postComboBonus) / (optMult * domSlow));
+    }
+    // BOWLER strict minimum attack interval: 1.2s shared across ranged roll & melee swing (no rapid switch!)
     if (f.characterId === 'bowler') {
         const dominionSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
         return Math.max(1.2, (1.2 + postComboBonus) / dominionSlow);
     }
+    // CHRONOS 3-hand cycle: 時針 0.95s, 分針 0.65s, 秒針 0.45s (TIME DOMINION +25% atk spd, respects min floor)
     if (f.characterId === 'chronos') {
         const handBase = f.chronosHandStep === 0 ? 0.95 : f.chronosHandStep === 1 ? 0.65 : 0.45;
         const domBoost = f.chronosInTimeDominion ? 1.25 : 1.0;
@@ -1400,7 +1501,7 @@ function computeNormalAttackInterval(f, postComboBonus = 0) {
     const arch = getFighterCombatArchetype(f);
     const base = exports.BASE_ATTACK_INTERVAL[arch] + postComboBonus;
     const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
-    const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+    const domSlow = (f.chronosSlowedByDominion ? 0.85 : 1.0) * (f.slimeAtkSlowTimer > 0 ? 0.72 : 1.0);
     let totalSpdMult = optMult;
     let floor = exports.MIN_ATTACK_INTERVAL_FLOOR[arch];
     if (f.characterId === 'editor') {
@@ -1423,12 +1524,14 @@ function computeNormalAttackInterval(f, postComboBonus = 0) {
     }
     return Math.max(floor, base / (totalSpdMult * domSlow));
 }
+// Universal Parry Shield constants
 exports.UNIVERSAL_PARRY_WINDOW = 0.2;
 exports.UNIVERSAL_PARRY_COOLDOWN = 4.0;
 exports.UNIVERSAL_PARRY_RECOVERY = 0.5;
 exports.UNIVERSAL_PARRY_FAIL_COST = 15;
 exports.UNIVERSAL_PARRY_REWARD = 10;
 exports.UNIVERSAL_PARRY_STAGGER = 0.6;
+// Per-character Hit-Stop durations
 const HIT_STOP_DURATIONS = {
     light: 0.025,
     normal: 0.045,
@@ -1455,6 +1558,12 @@ class BattleSimulation extends eventemitter3_1.default {
         playerInvincible: false,
         autoRespawnCpu: true,
     };
+    playerDuelistDeck = (0, cardAndDeckSystem_1.createDefaultDuelistDeck)();
+    playerSavedCards = [];
+    setPlayerLoadoutConfig(deck, savedCards) {
+        this.playerDuelistDeck = (0, cardAndDeckSystem_1.sanitizeDuelistDeck)(deck);
+        this.playerSavedCards = savedCards.slice(0, 20).map((c) => (0, cardAndDeckSystem_1.validateAndNormalizeCard)(c));
+    }
     fighters = [];
     projectiles = [];
     walls = [];
@@ -1493,9 +1602,11 @@ class BattleSimulation extends eventemitter3_1.default {
         this.quoteCooldown = 0;
         const totalFighters = mode === 'duel' ? 2 : mode === 'sandbox' ? 4 : 8;
         const isTeamMode = mode === 'team_battle';
+        // Player fighter (index 0, team 0)
         const pSpawn = mapCityCrossing_1.CITY_CROSSING_SPAWNS[0];
         const pDef = characters_1.CHARACTERS[playerCharId];
         this.fighters.push(this.createFighter('player', pDef.name, playerCharId, true, pSpawn.x, pSpawn.z, 0, 'mobile_attack'));
+        // Pair resonance-compatible allies on Team 0 in TEAM BATTLE & SANDBOX
         const resonanceDefaultPartner = {
             programmer: 'editor',
             editor: 'programmer',
@@ -1507,6 +1618,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const partnerChar = isTeamMode || mode === 'sandbox' ? (resonanceDefaultPartner[playerCharId] ?? null) : null;
         const otherChars = characters_1.CHARACTER_LIST.filter((id) => id !== playerCharId && id !== partnerChar);
         if (mode === 'sandbox') {
+            // Spawn 1 of each sandbox CPU role by default (Passive Dummy, Stationary Attacker, Mobile Attacker)
             const defaultRoles = [
                 { behavior: 'passive', ox: 0, oz: -6.0, cid: otherChars[0] ?? 'shigure' },
                 { behavior: 'stationary_attack', ox: 6.5, oz: -7.5, cid: otherChars[1] ?? 'signal' },
@@ -1521,6 +1633,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 cpuFighter.sandboxHomeZ = sz;
                 this.fighters.push(cpuFighter);
             }
+            // Keep optional resonance ally partner on team 0 if applicable
             if (partnerChar) {
                 const cDef = characters_1.CHARACTERS[partnerChar];
                 const sx = this.clampArena(pSpawn.x + 2.8);
@@ -1549,6 +1662,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.fighters.push(cpuFighter);
             }
         }
+        // Opening player & clone soul banter (or CONSTRUCTION × CRUSHER rival banter if both are present)
         const player = this.getPlayer();
         if (player) {
             const rival = player.characterId === 'crusher'
@@ -1658,6 +1772,7 @@ class BattleSimulation extends eventemitter3_1.default {
         cpu.sandboxHomeX = pos.x;
         cpu.sandboxHomeZ = pos.z;
         cpu.invulnTimer = 0.35;
+        // Face toward player on spawn
         const p = this.getPlayer();
         if (p) {
             const dx = p.x - pos.x;
@@ -1947,6 +2062,40 @@ class BattleSimulation extends eventemitter3_1.default {
             chemLastColorIdx: 0,
             chemChainQueue: [],
             chemChainTimer: 0,
+            mousetrapSelectedTrap: 'snare',
+            mousetrapMindStacks: 0,
+            mousetrapMindDecayTimer: 0,
+            mousetrapChainActiveTimer: 0,
+            mousetrapChainQueue: [],
+            mousetrapChainTimer: 0,
+            mousetrapChainHits: {},
+            mousetrapInHouse: false,
+            mousetrapGimmickCd: 0,
+            switchSelectedDevice: 'bomb',
+            switchLogicGate: 'OR',
+            switchInLab: false,
+            switchNotPulseTimer: 0,
+            switchNextNodeNum: 1,
+            slimeStickyStacks: 0,
+            slimeStickyTimer: 0,
+            slimeAtkSlowTimer: 0,
+            slimeInPool: false,
+            slimePoolSlowed: false,
+            cardCraftPoints: 25,
+            cardDraftName: '',
+            cardDraftMethod: 'line',
+            cardDraftElement: 'fire',
+            cardDraftEffect: 'knockback',
+            cardDraftSecondaryEffect: null,
+            cardDraftTrigger: 'instant',
+            cardDeck: isPlayer ? this.playerSavedCards.slice(0, 3).map((c) => ({ ...c })) : [],
+            cardActiveIdx: 0,
+            cardPackQueue: [],
+            cardPackTimer: 0,
+            cardInStudio: false,
+            duelistMana: 5,
+            ...this.buildInitialDuelistState(isPlayer),
+            duelistInField: false,
             resonanceKind: null,
             resonanceBuffTimer: 0,
             resonanceProcCd: 0,
@@ -1993,6 +2142,10 @@ class BattleSimulation extends eventemitter3_1.default {
     getPlayer() {
         return this.fighters[0];
     }
+    /**
+     * Finds the nearest valid hostile target within action-appropriate range for Quick-Fire Auto-Aim.
+     * Excludes allies (same team), KO'd fighters, and invincible targets (invulnTimer > 0).
+     */
     findAutoAimTarget(shooter, action = 'normal') {
         if (!shooter || !shooter.alive)
             return null;
@@ -2021,6 +2174,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 };
             }
         }
+        // Also allow targeting hostile summons (unknown_soul gets normal priority; other summons slight penalty so fighters win ties)
         for (const s of this.summons) {
             if (s.hp <= 0 || s.ownerId === shooter.id)
                 continue;
@@ -2052,6 +2206,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 };
             }
         }
+        // Respect CATTIA's decoy disruption subtly when shooter is affected
         if (best && shooter.cattiaDecoyTimer > 0) {
             const wobble = Math.sin(this.elapsed * 17.3 + shooter.x) >= 0 ? 0.24 : -0.24;
             const cos = Math.cos(wobble);
@@ -2095,6 +2250,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 return 25.0;
             return 18.0;
         }
+        // ult
         if (wid === 'railway')
             return 28.0;
         return 20.0;
@@ -2119,6 +2275,7 @@ class BattleSimulation extends eventemitter3_1.default {
             return;
         this.cameraShake = Math.max(0, this.cameraShake - dt * 3.2);
         this.quoteCooldown = Math.max(0, this.quoteCooldown - dt);
+        // Match timer & world simulation always advance cleanly (hit-stop is strictly per-character!)
         this.elapsed += dt;
         if (this.mode !== 'sandbox') {
             this.timeRemaining = Math.max(0, this.timeRemaining - dt);
@@ -2128,6 +2285,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 return;
             }
         }
+        // Evaluate non-stacking DREAM LEAK debuff before updating fighters
         for (const f of this.fighters) {
             f.inDreamLeakZone = false;
         }
@@ -2145,10 +2303,12 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // Update fighters
         for (const f of this.fighters) {
             const inp = inputs.get(f.id) ?? this.emptyInput(f);
             this.updateFighter(f, inp, dt);
         }
+        // In SANDBOX with autoRespawnCpu OFF, remove defeated CPUs cleanly after a short KO fade
         if (this.mode === 'sandbox' && !this.sandboxSettings.autoRespawnCpu) {
             const removedIds = new Set();
             this.fighters = this.fighters.filter((f) => {
@@ -2167,7 +2327,9 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.zones = this.zones.filter((z) => !removedIds.has(z.ownerId));
             }
         }
+        // Fighter-fighter soft separation
         this.resolveFighterSeparation();
+        // Update projectiles, summons, walls, items, pads, tracks, zones
         this.updateProjectiles(dt);
         this.updateSummons(dt);
         this.updateWalls(dt);
@@ -2175,6 +2337,7 @@ class BattleSimulation extends eventemitter3_1.default {
         this.updateJumpPads(dt);
         this.updateTracks(dt);
         this.updateZones(dt);
+        // Trim old kill feed entries (> 6s)
         this.killFeed = this.killFeed.filter((k) => this.elapsed - k.time < 6.5);
     }
     emptyInput(f) {
@@ -2201,6 +2364,7 @@ class BattleSimulation extends eventemitter3_1.default {
             return;
         f.lastHitStopAttackId = attackId;
         const dur = HIT_STOP_DURATIONS[tier];
+        // Never naively add/stack durations; take max so multi-hits never cause permanent freezes
         f.hitStopTimer = Math.max(f.hitStopTimer, dur);
     }
     deactivateRelease(f, emitQuoteFlag = true) {
@@ -2215,9 +2379,15 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.characterId === 'bowler' ||
                 f.characterId === 'chronos' ||
                 f.characterId === 'crusher' ||
-                f.characterId === 'chemist'
+                f.characterId === 'chemist' ||
+                f.characterId === 'mousetrap' ||
+                f.characterId === 'switch' ||
+                f.characterId === 'slime' ||
+                f.characterId === 'card_maker' ||
+                f.characterId === 'duelist'
                 ? 25.0
                 : exports.RELEASE_COOLDOWN;
+        // Clean up character-specific release zones/walls
         if (f.characterId === 'unknown') {
             this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'dream_leak'));
         }
@@ -2245,6 +2415,7 @@ class BattleSimulation extends eventemitter3_1.default {
             f.musicInLiveStage = false;
         }
         else if (f.characterId === 'construction') {
+            // Creative Mode ends: remove oldest excess blocks beyond normal max (6)
             this.trimConstBlocks(f, 6);
         }
         else if (f.characterId === 'bowler') {
@@ -2256,6 +2427,7 @@ class BattleSimulation extends eventemitter3_1.default {
             f.chronosInTimeDominion = false;
         }
         else if (f.characterId === 'aquarium') {
+            // SKY AQUARIUM ends: 25s CT, clean up domain & Release summons, cap fish stacks back to 5
             f.releaseCooldown = 25.0;
             this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'aquarium_sky'));
             this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.isReleaseSummon));
@@ -2264,14 +2436,50 @@ class BattleSimulation extends eventemitter3_1.default {
             f.aquariumSkyTickTimer = 0;
         }
         else if (f.characterId === 'crusher') {
+            // 巨大解体工場 ends: 25s CT & remove factory domain
             f.releaseCooldown = 25.0;
             this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'crusher_factory'));
             f.crusherInFactory = false;
         }
         else if (f.characterId === 'chemist') {
+            // 空想研究室 ends: 25s CT & remove lab domain
             f.releaseCooldown = 25.0;
             this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chem_lab'));
             f.chemInLab = false;
+        }
+        else if (f.characterId === 'mousetrap') {
+            // いたずら屋敷 ends: 25s CT & remove house domain + prank gimmicks
+            f.releaseCooldown = 25.0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id &&
+                (z.kind === 'mousetrap_house' ||
+                    z.kind === 'mousetrap_pitfall' ||
+                    z.kind === 'mousetrap_spring' ||
+                    z.kind === 'mousetrap_fake_heal')));
+            f.mousetrapInHouse = false;
+        }
+        else if (f.characterId === 'switch') {
+            // からくり実験室 ends: 25s CT & remove lab domain
+            f.releaseCooldown = 25.0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'switch_lab'));
+            f.switchInLab = false;
+        }
+        else if (f.characterId === 'slime') {
+            // スライムプール ends: 25s CT & remove pool domain
+            f.releaseCooldown = 25.0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'slime_pool'));
+            f.slimeInPool = false;
+        }
+        else if (f.characterId === 'card_maker') {
+            // カード開発室 ends: 25s CT & remove studio domain
+            f.releaseCooldown = 25.0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'card_studio'));
+            f.cardInStudio = false;
+        }
+        else if (f.characterId === 'duelist') {
+            // DUEL FIELD ends: 25s CT & remove duel field domain
+            f.releaseCooldown = 25.0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'duel_field'));
+            f.duelistInField = false;
         }
         const w = weapons_1.WEAPONS[f.weaponId];
         this.emit('release', {
@@ -2287,6 +2495,7 @@ class BattleSimulation extends eventemitter3_1.default {
         }
     }
     addUltGauge(f, amount) {
+        // UNKNOWN cannot recharge ult gauge while POSSESSED (BODY HIJACK) is active
         if (f.characterId === 'unknown' && f.unknownPossessedTimer > 0)
             return;
         f.ultGauge = Math.min(100, f.ultGauge + amount);
@@ -2302,9 +2511,11 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             return;
         }
+        // Update BOWLER curveSpin from input if provided
         if (f.characterId === 'bowler' && rawInp.curveSpin !== undefined) {
             f.bowlerCurveSpin = Math.max(-1, Math.min(1, rawInp.curveSpin));
         }
+        // Track BOWLER MY LANE & CHRONOS TIME DOMINION domain membership (enemy slow clears immediately on exit!)
         f.bowlerInMyLane = false;
         f.chronosInTimeDominion = false;
         f.chronosSlowedByDominion = false;
@@ -2328,9 +2539,11 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // TIME STOP freeze & immunity timers (global match time & cooldowns continue normally!)
         if (f.chronosTimeStopTimer > 0) {
             f.chronosTimeStopTimer = Math.max(0, f.chronosTimeStopTimer - dt);
             if (f.chronosTimeStopTimer <= 0) {
+                // Grant 4s TIME STOP immunity immediately after freeze ends so multiple CHRONOS cannot chain-lock
                 f.chronosTimeStopImmunity = 4.0;
             }
         }
@@ -2345,6 +2558,7 @@ class BattleSimulation extends eventemitter3_1.default {
             if (f.bowlerBannerTimer <= 0)
                 f.bowlerBannerText = '';
         }
+        // CHRONOS fixed-length ring buffer (stores position, HP, status only at ~15Hz for 3.6s -> max 56 entries)
         if (f.characterId === 'chronos') {
             f.chronosHistoryTimer -= dt;
             if (f.chronosHistoryTimer <= 0 || f.chronosHistory.length === 0) {
@@ -2362,6 +2576,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // BOWLER Ultimate 「PERFECT GAME 300」: 15s duration, 12 sequential telegraphed giant bowling balls!
         if (f.characterId === 'bowler' && f.bowlerUltTimer > 0) {
             f.bowlerUltTimer = Math.max(0, f.bowlerUltTimer - dt);
             if (f.bowlerUltThrowsLeft > 0) {
@@ -2369,7 +2584,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 if (f.bowlerUltThrowTimer <= 0) {
                     f.bowlerUltThrowsLeft--;
                     f.bowlerUltThrowTimer = 1.15;
-                    const throwNum = 12 - f.bowlerUltThrowsLeft;
+                    const throwNum = 12 - f.bowlerUltThrowsLeft; // 1..12
                     const laneOffsets = [-4.2, -2.1, 0, 2.1, 4.2];
                     const laneIdx = (throwNum - 1) % laneOffsets.length;
                     const perpX = -f.bowlerUltDirZ;
@@ -2377,6 +2592,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     const lateral = laneOffsets[laneIdx];
                     const lx = this.clampArena(f.bowlerUltOriginX + perpX * lateral);
                     const lz = this.clampArena(f.bowlerUltOriginZ + perpZ * lateral);
+                    // Spawn telegraphed warning lane (0.65s warning -> fires giant bowling ball on expiry!)
                     this.zones.push({
                         id: `zone_${this.nextEntityId++}`,
                         ownerId: f.id,
@@ -2410,9 +2626,11 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // Cooldowns & world-synced timers ALWAYS tick on fixed dt even during per-character hit-stop (30FPS/60FPS identical)
         const optAccel = f.progOptimizeTimer > 0 ? 1.3 : f.progAllyOptimizeTimer > 0 ? 1.15 : 1.0;
         const studioAccel = f.editorInStudio ? 1.25 : 1.0;
         const dominionAccel = f.chronosInTimeDominion ? 1.3 : 1.0;
+        // Cap total CD acceleration to 1.3x so no skill can ever fall below the 10s minimum real CD
         const cdAccel = Math.min(1.3, optAccel * studioAccel * dominionAccel);
         f.attackCooldown = Math.max(0, f.nextAttackAllowedTime - this.elapsed);
         f.rangedAttackSlowTimer = Math.max(0, f.rangedAttackSlowTimer - dt);
@@ -2430,6 +2648,7 @@ class BattleSimulation extends eventemitter3_1.default {
             if (f.kbDiminishTimer <= 0)
                 f.kbRecentHits = 0;
         }
+        // Common normal-attack Imagination Fatigue gradual recovery after 2.0s without normal attacking
         f.normalFatigueIdleTimer += dt;
         if (f.normalFatigueIdleTimer >= exports.COMMON_FATIGUE_RECOVERY_DELAY && f.normalFatigueStacks > 0) {
             f.normalFatigueStacks = Math.max(0, f.normalFatigueStacks - dt * exports.COMMON_FATIGUE_RECOVERY_RATE);
@@ -2445,6 +2664,7 @@ class BattleSimulation extends eventemitter3_1.default {
             f.skill1Cooldown = Math.max(0, f.skill1Cooldown - dt * cdAccel);
         }
         if (!f.skill2PendingCd && !(f.characterId === 'unknown' && f.unknownSeparatedTimer > 0)) {
+            // OPTIMIZE itself is explicitly excluded from self cooldown acceleration
             const s2Accel = f.characterId === 'programmer' ? studioAccel : cdAccel;
             f.skill2Cooldown = Math.max(0, f.skill2Cooldown - dt * s2Accel);
         }
@@ -2486,11 +2706,13 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.editorGlassesLostTimer = Math.max(0, f.editorGlassesLostTimer - dt);
                 const distToGlasses = Math.hypot(f.x - f.editorGlassesX, f.z - f.editorGlassesZ);
                 if (distToGlasses <= 1.55 || f.editorGlassesLostTimer <= 0) {
+                    // Recovered by walking close or recalled by Clone Soul after 5s!
                     f.editorGlassesLostTimer = 0;
                     this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'editor_dropped_glasses'));
                     this.emit('pickup', { x: f.x, z: f.z, effect: 'speed' });
                 }
             }
+            // Check if EDITOR is inside own MY STUDIO 5m domain
             f.editorInStudio = false;
             for (const z of this.zones) {
                 if (z.ownerId === f.id && z.kind === 'editor_studio' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
@@ -2521,6 +2743,7 @@ class BattleSimulation extends eventemitter3_1.default {
             f.cattiaSoulWordTimer = Math.max(0, f.cattiaSoulWordTimer - dt);
             if (f.cattiaSoulWordTimer <= 0)
                 f.cattiaSoulWord = '';
+            // Check if CATTIA is inside own SECOND CAT 5m domain
             f.cattiaInSecondCat = false;
             for (const z of this.zones) {
                 if (z.ownerId === f.id && z.kind === 'cattia_second_cat' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
@@ -2528,6 +2751,8 @@ class BattleSimulation extends eventemitter3_1.default {
                     break;
                 }
             }
+            // Passive 「ねこはきまぐれ — CAT INSTINCT」:
+            // 1) 警戒 (Alert): enemy approaching from behind within 5.5m
             let enemyBehind = false;
             for (const other of this.fighters) {
                 if (!other.alive || other.id === f.id || other.team === f.team)
@@ -2552,6 +2777,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 if (f.isPlayer)
                     this.emit('cattia_sfx', { kind: 'meow', pitch: 1.35, isPlayer: true });
             }
+            // 2) 甘える (Affection): out of combat for 4s -> cat soul returns & gently restores imagination
             if (f.combatLockTimer <= 0 && !f.attackingFlag) {
                 f.cattiaAffectionTimer += dt;
                 if (f.cattiaAffectionTimer >= 4.0) {
@@ -2565,6 +2791,7 @@ class BattleSimulation extends eventemitter3_1.default {
             else {
                 f.cattiaAffectionTimer = 0;
             }
+            // Update expressive cat soul mood
             if (f.cattiaBehindAlertTimer > 0)
                 f.cattiaMood = 'alert';
             else if (this.isSkill2Active(f))
@@ -2576,6 +2803,7 @@ class BattleSimulation extends eventemitter3_1.default {
             else
                 f.cattiaMood = 'idle';
         }
+        // ANIMATION timers & Passive 「作画枚数」 (12/24/60コマ)
         if (f.characterId === 'animation') {
             if (f.animComboResetTimer > 0) {
                 f.animComboResetTimer = Math.max(0, f.animComboResetTimer - dt);
@@ -2587,11 +2815,13 @@ class BattleSimulation extends eventemitter3_1.default {
             if (f.animOverdriveTimer > 0) {
                 f.animOverdriveTimer = Math.max(0, f.animOverdriveTimer - dt);
             }
+            // Out of combat decay (does NOT alter render FPS or simulation speed)
             if (f.combatLockTimer <= 0) {
                 f.animFrameGauge = Math.max(0, f.animFrameGauge - dt * 8.0);
             }
             f.passiveReady = getAnimFrameTier(f.animFrameGauge) === 60 || f.animOverdriveTimer > 0;
         }
+        // MUSICIAN timers, BPM CHANGE, CLIMAX rhythmic shockwaves, and LIVE STAGE check
         if (f.characterId === 'musician') {
             f.musicLastRatingTimer = Math.max(0, f.musicLastRatingTimer - dt);
             if (f.musicLastRatingTimer <= 0)
@@ -2602,6 +2832,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     f.musicBpm = 120;
                 }
             }
+            // Tick per-target CLIMAX hit limiters
             for (const tid of Object.keys(f.musicClimaxHitTimers)) {
                 f.musicClimaxHitTimers[tid] = Math.max(0, f.musicClimaxHitTimers[tid] - dt);
                 if (f.musicClimaxHitTimers[tid] <= 0)
@@ -2609,7 +2840,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             if (f.musicClimaxTimer > 0) {
                 f.musicClimaxTimer = Math.max(0, f.musicClimaxTimer - dt);
-                const beatInterval = (60 / f.musicBpm) * 2.0;
+                const beatInterval = (60 / f.musicBpm) * 2.0; // every 2 beats
                 f.musicClimaxBeatTimer -= dt;
                 if (f.musicClimaxBeatTimer <= 0.35 && f.musicClimaxTelegraph <= 0) {
                     f.musicClimaxTelegraph = 0.35;
@@ -2654,7 +2885,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         const d = Math.hypot(dx, dz);
                         if (d <= 6.2 + other.radius) {
                             const len = d || 1;
-                            f.musicClimaxHitTimers[other.id] = 0.85;
+                            f.musicClimaxHitTimers[other.id] = 0.85; // prevent multi-hit spam
                             this.applyDamage(other, f, 16, (dx / len) * 9.0, (dz / len) * 9.0, 0x22d3ee, true, {
                                 attackId: pulseId,
                                 hitStopTier: 'light',
@@ -2676,9 +2907,11 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             f.passiveReady = f.musicLastRating === 'PERFECT' || f.musicInLiveStage || f.musicClimaxTimer > 0;
         }
+        // Global CRUSHER debuffs on any fighter (防御力低下 / 緊急停止 / ライバル掛け合いCD)
         f.crusherDefDownTimer = Math.max(0, f.crusherDefDownTimer - dt);
         f.crusherMachineStopTimer = Math.max(0, f.crusherMachineStopTimer - dt);
         f.crusherRivalBanterCd = Math.max(0, f.crusherRivalBanterCd - dt);
+        // CONSTRUCTION timers, build menu, and BLOCK TITAN durability + 5-part auto-repair
         if (f.characterId === 'construction') {
             if (f.constMenuTimer > 0) {
                 f.constMenuTimer = Math.max(0, f.constMenuTimer - dt);
@@ -2689,6 +2922,7 @@ class BattleSimulation extends eventemitter3_1.default {
             f.constTitanShieldTimer = Math.max(0, f.constTitanShieldTimer - dt);
             if (f.constTitanTimer > 0) {
                 f.constTitanTimer = Math.max(0, f.constTitanTimer - dt);
+                // Auto-repair broken parts after 6s so part destruction is never permanent
                 for (const key of ['rightArm', 'leftArm', 'legs', 'armor', 'core']) {
                     const part = f.constTitanParts[key];
                     if (part.broken) {
@@ -2718,6 +2952,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             f.passiveReady = this.getConstBlockCount(f.id) >= 2 || f.constTitanTimer > 0;
         }
+        // CRUSHER timers & 巨大解体工場 domain membership
         if (f.characterId === 'crusher') {
             f.crusherInFactory = false;
             for (const z of this.zones) {
@@ -2728,6 +2963,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             f.passiveReady = f.crusherAnalysisStacks >= 2 || f.crusherInFactory;
         }
+        // CHEMIST non-pausing reagent mixing menu, Chain Reaction queue, and 空想研究室 domain membership
         if (f.characterId === 'chemist') {
             if (f.chemMenuTimer > 0) {
                 f.chemMenuTimer = Math.max(0, f.chemMenuTimer - dt);
@@ -2755,10 +2991,216 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             f.passiveReady = f.chemFormula.length >= 2 || f.chemInLab;
         }
+        // Universal SLIME sticky stack decay, giant-robot attack slow decay & enemy slime_pool slow flag
+        if (f.slimeStickyTimer > 0) {
+            f.slimeStickyTimer = Math.max(0, f.slimeStickyTimer - dt);
+            if (f.slimeStickyTimer <= 0)
+                f.slimeStickyStacks = 0;
+        }
+        if (f.slimeAtkSlowTimer > 0) {
+            f.slimeAtkSlowTimer = Math.max(0, f.slimeAtkSlowTimer - dt);
+        }
+        f.slimePoolSlowed = false;
+        for (const z of this.zones) {
+            if (z.kind === 'slime_pool' && z.ownerId !== f.id) {
+                const zOwner = this.fighters.find((o) => o.id === z.ownerId);
+                if ((!zOwner || zOwner.team !== f.team) && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+                    f.slimePoolSlowed = true;
+                    break;
+                }
+            }
+        }
+        // MOUSETRAP update: trap type selector, mindgame decay, escalating chain trap queue, prank house
+        if (f.characterId === 'mousetrap') {
+            if (rawInp.mousetrapTrapChoice) {
+                if (rawInp.mousetrapTrapChoice === 'fake_heal' && !f.imaginationReleased) {
+                    f.mousetrapSelectedTrap = 'snare';
+                }
+                else {
+                    f.mousetrapSelectedTrap = rawInp.mousetrapTrapChoice;
+                }
+            }
+            if (!f.imaginationReleased && f.mousetrapSelectedTrap === 'fake_heal') {
+                f.mousetrapSelectedTrap = 'snare';
+            }
+            f.mousetrapGimmickCd = Math.max(0, f.mousetrapGimmickCd - dt);
+            if (f.mousetrapMindStacks > 0) {
+                f.mousetrapMindDecayTimer -= dt;
+                if (f.mousetrapMindDecayTimer <= 0) {
+                    f.mousetrapMindStacks = Math.max(0, f.mousetrapMindStacks - 1);
+                    f.mousetrapMindDecayTimer = 4.0;
+                }
+            }
+            if (f.mousetrapChainActiveTimer > 0) {
+                f.mousetrapChainActiveTimer = Math.max(0, f.mousetrapChainActiveTimer - dt);
+            }
+            if (f.mousetrapChainQueue.length > 0) {
+                f.mousetrapChainTimer -= dt;
+                if (f.mousetrapChainTimer <= 0) {
+                    const next = f.mousetrapChainQueue.shift();
+                    f.mousetrapChainTimer = 0.20;
+                    this.detonateMousetrapChainNode(f, next.x, next.z, next.step);
+                }
+            }
+            f.mousetrapInHouse = false;
+            for (const z of this.zones) {
+                if (z.ownerId === f.id && z.kind === 'mousetrap_house' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+                    f.mousetrapInHouse = true;
+                    break;
+                }
+            }
+            if (f.imaginationReleased && rawInp.mousetrapGimmickChoice && f.mousetrapGimmickCd <= 0) {
+                this.spawnMousetrapPrankGimmick(f, rawInp.mousetrapGimmickChoice);
+            }
+            f.passiveReady = f.mousetrapMindStacks > 0 || f.mousetrapInHouse;
+        }
+        // SWITCH update: 7-device selector, event-driven circuit wiring, logic gates (AND/OR/NOT/DELAY)
+        if (f.characterId === 'switch') {
+            if (rawInp.switchDeviceChoice) {
+                f.switchSelectedDevice = rawInp.switchDeviceChoice;
+            }
+            if (rawInp.switchLogicGateChoice && f.imaginationReleased) {
+                f.switchLogicGate = rawInp.switchLogicGateChoice;
+            }
+            if (rawInp.switchWirePair) {
+                this.toggleSwitchWire(f, rawInp.switchWirePair.fromId, rawInp.switchWirePair.toId);
+            }
+            f.switchInLab = false;
+            for (const z of this.zones) {
+                if (z.ownerId === f.id && z.kind === 'switch_lab' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+                    f.switchInLab = true;
+                    break;
+                }
+            }
+            if (f.imaginationReleased && f.switchLogicGate === 'NOT') {
+                f.switchNotPulseTimer -= dt;
+                if (f.switchNotPulseTimer <= 0) {
+                    f.switchNotPulseTimer = 2.6;
+                    const enemyNearSelf = this.fighters.some((e) => e.alive && e.id !== f.id && e.team !== f.team && Math.hypot(e.x - f.x, e.z - f.z) <= 3.5);
+                    if (!enemyNearSelf) {
+                        this.triggerAllSwitchDevices(f, 0.92);
+                    }
+                }
+            }
+            f.passiveReady =
+                f.switchInLab ||
+                    this.zones.some((z) => z.ownerId === f.id && z.kind === 'switch_device' && (z.switchLinked || (z.switchTargets && z.switchTargets.length > 0)));
+        }
+        // SLIME update: Slime Pool membership
+        if (f.characterId === 'slime') {
+            f.slimeInPool = false;
+            for (const z of this.zones) {
+                if (z.ownerId === f.id && z.kind === 'slime_pool' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+                    f.slimeInPool = true;
+                    break;
+                }
+            }
+            f.passiveReady = f.slimeInPool;
+        }
+        // CARD MAKER update: draft editor patches, field cycling, crafting, saved card loading, booster pack queue
+        if (f.characterId === 'card_maker') {
+            if (rawInp.cardDraftPatch) {
+                const p = rawInp.cardDraftPatch;
+                if (p.name !== undefined)
+                    f.cardDraftName = p.name.slice(0, 18);
+                if (p.method)
+                    f.cardDraftMethod = p.method;
+                if (p.element)
+                    f.cardDraftElement = p.element;
+                if (p.effect)
+                    f.cardDraftEffect = p.effect;
+                if (p.secondaryEffect !== undefined) {
+                    f.cardDraftSecondaryEffect = f.imaginationReleased || f.cardInStudio ? p.secondaryEffect : null;
+                }
+                if (p.trigger)
+                    f.cardDraftTrigger = p.trigger;
+            }
+            if (rawInp.cardCycleField) {
+                this.cycleCardDraftField(f, rawInp.cardCycleField);
+            }
+            if (rawInp.cardLoadSaved) {
+                const clean = (0, cardAndDeckSystem_1.validateAndNormalizeCard)(rawInp.cardLoadSaved);
+                if (f.cardDeck.length >= 5)
+                    f.cardDeck.shift();
+                f.cardDeck.push(clean);
+                f.cardActiveIdx = f.cardDeck.length - 1;
+            }
+            if (rawInp.cardCraftNow && f.alive) {
+                this.craftCustomCard(f);
+            }
+            if (rawInp.cardSelectIdx !== undefined && rawInp.cardSelectIdx >= 0 && rawInp.cardSelectIdx < f.cardDeck.length) {
+                f.cardActiveIdx = rawInp.cardSelectIdx;
+            }
+            if (f.cardPackQueue.length > 0) {
+                f.cardPackTimer -= dt;
+                if (f.cardPackTimer <= 0) {
+                    const card = f.cardPackQueue.shift();
+                    f.cardPackTimer = 0.34;
+                    this.castCraftedCard(f, card, `pack_${this.nextAttackId++}`, true);
+                }
+            }
+            f.cardInStudio = false;
+            for (const z of this.zones) {
+                if (z.ownerId === f.id && z.kind === 'card_studio' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+                    f.cardInStudio = true;
+                    break;
+                }
+            }
+            f.passiveReady = f.cardDeck.length > 0 || f.cardInStudio;
+            // Special CARD MAKER x DUELIST cross-character banter trigger
+            if (f.crusherRivalBanterCd > 0)
+                f.crusherRivalBanterCd = Math.max(0, f.crusherRivalBanterCd - dt);
+            if (this.elapsed >= 3.2 && f.crusherRivalBanterCd <= 0) {
+                const duelistF = this.fighters.find((ft) => ft.alive && ft.characterId === 'duelist' && ft.id !== f.id);
+                if (duelistF && (f.isPlayer || duelistF.isPlayer)) {
+                    f.crusherRivalBanterCd = 42.0;
+                    this.emit('quote', {
+                        fighterId: f.id,
+                        dreamerName: 'CARD MAKER × DUELIST',
+                        dreamerLine: '「新しいカード作ったから使ってみて！」「コスト1で攻撃力999！？ 何考えてるの！？」',
+                        soulName: 'ルール × ドロー',
+                        soulLine: '「だからバランス調整しろって言っただろ！」「……大会では禁止カードだね。」',
+                        text: '「コスト1で攻撃力999！？」「……大会では禁止カードだね。」',
+                        color: '#6366f1',
+                    });
+                }
+            }
+        }
+        // DUELIST update: continuous mana regen (max 10), 5-card hand selection, Fusion/Evolution in DUEL FIELD
+        if (f.characterId === 'duelist') {
+            f.duelistInField = false;
+            for (const z of this.zones) {
+                if (z.ownerId === f.id && z.kind === 'duel_field' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+                    f.duelistInField = true;
+                    break;
+                }
+            }
+            const manaRate = f.duelistInField || f.imaginationReleased ? 2.1 : 0.90;
+            f.duelistMana = Math.min(10, f.duelistMana + manaRate * dt);
+            if (rawInp.duelistSelectHandIdx !== undefined &&
+                rawInp.duelistSelectHandIdx >= 0 &&
+                rawInp.duelistSelectHandIdx < f.duelistHand.length) {
+                f.duelistSelectedHandIdx = rawInp.duelistSelectHandIdx;
+            }
+            if (f.duelistSelectedHandIdx >= f.duelistHand.length) {
+                f.duelistSelectedHandIdx = Math.max(0, f.duelistHand.length - 1);
+            }
+            if (f.alive && (f.imaginationReleased || f.duelistInField)) {
+                if (rawInp.duelistFusePressed) {
+                    this.tryDuelistFusionSummon(f);
+                }
+                else if (rawInp.duelistEvolvePressed) {
+                    this.tryDuelistEvolutionSummon(f);
+                }
+            }
+            f.passiveReady = f.duelistMana >= 3 || f.duelistInField;
+        }
+        // General Special Resonance buff decay & CAT TOWER periodic cat leap
         if (f.resonanceBuffTimer > 0) {
             f.resonanceBuffTimer = Math.max(0, f.resonanceBuffTimer - dt);
             f.resonanceProcCd = Math.max(0, f.resonanceProcCd - dt);
             if (f.resonanceKind === 'cat_tower' && f.characterId === 'cattia' && f.resonanceProcCd <= 0 && f.resonanceProcsLeft > 0) {
+                // Cat soul leaps from a nearby ally CONSTRUCTION block toward nearest enemy (capped!)
                 const nearBlock = this.walls.find((w) => {
                     if (!w.isConstBlock)
                         return false;
@@ -2799,6 +3241,7 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         if (f.lastHitTimer <= 0)
             f.lastHitBy = null;
+        // UNKNOWN state timers tick in world time
         if (f.characterId === 'unknown') {
             if (f.unknownComboResetTimer > 0) {
                 f.unknownComboResetTimer = Math.max(0, f.unknownComboResetTimer - dt);
@@ -2808,6 +3251,7 @@ class BattleSimulation extends eventemitter3_1.default {
             if (f.unknownSeparatedTimer > 0) {
                 f.unknownSeparatedTimer = Math.max(0, f.unknownSeparatedTimer - dt);
                 if (f.unknownSeparatedTimer <= 0) {
+                    // Forced soul return after 10s
                     this.returnUnknownSoul(f, 'timeout');
                 }
             }
@@ -2815,6 +3259,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.unknownPossessedTimer = Math.max(0, f.unknownPossessedTimer - dt);
                 f.ultGauge = 0;
                 if (f.unknownPossessedTimer <= 0) {
+                    // Boy regains consciousness; ult gauge recharge resumes now
                     this.emit('release', { fighterId: f.id, weaponId: f.weaponId, active: false, x: f.x, z: f.z, color: 0x3b82f6 });
                     if (f.isPlayer) {
                         this.emitCustomBanter(f, '「……え？ 何したの？」', '', '#3b82f6', true);
@@ -2827,6 +3272,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.fireUnknownOverwriteBeam(f);
                 }
             }
+            // Derive UNKNOWN 4-state passive label
             if (f.unknownSeparatedTimer > 0)
                 f.unknownState = 'SEPARATED';
             else if (f.unknownPossessedTimer > 0)
@@ -2836,6 +3282,7 @@ class BattleSimulation extends eventemitter3_1.default {
             else
                 f.unknownState = 'NORMAL';
         }
+        // NULL fatigue gradual recovery for unused abilities (switching never resets instantly!)
         if (f.characterId === 'null') {
             f.nullManifestTimer = Math.max(0, f.nullManifestTimer - dt);
             if (f.nullManifestTimer <= 0)
@@ -2858,6 +3305,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.updateNullUltCombo(f, dt);
             }
         }
+        // CLICK Rework: shield, undo history, double-click CDs, clipboard slot, Desktop World 2.0 apps, Context Menu (S1) & Task Manager (Ult)
         if (f.characterId === 'click') {
             if (f.clickShieldTimer > 0) {
                 f.clickShieldTimer = Math.max(0, f.clickShieldTimer - dt);
@@ -2870,6 +3318,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 if (f.clickDoubleClickCd[k] <= 0)
                     delete f.clickDoubleClickCd[k];
             }
+            // Sample UNDO position history every 0.15s (retains ~2.5s for 2s UNDO)
             f.clickUndoSampleTimer += dt;
             if (f.clickUndoSampleTimer >= 0.15) {
                 f.clickUndoSampleTimer = 0;
@@ -2878,13 +3327,16 @@ class BattleSimulation extends eventemitter3_1.default {
                     f.clickUndoHistory.shift();
                 }
             }
+            // Switch active Clipboard slot (0..2 normally, 0..4 during DESKTOP WORLD 2.0)
             const maxSlots = f.imaginationReleased ? 5 : 3;
             if (rawInp.clickClipboardSelect !== undefined && rawInp.clickClipboardSelect >= 0 && rawInp.clickClipboardSelect < maxSlots) {
                 f.clickActiveSlot = rawInp.clickClipboardSelect;
             }
+            // Launch Desktop World 2.0 Taskbar App while Imagination Release is active
             if (rawInp.clickDesktopApp && f.imaginationReleased && f.clickDesktopAppCd <= 0) {
                 this.launchClickDesktopApp(f, rawInp.clickDesktopApp);
             }
+            // Skill 1: RIGHT CLICK Context Menu (3s window, cancellable without consuming CT or Imagination)
             if (f.clickMenuTimer > 0) {
                 if (rawInp.clickMenuChoice) {
                     const choice = rawInp.clickMenuChoice;
@@ -2897,6 +3349,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     f.clickMenuTimer = Math.max(0, f.clickMenuTimer - dt);
                 }
             }
+            // Ultimate: TASK MANAGER (3s window, cancellable without consuming Ult gauge or CT)
             if (f.clickTaskTimer > 0) {
                 if (rawInp.clickTaskChoice) {
                     const tChoice = rawInp.clickTaskChoice;
@@ -2910,6 +3363,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // AQUARIUM: fish stack CD, Sky Aquarium +1 fish / 2s inside 8m domain, 6-creature selector
         if (f.characterId === 'aquarium') {
             f.aquariumFishGainCd = Math.max(0, f.aquariumFishGainCd - dt);
             if (rawInp.aquariumCreatureChoice && f.imaginationReleased) {
@@ -2935,6 +3389,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.aquariumSkyTickTimer = 0;
             }
         }
+        // Per-character Hit-Stop: pause ONLY this fighter's movement & attack animation while buffering inputs
         if (f.hitStopTimer > 0) {
             f.hitStopTimer = Math.max(0, f.hitStopTimer - dt);
             if (rawInp.dashPressed)
@@ -2953,6 +3408,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.bufferedSwitchSlot = rawInp.switchSlot;
             return;
         }
+        // Merge buffered inputs smoothly once hit-stop ends
         const inp = {
             ...rawInp,
             dashPressed: rawInp.dashPressed || f.bufferedDash,
@@ -2970,6 +3426,7 @@ class BattleSimulation extends eventemitter3_1.default {
         f.bufferedParry = false;
         f.bufferedRelease = false;
         f.bufferedSwitchSlot = -1;
+        // Action & status timers (paused during hit-stop, resumed here)
         f.attackAnimTimer = Math.max(0, f.attackAnimTimer - dt);
         f.attackRecoveryTimer = Math.max(0, f.attackRecoveryTimer - dt);
         f.skillGlowTimer = Math.max(0, f.skillGlowTimer - dt);
@@ -2980,11 +3437,13 @@ class BattleSimulation extends eventemitter3_1.default {
         f.speedBuffTimer = Math.max(0, f.speedBuffTimer - dt);
         f.parryTimer = Math.max(0, f.parryTimer - dt);
         f.universalParryRecoveryTimer = Math.max(0, f.universalParryRecoveryTimer - dt);
+        // Universal Parry window countdown & whiff check
         if (f.universalParryTimer > 0) {
             f.universalParryTimer -= dt;
             if (f.universalParryTimer <= 0) {
                 f.universalParryTimer = 0;
                 if (!f.universalParryTriggered) {
+                    // Whiff! Consume 15 imagination, 0.5s recovery end-lag, shatter shield
                     f.imagination = Math.max(0, f.imagination - exports.UNIVERSAL_PARRY_FAIL_COST);
                     f.universalParryRecoveryTimer = exports.UNIVERSAL_PARRY_RECOVERY;
                     this.emit('parry_fail', {
@@ -2997,6 +3456,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.universalParryTriggered = false;
             }
         }
+        // Start cooldown strictly AFTER continuous/duration skills finish (prevents overlap & spam)
         const wDefCurr = weapons_1.WEAPONS[f.weaponId];
         if (f.skill1PendingCd && !this.isSkill1Active(f)) {
             f.skill1PendingCd = false;
@@ -3013,6 +3473,7 @@ class BattleSimulation extends eventemitter3_1.default {
             f.ultPendingCd = false;
             f.ultCooldown = getWeaponUltCooldown(f.weaponId);
         }
+        // Sandbox "anything goes" perks for player (controlled by sandboxSettings toggles)
         if (this.mode === 'sandbox' && f.isPlayer) {
             if (this.sandboxSettings.infiniteImagination) {
                 f.imagination = f.maxImagination;
@@ -3029,6 +3490,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.switchCooldown = 0;
             }
         }
+        // Weapon switch (only active for future unique characters with multiple weapons)
         if (f.weapons.length > 1 &&
             inp.switchSlot >= 0 &&
             inp.switchSlot < f.weapons.length &&
@@ -3044,8 +3506,10 @@ class BattleSimulation extends eventemitter3_1.default {
             this.emit('switch', { fighterId: f.id, weaponId: f.weaponId });
         }
         const wDef = weapons_1.WEAPONS[f.weaponId];
+        // Imagination Release (空想解放) Toggle — OR NULL's 空想転換 (F button replacement)
         if (inp.releaseTogglePressed && f.stunTimer <= 0) {
             if (f.characterId === 'null') {
+                // NULL Special: 空想転換 (BLADE -> SHOT -> FIST, 1s cooldown, does NOT reset fatigue)
                 if (f.releaseCooldown <= 0) {
                     const order = ['blade', 'shot', 'fist'];
                     const nextIdx = (order.indexOf(f.nullForm) + 1) % order.length;
@@ -3059,22 +3523,46 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
             else if (f.characterId === 'unknown' && f.unknownSeparatedTimer > 0) {
+                // UNKNOWN cannot activate DREAM LEAK while soul is separated
             }
             else if (f.characterId === 'editor' && f.editorGlassesLostTimer > 0) {
+                // EDITOR cannot open MY STUDIO while glasses are lost
             }
             else if (f.imaginationReleased) {
                 this.deactivateRelease(f, true);
             }
             else if (f.releaseCooldown <= 0 &&
-                f.imagination >= (f.characterId === 'bowler' || f.characterId === 'chronos' || f.characterId === 'crusher' || f.characterId === 'chemist' ? 15 : exports.RELEASE_MIN_IMAG)) {
+                f.imagination >=
+                    (f.characterId === 'bowler' ||
+                        f.characterId === 'chronos' ||
+                        f.characterId === 'crusher' ||
+                        f.characterId === 'chemist' ||
+                        f.characterId === 'mousetrap' ||
+                        f.characterId === 'switch' ||
+                        f.characterId === 'slime' ||
+                        f.characterId === 'card_maker' ||
+                        f.characterId === 'duelist'
+                        ? 15
+                        : exports.RELEASE_MIN_IMAG)) {
                 if (!(this.sandboxInfinite && f.isPlayer)) {
-                    const actCost = f.characterId === 'bowler' || f.characterId === 'chronos' || f.characterId === 'crusher' || f.characterId === 'chemist' ? 15 : exports.RELEASE_ACTIVATION_COST;
+                    const actCost = f.characterId === 'bowler' ||
+                        f.characterId === 'chronos' ||
+                        f.characterId === 'crusher' ||
+                        f.characterId === 'chemist' ||
+                        f.characterId === 'mousetrap' ||
+                        f.characterId === 'switch' ||
+                        f.characterId === 'slime' ||
+                        f.characterId === 'card_maker' ||
+                        f.characterId === 'duelist'
+                        ? 15
+                        : exports.RELEASE_ACTIVATION_COST;
                     f.imagination = Math.max(0, f.imagination - actCost);
                 }
                 f.imaginationReleased = true;
                 f.releaseTimer = exports.RELEASE_MAX_DURATION;
                 f.skillGlowTimer = 1.0;
                 if (f.characterId === 'unknown') {
+                    // Spawn DREAM LEAK 4m crimson-black domain following UNKNOWN
                     this.zones.push({
                         id: `zone_${this.nextEntityId++}`,
                         ownerId: f.id,
@@ -3092,6 +3580,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     });
                 }
                 else if (f.characterId === 'click') {
+                    // DESKTOP WORLD 2.0: 15s duration, 5 clipboard slots, max 4 desktop windows + 6 Taskbar Apps
                     f.releaseTimer = 15.0;
                     this.zones.push({
                         id: `zone_${this.nextEntityId++}`,
@@ -3111,6 +3600,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.spawnClickDesktopWindows(f, 2);
                 }
                 else if (f.characterId === 'programmer') {
+                    // VERSION UPDATE v2.0.0: emit non-blocking update toast & enhance active GAME START domain
                     this.emit('prog_update_toast', { fighterId: f.id, isPlayer: f.isPlayer });
                     for (const gz of this.zones) {
                         if (gz.ownerId === f.id && gz.kind === 'prog_game_world') {
@@ -3119,6 +3609,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
                 else if (f.characterId === 'editor') {
+                    // MY STUDIO: stationary 5m editing room (max 12s, enemies can enter, does not extend releaseTimer)
                     this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'editor_studio'));
                     this.zones.push({
                         id: `zone_${this.nextEntityId++}`,
@@ -3138,6 +3629,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     f.editorInStudio = true;
                 }
                 else if (f.characterId === 'cattia') {
+                    // SECOND CAT (第二の飼いねこ): stationary 5m cozy cat zone (max 12s, cushions, yarn, bell, cat tower, paw ground)
                     this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'cattia_second_cat'));
                     this.zones.push({
                         id: `zone_${this.nextEntityId++}`,
@@ -3162,6 +3654,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         this.emit('cattia_sfx', { kind: 'meow', pitch: 1.15, isPlayer: true });
                 }
                 else if (f.characterId === 'animation') {
+                    // アニメの世界 (max 12s): hand-drawn manga world around ANIMATION
                     this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'anim_world'));
                     this.zones.push({
                         id: `zone_${this.nextEntityId++}`,
@@ -3181,6 +3674,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.tryTriggerSpecialResonance(f);
                 }
                 else if (f.characterId === 'musician') {
+                    // LIVE STAGE (max 12s): speakers, lights, widened PERFECT window, +10% normal dmg, +10% ally speed, periodic shockwave
                     this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'music_stage'));
                     this.zones.push({
                         id: `zone_${this.nextEntityId++}`,
@@ -3201,6 +3695,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.tryTriggerSpecialResonance(f);
                 }
                 else if (f.characterId === 'construction') {
+                    // クリエイティブモード (max 12s): max blocks 6->12, +20% structure HP, faster placement, lower build cost
                     for (const w of this.walls) {
                         if (w.ownerId === f.id && w.isConstBlock) {
                             w.maxHp = Math.round(w.maxHp * 1.2);
@@ -3210,6 +3705,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.tryTriggerSpecialResonance(f);
                 }
                 else if (f.characterId === 'bowler') {
+                    // マイレーン — MY LANE (radius 6m, max 12s): neon bowling lane with bumpers (+30% ball spd, +15% ball dmg, +15% move spd, 2 bumper bounces)
                     this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'bowler_my_lane'));
                     this.zones.push({
                         id: `zone_${this.nextEntityId++}`,
@@ -3230,6 +3726,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.tryTriggerSpecialResonance(f);
                 }
                 else if (f.characterId === 'chronos') {
+                    // 時の支配 — TIME DOMINION (radius 5m, max 12s): clockwork interior (+20% self move, +25% atk spd, +30% CD; -25% enemy move, -15% enemy atk spd)
                     this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chronos_time_dominion'));
                     this.zones.push({
                         id: `zone_${this.nextEntityId++}`,
@@ -3250,6 +3747,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.tryTriggerSpecialResonance(f);
                 }
                 else if (f.characterId === 'aquarium') {
+                    // 空中水族館 — SKY AQUARIUM (8m radius, 15s duration, 25s CT after): max fish 5->8, +1 fish/2s, 6-creature selector
                     f.releaseTimer = 15.0;
                     f.aquariumSkyTickTimer = 0;
                     this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'aquarium_sky'));
@@ -3271,6 +3769,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     f.aquariumInSky = true;
                 }
                 else if (f.characterId === 'crusher') {
+                    // 巨大解体工場 (radius 6.5m, max 12s, 25s CT after): +35% dmg vs structures/robots & absorb destroyed parts for HP/Imagination heal
                     this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'crusher_factory'));
                     this.zones.push({
                         id: `zone_${this.nextEntityId++}`,
@@ -3290,6 +3789,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     f.crusherInFactory = true;
                 }
                 else if (f.characterId === 'chemist') {
+                    // 空想研究室 — DREAM LAB (radius 6.5m, max 12s, 25s CT after): enables 3-reagent simultaneous mixing & +20% flask power
                     this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chem_lab'));
                     this.zones.push({
                         id: `zone_${this.nextEntityId++}`,
@@ -3308,6 +3808,111 @@ class BattleSimulation extends eventemitter3_1.default {
                     });
                     f.chemInLab = true;
                 }
+                else if (f.characterId === 'mousetrap') {
+                    // いたずら屋敷 — PRANK HOUSE (7m, 12s, spawns 1 pitfall + 1 spring + 1 fake heal immediately)
+                    this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'mousetrap_house'));
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        kind: 'mousetrap_house',
+                        x: f.x,
+                        z: f.z,
+                        dirX: f.facingX,
+                        dirZ: f.facingZ,
+                        radius: 7.0,
+                        life: exports.RELEASE_MAX_DURATION,
+                        maxLife: exports.RELEASE_MAX_DURATION,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: 0xa855f7,
+                    });
+                    f.mousetrapInHouse = true;
+                    this.spawnMousetrapPrankGimmick(f, 'pitfall', f.x + 2.8, f.z);
+                    this.spawnMousetrapPrankGimmick(f, 'spring', f.x - 2.6, f.z + 1.8);
+                    this.spawnMousetrapPrankGimmick(f, 'fake_heal', f.x, f.z - 2.8);
+                    f.mousetrapGimmickCd = 0;
+                }
+                else if (f.characterId === 'switch') {
+                    // からくり実験室 — CLOCKWORK LAB (7m, 12s, enables OR/AND/NOT logic circuits)
+                    this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'switch_lab'));
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        kind: 'switch_lab',
+                        x: f.x,
+                        z: f.z,
+                        dirX: f.facingX,
+                        dirZ: f.facingZ,
+                        radius: 7.0,
+                        life: exports.RELEASE_MAX_DURATION,
+                        maxLife: exports.RELEASE_MAX_DURATION,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: 0x22d3ee,
+                    });
+                    f.switchInLab = true;
+                    f.switchNotPulseTimer = 1.6;
+                }
+                else if (f.characterId === 'slime') {
+                    // スライムプール — SLIME POOL (7.2m, 12s, self +28% speed, enemy -28% slow, S1 pull 15.5m)
+                    this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'slime_pool'));
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        kind: 'slime_pool',
+                        x: f.x,
+                        z: f.z,
+                        dirX: f.facingX,
+                        dirZ: f.facingZ,
+                        radius: 7.2,
+                        life: exports.RELEASE_MAX_DURATION,
+                        maxLife: exports.RELEASE_MAX_DURATION,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: 0x34d399,
+                    });
+                    f.slimeInPool = true;
+                }
+                else if (f.characterId === 'card_maker') {
+                    // カード開発室 — CARD STUDIO (7m, 12s, 2x craft points & Dual-Effect Special Cards)
+                    this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'card_studio'));
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        kind: 'card_studio',
+                        x: f.x,
+                        z: f.z,
+                        dirX: f.facingX,
+                        dirZ: f.facingZ,
+                        radius: 7.0,
+                        life: exports.RELEASE_MAX_DURATION,
+                        maxLife: exports.RELEASE_MAX_DURATION,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: 0x6366f1,
+                    });
+                    f.cardInStudio = true;
+                }
+                else if (f.characterId === 'duelist') {
+                    // DUEL FIELD (7.5m, 12s, 2.2x mana regen & Fusion/Evolution Summon)
+                    this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'duel_field'));
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        kind: 'duel_field',
+                        x: f.x,
+                        z: f.z,
+                        dirX: f.facingX,
+                        dirZ: f.facingZ,
+                        radius: 7.5,
+                        life: exports.RELEASE_MAX_DURATION,
+                        maxLife: exports.RELEASE_MAX_DURATION,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: 0xeab308,
+                    });
+                    f.duelistInField = true;
+                }
                 this.emit('release', {
                     fighterId: f.id,
                     weaponId: f.weaponId,
@@ -3321,6 +3926,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // Check environmental buffs (Game World / Railway track / IROHA Atelier passive)
         let inGameWorld = false;
         for (const z of this.zones) {
             if ((z.kind === 'game_world' || z.kind === 'prog_game_world') && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
@@ -3329,6 +3935,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
         }
         const onTrack = this.isPointOnTrack(f.x, f.z);
+        // Character passive active indicator
         let inIrohaAtelier = false;
         if (f.characterId === 'iroha') {
             inIrohaAtelier = this.isNearOwnPaintCreation(f);
@@ -3364,6 +3971,7 @@ class BattleSimulation extends eventemitter3_1.default {
         else {
             f.passiveReady = f.passiveBuffTimer > 0;
         }
+        // NORMAL PROGRAMMER 3-round HELLO WORLD burst scheduler (part of 1 normal attack)
         if (f.characterId === 'programmer' && f.progBurstLeft > 0) {
             f.progBurstTimer -= dt;
             if (f.progBurstTimer <= 0) {
@@ -3378,12 +3986,15 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.spawnProjectile(f, isThird ? 'code_pierce' : 'code_shot', f.progBurstDirX, f.progBurstDirZ, shotSpd, isThird ? 0.44 : 0.36, shotDmg, isThird ? 7.5 : 4.5, 0.78 * exports.RANGED_NORMAL_RANGE_MULT, isThird, true, isThird ? 0x38bdf8 : 0xa3e635, `${f.progBurstAttackId}_b${f.progBurstLeft}`, false, 0, { deflectable: !isThird, applyOptimalRange: true });
             }
         }
+        // EDITOR sequential UPLOAD volley scheduler (fires likes & comments at safe intervals, never lag-spiking!)
         if (f.characterId === 'editor' && (f.editorUploadLikesLeft > 0 || f.editorUploadCommentsLeft > 0)) {
             f.editorUploadTimer -= dt;
             if (f.editorUploadTimer <= 0 && this.projectiles.length < 56) {
                 f.editorUploadTimer = 0.085;
+                // Alternate comments & likes for rich visual variety
                 const fireComment = f.editorUploadCommentsLeft > 0 &&
                     (f.editorUploadLikesLeft <= 0 || (f.editorUploadLikesLeft + f.editorUploadCommentsLeft) % 2 === 0);
+                // Find nearest enemy within 16m for aim direction
                 let aimX = f.facingX;
                 let aimZ = f.facingZ;
                 let bestD = 16.0;
@@ -3411,6 +4022,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // Special Resonance 「ゲーム実況 — LET'S PLAY」: passive resonance gauge charge + separate follow-up video volley
         if ((f.characterId === 'programmer' || f.characterId === 'editor') && this.hasResonancePartner(f)) {
             f.resonanceGauge = Math.min(100, f.resonanceGauge + dt * 4.5);
         }
@@ -3446,9 +4058,11 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // Imagination Release drain vs. Normal state natural imagination regeneration
         if (f.imaginationReleased) {
             f.releaseTimer -= dt;
             if (!(this.sandboxInfinite && f.isPlayer)) {
+                // MY STUDIO restores +5/s while inside 5m radius (offsets drain while staying strictly capped at 12s!)
                 const netDrain = f.characterId === 'editor' && f.editorInStudio ? exports.RELEASE_DRAIN_PER_SEC - 5 : exports.RELEASE_DRAIN_PER_SEC;
                 f.imagination = Math.max(0, Math.min(f.maxImagination, f.imagination - netDrain * dt));
             }
@@ -3462,10 +4076,13 @@ class BattleSimulation extends eventemitter3_1.default {
                 (inIrohaAtelier ? 1.55 : 1.0);
             f.imagination = Math.min(f.maxImagination, f.imagination + imagRegen * dt);
         }
+        // HP natural regen (paused during & right after attacking or taking damage)
         if (f.combatLockTimer <= 0 && f.hp < f.maxHp) {
             f.hp = Math.min(f.maxHp, f.hp + 7.5 * dt);
         }
+        // Passive slight ult buildup over time (blocked during UNKNOWN POSSESSED)
         this.addUltGauge(f, dt * 1.4);
+        // Update facing & optional auto-aim target distance if not stunned
         f.autoAimTargetDist = inp.aimTargetDist ?? null;
         if (f.stunTimer <= 0) {
             const aimLen = Math.hypot(inp.aimX, inp.aimZ);
@@ -3475,11 +4092,13 @@ class BattleSimulation extends eventemitter3_1.default {
             }
         }
         f.attackingFlag = f.attackAnimTimer > 0 || f.isCharging;
+        // Handle active special movement states: Train Ride / UNKNOWN Possessed Rush / NULL Wing Flight / EDITOR 1024x / Dash
         if (f.editorHyperTimer > 0) {
+            // EDITOR Skill 2: 「1024倍速 — HYPER PLAYBACK」 — 12m swept dash with continuous wall collision (max 5 hits/enemy, 0.6s end-lag)
             const prevTimer = f.editorHyperTimer;
             f.editorHyperTimer = Math.max(0, f.editorHyperTimer - dt);
             const stepDt = prevTimer - f.editorHyperTimer;
-            const hyperSpeed = 40.0;
+            const hyperSpeed = 40.0; // 40 m/s * 0.30s = 12.0m
             const subSteps = 4;
             const subDist = (hyperSpeed * stepDt) / subSteps;
             for (const k of Object.keys(f.editorHyperHitTimers)) {
@@ -3511,8 +4130,8 @@ class BattleSimulation extends eventemitter3_1.default {
                         continue;
                     if (Math.hypot(other.x - f.x, other.z - f.z) <= f.radius + other.radius + 1.35) {
                         f.editorHyperHits[other.id] = count + 1;
-                        f.editorHyperHitTimers[other.id] = 0.05;
-                        other.invulnTimer = 0;
+                        f.editorHyperHitTimers[other.id] = 0.05; // prevents multi-hit frame bugs on same target
+                        other.invulnTimer = 0; // allow rapid multi-hit slashes up to 5 cap
                         this.applyDamage(other, f, hitDmg, f.editorHyperDirX * 5, f.editorHyperDirZ * 5, 0xa855f7, count === 4, {
                             attackId: `hyper_${f.id}_${other.id}_${count}_${Math.floor(this.elapsed * 2)}`,
                             hitStopTier: 'light',
@@ -3525,7 +4144,7 @@ class BattleSimulation extends eventemitter3_1.default {
             f.vz = hitWall ? 0 : f.editorHyperDirZ * hyperSpeed * 0.35;
             if (hitWall || f.editorHyperTimer <= 0) {
                 f.editorHyperTimer = 0;
-                f.attackRecoveryTimer = 0.6;
+                f.attackRecoveryTimer = 0.6; // 0.6s end-lag per spec
                 const distinctHit = Object.keys(f.editorHyperHits).length;
                 if (distinctHit >= 2) {
                     this.awardEditorEngagement(f, 0, 3);
@@ -3591,18 +4210,21 @@ class BattleSimulation extends eventemitter3_1.default {
             f.vz = f.dashDirZ * dashSpd;
         }
         else if (f.chronosTimeStopTimer > 0) {
+            // Frozen by CHRONOS TIME STOP: halts movement and attacks without freezing match timer or cooldowns
             f.vx = 0;
             f.vz = 0;
             f.isCharging = false;
             f.chargeTimer = 0;
         }
         else if (f.stunTimer > 0) {
+            // Stunned: damp velocity only
             f.vx *= Math.pow(0.05, dt);
             f.vz *= Math.pow(0.05, dt);
             f.isCharging = false;
             f.chargeTimer = 0;
         }
         else {
+            // Normal movement (CLICK's right-click menu does NOT block movement!)
             let mx = inp.moveX;
             let mz = inp.moveZ;
             const mLen = Math.hypot(mx, mz);
@@ -3612,6 +4234,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             const isMeleeChar = isMeleeArchetype(f.characterId);
             const baseSpeed = BASE_MOVE_SPEED * wDef.combat.moveSpeedMult * (isMeleeChar ? exports.MELEE_SPEED_MULT : 1.0);
+            // Compute positive speed buffs with global cap (MAX_MOVE_SPEED_BUFF_MULT = 1.45)
             let buffMult = 1.0;
             if (f.characterId === 'unknown' && f.unknownPossessedTimer > 0)
                 buffMult *= 1.15;
@@ -3636,9 +4259,11 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             if (f.characterId === 'musician' && f.musicBpm === 180)
                 buffMult *= 1.15;
+            // BLOCK TITAN broken legs: -40% movement speed until repaired
             if (f.characterId === 'construction' && f.constTitanTimer > 0 && f.constTitanParts.legs.broken) {
                 buffMult *= 0.6;
             }
+            // Ally inside MUSICIAN LIVE STAGE gains +10% move speed; AQUARIUM Water Stream gives +30% to self/allies & gentle push to enemies
             let streamPushX = 0;
             let streamPushZ = 0;
             for (const lz of this.zones) {
@@ -3661,6 +4286,7 @@ class BattleSimulation extends eventemitter3_1.default {
                             buffMult *= 1.3;
                         }
                         else {
+                            // Gentle push along stream direction (walkable against, never pushes through walls due to resolveFighterCollisions)
                             streamPushX += lz.dirX * 3.6;
                             streamPushZ += lz.dirZ * 3.6;
                         }
@@ -3678,7 +4304,10 @@ class BattleSimulation extends eventemitter3_1.default {
             if (f.characterId === 'rail' && !onTrack && f.passiveBuffTimer > 0) {
                 buffMult *= 1.15;
             }
+            if (f.slimeInPool)
+                buffMult *= 1.28;
             buffMult = Math.min(exports.MAX_MOVE_SPEED_BUFF_MULT, buffMult);
+            // Compute slows WITHOUT unlimited stacking: take the strongest active slow, floored at MIN_SLOW_SPEED_MULT (0.50)
             let slowMult = 1.0;
             if (f.isCharging)
                 slowMult = Math.min(slowMult, 0.62);
@@ -3698,6 +4327,13 @@ class BattleSimulation extends eventemitter3_1.default {
                 slowMult = Math.min(slowMult, 0.75);
             if (f.chronosSlowedByDominion)
                 slowMult = Math.min(slowMult, 0.75);
+            if (f.slimePoolSlowed)
+                slowMult = Math.min(slowMult, 0.72);
+            if (f.slimeStickyStacks > 0) {
+                const stickyFactor = f.slimeStickyStacks >= 3 ? 0.68 : f.slimeStickyStacks === 2 ? 0.80 : 0.90;
+                slowMult = Math.min(slowMult, stickyFactor);
+            }
+            // Enemy inside an opposing CATTIA's SECOND CAT zone suffers -25% movement speed (non-stacking)
             for (const sz of this.zones) {
                 if (sz.kind === 'cattia_second_cat' && sz.ownerId !== f.id) {
                     const zOwner = this.fighters.find((o) => o.id === sz.ownerId);
@@ -3716,6 +4352,7 @@ class BattleSimulation extends eventemitter3_1.default {
             f.vz += (targetVz - f.vz) * Math.min(1, accel * dt);
             const lockedByParryRecovery = f.universalParryRecoveryTimer > 0;
             const unknownPossessed = f.characterId === 'unknown' && f.unknownPossessedTimer > 0;
+            // Universal Parry Shield (Right-click / dedicated button)
             if (!lockedByParryRecovery &&
                 inp.parryPressed &&
                 f.universalParryCooldown <= 0 &&
@@ -3726,6 +4363,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.isCharging = false;
                 f.chargeTimer = 0;
             }
+            // Dash / Dodge (never resets nextAttackAllowedTime!; blocked by DASH.exe seal)
             else if (!lockedByParryRecovery && f.sealDashTimer <= 0 && inp.dashPressed && f.dashCooldown <= 0) {
                 const dx = mLen > 0.1 ? mx / mLen : f.facingX;
                 const dz = mLen > 0.1 ? mz / mLen : f.facingZ;
@@ -3743,6 +4381,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 else if (f.characterId === 'cattia') {
                     this.addCattiaBond(f, 15);
                     if (f.cattiaPounceCd <= 0) {
+                        // Passive 飛びつく (Pounce): first normal attack after dash gets lunge assist!
                         f.cattiaPounceReadyTimer = 1.25;
                         f.cattiaSoulWord = 'とびつく！';
                         f.cattiaSoulWordTimer = 1.0;
@@ -3751,19 +4390,24 @@ class BattleSimulation extends eventemitter3_1.default {
                 const dashCol = unknownPossessed ? 0x991b1b : wDef.colorHex;
                 this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: dx, dirZ: dz, color: dashCol });
             }
+            // Ultimate (R)
             else if (inp.ultPressed && this.canUseUlt(f)) {
                 this.executeUltimate(f);
             }
+            // Skill 1 (Q)
             else if (inp.skill1Pressed && this.canUseSkill1(f)) {
                 this.executeSkill1(f);
             }
+            // Skill 2 (E)
             else if (inp.skill2Pressed && this.canUseSkill2(f)) {
                 this.executeSkill2(f);
             }
+            // Normal / Charge attack (Left Click / Hold; blocked by ATTACK.exe seal)
             else if (!lockedByParryRecovery && f.universalParryTimer <= 0 && f.sealAttackTimer <= 0) {
                 this.handleNormalAndChargeAttack(f, inp.attackHeld, dt);
             }
         }
+        // Integrate vertical jump physics (from GAME WORLD jump pads or NULL wing flight or Gravity Bug)
         if (f.y > 0 || f.vy !== 0) {
             f.y += f.vy * dt;
             f.vy -= GRAVITY * dt;
@@ -3772,6 +4416,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.vy = 0;
             }
         }
+        // Integrate horizontal movement & collide with arena/obstacles/walls
         f.x += f.vx * dt;
         f.z += f.vz * dt;
         this.resolveFighterCollisions(f, f.nullWingTimer > 0);
@@ -3808,6 +4453,7 @@ class BattleSimulation extends eventemitter3_1.default {
         f.wasAttackHeld = attackHeld;
     }
     executeNormalAttack(f) {
+        // Hard server/simulation-side attack interval gate (cannot be bypassed by input spam, dash, skills, or FPS)
         if (this.elapsed < f.nextAttackAllowedTime)
             return;
         const w = weapons_1.WEAPONS[f.weaponId];
@@ -3816,6 +4462,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const isPurePhysical = f.characterId === 'unknown' && !isUnknownPossessed;
         const usesCommonFatigue = !isPurePhysical && f.characterId !== 'null';
         const isRanged = isRangedNormalAttack(f);
+        // Common Imagination Fatigue (100% -> 100% -> 90% -> 80% -> 70%, never applied to UNKNOWN pure physical or NULL)
         let fatigueMult = 1.0;
         if (usesCommonFatigue) {
             fatigueMult = getCommonFatigueMultiplier(f.normalFatigueStacks);
@@ -3826,6 +4473,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const rangedSpdMult = isRanged ? exports.RANGED_NORMAL_SPEED_MULT : 1.0;
         const rangedRangeMult = isRanged ? exports.RANGED_NORMAL_RANGE_MULT : 1.0;
         const totalDmgMult = fatigueMult * rangedDmgMult;
+        // Determine combo finisher post-combo interval bonus for 3-hit melee combos
         let postComboBonus = 0;
         if (f.weaponId === 'enigma' && f.unknownComboStep % 3 === 2)
             postComboBonus = 0.1;
@@ -3833,6 +4481,7 @@ class BattleSimulation extends eventemitter3_1.default {
             postComboBonus = 0.08;
         else if (f.weaponId === 'catheadband' && f.cattiaComboStep % 3 === 2)
             postComboBonus = 0.1;
+        // Immediately set nextAttackAllowedTime on trigger (never wait for animation end!)
         const interval = computeNormalAttackInterval(f, postComboBonus);
         f.nextAttackAllowedTime = this.elapsed + interval;
         f.attackCooldown = interval;
@@ -3845,11 +4494,13 @@ class BattleSimulation extends eventemitter3_1.default {
         f.attackAnimTimer = Math.max(0.11, 0.22 / animSpd);
         f.attackRecoveryTimer = Math.max(0.06, (rel ? 0.18 : 0.13) / animSpd);
         if (isRanged) {
+            // Ranged normal attacks apply -30% move speed during firing AND for 0.3s afterward
             f.rangedAttackSlowTimer = Math.max(f.rangedAttackSlowTimer, f.attackAnimTimer + exports.RANGED_POST_ATTACK_SLOW_SEC);
         }
         f.combatLockTimer = Math.max(f.combatLockTimer, 2.2);
         const attackId = `atk_${this.nextAttackId++}`;
         const baseAngle = Math.atan2(f.facingZ, f.facingX);
+        // Record last normal attack for CLICK COPY (never copies Ults, Releases, Passives, or copied attacks)
         const projKindMap = {
             phone: 'digital',
             paintbrush: 'ink',
@@ -3875,6 +4526,7 @@ class BattleSimulation extends eventemitter3_1.default {
         switch (f.weaponId) {
             case 'phone': {
                 if (rel) {
+                    // Released PHONE: 3-way multi-directional digital shots
                     const dmg = Math.max(2, Math.round(w.combat.normalDamage * 0.85 * totalDmgMult));
                     for (let bi = 0; bi < 3; bi++) {
                         const off = (bi - 1) * 0.18;
@@ -3893,6 +4545,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.applySafeForwardLunge(f, 0.42);
                 this.performMeleeArc(f, 3.55, 1.45, dmg, 9.5, w.colorHex, false, attackId, 'normal', 0, false, true);
                 if (rel) {
+                    // Released UMBRELLA: adds a piercing water-pressure slash wave!
                     this.spawnProjectile(f, 'water_wave', f.facingX, f.facingZ, 22, 0.95, Math.max(4, Math.round(13 * fatigueMult)), 8.5, 0.52, true, true, 0x38bdf8, `${attackId}_w`, false, 0, { deflectable: false });
                 }
                 break;
@@ -3900,6 +4553,7 @@ class BattleSimulation extends eventemitter3_1.default {
             case 'stopsign': {
                 this.applySafeForwardLunge(f, 0.38);
                 if (rel) {
+                    // Released STOP SIGN: wider & longer strike + brief traffic-control zone ahead!
                     const dmg = Math.max(6, Math.round((w.combat.normalDamage + 4) * fatigueMult));
                     this.performMeleeArc(f, 5.1, 2.35, dmg, 15.5, 0xfb7185, true, attackId, 'heavy', 1.3, false, true);
                     const zx = this.clampArena(f.x + f.facingX * 3.6);
@@ -3921,6 +4575,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     });
                 }
                 else {
+                    // Normal STOP SIGN: heavy strike + brief slow
                     const dmg = Math.max(6, Math.round(w.combat.normalDamage * fatigueMult));
                     this.performMeleeArc(f, 4.2, 1.95, dmg, 14.5, w.colorHex, false, attackId, 'normal', 0.9, false, true);
                 }
@@ -3930,6 +4585,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 const dmg = Math.max(2, Math.round(w.combat.normalDamage * totalDmgMult));
                 this.spawnProjectile(f, 'ink', f.facingX, f.facingZ, 21 * rangedSpdMult, 0.44, dmg, 6.0, 0.9 * rangedRangeMult, false, true, w.colorHex, attackId, false, 0, { deflectable: true, applyOptimalRange: true });
                 if (rel) {
+                    // Released PAINTBRUSH: leaves a temporary rainbow paint zone on the ground ahead
                     const px = this.clampArena(f.x + f.facingX * 5.2);
                     const pz = this.clampArena(f.z + f.facingZ * 5.2);
                     const palette = [0xc084fc, 0x38bdf8, 0xf472b6, 0xfbbf24, 0x34d399];
@@ -3962,6 +4618,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     f.passiveBuffTimer = 0;
                 }
                 if (rel) {
+                    // Released RAILWAY: summons a 3-car linked train consist!
                     for (let car = 0; car < 3; car++) {
                         this.spawnProjectile(f, 'train_mini', f.facingX, f.facingZ, speed + 3.5, 0.58, Math.max(2, Math.round(dmg * 0.72)), 9.5, 1.2 * rangedRangeMult, false, true, car === 0 ? 0xfde047 : shotColor, `${attackId}_c${car}`, false, car * 1.45, { deflectable: true, applyOptimalRange: true });
                     }
@@ -3972,6 +4629,8 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'enigma': {
+                // UNKNOWN: NORMAL/SEPARATED -> pure physical 3-hit combo 「抵抗」 (0 imag, immune to common fatigue & nullification)
+                // POSSESSED -> Giant fantasy fist 3-hit combo (obeys normal_melee interval & common fatigue)
                 const possessed = isUnknownPossessed;
                 const step = f.unknownComboStep % 3;
                 f.unknownComboStep = (step + 1) % 3;
@@ -3987,6 +4646,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.performMeleeArc(f, range, arc, dmg, kb, 0xdc2626, step === 2, attackId, tier, 0, false, true);
                 }
                 else {
+                    // Pure physical 「抵抗」: Right Fist -> Left Fist -> Heavy Knockback + strong 0.5m lunge on 3rd hit
                     const dmg = step === 2 ? 24 : step === 1 ? 15 : 13;
                     const range = step === 2 ? 3.8 : step === 1 ? 3.3 : 3.2;
                     const arc = step === 2 ? 1.85 : step === 1 ? 1.45 : 1.35;
@@ -3998,6 +4658,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'eraser': {
+                // NULL: Form-based pure imagination attack with independent NULL passive fatigue (no double common fatigue!)
                 if (f.nullForm === 'blade') {
                     const mult = this.consumeNullFatigue(f, 'blade');
                     f.nullManifestKind = 'blade';
@@ -4015,6 +4676,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.spawnProjectile(f, 'null_shot', f.facingX, f.facingZ, 24 * rangedSpdMult, 0.44, dmg, 6.0, life, false, true, 0xf8fafc, attackId, false, 0, { cracked: mult <= 0.4, deflectable: true, applyOptimalRange: true });
                 }
                 else {
+                    // FIST: short-range heavy punch
                     const mult = this.consumeNullFatigue(f, 'fist');
                     f.nullManifestKind = 'fist';
                     f.nullManifestTimer = 0.4;
@@ -4026,9 +4688,11 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'handmirror': {
+                // MIRROR: Straight reflective beam 「反射光」 (weakened ranged normal + independent clone cooldown)
                 const bounces = rel ? 3 : 2;
                 const dmg = Math.max(3, Math.round(w.combat.normalDamage * totalDmgMult));
                 this.spawnProjectile(f, 'prism_beam', f.facingX, f.facingZ, 28 * rangedSpdMult, 0.36, dmg, 5.5, 0.85 * rangedRangeMult, false, true, 0xe2e8f0, attackId, false, 0, { bouncesLeft: bounces, reflectedCloneIds: new Set(), isMimic: false, deflectable: true, applyOptimalRange: true });
+                // Queue delayed mimic attack ONLY when clone's independent attackCooldown is ready (max 1 queued, no infinite replication!)
                 const mimicDmg = Math.max(3, Math.round(dmg * 0.4));
                 const mimicDelay = rel ? 0.18 : 0.34;
                 for (const s of this.summons) {
@@ -4045,6 +4709,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'mouse': {
+                // CLICK: 「LEFT CLICK」 — 13 dmg, 0.32s interval, 8.5m range, circular cursor impact + DOUBLE CLICK passive
                 const maxCastRange = 8.5 * rangedRangeMult;
                 const castRange = this.resolveCastDist(f, maxCastRange, 1.2, maxCastRange);
                 const tx = this.clampArena(f.x + f.facingX * castRange);
@@ -4071,6 +4736,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'laptop': {
+                // NORMAL PROGRAMMER: 「HELLO WORLD」 — 3-round code burst treated as 1 normal attack (1.1s interval, ranged adjustments)
                 const qualityMode = f.progChaos <= 20;
                 const shotSpd = (qualityMode ? 29.5 : 25.0) * rangedSpdMult;
                 const shotDmg = Math.max(2, Math.round(w.combat.normalDamage * (qualityMode ? 1.15 : 1.0) * totalDmgMult));
@@ -4091,6 +4757,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'glasses': {
+                // EDITOR: 「ピッチ変更 — PITCH UP」 — 3-hit Dream Sword combo accelerating up to max 2.0x (hard floor 0.22s)
                 const step = f.editorComboStep % 3;
                 f.editorComboStep = (step + 1) % 3;
                 f.editorPitchStep = Math.min(4, f.editorPitchStep + 1);
@@ -4102,6 +4769,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 const dmg = Math.max(4, Math.round((step === 2 ? 22 : step === 1 ? 15 : 13) * nullMult * fatigueMult));
                 const kb = step === 2 ? 11.5 : 5.5;
                 this.applySafeForwardLunge(f, step === 2 ? 0.48 : 0.35);
+                // Slight aim jitter when glasses are lost (never blurs screen)
                 const savedFX = f.facingX;
                 const savedFZ = f.facingZ;
                 if (noGlasses) {
@@ -4123,6 +4791,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'catheadband': {
+                // CATTIA: 「キャットラッシュ — CAT RUSH」 — 3-hit cat-claw combo with safe lunge, Bond with Luna coop finisher, & anti-infinite-combo wave CD
                 const step = f.cattiaComboStep % 3;
                 f.cattiaComboStep = (step + 1) % 3;
                 f.cattiaComboResetTimer = 1.35;
@@ -4141,10 +4810,12 @@ class BattleSimulation extends eventemitter3_1.default {
                 const dmg = Math.max(4, Math.round(((step === 2 ? 17 : step === 1 ? 13 : 12) + (pounceActive ? 6 : 0)) * fatigueMult));
                 const kb = bondCoop ? 11.5 : step === 2 ? 9.0 : 4.2;
                 const clawCol = bondCoop ? 0xfef08a : step === 2 ? 0xfef3c7 : 0x93c5fd;
+                // Safe forward lunge (up to 0.5m, wall-safe, no speed exploit)
                 this.applySafeForwardLunge(f, step === 2 || pounceActive ? 0.5 : 0.38);
                 const hitsLanded = this.performMeleeArc(f, range, arc, dmg, kb, clawCol, step === 2, attackId, bondCoop ? 'heavy' : step === 2 ? 'normal' : 'light', 0, false, true);
                 this.emit('cattia_sfx', { kind: 'scratch', step, isPlayer: f.isPlayer });
                 if (bondCoop) {
+                    // Passive 「猫との絆」 100% MAX: Luna joins in for a powerful cooperative cross-claw finisher + spirit claw wave!
                     f.cattiaMood = 'fierce';
                     f.cattiaSoulWord = 'いっしょににゃあっ！！';
                     f.cattiaSoulWordTimer = 2.2;
@@ -4156,14 +4827,17 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.emit('cattia_sfx', { kind: 'meow', pitch: 1.15, isPlayer: f.isPlayer });
                 }
                 else if (step === 2 && hitsLanded > 0) {
+                    // 3-hit normal attack combo completion builds Bond with Luna
                     this.addCattiaBond(f, 25);
                 }
+                // Passive じゃれる (Playful): 3-hit combo success triggers bonus cat-paw follow-up (4s internal CD)
                 if (!bondCoop && step === 2 && hitsLanded > 0 && f.cattiaPlayfulCd <= 0) {
                     f.cattiaPlayfulCd = 4.0;
                     f.cattiaSoulWord = 'じゃれちゃう♪';
                     f.cattiaSoulWordTimer = 1.4;
                     this.performMeleeArc(f, range + 0.4, 1.9, inDomain ? 12 : 8, 5.0, 0xe0f2fe, false, `${attackId}_play`, 'light', 0, false, false);
                 }
+                // SECOND CAT (空想解放) or NINE LIVES (必殺技): cat-claw wave gated by cattiaWaveCd (0.9s) to prevent infinite follow-up combos!
                 const ultActive = this.isUltActive(f);
                 if ((inDomain || ultActive) && f.cattiaWaveCd <= 0) {
                     f.cattiaWaveCd = 0.9;
@@ -4173,6 +4847,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'flipbook': {
+                // ANIMATION Normal Attack: 「誇張表現」 — 3-hit comic enlarged arm combo with squash/stretch & 3rd hit lunge + knockback
                 const step = f.animComboStep;
                 f.animComboStep = (f.animComboStep + 1) % 3;
                 f.animComboResetTimer = 1.6;
@@ -4188,7 +4863,9 @@ class BattleSimulation extends eventemitter3_1.default {
                 const baseDmg = step === 2 ? 19 : step === 1 ? 15 : 13;
                 const dmg = Math.max(4, Math.round(baseDmg * (od ? 1.2 : 1.0) * fatigueMult));
                 const kb = step === 2 ? 9.5 : 4.2;
+                // Step-in on 3rd hit (wall-safe)
                 this.applySafeForwardLunge(f, step === 2 ? 0.5 : 0.25);
+                // Record last normal attack for Skill 2 「ループ再生」 (never records skills/ults)
                 f.animLastAttackDirX = f.facingX;
                 f.animLastAttackDirZ = f.facingZ;
                 f.animLastAttackDmg = dmg;
@@ -4197,12 +4874,15 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.animHasRecordedAttack = true;
                 const hits = this.performMeleeArc(f, range, arc, dmg, kb, od ? 0xfef08a : 0xfacc15, step === 2 || od, attackId, step === 2 ? 'normal' : 'light', 0, false, true);
                 this.emit('creative_sfx', { kind: 'anim_flip', isPlayer: f.isPlayer });
+                // Passive 「作画枚数」: builds gauge on hit
                 if (hits > 0) {
                     f.animFrameGauge = Math.min(100, f.animFrameGauge + 14);
                 }
+                // ANIMATION OVERDRIVE: hand-drawn follow-up VFX + light bonus slash
                 if (od && hits > 0) {
                     this.performMeleeArc(f, range + 0.35, arc, Math.max(3, Math.round(dmg * 0.22)), 3.0, 0xffffff, false, `${attackId}_od`, 'light', 0, false, false);
                 }
+                // Imagination Release 「アニメの世界」: materialize 「ドン！」「バキッ！」 word attack (internal CD 0.9s)
                 if (f.imaginationReleased && f.animWordCd <= 0) {
                     f.animWordCd = 0.9;
                     const words = ['ドン！', 'バキッ！', 'ドゴッ！', 'バンッ！'];
@@ -4226,6 +4906,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     });
                     this.emit('creative_sfx', { kind: 'anim_word', isPlayer: f.isPlayer });
                 }
+                // Special Resonance follow-ups (capped!)
                 if (hits > 0 && f.resonanceBuffTimer > 0 && f.resonanceProcCd <= 0 && f.resonanceProcsLeft > 0) {
                     if (f.resonanceKind === 'god_mad' || f.resonanceKind === 'opening_op') {
                         f.resonanceProcCd = f.resonanceKind === 'god_mad' ? 0.85 : 1.2;
@@ -4236,9 +4917,11 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'headphones': {
+                // MUSICIAN Normal Attack: 「NOTE」 — rhythm-judged note projectile (PERFECT 120%, GOOD 110%, NORMAL 100%)
                 const beat = evaluateMusicBeat(this.elapsed, f.musicBpm, f.musicInLiveStage);
                 f.musicLastRating = beat.rating;
                 f.musicLastRatingTimer = 1.1;
+                // Lightweight cap: max 10 active note projectiles per musician
                 const ownNotes = this.projectiles.filter((p) => p.ownerId === f.id && p.kind === 'music_note');
                 if (ownNotes.length >= 10) {
                     const oldestIdx = this.projectiles.indexOf(ownNotes[0]);
@@ -4253,6 +4936,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'blocks': {
+                // CONSTRUCTION Normal Attack: 「BLOCK HAMMER」 (or Giant Block Fist in BLOCK TITAN; -50% dmg if rightArm broken)
                 const inTitan = f.constTitanTimer > 0;
                 const range = inTitan ? 5.4 : 4.2;
                 const arc = inTitan ? 2.2 : 1.9;
@@ -4265,6 +4949,8 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'bowling': {
+                // BOWLER Normal Attack: 「ローリングボール — ROLLING BALL」
+                // Strict 1.2s min interval shared between point-blank melee swing and rolling ball!
                 const hasPointBlankEnemy = this.fighters.some((other) => other.alive && other.id !== f.id && other.team !== f.team && Math.hypot(other.x - f.x, other.z - f.z) <= 2.65);
                 const isTurkey = f.bowlerNextBonus === 'turkey';
                 const isStrike = f.bowlerNextBonus === 'strike';
@@ -4272,12 +4958,14 @@ class BattleSimulation extends eventemitter3_1.default {
                 const baseDmg = w.combat.normalDamage * (isTurkey ? 1.4 : isStrike ? 1.3 : 1.0) * (inLane ? 1.15 : 1.0);
                 const finalDmg = Math.max(8, Math.round(baseDmg * fatigueMult));
                 if (hasPointBlankEnemy && !isTurkey) {
+                    // Point-blank melee bowling ball swing (shares the exact 1.2s interval!)
                     if (isStrike)
                         f.bowlerNextBonus = 'none';
                     this.performMeleeArc(f, 3.2, 1.85, finalDmg, 11.5, 0xef4444, true, attackId, 'heavy', 0, false, true);
                     this.emit('time_strike_sfx', { kind: 'bowling_roll', isPlayer: f.isPlayer });
                 }
                 else {
+                    // Rolling bowling ball: slower than standard ranged, pierces up to 3 enemies (-20% dmg per pierce)
                     if (isTurkey) {
                         f.bowlerNextBonus = 'none';
                         f.bowlerStrikeStreak = 0;
@@ -4309,6 +4997,10 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'pocketwatch': {
+                // CHRONOS Normal Attack: 「時針・分針・秒針 — CLOCK HANDS」
+                // Step 0: 時針 (0.95s, short/thick, high dmg, strong KB)
+                // Step 1: 分針 (0.65s, medium/wide arc, standard dmg)
+                // Step 2: 秒針 (0.45s, long/thin fast thrust, low dmg)
                 const step = f.chronosHandStep;
                 const range = step === 0 ? 3.3 : step === 1 ? 4.2 : 5.2;
                 const arc = step === 0 ? 1.5 : step === 1 ? 2.35 : 0.68;
@@ -4319,6 +5011,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.applySafeForwardLunge(f, step === 2 ? 0.45 : 0.25);
                 const midnightReady = f.chronosClockHours >= 12;
                 const hitCount = this.performMeleeArc(f, range, arc, dmg, kb, midnightReady ? 0xfef08a : col, step === 0 || midnightReady, attackId, step === 0 || midnightReady ? 'heavy' : step === 1 ? 'normal' : 'light', 0, false, true);
+                // Passive 「12時の鐘 — MIDNIGHT BELL」: +1 hour per normal attack that hits >=1 enemy (max +1 per attack)
                 if (midnightReady) {
                     this.triggerChronosMidnightBell(f, attackId);
                 }
@@ -4333,24 +5026,76 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'fishbowl': {
+                // AQUARIUM Normal Attack: 「アクアショット」 — 11 dmg mid-range water projectile, 0.40s interval
                 const dmg = Math.max(3, Math.round(w.combat.normalDamage * totalDmgMult));
                 this.spawnProjectile(f, 'aqua_shot', f.facingX, f.facingZ, 22 * rangedSpdMult, 0.42, dmg, 5.0, 0.48 * rangedRangeMult, false, true, 0x38bdf8, attackId, false, 0, { deflectable: true, applyOptimalRange: true });
                 break;
             }
             case 'toolbox': {
+                // CRUSHER Normal Attack: 「巨大スパナ」 — heavy melee fan (0.95s), 2x dmg vs buildings/machines (walls, turrets, windows, BLOCK TITAN)
                 const dmg = Math.max(6, Math.round(w.combat.normalDamage * fatigueMult));
                 this.applySafeForwardLunge(f, 0.35);
                 this.performMeleeArc(f, 4.3, 1.95, dmg, 11.0, 0xfacc15, true, attackId, 'heavy', 0, false, true);
+                // Also damage enemy jumpPads and CONSTRUCTION shelters in melee fan!
                 this.damageCrusherDeployablesInArc(f, 4.3, 1.95, Math.round(dmg * 2.0 * (f.imaginationReleased ? 1.35 : 1.0)));
                 break;
             }
             case 'chemkit': {
+                // CHEMIST Normal Attack: 「カラーフラスコ」 — colored mid-range reagent flask leaving a chem_trace puddle on impact!
                 const palette = ['red', 'blue', 'green'];
                 const chemKind = f.chemFormula[0] ?? palette[f.chemLastColorIdx % 3];
                 f.chemLastColorIdx = (f.chemLastColorIdx + 1) % 3;
                 const col = this.getChemColor(chemKind);
                 const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult * (f.chemInLab ? 1.2 : 1.0)));
                 this.spawnProjectile(f, 'chem_flask', f.facingX, f.facingZ, 21.5 * rangedSpdMult, 0.44, dmg, 4.5, 0.56 * rangedRangeMult, false, true, col, attackId, false, 0, { deflectable: true, applyOptimalRange: true, chemKind });
+                break;
+            }
+            case 'toymousetrap': {
+                // MOUSETRAP Normal Attack: 「ミニネズミ捕り投げ」
+                const mindMult = 1 + f.mousetrapMindStacks * 0.06;
+                const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult * mindMult));
+                this.spawnProjectile(f, 'mousetrap_snap', f.facingX, f.facingZ, 21.5 * rangedSpdMult, 0.42, dmg, 4.5, 0.56 * rangedRangeMult, false, true, 0xf59e0b, attackId, false, 0, { deflectable: true, applyOptimalRange: true });
+                break;
+            }
+            case 'redbutton': {
+                // SWITCH Normal Attack: 「スイッチ弾」
+                const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult));
+                this.spawnProjectile(f, 'switch_bolt', f.facingX, f.facingZ, 22.0 * rangedSpdMult, 0.42, dmg, 4.5, 0.56 * rangedRangeMult, false, true, 0xef4444, attackId, false, 0, { deflectable: true, applyOptimalRange: true });
+                // SWITCH AND-gate in からくり実験室: attacking while an enemy is near a linked device triggers overcharged pulse!
+                if (f.imaginationReleased && f.switchLogicGate === 'AND') {
+                    const enemyNearDev = this.zones.some((z) => z.ownerId === f.id &&
+                        z.kind === 'switch_device' &&
+                        z.switchLinked &&
+                        this.fighters.some((e) => e.alive && e.team !== f.team && Math.hypot(e.x - z.x, e.z - z.z) <= z.radius + 1.8));
+                    if (enemyNearDev)
+                        this.triggerAllSwitchDevices(f, 1.35);
+                }
+                break;
+            }
+            case 'slimejar': {
+                // SLIME Normal Attack: 「スライムスラップ」 — stretchy close-mid slime arm applying +1 粘着性!
+                const dmg = Math.max(5, Math.round(w.combat.normalDamage * totalDmgMult));
+                this.applySafeForwardLunge(f, 0.35);
+                this.performMeleeArc(f, 4.8, 1.65, dmg, 5.5, 0x34d399, false, attackId, 'normal');
+                for (const e of this.fighters) {
+                    if (!e.alive || e.id === f.id || e.team === f.team)
+                        continue;
+                    if (e.recentHitAttackIds.has(attackId)) {
+                        this.applySlimeStickyStack(e, 1);
+                    }
+                }
+                break;
+            }
+            case 'blankcards': {
+                // CARD MAKER Normal Attack: 「白紙カード投げ」 — grants 制作Pt on hit
+                const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult));
+                this.spawnProjectile(f, 'card_blank', f.facingX, f.facingZ, 22.5 * rangedSpdMult, 0.42, dmg, 4.2, 0.56 * rangedRangeMult, false, true, 0x6366f1, attackId, false, 0, { deflectable: true, applyOptimalRange: true });
+                break;
+            }
+            case 'deckcase': {
+                // DUELIST Normal Attack: 「カードエネルギー弾」
+                const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult));
+                this.spawnProjectile(f, 'duel_bolt', f.facingX, f.facingZ, 22.5 * rangedSpdMult, 0.42, dmg, 4.2, 0.56 * rangedRangeMult, false, true, 0xeab308, attackId, false, 0, { deflectable: true, applyOptimalRange: true });
                 break;
             }
         }
@@ -4376,6 +5121,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const baseAngle = Math.atan2(f.facingZ, f.facingX);
         switch (f.weaponId) {
             case 'chemkit': {
+                // CHEMIST Charge Attack: 「濃縮試薬」 — concentrated reagent orb bursting in 2.6m AoE + larger chem_trace
                 const palette = ['red', 'blue', 'green'];
                 const chemKind = f.chemFormula[0] ?? palette[f.chemLastColorIdx % 3];
                 f.chemLastColorIdx = (f.chemLastColorIdx + 1) % 3;
@@ -4383,13 +5129,77 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.spawnProjectile(f, 'chem_heavy', f.facingX, f.facingZ, 18.5, 0.56, Math.round(w.combat.chargeDamage * (f.chemInLab ? 1.2 : 1.0)), 9.0, 0.58, false, true, col, attackId, false, 0, { deflectable: true, chemKind });
                 break;
             }
+            case 'toymousetrap': {
+                // MOUSETRAP Charge Attack: 「ジャンボバネ捕り」 — heavy spring trap bursting in 2.2m AoE + slow
+                const mindMult = 1 + f.mousetrapMindStacks * 0.06;
+                this.spawnProjectile(f, 'mousetrap_heavy', f.facingX, f.facingZ, 19.0, 0.52, Math.round(w.combat.chargeDamage * mindMult), 9.0, 0.58, false, true, 0xf97316, attackId, false, 0, { deflectable: true, slowDuration: 1.2, slowFactor: 0.72 });
+                break;
+            }
+            case 'redbutton': {
+                // SWITCH Charge Attack: 「オーバーロードパルス」 — piercing cyan-red bolt that remotely triggers own devices it passes!
+                this.spawnProjectile(f, 'switch_pulse', f.facingX, f.facingZ, 23.5, 0.54, w.combat.chargeDamage, 9.5, 0.58, true, true, 0x22d3ee, attackId, false, 0, { maxPierceHits: 2 });
+                break;
+            }
+            case 'slimejar': {
+                // SLIME Charge Attack: 「スライムハンマー」 — giant slime hammer slam ahead (3.2m AoE + knockback + 粘着性+1)
+                const bx = this.clampArena(f.x + f.facingX * 2.8);
+                const bz = this.clampArena(f.z + f.facingZ * 2.8);
+                this.emit('slash', {
+                    x: bx,
+                    z: bz,
+                    angle: baseAngle,
+                    radius: 3.2,
+                    arc: Math.PI * 2,
+                    color: 0xf472b6,
+                    weaponId: 'slimejar',
+                    isHeavy: true,
+                });
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const dx = other.x - bx;
+                    const dz = other.z - bz;
+                    const d = Math.hypot(dx, dz);
+                    if (d <= 3.2 + other.radius) {
+                        const len = d || 1;
+                        const landed = this.applyDamage(other, f, w.combat.chargeDamage, (dx / len) * 12.5, (dz / len) * 12.5, 0xf472b6, true, {
+                            attackId,
+                            hitStopTier: 'heavy',
+                        });
+                        if (landed)
+                            this.applySlimeStickyStack(other, 1);
+                    }
+                }
+                this.cameraShake = Math.max(this.cameraShake, 0.25);
+                break;
+            }
+            case 'blankcards': {
+                // CARD MAKER Charge Attack: 「試作品 — PROTOTYPE」 — unstable card orb with random element effect
+                const elems = ['fire', 'water', 'electric', 'ice'];
+                const el = elems[Math.floor(Math.random() * elems.length)];
+                this.spawnProjectile(f, 'card_proto', f.facingX, f.facingZ, 20.0, 0.54, w.combat.chargeDamage, 9.0, 0.58, false, true, this.getCardElementColor(el), attackId, false, 0, { deflectable: true, cardElement: el, cardEffect: el === 'ice' ? 'slow' : 'knockback' });
+                break;
+            }
+            case 'deckcase': {
+                // DUELIST Charge Attack: 「生贄 — SACRIFICE」 — consumes 1 own summoned monster for a 36-dmg piercing wave + 2 Mana!
+                const sacIdx = this.summons.findIndex((s) => s.ownerId === f.id && (s.kind === 'duel_monster' || s.kind === 'duel_legend'));
+                const hasSac = sacIdx >= 0;
+                if (hasSac) {
+                    this.summons.splice(sacIdx, 1);
+                    f.duelistMana = Math.min(10, f.duelistMana + 2.0);
+                }
+                this.spawnProjectile(f, 'duel_sacrifice', f.facingX, f.facingZ, hasSac ? 25.0 : 21.0, hasSac ? 0.68 : 0.50, hasSac ? 36 : 22, hasSac ? 13.0 : 8.5, 0.60, hasSac, true, hasSac ? 0xdc2626 : 0xeab308, attackId, false, 0, { maxPierceHits: hasSac ? 3 : 1 });
+                break;
+            }
             case 'toolbox': {
+                // CRUSHER Charge Attack: 「装甲破壊」 — giant drill thrust ignoring 50% enemy DR, 2x vs buildings/machines, high TITAN part dmg
                 const structMult = f.imaginationReleased ? 2.7 : 2.0;
                 this.spawnProjectile(f, 'crusher_drill', f.facingX, f.facingZ, 22.0, 0.92, w.combat.chargeDamage, 13.5, 0.34, true, false, 0xef4444, attackId, false, 0, { structDmgMult: structMult, armorPiercePct: 0.5, titanPartDmgMult: 1.8 });
                 this.cameraShake = Math.max(this.cameraShake, 0.26);
                 break;
             }
             case 'fishbowl': {
+                // AQUARIUM Charge Attack: 「アクアバースト」 — 23 dmg water sphere bursting in 2.2m AoE (does NOT consume fish stacks)
                 this.spawnProjectile(f, 'aqua_burst', f.facingX, f.facingZ, 18.5, 0.58, w.combat.chargeDamage, 9.5, 0.56, false, true, 0x38bdf8, attackId, false, 0, { deflectable: true });
                 break;
             }
@@ -4451,6 +5261,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.performMeleeArc(f, 5.2, 2.4, Math.round(36 * nullMult), 22.0, 0xdc2626, true, attackId, 'heavy', 0, false);
                 }
                 else {
+                    // Pure physical heavy strike (0 imag)
                     this.performMeleeArc(f, 3.8, 1.9, 24, 18.0, 0x93c5fd, true, attackId, 'heavy', 0, true);
                 }
                 break;
@@ -4483,6 +5294,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'mouse': {
+                // CLICK Charge: 「SELECT AREA」 — 6m x 6m rectangle dealing 22 dmg & marking up to 3 enemies as Selected for 5s!
                 const castDist = this.resolveCastDist(f, 5.2, 1.5, 7.5);
                 const tx = this.clampArena(f.x + f.facingX * castDist);
                 const tz = this.clampArena(f.z + f.facingZ * castDist);
@@ -4622,6 +5434,7 @@ class BattleSimulation extends eventemitter3_1.default {
             return;
         }
         if (f.weaponId === 'chemkit') {
+            // CHEMIST Skill 1 「調合」: opens non-pausing reagent picker (2 reagents, or 3 in Dream Lab); CD & imagination consumed on completion!
             if (f.chemMenuTimer > 0) {
                 f.chemMenuTimer = 0;
                 f.chemMixBuffer = [];
@@ -4635,6 +5448,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const w = weapons_1.WEAPONS[f.weaponId];
         const rel = f.imaginationReleased;
         f.imagination = Math.max(0, f.imagination - getEffectiveImagCost(f, w.combat.skill1Imagination));
+        // Duration skills lock via skill1PendingCd and start full CD after effect ends; instant skills lock CD immediately!
         const isDurationS1 = f.weaponId === 'umbrella' || f.weaponId === 'enigma' || f.weaponId === 'eraser' || f.weaponId === 'catheadband';
         if (isDurationS1) {
             f.skill1PendingCd = true;
@@ -4654,6 +5468,7 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         switch (f.weaponId) {
             case 'phone': {
+                // Game Sword Manifestation — released materializes wider dual-blade + energy wave!
                 this.performMeleeArc(f, rel ? 6.4 : 5.4, rel ? 2.9 : 2.3, rel ? 34 : 30, 14.0, 0x38bdf8, true, attackId, 'heavy');
                 if (rel) {
                     this.spawnProjectile(f, 'digital_burst', f.facingX, f.facingZ, 28, 0.85, 22, 12.0, 0.85, true, true, 0x38bdf8, attackId, false);
@@ -4663,13 +5478,16 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'umbrella': {
+                // Open Umbrella Guard/Reflect Shield — longer-duration guard (distinct from Universal Parry)
                 f.parryTimer = 1.55;
                 if (rel) {
+                    // Released UMBRELLA emits an opening water-pressure shockwave ring!
                     this.performMeleeArc(f, 4.6, Math.PI * 2, 14, 15.0, 0x38bdf8, true, attackId, 'normal');
                 }
                 break;
             }
             case 'stopsign': {
+                // Temporary Stop Field — stuns enemies in front
                 const stopDist = this.resolveCastDist(f, 4.5, 1.2, 6.5);
                 const zx = this.clampArena(f.x + f.facingX * stopDist);
                 const zz = this.clampArena(f.z + f.facingZ * stopDist);
@@ -4709,6 +5527,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'paintbrush': {
+                // Paint a solid barrier wall in front (when auto-aiming, place cleanly between player and target)
                 const wallDist = f.autoAimTargetDist !== null
                     ? Math.max(2.0, Math.min(5.5, f.autoAimTargetDist - 1.2))
                     : 3.8;
@@ -4732,6 +5551,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'railway': {
+                // Place railway track segment forward (longer glowing track when released)
                 const len = rel ? 16.0 : 11.0;
                 const tx = this.clampArena(f.x + f.facingX * (len * 0.45));
                 const tz = this.clampArena(f.z + f.facingZ * (len * 0.45));
@@ -4752,6 +5572,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'enigma': {
+                // UNKNOWN Skill 1: 「空想上書き」 — Blue mini-cannon eroded by crimson-black soul -> piercing slow beam
                 f.unknownCannonTimer = 0.28;
                 f.unknownCannonDirX = f.facingX;
                 f.unknownCannonDirZ = f.facingZ;
@@ -4767,6 +5588,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'eraser': {
+                // NULL Skill 1: 「空想盾」 — Frontal white shield (distinct from universal parry); timely guard emits shockwave
                 const mult = this.consumeNullFatigue(f, 'shield');
                 f.nullShieldMaxTimer = 1.6;
                 f.nullShieldTimer = 1.6;
@@ -4777,8 +5599,10 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'handmirror': {
+                // MIRROR Skill 1: 「鏡像生成」 — Spawns 1 independent-HP mirror clone (8s) mimicking movement & normal attack
                 const cloneDist = this.resolveCastDist(f, 5.8, 2.0, 7.5);
                 const spawnPt = this.findSafePoint(f.x + f.facingX * cloneDist, f.z + f.facingZ * cloneDist, f.radius);
+                // Replace oldest non-ult mirror clone if already active (clones never spawn clones)
                 const existingIdx = this.summons.findIndex((s) => s.ownerId === f.id && s.kind === 'mirror_clone' && !s.isUltClone);
                 if (existingIdx >= 0)
                     this.summons.splice(existingIdx, 1);
@@ -4806,11 +5630,13 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'laptop': {
+                // NORMAL PROGRAMMER Skill 1: 「バグ実装 — BUG IMPLEMENT」 (4m radius, 6s, 1.5s interval, CHAOS+20)
                 f.progChaos = Math.min(100, f.progChaos + 20);
                 const mode = getProgBalanceMode(f.progChaos);
                 const bugDist = this.resolveCastDist(f, 6.0, 1.5, 10.0);
                 const bx = this.clampArena(f.x + f.facingX * bugDist);
                 const bz = this.clampArena(f.z + f.facingZ * bugDist);
+                // Cap max 2 simultaneous bug spaces per owner
                 const myBugs = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'bug_space');
                 if (myBugs.length >= 2) {
                     const oldestIdx = this.zones.indexOf(myBugs[0]);
@@ -4836,11 +5662,13 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'glasses': {
+                // EDITOR Skill 1: 「カット — CUT」 — Rectangular edit box (width 3.4m, depth 5.0m), 6s temporary terrain cut (max 2)
                 const cutDist = this.resolveCastDist(f, 4.2, 1.5, 6.5);
                 const cx = this.clampArena(f.x + f.facingX * cutDist);
                 const cz = this.clampArena(f.z + f.facingZ * cutDist);
                 const cutW = 3.4;
                 const cutD = 5.0;
+                // Cap simultaneous cuts per owner to 2
                 const myCuts = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'editor_cut_zone');
                 if (myCuts.length >= 2) {
                     const oldest = myCuts[0];
@@ -4849,6 +5677,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         this.zones.splice(idx, 1);
                     this.pushFightersOutOfRestoredCut(oldest);
                 }
+                // Check if cut box overlaps a static obstacle/wall or enemy wall -> cut rock/wall!
                 const overlapsStatic = this.pointHitsStaticObstacle(cx, cz, 2.1);
                 let overlapsEnemyWall = false;
                 for (const wl of this.walls) {
@@ -4857,6 +5686,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         overlapsEnemyWall = true;
                     }
                 }
+                // Heavy damage to enemy summons inside cut rectangle
                 for (let si = this.summons.length - 1; si >= 0; si--) {
                     const s = this.summons[si];
                     if (!s || s.ownerId === f.id)
@@ -4882,6 +5712,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     phase: overlapsStatic || overlapsEnemyWall ? 1 : 0,
                     color: 0xa855f7,
                 });
+                // Launch cut terrain slice or giant cut rock forward
                 if (overlapsStatic || overlapsEnemyWall) {
                     this.spawnProjectile(f, 'cut_rock', f.facingX, f.facingZ, 20, 1.15, 30, 15.5, 0.95, true, false, 0xf43f5e, attackId, false, 0, undefined, { x: cx, z: cz });
                 }
@@ -4891,6 +5722,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'catheadband': {
+                // CATTIA Skill 1: 「しっぽフェイント — TAIL FEINT」 — 12m cat phantom dealing 15 dmg + 1.5s decoy, 2.0s recast to leap to phantom
                 this.projectiles = this.projectiles.filter((pr) => !(pr.ownerId === f.id && pr.kind === 'cat_feint'));
                 this.spawnProjectile(f, 'cat_feint', f.facingX, f.facingZ, 20.0, 0.65, 15, 6.5, 2.05, true, true, 0x93c5fd, attackId, false, 0, { maxPierceHits: 2, maxTravelDist: 12.0 });
                 const spawnedFeint = this.projectiles[this.projectiles.length - 1];
@@ -4902,6 +5734,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'flipbook': {
+                // ANIMATION Skill 1: 「中割り省略」 — instant blink up to 7m along aim direction with wall/stage collision, damaging enemies along path
                 const startX = f.x;
                 const startZ = f.z;
                 const maxDist = 7.0;
@@ -4961,9 +5794,11 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'headphones': {
+                // MUSICIAN Skill 1: 「BASS BOOST」 — forward fan bass shockwave, damage + knockback + destroys small projectiles
                 const range = 7.2;
                 const arc = 1.75;
                 this.performMeleeArc(f, range, arc, 22, 13.5, 0x22d3ee, true, attackId, 'normal', 0, false, false);
+                // Destroy small enemy projectiles inside the forward fan cone
                 const halfArc = arc * 0.52;
                 for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
                     const p = this.projectiles[pi];
@@ -4988,6 +5823,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             case 'blocks': {
                 if (f.constTitanTimer > 0) {
+                    // BLOCK TITAN Skill 1: Ground Slam Shockwave (radius 6.2m, 28 dmg — halved to 14 if leftArm broken)
                     const slamDmg = f.constTitanParts.leftArm.broken ? 14 : 28;
                     this.emit('slash', {
                         x: f.x,
@@ -5018,15 +5854,18 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.emit('creative_sfx', { kind: 'block_build', isPlayer: f.isPlayer });
                 }
                 else {
+                    // CONSTRUCTION Skill 1: 「ブロック設置」 — place up to 3 blocks at aimed location (max 6 normal, 12 Creative)
                     this.placeConstBlocks(f, 3);
                     if (f.imaginationReleased) {
-                        f.attackAnimTimer = 0.14;
+                        f.attackAnimTimer = 0.14; // Creative Mode faster placement
                     }
                     this.emit('creative_sfx', { kind: 'block_place', isPlayer: f.isPlayer });
                 }
                 break;
             }
             case 'bowling': {
+                // BOWLER Skill 1: 「カーブショット — CURVE SHOT」 (CD 12s, Imag 25)
+                // Strong spinning curved trajectory controllable left/right via bowlerCurveSpin (-1..1)
                 const inLane = f.bowlerInMyLane;
                 const spin = Math.abs(f.bowlerCurveSpin) < 0.08 ? 0.5 : f.bowlerCurveSpin;
                 const speed = 15.0 * (inLane ? 1.3 : 1.0);
@@ -5035,9 +5874,10 @@ class BattleSimulation extends eventemitter3_1.default {
                 if (hasPins)
                     this.registerBowlerFrameThrow(f);
                 const bounces = inLane ? 2 : f.resonanceKind === 'custom_alley' && f.resonanceBuffTimer > 0 ? 2 : 0;
+                // Start slightly angled opposite the curve so it arcs cleanly into the aimed corridor
                 const baseAng = Math.atan2(f.facingZ, f.facingX) - spin * 0.42;
                 this.spawnProjectile(f, 'bowling_curve', Math.cos(baseAng), Math.sin(baseAng), speed, 0.66, dmg, 12.5, 1.75, true, true, 0xf97316, attackId, false, 0, {
-                    curveAccel: spin * 1.35,
+                    curveAccel: spin * 1.35, // angular velocity in rad/s!
                     maxPierceHits: 3,
                     pierceDmgDecay: 0.85,
                     bouncesLeft: bounces,
@@ -5051,6 +5891,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'pocketwatch': {
+                // CHRONOS Skill 1: 「時間停止 — TIME STOP」 (CD 25s, Imag 35, radius 3.5m, 0.5s telegraph -> 2.0s freeze)
                 const dist = this.resolveCastDist(f, 5.2, 1.5, 9.0);
                 const tx = this.clampArena(f.x + f.facingX * dist);
                 const tz = this.clampArena(f.z + f.facingZ * dist);
@@ -5063,7 +5904,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     dirX: f.facingX,
                     dirZ: f.facingZ,
                     radius: 3.5,
-                    life: 2.5,
+                    life: 2.5, // 0.5s telegraph + 2.0s active freeze
                     maxLife: 2.5,
                     tickTimer: 0,
                     phase: 0,
@@ -5076,6 +5917,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'fishbowl': {
+                // AQUARIUM Skill 1: 「魚群 — FISH SCHOOL」 (or Sky Aquarium 6-creature summoning during Release)
                 const baseAng = Math.atan2(f.facingZ, f.facingX);
                 if (f.imaginationReleased) {
                     const costs = {
@@ -5220,6 +6062,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         break;
                     }
                 }
+                // Standard Fish School (or fallback when stacks < creature cost)
                 const stacks = f.aquariumFishStacks;
                 if (stacks <= 0) {
                     this.spawnProjectile(f, 'aqua_shot', f.facingX, f.facingZ, 23.0, 0.46, 12, 6.0, 0.52, false, true, 0x38bdf8, attackId, false, 0, { deflectable: true });
@@ -5262,6 +6105,8 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'toolbox': {
+                // CRUSHER Skill 1: 「分解」 (CD 12s, Imag 25)
+                // Dismantles robot joints/armor (massive BLOCK TITAN part dmg), applies 防御力低下 (+25% dmg taken, 5s) to non-robot enemies, destroys structures
                 const dist = this.resolveCastDist(f, 5.6, 1.5, 8.5);
                 const tx = this.clampArena(f.x + f.facingX * dist);
                 const tz = this.clampArena(f.z + f.facingZ * dist);
@@ -5299,14 +6144,17 @@ class BattleSimulation extends eventemitter3_1.default {
                         });
                         if (landed) {
                             if (isTitan) {
+                                // Direct targeted joint/armor disassembly for high part break contribution!
                                 this.damageTitanPart(other, f, Math.round(38 * facMult));
                             }
                             else {
+                                // Non-robot enemies receive 防御力低下 (+25% damage taken for 5s)
                                 other.crusherDefDownTimer = Math.max(other.crusherDefDownTimer, 5.0);
                             }
                         }
                     }
                 }
+                // Dismantle enemy walls, summons, jumpPads, and shelters in radius!
                 const structDmg = Math.round(90 * facMult);
                 for (const w of this.walls) {
                     if (w.ownerId === f.id || w.hp <= 0)
@@ -5333,6 +6181,132 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.cameraShake = Math.max(this.cameraShake, 0.28);
                 break;
             }
+            case 'toymousetrap': {
+                // MOUSETRAP Skill 1: 「仕掛け完了」 — selectable trap (snare/spring/bomb_box/pitfall, +fake_heal in Release), max 4 (8 in いたずら屋敷)
+                const dist = this.resolveCastDist(f, 5.0, 1.5, 7.5);
+                const tx = this.clampArena(f.x + f.facingX * dist);
+                const tz = this.clampArena(f.z + f.facingZ * dist);
+                const maxTraps = f.imaginationReleased ? 8 : 4;
+                const ownTraps = this.zones.filter((z) => z.ownerId === f.id &&
+                    (z.kind === 'mousetrap_snare' ||
+                        z.kind === 'mousetrap_spring' ||
+                        z.kind === 'mousetrap_bomb_box' ||
+                        z.kind === 'mousetrap_pitfall' ||
+                        z.kind === 'mousetrap_fake_heal'));
+                if (ownTraps.length >= maxTraps) {
+                    const oldest = ownTraps[0];
+                    const oi = this.zones.indexOf(oldest);
+                    if (oi >= 0)
+                        this.zones.splice(oi, 1);
+                }
+                const sel = f.mousetrapSelectedTrap === 'fake_heal' && !f.imaginationReleased ? 'snare' : f.mousetrapSelectedTrap;
+                const zoneKind = sel === 'spring'
+                    ? 'mousetrap_spring'
+                    : sel === 'bomb_box'
+                        ? 'mousetrap_bomb_box'
+                        : sel === 'pitfall'
+                            ? 'mousetrap_pitfall'
+                            : sel === 'fake_heal'
+                                ? 'mousetrap_fake_heal'
+                                : 'mousetrap_snare';
+                const col = sel === 'spring'
+                    ? 0xa855f7
+                    : sel === 'bomb_box'
+                        ? 0xef4444
+                        : sel === 'pitfall'
+                            ? 0x1c1917
+                            : sel === 'fake_heal'
+                                ? 0x22c55e
+                                : 0xf59e0b;
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: zoneKind,
+                    x: tx,
+                    z: tz,
+                    dirX: f.facingX,
+                    dirZ: f.facingZ,
+                    radius: sel === 'bomb_box' ? 2.1 : 1.75,
+                    life: 20.0,
+                    maxLife: 20.0,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: col,
+                    trapArmedTimer: f.imaginationReleased ? 0.18 : 0.38,
+                    trapLinked: f.mousetrapChainActiveTimer > 0,
+                });
+                // Faster trap placement during Release 「いたずら屋敷」
+                if (f.imaginationReleased && f.skill1Cooldown > 0) {
+                    f.skill1Cooldown = Math.max(2.2, f.skill1Cooldown * 0.65);
+                }
+                break;
+            }
+            case 'redbutton': {
+                // SWITCH Skill 1: 「装置設置」 — 7 devices (bomb/spring/laser/emp/sensor/timer/button), max 6 (8 in Lab)
+                const dist = this.resolveCastDist(f, 5.2, 1.5, 7.5);
+                const tx = this.clampArena(f.x + f.facingX * dist);
+                const tz = this.clampArena(f.z + f.facingZ * dist);
+                const maxDevs = f.imaginationReleased ? 8 : 6;
+                const ownDevs = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'switch_device');
+                if (ownDevs.length >= maxDevs) {
+                    const removed = ownDevs[0];
+                    const oi = this.zones.indexOf(removed);
+                    if (oi >= 0)
+                        this.zones.splice(oi, 1);
+                    for (const d of ownDevs) {
+                        if (d.switchTargets)
+                            d.switchTargets = d.switchTargets.filter((tid) => tid !== removed.id);
+                    }
+                }
+                const kind = f.switchSelectedDevice;
+                const devCol = this.getSwitchDeviceColor(kind);
+                const nodeNum = f.switchNextNodeNum++;
+                const newZone = {
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'switch_device',
+                    switchDeviceKind: kind,
+                    switchNodeNum: nodeNum,
+                    switchLinked: false,
+                    switchTargets: [],
+                    switchGate: f.imaginationReleased ? f.switchLogicGate : 'OR',
+                    switchRetriggerCd: 0,
+                    switchSensorActive: false,
+                    switchTimerAccum: 0,
+                    x: tx,
+                    z: tz,
+                    dirX: f.facingX,
+                    dirZ: f.facingZ,
+                    radius: kind === 'sensor' ? 3.4 : kind === 'bomb' ? 3.2 : kind === 'button' ? 1.8 : 2.6,
+                    life: 28.0,
+                    maxLife: 28.0,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: devCol,
+                };
+                this.zones.push(newZone);
+                break;
+            }
+            case 'slimejar': {
+                // SLIME Skill 1: 「粘着キャッチ」 (CD 11s, Imag 20) — stretchy slime arm up to 12m (15.5m in Slime Pool) pulling enemy safely!
+                const maxDist = f.slimeInPool ? 15.5 : 12.0;
+                const speed = 26.0;
+                this.spawnProjectile(f, 'slime_grab', f.facingX, f.facingZ, speed, 0.56, 14, 0, maxDist / speed, false, true, 0x34d399, attackId, false, 0, { maxTravelDist: maxDist });
+                break;
+            }
+            case 'blankcards': {
+                // CARD MAKER Skill 1: 「オリジナルカード」 (CD 10.5s, Imag 18) — forges balanced custom card from draft
+                this.craftCustomCard(f);
+                break;
+            }
+            case 'deckcase': {
+                // DUELIST Skill 1: 「ドロー」 (CD 10s, Imag 14) — draws 1 card from 16-card deck (cannot exceed 5-card hand limit)
+                if (f.duelistHand.length < 5) {
+                    this.drawDuelistCard(f, 1);
+                    f.duelistMana = Math.min(10, f.duelistMana + 1.5);
+                }
+                break;
+            }
         }
     }
     executeSkill2(f) {
@@ -5340,6 +6314,7 @@ class BattleSimulation extends eventemitter3_1.default {
             return;
         const w = weapons_1.WEAPONS[f.weaponId];
         const rel = f.imaginationReleased;
+        // CONSTRUCTION Skill 2 「組み立て」 (normal mode): opening the build menu alone does NOT consume CD or imagination!
         if (f.weaponId === 'blocks' && f.constTitanTimer <= 0) {
             f.constMenuTimer = f.constMenuTimer > 0 ? 0 : 4.5;
             return;
@@ -5347,6 +6322,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const isUnknownPos = f.characterId === 'unknown' && f.unknownPossessedTimer > 0;
         const s2Cost = isUnknownPos ? 20 : getEffectiveImagCost(f, w.combat.skill2Imagination);
         f.imagination = Math.max(0, f.imagination - s2Cost);
+        // Duration skills lock via skill2PendingCd and start full CD after effect ends; instant skills lock CD immediately!
         const isDurationS2 = f.weaponId === 'railway' ||
             f.weaponId === 'enigma' ||
             f.weaponId === 'eraser' ||
@@ -5373,6 +6349,7 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         switch (f.weaponId) {
             case 'phone': {
+                // Summon Item Box (released drops 2 materialized game boxes side-by-side)
                 const count = rel ? 2 : 1;
                 for (let i = 0; i < count; i++) {
                     const lateral = count === 2 ? (i === 0 ? -1.1 : 1.1) : 0;
@@ -5394,6 +6371,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'umbrella': {
+                // Water-jet high-speed dash + splash hit
                 f.dashDirX = f.facingX;
                 f.dashDirZ = f.facingZ;
                 f.dashTimer = 0.32;
@@ -5405,6 +6383,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'stopsign': {
+                // Summon temporary road & launch speeding imaginary car! (unparryable heavy charge)
                 const rx = this.clampArena(f.x + f.facingX * 7.0);
                 const rz = this.clampArena(f.z + f.facingZ * 7.0);
                 this.zones.push({
@@ -5426,6 +6405,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'paintbrush': {
+                // Summon autonomous painted creature(s) — released spawns 2 autonomous creatures!
                 const count = rel ? 2 : 1;
                 for (let i = 0; i < count; i++) {
                     const lateral = count === 2 ? (i === 0 ? -1.1 : 1.1) : 0;
@@ -5454,6 +6434,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'railway': {
+                // Ride train for high-speed dash!
                 f.rideTimer = rel ? 0.8 : 0.65;
                 f.rideDirX = f.facingX;
                 f.rideDirZ = f.facingZ;
@@ -5462,6 +6443,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             case 'enigma': {
                 if (f.unknownPossessedTimer > 0) {
+                    // POSSESSED Skill 2: 「破壊衝動突進」 — high-speed destructive crimson rush (starts 16.5s CD after rush ends)
                     f.unknownRushTimer = 0.42;
                     f.unknownRushDirX = f.facingX;
                     f.unknownRushDirZ = f.facingZ;
@@ -5469,6 +6451,8 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 0xdc2626 });
                 }
                 else {
+                    // NORMAL Skill 2: 「強制退去」 — eject soul (500 HP) for 10s autonomous combat.
+                    // Locks S1/S2/Ult/Release and delays S2 cooldown until soul returns.
                     if (f.imaginationReleased) {
                         this.deactivateRelease(f, false);
                     }
@@ -5477,6 +6461,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     f.unknownState = 'SEPARATED';
                     const sx = this.clampArena(f.x + f.facingX * 2.2);
                     const sz = this.clampArena(f.z + f.facingZ * 2.2);
+                    // Remove any stale soul entity
                     this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.kind === 'unknown_soul'));
                     this.summons.push({
                         id: `sum_${this.nextEntityId++}`,
@@ -5504,6 +6489,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'eraser': {
+                // NULL Skill 2: 「空想翼」 — Manifest white wings & fly in aimed direction (+15% distance buff; jumps low obstacles)
                 const mult = this.consumeNullFatigue(f, 'wing');
                 const dist = Math.max(2.5, 10.5 * 1.15 * mult);
                 f.nullWingTimer = 0.36;
@@ -5518,6 +6504,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'handmirror': {
+                // MIRROR Skill 2: 「反転」 — Instantly swap positions with selected Mirror Clone
                 const clone = this.findBestMirrorClone(f);
                 if (clone) {
                     const oldX = f.x;
@@ -5529,25 +6516,31 @@ class BattleSimulation extends eventemitter3_1.default {
                     clone.x = safeClone.x;
                     clone.z = safeClone.z;
                     f.invulnTimer = Math.max(f.invulnTimer, 0.2);
+                    // Shattering glass burst at both positions
                     this.emit('slash', { x: oldX, z: oldZ, angle: 0, radius: 2.2, arc: Math.PI * 2, color: 0xe2e8f0, weaponId: 'handmirror', isHeavy: false });
                     this.emit('slash', { x: f.x, z: f.z, angle: 0, radius: 2.2, arc: Math.PI * 2, color: 0x38bdf8, weaponId: 'handmirror', isHeavy: false });
                 }
                 break;
             }
             case 'mouse': {
+                // CLICK Skill 2: 「Ctrl+V — PASTE」 — Pastes active clipboard item (or giant cursor shot if empty)
                 this.executeClickPaste(f, attackId);
                 break;
             }
             case 'laptop': {
+                // NORMAL PROGRAMMER Skill 2: 「最適化 — OPTIMIZE」 (8s buff, slow cleanse, remove own bug zone for +15 imag, QUALITY+20)
                 f.progChaos = Math.max(0, f.progChaos - 20);
                 f.progOptimizeTimer = 8.0;
+                // Cleanse partial slow effects
                 f.slowTimer = 0;
                 f.slowFactor = 0.55;
+                // Clear own bug_space zones and restore +15 imagination (capped at maxImagination)
                 const hadBugZone = this.zones.some((z) => z.ownerId === f.id && z.kind === 'bug_space');
                 if (hadBugZone) {
                     this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'bug_space'));
                     f.imagination = Math.min(f.maxImagination, f.imagination + 15);
                 }
+                // During VERSION UPDATE: grant half-strength OPTIMIZE to nearby allies (within 8m)
                 if (rel) {
                     for (const other of this.fighters) {
                         if (!other.alive || other.id === f.id || other.team !== f.team)
@@ -5570,6 +6563,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'glasses': {
+                // EDITOR Skill 2: 「1024倍速 — HYPER PLAYBACK」 — 12m swept dash slashing enemies (max 5 hits/enemy, 0.6s end-lag)
                 f.editorHyperTimer = 0.3;
                 f.editorHyperDirX = f.facingX;
                 f.editorHyperDirZ = f.facingZ;
@@ -5581,6 +6575,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'catheadband': {
+                // CATTIA Skill 2: 「ごろごろタイム — PURR TIME」 — 5s, radius 3.5m comfort zone (non-stacking; self 3% HP/s & 15% DR, allies half)
                 this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'cattia_purr_zone'));
                 this.zones.push({
                     id: `zone_${this.nextEntityId++}`,
@@ -5604,10 +6599,13 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'flipbook': {
+                // ANIMATION Skill 2: 「ループ再生」 — spawns an afterimage replaying the last recorded normal attack 3 times at 35% dmg
+                // Never copies skills/ults and never spawns nested afterimages!
                 const recDmg = Math.max(3, Math.round((f.animHasRecordedAttack ? f.animLastAttackDmg : 14) * 0.35));
                 const recRange = f.animHasRecordedAttack ? f.animLastAttackRange : 3.6;
                 const recDirX = f.animHasRecordedAttack ? f.animLastAttackDirX : f.facingX;
                 const recDirZ = f.animHasRecordedAttack ? f.animLastAttackDirZ : f.facingZ;
+                // Cap to 1 active afterimage per ANIMATION
                 this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.kind === 'anim_afterimage'));
                 this.summons.push({
                     id: `sum_${this.nextEntityId++}`,
@@ -5636,6 +6634,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'headphones': {
+                // MUSICIAN Skill 2: 「BPM CHANGE」 — switches personal tempo for 8s (120 -> 180 -> 90 -> 180)
                 const nextBpm = f.musicBpm === 120 ? 180 : f.musicBpm === 180 ? 90 : 180;
                 f.musicBpm = nextBpm;
                 f.musicBpmTimer = 8.0;
@@ -5643,6 +6642,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'blocks': {
+                // BLOCK TITAN Skill 2: deploy 3s Block Shield + repair 1 broken part (or heal damaged parts) so breaks are never permanent!
                 if (f.constTitanTimer > 0) {
                     f.constTitanShieldTimer = 3.0;
                     const brokenKeys = ['core', 'armor', 'legs', 'rightArm', 'leftArm'].filter((k) => f.constTitanParts[k].broken);
@@ -5664,11 +6664,15 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'bowling': {
+                // BOWLER Skill 2: 「ピンセッティング — PIN SETTING」 (CD 20s, Imag 30, 15s, 10 pins in triangle, max 1 set)
                 this.spawnBowlerPins(f);
                 this.emit('time_strike_sfx', { kind: 'pin_crash', count: 2, isPlayer: f.isPlayer });
                 break;
             }
             case 'pocketwatch': {
+                // CHRONOS Skill 2: 「巻き戻し — REWIND」 (CD 20s, Imag 30, cannot revive after KO!)
+                // Restores position from ~3s ago (wall-safe), heals 50% of HP lost in last 3s, clears recent debuffs.
+                // Does NOT rewind Imagination, cooldowns, Ult gauge, Release gauge, KO count, match time, or Midnight Bell!
                 if (!f.alive)
                     break;
                 const sample = this.getChronosRewindSample(f);
@@ -5680,11 +6684,13 @@ class BattleSimulation extends eventemitter3_1.default {
                     if (hpLost > 0) {
                         f.hp = Math.min(f.maxHp, f.hp + Math.round(hpLost * 0.5));
                     }
+                    // Safely place at 3s-ago position and push out of any obstacle/wall so no wall-clipping occurs!
                     f.x = this.clampArena(sample.x);
                     f.z = this.clampArena(sample.z);
                     f.vx = 0;
                     f.vz = 0;
                     this.resolveFighterCollisions(f, false);
+                    // Clear recent debuffs
                     f.slowTimer = 0;
                     f.stunTimer = 0;
                     f.bugHitboxTimer = 0;
@@ -5694,6 +6700,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'fishbowl': {
+                // AQUARIUM Skill 2: 「水流 — WATER STREAM」 (12m x 3m directional water stream for 6s)
                 const sx = this.clampArena(f.x + f.facingX * 6.0);
                 const sz = this.clampArena(f.z + f.facingZ * 6.0);
                 this.zones.push({
@@ -5716,11 +6723,138 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'toolbox': {
+                // CRUSHER Skill 2: 「緊急停止」 (CD 14s, Imag 25)
+                // Attaches an imaginary emergency-stop device: halts machine special attacks (BLOCK TITAN / turrets / windows) for 2s, or slows normal enemies
                 this.spawnProjectile(f, 'crusher_stop_plug', f.facingX, f.facingZ, 24.0, 0.55, 20, 6.5, 0.64, false, true, 0xef4444, attackId, false, 0, { slowDuration: 2.5, slowFactor: 0.6, structDmgMult: 2.0 });
                 break;
             }
             case 'chemkit': {
+                // CHEMIST Skill 2: 「化学反応」 (CD 12s, Imag 25) — detonates formula-specific chemical reaction at aimed point!
                 this.executeChemReaction(f, attackId);
+                break;
+            }
+            case 'toymousetrap': {
+                // MOUSETRAP Skill 2: 「おとり」 (CD 12.5s, Imag 22) — spawns decoy puppet (max 2) that explodes when attacked!
+                const ownDecoys = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'mousetrap_decoy');
+                if (ownDecoys.length >= 2) {
+                    const oi = this.summons.indexOf(ownDecoys[0]);
+                    if (oi >= 0)
+                        this.summons.splice(oi, 1);
+                }
+                const tx = this.clampArena(f.x + f.facingX * 2.6);
+                const tz = this.clampArena(f.z + f.facingZ * 2.6);
+                this.summons.push({
+                    id: `sum_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'mousetrap_decoy',
+                    x: tx,
+                    z: tz,
+                    vx: 0,
+                    vz: 0,
+                    facingX: f.facingX,
+                    facingZ: f.facingZ,
+                    radius: 0.72,
+                    hp: 70,
+                    maxHp: 70,
+                    life: 12.0,
+                    maxLife: 12.0,
+                    color: 0xf59e0b,
+                    attackCooldown: 0,
+                    telegraphTimer: 0,
+                    trapLinked: f.mousetrapChainActiveTimer > 0,
+                });
+                break;
+            }
+            case 'redbutton': {
+                // SWITCH Skill 2: 「回路接続」 (CD 11s, Imag 18) — links devices with colored circuit wires & triggers them!
+                const ownDevs = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'switch_device');
+                if (ownDevs.length === 0) {
+                    const tx = this.clampArena(f.x + f.facingX * 4.5);
+                    const tz = this.clampArena(f.z + f.facingZ * 4.5);
+                    const dk = this.isSwitchTriggerDevice(f.switchSelectedDevice) ? 'bomb' : f.switchSelectedDevice;
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        kind: 'switch_device',
+                        switchDeviceKind: dk,
+                        switchNodeNum: f.switchNextNodeNum++,
+                        switchLinked: true,
+                        switchTargets: [],
+                        switchGate: f.imaginationReleased ? f.switchLogicGate : 'OR',
+                        switchRetriggerCd: 0,
+                        originX: f.x,
+                        originZ: f.z,
+                        x: tx,
+                        z: tz,
+                        dirX: f.facingX,
+                        dirZ: f.facingZ,
+                        radius: 3.2,
+                        life: 28.0,
+                        maxLife: 28.0,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: this.getSwitchDeviceColor(dk),
+                    });
+                }
+                else {
+                    // Auto-wire any trigger devices without targets to all actuator devices (cycle-safe!)
+                    const triggers = ownDevs.filter((d) => this.isSwitchTriggerDevice(d.switchDeviceKind ?? 'bomb'));
+                    const actuators = ownDevs.filter((d) => !this.isSwitchTriggerDevice(d.switchDeviceKind ?? 'bomb'));
+                    for (const tr of triggers) {
+                        if (!tr.switchTargets || tr.switchTargets.length === 0) {
+                            tr.switchTargets = actuators.map((a) => a.id);
+                        }
+                    }
+                    for (const d of ownDevs) {
+                        d.switchLinked = true;
+                        d.originX = f.x;
+                        d.originZ = f.z;
+                    }
+                }
+                this.triggerAllSwitchDevices(f, 1.0);
+                break;
+            }
+            case 'slimejar': {
+                // SLIME Skill 2: 「べたべたトラップ」 (CD 11.5s, Imag 22) — places sticky snare trap (max 3, 1.5s root; enhanced in Slime Pool!)
+                const dist = this.resolveCastDist(f, 4.8, 1.5, 7.0);
+                const tx = this.clampArena(f.x + f.facingX * dist);
+                const tz = this.clampArena(f.z + f.facingZ * dist);
+                const ownTraps = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'slime_trap');
+                if (ownTraps.length >= 3) {
+                    const oi = this.zones.indexOf(ownTraps[0]);
+                    if (oi >= 0)
+                        this.zones.splice(oi, 1);
+                }
+                const enhanced = f.slimeInPool || f.imaginationReleased;
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'slime_trap',
+                    slimeEnhanced: enhanced,
+                    x: tx,
+                    z: tz,
+                    dirX: f.facingX,
+                    dirZ: f.facingZ,
+                    radius: enhanced ? 2.35 : 1.8,
+                    life: 18.0,
+                    maxLife: 18.0,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: enhanced ? 0x10b981 : 0x34d399,
+                    trapArmedTimer: 0.35,
+                });
+                break;
+            }
+            case 'blankcards': {
+                // CARD MAKER Skill 2: 「カード発動」 (CD 10.5s, Imag 20) — casts selected crafted card (or starter card)
+                const card = f.cardDeck[f.cardActiveIdx] ??
+                    this.buildCraftedCardObject(f, f.cardDraftMethod, f.cardDraftElement, f.cardDraftEffect, f.cardDraftTrigger);
+                this.castCraftedCard(f, card, attackId, false);
+                break;
+            }
+            case 'deckcase': {
+                // DUELIST Skill 2: 「召喚」 (CD 10.5s, Imag 18) — summons selected monster card from hand using Mana (Fusion/Evolution in DUEL FIELD!)
+                this.executeDuelistSummon(f);
                 break;
             }
         }
@@ -5770,6 +6904,7 @@ class BattleSimulation extends eventemitter3_1.default {
         this.emitBanter(f, 'ult', true);
         switch (f.weaponId) {
             case 'phone': {
+                // GAME WORLD: arena domain + 4 jump pads + 4 item boxes
                 this.zones.push({
                     id: `zone_${this.nextEntityId++}`,
                     ownerId: f.id,
@@ -5811,6 +6946,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'umbrella': {
+                // Localized Downpour AoE (局地的な豪雨)
                 const rainDist = this.resolveCastDist(f, 4.0, 1.0, 8.0);
                 this.zones.push({
                     id: `zone_${this.nextEntityId++}`,
@@ -5830,6 +6966,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'stopsign': {
+                // Giant Intersection Manifestation (巨大交差点)
                 this.zones.push({
                     id: `zone_${this.nextEntityId++}`,
                     ownerId: f.id,
@@ -5860,6 +6997,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'paintbrush': {
+                // PAINT WORLD: inked terrain + 3 walls + 3 chasing creatures
                 this.zones.push({
                     id: `zone_${this.nextEntityId++}`,
                     ownerId: f.id,
@@ -5914,6 +7052,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'railway': {
+                // Giant Express Train Pass-Through! (Unparryable ultimate finisher!)
                 const startX = f.x - f.facingX * 14;
                 const startZ = f.z - f.facingZ * 14;
                 this.tracks.push({
@@ -5953,6 +7092,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'enigma': {
+                // UNKNOWN Ult: 「主導権崩壊 — BODY HIJACK」 (30s soul possession, no ult recharge during possession, NEVER resets S2 CD!)
                 f.unknownPossessedTimer = 30.0;
                 f.unknownState = 'POSSESSED';
                 f.ultGauge = 0;
@@ -5969,11 +7109,14 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'eraser': {
+                // NULL Ult: 「連続空想 — IMAGINATION COMBO」 (5-step combo, unaffected by fatigue, does not clear fatigue)
                 f.nullUltComboTimer = 1.35;
                 f.nullUltComboStep = 0;
                 break;
             }
             case 'handmirror': {
+                // MIRROR Ult: 「鏡の世界 — MIRROR WORLD」 — Spawns 3 independent mirror clones around MIRROR (12s, 30% dmg)
+                // Clear previous ult clones first
                 this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.kind === 'mirror_clone' && s.isUltClone));
                 for (let i = 0; i < 3; i++) {
                     const a = (i / 3) * Math.PI * 2 + Math.atan2(f.facingZ, f.facingX);
@@ -6003,6 +7146,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'laptop': {
+                // NORMAL PROGRAMMER Ult: 「ゲーム起動 — GAME START」 (20s chaotic handmade game world, sequential capped gimmicks)
                 for (const oldZ of this.zones.filter((z) => z.ownerId === f.id && z.kind === 'prog_game_world')) {
                     this.cleanupProgGameWorld(oldZ.id, f, false);
                 }
@@ -6030,6 +7174,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'glasses': {
+                // EDITOR Ult: 「動画投稿 — UPLOAD」 — Sequential volley of homing Likes + piercing Comments (resets counts)
                 const minLikes = this.mode === 'sandbox' ? 8 : 4;
                 const minComments = this.mode === 'sandbox' ? 5 : 2;
                 const likes = Math.min(30, Math.max(minLikes, Math.round(f.editorLikes)));
@@ -6056,6 +7201,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'catheadband': {
+                // CATTIA Ult: 「ナインライブス — NINE LIVES」 — 15s Giant Spirit Cat summon (independent 260 HP, up to 9 telegraphed dashes)
                 this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.kind === 'cattia_giant_cat'));
                 const sx = this.clampArena(f.x + f.facingX * 2.2);
                 const sz = this.clampArena(f.z + f.facingZ * 2.2);
@@ -6091,6 +7237,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'flipbook': {
+                // ANIMATION Ult: 「作画解放 — ANIMATION OVERDRIVE」 (20s buff, does NOT reset attack/skill cooldowns!)
                 f.animOverdriveTimer = 20.0;
                 f.animFrameGauge = Math.min(100, f.animFrameGauge + 35);
                 this.emit('slash', {
@@ -6107,6 +7254,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'headphones': {
+                // MUSICIAN Ult: 「サビ突入 — CLIMAX」 (15s rhythmic shockwave aura with telegraph rings)
                 f.musicClimaxTimer = 15.0;
                 f.musicClimaxBeatTimer = 0.55;
                 f.musicClimaxTelegraph = 0;
@@ -6115,6 +7263,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'blocks': {
+                // CONSTRUCTION Ult: 「巨大建築 — BLOCK TITAN」 (20s rideable giant block robot, independent HP 180, 5 destructible/repairable parts)
                 f.constMenuTimer = 0;
                 f.constTitanTimer = 20.0;
                 f.constTitanMaxHp = 180;
@@ -6133,6 +7282,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 });
                 this.emit('creative_sfx', { kind: 'block_build', isPlayer: f.isPlayer });
                 this.tryTriggerSpecialResonance(f);
+                // Trigger rival banter if CRUSHER is in the match!
                 const rivalCrusher = this.fighters.find((ft) => ft.alive && ft.characterId === 'crusher');
                 if (rivalCrusher) {
                     this.emitCrusherRivalBanter(rivalCrusher, f, 'titan');
@@ -6140,6 +7290,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'bowling': {
+                // BOWLER Ult: 「パーフェクトゲーム — PERFECT GAME 300」 (15s duration, 12 sequential giant balls, 45s CD after ending)
                 f.bowlerUltTimer = 15.0;
                 f.bowlerUltThrowsLeft = 12;
                 f.bowlerUltThrowTimer = 0.25;
@@ -6153,6 +7304,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'pocketwatch': {
+                // CHRONOS Ult: 「時間崩壊 — CLOCK BREAK」 (12s duration, 6m giant clock face with rotating Hour/Minute/Second hands, 40s CD after ending)
                 const dist = this.resolveCastDist(f, 4.5, 0, 8.0);
                 const cx = this.clampArena(f.x + f.facingX * dist);
                 const cz = this.clampArena(f.z + f.facingZ * dist);
@@ -6181,6 +7333,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'fishbowl': {
+                // AQUARIUM Ultimate: 「深海からの訪問者 — OCEAN GIANT」 (0.8s telegraph -> 25m x 5m giant whale dealing 65 dmg + KB + 8s stream)
                 const cx = this.clampArena(f.x + f.facingX * 11.0);
                 const cz = this.clampArena(f.z + f.facingZ * 11.0);
                 this.zones.push({
@@ -6205,6 +7358,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'toolbox': {
+                // CRUSHER Ultimate: 「完全解体 — FULL DISMANTLE」 (0.55s telegraph -> giant demolition claw arm dealing 35% max durability to robots, 52 AoE to general enemies)
                 const cx = this.clampArena(f.x + f.facingX * 6.5);
                 const cz = this.clampArena(f.z + f.facingZ * 6.5);
                 this.zones.push({
@@ -6229,6 +7383,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'chemkit': {
+                // CHEMIST Ultimate: 「連鎖反応 — CHAIN REACTION」 (CD 35s) — sequentially detonates all own chem_trace zones across the arena!
                 const ownTraces = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'chem_trace');
                 this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chem_trace'));
                 if (ownTraces.length > 0) {
@@ -6239,6 +7394,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     }));
                 }
                 else {
+                    // If no traces on field yet, spawn 3 instant chain nodes ahead of CHEMIST!
                     const kinds = ['red', 'blue', 'green'];
                     f.chemChainQueue = [0, 1, 2].map((idx) => {
                         const ang = Math.atan2(f.facingZ, f.facingX) + (idx - 1) * 0.55;
@@ -6253,8 +7409,196 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.chemChainTimer = 0.05;
                 break;
             }
+            case 'toymousetrap': {
+                // MOUSETRAP Ultimate: 「連鎖トラップ — CHAIN TRAP」 (CD 35s) — links all active traps/decoys so 1 trigger cascades with escalating dmg!
+                f.mousetrapChainActiveTimer = 12.0;
+                f.mousetrapChainHits = {};
+                const ownTrapZones = this.zones.filter((z) => z.ownerId === f.id &&
+                    (z.kind === 'mousetrap_snare' ||
+                        z.kind === 'mousetrap_pitfall' ||
+                        z.kind === 'mousetrap_spring' ||
+                        z.kind === 'mousetrap_bomb_box' ||
+                        z.kind === 'mousetrap_fake_heal'));
+                const ownDecoys = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'mousetrap_decoy');
+                if (ownTrapZones.length + ownDecoys.length === 0) {
+                    const baseA = Math.atan2(f.facingZ, f.facingX);
+                    for (let k = -1; k <= 1; k++) {
+                        const ang = baseA + k * 0.55;
+                        const tx = this.clampArena(f.x + Math.cos(ang) * 4.8);
+                        const tz = this.clampArena(f.z + Math.sin(ang) * 4.8);
+                        this.zones.push({
+                            id: `zone_${this.nextEntityId++}`,
+                            ownerId: f.id,
+                            kind: k === 0 ? 'mousetrap_bomb_box' : 'mousetrap_snare',
+                            x: tx,
+                            z: tz,
+                            dirX: f.facingX,
+                            dirZ: f.facingZ,
+                            radius: 1.85,
+                            life: 10.0,
+                            maxLife: 10.0,
+                            tickTimer: 0,
+                            phase: 0,
+                            color: 0xf97316,
+                            trapArmedTimer: 0,
+                            trapLinked: true,
+                        });
+                    }
+                    this.triggerMousetrapChain(f, f.x + f.facingX * 4.8, f.z + f.facingZ * 4.8);
+                }
+                else {
+                    for (const z of ownTrapZones)
+                        z.trapLinked = true;
+                    for (const s of ownDecoys)
+                        s.trapLinked = true;
+                    const trigZone = ownTrapZones.find((z) => this.fighters.some((e) => e.alive && e.team !== f.team && Math.hypot(e.x - z.x, e.z - z.z) <= z.radius + 2.4));
+                    if (trigZone)
+                        this.triggerMousetrapChain(f, trigZone.x, trigZone.z);
+                }
+                break;
+            }
+            case 'redbutton': {
+                // SWITCH Ultimate: 「絶対に押すな！ — DO NOT PRESS!」 (CD 35s) — places giant red button linked to all devices!
+                const dist = this.resolveCastDist(f, 4.5, 1.5, 6.5);
+                const tx = this.clampArena(f.x + f.facingX * dist);
+                const tz = this.clampArena(f.z + f.facingZ * dist);
+                this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'switch_big_button'));
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'switch_big_button',
+                    x: tx,
+                    z: tz,
+                    dirX: f.facingX,
+                    dirZ: f.facingZ,
+                    radius: 2.2,
+                    life: 14.0,
+                    maxLife: 14.0,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: 0xef4444,
+                    trapArmedTimer: 0.45,
+                });
+                const ownDevs = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'switch_device');
+                if (ownDevs.length < 2) {
+                    const extraKinds = ['bomb', 'emp'];
+                    for (let k = ownDevs.length; k < 2; k++) {
+                        const ang = k * Math.PI + Math.atan2(f.facingZ, f.facingX);
+                        const dx = this.clampArena(tx + Math.cos(ang) * 3.4);
+                        const dz = this.clampArena(tz + Math.sin(ang) * 3.4);
+                        const dk = extraKinds[k];
+                        this.zones.push({
+                            id: `zone_${this.nextEntityId++}`,
+                            ownerId: f.id,
+                            kind: 'switch_device',
+                            switchDeviceKind: dk,
+                            switchNodeNum: f.switchNextNodeNum++,
+                            switchLinked: true,
+                            switchTargets: [],
+                            switchGate: 'OR',
+                            switchRetriggerCd: 0,
+                            originX: tx,
+                            originZ: tz,
+                            x: dx,
+                            z: dz,
+                            dirX: f.facingX,
+                            dirZ: f.facingZ,
+                            radius: 3.2,
+                            life: 18.0,
+                            maxLife: 18.0,
+                            tickTimer: 0,
+                            phase: 0,
+                            color: this.getSwitchDeviceColor(dk),
+                        });
+                    }
+                }
+                for (const z of this.zones) {
+                    if (z.ownerId === f.id && z.kind === 'switch_device') {
+                        z.switchLinked = true;
+                        z.originX = tx;
+                        z.originZ = tz;
+                    }
+                }
+                break;
+            }
+            case 'slimejar': {
+                // SLIME Ultimate: 「PREDATION — スライム捕食」 (CD 35s) — giant slime dome pulling enemies inward then bursting!
+                const dist = this.resolveCastDist(f, 4.5, 1.5, 6.5);
+                const tx = this.clampArena(f.x + f.facingX * dist);
+                const tz = this.clampArena(f.z + f.facingZ * dist);
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'slime_predation',
+                    x: tx,
+                    z: tz,
+                    dirX: f.facingX,
+                    dirZ: f.facingZ,
+                    radius: 6.2,
+                    life: 2.4,
+                    maxLife: 2.4,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: 0x34d399,
+                });
+                break;
+            }
+            case 'blankcards': {
+                // CARD MAKER Ultimate: 「新カードパック — BOOSTER PACK」 (CD 35s) — fires up to 5 crafted cards sequentially at 0.72x combo power!
+                const pack = f.cardDeck.slice(0, 5).map((c) => ({
+                    ...c,
+                    power: Math.max(10, Math.round(c.power * 0.72)),
+                }));
+                const promoMethods = ['line', 'aoe', 'homing', 'line', 'aoe'];
+                const promoElems = ['fire', 'ice', 'electric', 'water', 'fire'];
+                const promoEffects = ['knockback', 'slow', 'pull', 'heal', 'knockback'];
+                while (pack.length < 5) {
+                    const idx = pack.length;
+                    const base = this.buildCraftedCardObject(f, promoMethods[idx], promoElems[idx], promoEffects[idx], 'instant');
+                    pack.push({ ...base, power: Math.max(10, Math.round(base.power * 0.72)) });
+                }
+                f.cardPackQueue = pack;
+                f.cardPackTimer = 0.05;
+                break;
+            }
+            case 'deckcase': {
+                // DUELIST Ultimate: 「切り札召喚 — ACE SUMMON」 (CD 35s) — summons configured Legendary Trump Monster + restores +3 Mana!
+                const dist = this.resolveCastDist(f, 4.5, 1.5, 6.5);
+                const tx = this.clampArena(f.x + f.facingX * dist);
+                const tz = this.clampArena(f.z + f.facingZ * dist);
+                f.duelistMana = Math.min(10, f.duelistMana + 3.0);
+                const legKind = f.duelistLegendKind ?? 'omega_dragon';
+                const legMeta = cardAndDeckSystem_1.DUELIST_LEGEND_META[legKind];
+                this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.kind === 'duel_legend'));
+                this.summons.push({
+                    id: `sum_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'duel_legend',
+                    duelCardKind: 'dragon',
+                    duelLegendKind: legKind,
+                    duelEvolved: true,
+                    x: tx,
+                    z: tz,
+                    vx: 0,
+                    vz: 0,
+                    facingX: f.facingX,
+                    facingZ: f.facingZ,
+                    radius: legKind === 'aegis_titan' ? 1.35 : 1.25,
+                    hp: legMeta.hp,
+                    maxHp: legMeta.hp,
+                    life: 16.0,
+                    maxLife: 16.0,
+                    color: legMeta.color,
+                    attackCooldown: 0.4,
+                    telegraphTimer: 0,
+                });
+                break;
+            }
         }
     }
+    /**
+     * Wall-safe forward lunge for melee normal attacks (strictly capped <= 0.5m, never clips obstacles/walls).
+     */
     applySafeForwardLunge(f, rawDist) {
         const dist = Math.min(0.5, Math.max(0, rawDist));
         if (dist <= 0.001)
@@ -6287,6 +7631,7 @@ class BattleSimulation extends eventemitter3_1.default {
             weaponId: attacker.weaponId,
             isHeavy,
         });
+        // Melee-exclusive 「空想弾き — IMAGINATION DEFLECT」: destroys up to 1 nearby deflectable enemy projectile colliding with melee arc (1.5s internal CD)
         if (canDeflect && attacker.deflectCooldown <= 0 && this.projectiles.length > 0) {
             const maxCheckDist = range + 1.1;
             const maxCheckDistSq = maxCheckDist * maxCheckDist;
@@ -6294,6 +7639,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 const p = this.projectiles[pi];
                 if (!p.deflectable || p.pierce || p.unparryable || p.ownerId === attacker.id)
                     continue;
+                // Quick squared-distance pre-filter so we never run trig on distant projectiles
                 const pdx = p.x - attacker.x;
                 const pdz = p.z - attacker.z;
                 const dSq = pdx * pdx + pdz * pdz;
@@ -6315,6 +7661,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     if (Math.abs(diff) > arcRad * 0.5)
                         continue;
                 }
+                // Destroy exactly 1 projectile and start 1.5s internal CD (distinct from Parry which reflects!)
                 this.projectiles.splice(pi, 1);
                 attacker.deflectCooldown = exports.DEFLECT_INTERNAL_COOLDOWN;
                 this.emit('deflect', { fighterId: attacker.id, x: p.x, z: p.z, color });
@@ -6357,6 +7704,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // Also damage painted walls & desktop windows (CRUSHER deals 2x dmg to buildings/machines, +35% in Factory)
         const crusherStructMult = attacker.characterId === 'crusher' ? 2.0 * (attacker.imaginationReleased ? 1.35 : 1.0) : 1.0;
         for (const wall of this.walls) {
             if (wall.ownerId === attacker.id)
@@ -6365,6 +7713,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.damageWallByAttacker(wall, attacker, Math.round(damage * crusherStructMult));
             }
         }
+        // Also damage enemy mirror clones, paint creatures, turrets, and UNKNOWN separated souls
         for (let i = this.summons.length - 1; i >= 0; i--) {
             const s = this.summons[i];
             if (!s || s.ownerId === attacker.id)
@@ -6422,7 +7771,7 @@ class BattleSimulation extends eventemitter3_1.default {
         if (len < 0.01)
             return true;
         const dot = (dx / len) * defender.facingX + (dz / len) * defender.facingZ;
-        return dot > 0.1;
+        return dot > 0.1; // Blocks frontal hemisphere only; cannot parry from behind
     }
     emitUmbrellaReleasedShockwave(defender) {
         if (!defender.imaginationReleased || defender.weaponId !== 'umbrella')
@@ -6457,6 +7806,7 @@ class BattleSimulation extends eventemitter3_1.default {
     updateProjectiles(dt) {
         for (let i = this.projectiles.length - 1; i >= 0; i--) {
             const p = this.projectiles[i];
+            // CHRONOS TIME STOP / TIME STRIKE frozen projectile: pause movement & lifetime, resume exact velocity when thawed!
             if (p.timeFrozenTimer !== undefined && p.timeFrozenTimer > 0) {
                 p.timeFrozenTimer = Math.max(0, p.timeFrozenTimer - dt);
                 if (p.timeFrozenTimer <= 0 && p.frozenVx !== undefined && p.frozenVz !== undefined) {
@@ -6467,6 +7817,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
                 continue;
             }
+            // Tick per-enemy bounce hit cooldowns (prevents bounced bowling balls from infinitely hitting the same enemy)
             if (p.perEnemyHitCooldown) {
                 for (const key of Object.keys(p.perEnemyHitCooldown)) {
                     p.perEnemyHitCooldown[key] -= dt;
@@ -6485,6 +7836,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.projectiles.splice(i, 1);
                 continue;
             }
+            // BOWLER Curve Shot lateral curvature (exact match with predictive curve reticle!)
             if (p.curveAccel && Math.abs(p.curveAccel) > 0.001) {
                 const turn = p.curveAccel * dt;
                 const c = Math.cos(turn);
@@ -6533,6 +7885,7 @@ class BattleSimulation extends eventemitter3_1.default {
             const prevZ = p.z;
             p.x += p.vx * dt;
             p.z += p.vz * dt;
+            // CATTIA Tail Feint: stop and linger visibly once maxTravelDist (12m) is reached so recast leap remains available for 2s
             if (p.kind === 'cat_feint' && p.maxTravelDist !== undefined && p.spawnX !== undefined && p.spawnZ !== undefined) {
                 const dx = p.x - p.spawnX;
                 const dz = p.z - p.spawnZ;
@@ -6548,6 +7901,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
             const isBowlingBall = p.kind === 'bowling_ball' || p.kind === 'bowling_curve' || p.kind === 'bowling_giant';
+            // MY LANE bumper reflection for BOWLER balls (max 2 bounces, prevents infinite same-enemy hits via perEnemyHitCooldown)
             if (isBowlingBall && (p.bouncesLeft ?? 0) > 0) {
                 for (const z of this.zones) {
                     if (z.kind !== 'bowler_my_lane' || z.ownerId !== p.ownerId)
@@ -6572,6 +7926,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
             }
+            // Arena bounds (giant_train passes through full map; cat_feint stops safely at edge to allow recast leap)
             if (p.kind === 'cat_feint' && (Math.abs(p.x) > mapCityCrossing_1.ARENA_HALF_SIZE - 0.85 || Math.abs(p.z) > mapCityCrossing_1.ARENA_HALF_SIZE - 0.85)) {
                 p.x = this.clampArena(prevX);
                 p.z = this.clampArena(prevZ);
@@ -6584,6 +7939,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.projectiles.splice(i, 1);
                 continue;
             }
+            // Static obstacle collision (bowling balls stop on walls normally, or bounce if wallBounceable & bouncesLeft > 0)
             if (p.kind !== 'giant_train' && p.kind !== 'aqua_whale' && p.kind !== 'car' && p.kind !== 'cut_rock' && !p.isBowlerUltBall) {
                 if (!this.isPointInEditorCut(p.x, p.z) && this.pointHitsStaticObstacle(p.x, p.z, p.radius * 0.6)) {
                     if (p.kind === 'cat_feint') {
@@ -6612,12 +7968,14 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
             }
+            // Painted wall & Desktop Window & CONSTRUCTION Block collision
             let destroyed = false;
             for (const wall of this.walls) {
                 if (wall.ownerId === p.ownerId)
                     continue;
                 if (this.pointHitsWall(p.x, p.z, p.radius, wall)) {
                     if (isBowlingBall && wall.isConstBlock && (p.bouncesLeft ?? 0) > 0) {
+                        // BOWLER × CONSTRUCTION bounce!
                         p.bouncesLeft = (p.bouncesLeft ?? 1) - 1;
                         p.vx = -p.vx;
                         p.vz = -p.vz;
@@ -6643,6 +8001,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.projectiles.splice(i, 1);
                 continue;
             }
+            // Summon interaction: BOWLER bowling_pin chain reaction, MIRROR prism_beam reflection, AQUARIUM Ray block, enemy summon damage
             const projOwner = this.fighters.find((f) => f.id === p.ownerId) ?? null;
             for (let si = this.summons.length - 1; si >= 0; si--) {
                 const s = this.summons[si];
@@ -6663,6 +8022,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         }
                     }
                     if (isBowlingBall && s.kind === 'bowling_pin' && s.ownerId === p.ownerId && projOwner) {
+                        // BOWLER's own ball hits his pins -> scatter & chain reaction!
                         this.triggerBowlerPinChain(projOwner, s, p);
                         continue;
                     }
@@ -6671,6 +8031,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         s.ownerId === p.ownerId &&
                         (p.bouncesLeft ?? 0) > 0 &&
                         !(p.reflectedCloneIds && p.reflectedCloneIds.has(s.id))) {
+                        // Reflect beam off dedicated Mirror Clone toward nearest enemy!
                         p.bouncesLeft = (p.bouncesLeft ?? 1) - 1;
                         if (!p.reflectedCloneIds)
                             p.reflectedCloneIds = new Set();
@@ -6724,12 +8085,14 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.projectiles.splice(i, 1);
                 continue;
             }
+            // Fighter collision
             const owner = this.fighters.find((f) => f.id === p.ownerId) ?? null;
             for (const f of this.fighters) {
                 if (!f.alive || f.id === p.ownerId || p.hitIds.has(f.id))
                     continue;
                 const dist = Math.hypot(f.x - p.x, f.z - p.z);
                 if (dist <= f.radius + p.radius) {
+                    // 1. Universal Parry Shield (0.2s frontal parry, reflects reflectable projectiles toward attacker)
                     if (f.universalParryTimer > 0 && !p.unparryable && this.isFrontalHit(f, p.x, p.z)) {
                         if (!f.universalParryTriggered) {
                             f.universalParryTriggered = true;
@@ -6779,6 +8142,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         }
                         break;
                     }
+                    // 2. Umbrella Skill 1 Guard/Reflect Shield (longer-duration reflect ability)
                     if (f.parryTimer > 0 && p.reflectable) {
                         p.ownerId = f.id;
                         p.attackId = `refl_${this.nextAttackId++}`;
@@ -6818,9 +8182,11 @@ class BattleSimulation extends eventemitter3_1.default {
                                 p.kind === 'comment_pierce'
                                 ? 'light'
                                 : 'normal';
+                    // Optimal range damage falloff for ranged normal attacks (0-2m: 80%, 2-4m: 80->100%, 4m+: 100%)
                     let projDmg = p.damage;
                     const targetIsTitan = f.characterId === 'construction' && f.constTitanTimer > 0;
                     if (p.kind === 'crusher_demo_arm' && targetIsTitan) {
+                        // 「完全解体」: deals 35% of robot's max durability to BLOCK TITAN!
                         projDmg = Math.round(f.constTitanMaxHp * 0.35);
                     }
                     else if (p.kind === 'crusher_drill' && targetIsTitan && p.structDmgMult) {
@@ -6830,6 +8196,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         const travelDist = Math.hypot(f.x - p.spawnX, f.z - p.spawnZ);
                         projDmg = Math.max(1, Math.round(projDmg * getOptimalRangeMultiplier(travelDist)));
                     }
+                    // EDITOR UPLOAD anti-focus scaling: prevent single-target melt if >6 hits from same volley
                     if (owner && owner.characterId === 'editor' && (p.kind === 'like_homing' || p.kind === 'comment_pierce')) {
                         const prevHits = owner.editorUploadHitCounts[f.id] ?? 0;
                         owner.editorUploadHitCounts[f.id] = prevHits + 1;
@@ -6848,6 +8215,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     });
                     if (landed) {
                         if (p.kind === 'crusher_stop_plug' && targetIsTitan) {
+                            // 「緊急停止」: halts BLOCK TITAN special attacks for 2.0s!
                             f.crusherMachineStopTimer = Math.max(f.crusherMachineStopTimer, 2.0);
                         }
                         if (p.kind === 'crusher_demo_arm' && targetIsTitan && owner) {
@@ -6860,6 +8228,7 @@ class BattleSimulation extends eventemitter3_1.default {
                             p.damage = Math.max(4, Math.round(p.damage * p.pierceDmgDecay));
                         }
                         if (p.isBowlerTurkey && owner) {
+                            // TURKEY giant bowling ball splash AoE + knockback
                             const splashId = `turkey_aoe_${this.nextAttackId++}`;
                             this.emit('slash', {
                                 x: p.x,
@@ -6889,9 +8258,11 @@ class BattleSimulation extends eventemitter3_1.default {
                         f.slowTimer = Math.max(f.slowTimer, p.slowDuration);
                         f.slowFactor = p.slowFactor ?? 0.7;
                     }
+                    // EDITOR CUT hit awards +2 Comments
                     if (landed && owner && owner.characterId === 'editor' && (p.kind === 'cut_ground' || p.kind === 'cut_rock')) {
                         this.awardEditorEngagement(owner, 0, 2);
                     }
+                    // CATTIA TAIL FEINT hit: phantom slashes enemy for 15 dmg, spawns 1.5s decoy afterimage, and builds Bond with Luna
                     if (landed && p.kind === 'cat_feint') {
                         f.cattiaDecoyTimer = Math.max(f.cattiaDecoyTimer, 1.5);
                         this.emit('slash', {
@@ -6912,9 +8283,11 @@ class BattleSimulation extends eventemitter3_1.default {
                     if (landed && p.kind === 'cat_claw_wave' && owner && owner.characterId === 'cattia' && !p.attackId.endsWith('_bondwave')) {
                         this.addCattiaBond(owner, 10);
                     }
+                    // AQUARIUM Passive 「小さな水族館」: normal/charge/skill hits add +1 fish (1s internal CD, max 5 or 8 in Sky Aquarium)
                     if (landed && owner && owner.characterId === 'aquarium' && (p.kind === 'aqua_shot' || p.kind === 'aqua_burst' || p.kind === 'aqua_shark')) {
                         this.addAquariumFish(owner, 1);
                     }
+                    // AQUARIUM Charge 「アクアバースト」: 2.2m radius water splash AoE on hit
                     if (p.kind === 'aqua_burst') {
                         this.emit('slash', {
                             x: p.x,
@@ -6939,6 +8312,7 @@ class BattleSimulation extends eventemitter3_1.default {
                             }
                         }
                     }
+                    // CHEMIST Normal/Charge: leave colorful reagent trace on hit + 2.6m splash on Charge
                     if (owner && (p.kind === 'chem_flask' || p.kind === 'chem_heavy')) {
                         const cKind = p.chemKind ?? 'red';
                         this.spawnChemTrace(owner, p.x, p.z, cKind, p.kind === 'chem_heavy' ? 2.2 : 1.65);
@@ -6967,6 +8341,66 @@ class BattleSimulation extends eventemitter3_1.default {
                             }
                         }
                     }
+                    // MOUSETRAP Charge: 2.2m snappy AoE splash + slow
+                    if (owner && p.kind === 'mousetrap_heavy') {
+                        this.emit('slash', { x: p.x, z: p.z, angle: 0, radius: 2.2, arc: Math.PI * 2, color: 0xf97316, weaponId: 'toymousetrap', isHeavy: true });
+                        for (const near of this.fighters) {
+                            if (!near.alive || near.id === p.ownerId || near.id === f.id || near.team === owner.team)
+                                continue;
+                            const nd = Math.hypot(near.x - p.x, near.z - p.z);
+                            if (nd <= 2.2 + near.radius) {
+                                const nl = nd || 1;
+                                this.applyDamage(near, owner, Math.round(p.damage * 0.65), ((near.x - p.x) / nl) * 7.0, ((near.z - p.z) / nl) * 7.0, 0xf97316, true, {
+                                    attackId: `${p.attackId}_mt_aoe`,
+                                    hitStopTier: 'normal',
+                                });
+                                near.slowTimer = Math.max(near.slowTimer, 1.2);
+                                near.slowFactor = Math.min(near.slowFactor, 0.72);
+                            }
+                        }
+                    }
+                    // SWITCH Charge: Overload Pulse remotely triggers own devices near hit point
+                    if (owner && p.kind === 'switch_pulse') {
+                        for (const z of this.zones) {
+                            if (z.ownerId === owner.id && z.kind === 'switch_device' && Math.hypot(z.x - p.x, z.z - p.z) <= 5.5) {
+                                this.activateSwitchDevice(owner, z, 1.15);
+                            }
+                        }
+                    }
+                    // SLIME Skill 1 「粘着キャッチ」: wall-safe pull (giant robots receive slow + atk slow instead of full pull) + +16 bonus at 3 stacks!
+                    if (landed && owner && p.kind === 'slime_grab') {
+                        const wasMaxSticky = f.slimeStickyStacks >= 3;
+                        this.applySlimeStickyStack(f, 1);
+                        const isGiantRobot = f.constTitanTimer > 0;
+                        if (isGiantRobot) {
+                            // Giant robots are not fully pulled — apply strong slow + attack speed debuff instead
+                            f.slowTimer = Math.max(f.slowTimer, 2.8);
+                            f.slowFactor = Math.min(f.slowFactor, 0.58);
+                            f.slimeAtkSlowTimer = Math.max(f.slimeAtkSlowTimer, 2.8);
+                        }
+                        else if (f.positionControlImmunityTimer <= 0) {
+                            const goalX = this.clampArena(owner.x + owner.facingX * (owner.radius + f.radius + 0.85));
+                            const goalZ = this.clampArena(owner.z + owner.facingZ * (owner.radius + f.radius + 0.85));
+                            this.pullFighterSafely(f, goalX, goalZ);
+                            f.positionControlImmunityTimer = 1.5;
+                        }
+                        if (wasMaxSticky) {
+                            this.applyDamage(f, owner, 16, 0, 0, 0xf472b6, true, {
+                                attackId: `${p.attackId}_sticky_bonus`,
+                                hitStopTier: 'heavy',
+                            });
+                        }
+                    }
+                    // CARD MAKER Normal/Charge/Custom: grant 制作Pt on hit & apply custom card effects!
+                    if (landed && owner && (p.kind === 'card_blank' || p.kind === 'card_proto' || p.kind === 'card_custom')) {
+                        const ptGain = (p.kind === 'card_blank' ? 12 : 18) * (owner.cardInStudio ? 2 : 1);
+                        owner.cardCraftPoints = Math.min(100, owner.cardCraftPoints + ptGain);
+                        if (p.cardEffect)
+                            this.applyCardEffectOnHit(owner, f, p.cardEffect);
+                        if (p.cardSecondaryEffect)
+                            this.applyCardEffectOnHit(owner, f, p.cardSecondaryEffect);
+                    }
+                    // NORMAL PROGRAMMER VERSION UPDATE: code projectiles split into 2 mini code shots on enemy hit (never re-split!)
                     if (landed &&
                         owner &&
                         owner.characterId === 'programmer' &&
@@ -7024,9 +8458,214 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             if (s.kind === 'bowling_pin') {
+                // Static attackable bowling pin (knocked down by BOWLER ball chain or enemy damage)
+                continue;
+            }
+            if (s.kind === 'mousetrap_decoy') {
+                // MOUSETRAP Skill 2 「おとり」: explodes if damaged (hp < maxHp) or enemy steps directly on it near end!
+                if (s.hp < s.maxHp) {
+                    this.explodeMousetrapDecoy(owner, s);
+                    this.summons.splice(i, 1);
+                    continue;
+                }
+                continue;
+            }
+            if (s.kind === 'duel_monster' || s.kind === 'duel_legend') {
+                // DUELIST Summoned Monsters, Fusion Monsters & Legendary Ace Summons!
+                const isLegend = s.kind === 'duel_legend';
+                const kind = s.duelCardKind ?? 'slime';
+                const fusion = s.duelFusionKind;
+                const legendKind = s.duelLegendKind ?? 'omega_dragon';
+                const evoMult = fusion ? 1.45 : s.duelEvolved ? 1.35 : 1.0;
+                s.attackCooldown = Math.max(0, s.attackCooldown - dt);
+                // Healer / Guardian Titan / Aegis Titan healing aura (heals allies AND friendly summons!)
+                const isHealerType = (!isLegend && (kind === 'healer' || fusion === 'guardian_titan')) ||
+                    (isLegend && legendKind === 'aegis_titan');
+                if (isHealerType && !isLegend && kind === 'healer' && !fusion) {
+                    const dx = owner.x - s.x;
+                    const dz = owner.z - s.z;
+                    const d = Math.hypot(dx, dz);
+                    if (d > 2.6) {
+                        s.x = this.clampArena(s.x + (dx / d) * 6.5 * dt);
+                        s.z = this.clampArena(s.z + (dz / d) * 6.5 * dt);
+                    }
+                    if (s.attackCooldown <= 0) {
+                        s.attackCooldown = 2.0;
+                        const healAmt = Math.round(9 * evoMult);
+                        for (const ally of this.fighters) {
+                            if (!ally.alive || ally.team !== owner.team)
+                                continue;
+                            if (Math.hypot(ally.x - s.x, ally.z - s.z) <= 5.8) {
+                                ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
+                            }
+                        }
+                        for (const allySum of this.summons) {
+                            if (allySum.ownerId === owner.id && allySum.id !== s.id && Math.hypot(allySum.x - s.x, allySum.z - s.z) <= 6.2) {
+                                allySum.hp = Math.min(allySum.maxHp, allySum.hp + healAmt);
+                            }
+                        }
+                    }
+                    continue;
+                }
+                // Mimic: stays disguised as treasure chest until an enemy gets within 3.2m, then ambushes with burst + stun!
+                if (!isLegend && !fusion && kind === 'mimic' && !s.duelMimicRevealed) {
+                    const victim = this.fighters.find((f) => f.alive && f.id !== owner.id && f.team !== owner.team && Math.hypot(f.x - s.x, f.z - s.z) <= 3.2 + f.radius);
+                    if (victim) {
+                        s.duelMimicRevealed = true;
+                        const atkId = `dmimic_${this.nextAttackId++}`;
+                        this.emit('slash', { x: s.x, z: s.z, angle: 0, radius: 3.4, arc: Math.PI * 2, color: 0xf59e0b, weaponId: 'deckcase', isHeavy: true });
+                        const landed = this.applyDamage(victim, owner, Math.round(22 * evoMult), 0, 0, 0xf59e0b, true, {
+                            attackId: atkId,
+                            hitStopTier: 'normal',
+                            noUltCharge: true,
+                        });
+                        if (landed && victim.stunImmunityTimer <= 0) {
+                            victim.stunTimer = Math.max(victim.stunTimer, 1.0);
+                            victim.stunImmunityTimer = 3.2;
+                        }
+                        s.attackCooldown = 1.4;
+                    }
+                    continue;
+                }
+                // Find nearest enemy (Golem & Guardian Titan & Aegis Titan prioritize enemies threatening owner)
+                const isGuardType = (!isLegend && (kind === 'golem' || fusion === 'slime_golem' || fusion === 'guardian_titan')) ||
+                    (isLegend && legendKind === 'aegis_titan');
+                let nearest = null;
+                let bestDist = 17.0;
+                for (const f of this.fighters) {
+                    if (!f.alive || f.id === owner.id || f.team === owner.team)
+                        continue;
+                    const d = isGuardType ? Math.hypot(f.x - owner.x, f.z - owner.z) : Math.hypot(f.x - s.x, f.z - s.z);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        nearest = f;
+                    }
+                }
+                // Golem / Guardian / Aegis stays close to owner when no enemy is within 7m
+                if (isGuardType && (!nearest || bestDist > 7.5)) {
+                    const gdx = owner.x + owner.facingX * 2.2 - s.x;
+                    const gdz = owner.z + owner.facingZ * 2.2 - s.z;
+                    const gd = Math.hypot(gdx, gdz);
+                    if (gd > 1.2) {
+                        s.x = this.clampArena(s.x + (gdx / gd) * 6.0 * dt);
+                        s.z = this.clampArena(s.z + (gdz / gd) * 6.0 * dt);
+                    }
+                }
+                if (nearest) {
+                    let goalX = nearest.x;
+                    let goalZ = nearest.z;
+                    // Assassin / Shadow Mech / Phantom Emperor flanks behind enemy!
+                    const isFlanker = (!isLegend && (kind === 'assassin' || fusion === 'shadow_mech')) ||
+                        (isLegend && legendKind === 'phantom_emperor');
+                    if (isFlanker) {
+                        goalX = this.clampArena(nearest.x - nearest.facingX * 1.4);
+                        goalZ = this.clampArena(nearest.z - nearest.facingZ * 1.4);
+                    }
+                    const dx = nearest.x - s.x;
+                    const dz = nearest.z - s.z;
+                    const d = Math.hypot(dx, dz) || 1;
+                    s.facingX = dx / d;
+                    s.facingZ = dz / d;
+                    const isRangedMon = isLegend ||
+                        kind === 'mage' ||
+                        kind === 'dragon' ||
+                        fusion === 'arcane_dragon';
+                    const desiredDist = isRangedMon ? 6.5 : 1.65;
+                    const spd = isLegend
+                        ? legendKind === 'phantom_emperor'
+                            ? 11.2
+                            : 7.8
+                        : fusion === 'shadow_mech' || kind === 'assassin'
+                            ? 10.8
+                            : isGuardType
+                                ? 5.6
+                                : 7.2;
+                    if (d > desiredDist) {
+                        const mdx = goalX - s.x;
+                        const mdz = goalZ - s.z;
+                        const md = Math.hypot(mdx, mdz) || 1;
+                        const nx = this.clampArena(s.x + (mdx / md) * spd * dt);
+                        const nz = this.clampArena(s.z + (mdz / md) * spd * dt);
+                        if (!this.pointHitsStaticObstacle(nx, nz, s.radius * 0.7)) {
+                            s.x = nx;
+                            s.z = nz;
+                        }
+                    }
+                    if (s.attackCooldown <= 0 && d <= (isRangedMon ? 13.0 : 2.5 + nearest.radius)) {
+                        s.attackCooldown = isLegend ? 1.05 : isFlanker ? 0.85 : 1.40;
+                        // Guardian Titan / Aegis Titan periodic heal pulse on attack cycle
+                        if (isHealerType) {
+                            const healAmt = isLegend ? 10 : 8;
+                            for (const ally of this.fighters) {
+                                if (ally.alive && ally.team === owner.team && Math.hypot(ally.x - s.x, ally.z - s.z) <= 6.0) {
+                                    ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
+                                }
+                            }
+                        }
+                        if (isLegend && legendKind === 'phantom_emperor') {
+                            // 3-way phantom energy burst
+                            const baseA = Math.atan2(s.facingZ, s.facingX);
+                            for (const off of [-0.24, 0, 0.24]) {
+                                this.spawnProjectile(owner, 'duel_monster_shot', Math.cos(baseA + off), Math.sin(baseA + off), 23.0, 0.48, 16, 7.0, 0.60, false, true, s.color, `dleg_${this.nextAttackId++}`, false, 0, { noUltCharge: true });
+                                const lastP = this.projectiles[this.projectiles.length - 1];
+                                if (lastP) {
+                                    lastP.x = s.x + s.facingX * 0.9;
+                                    lastP.z = s.z + s.facingZ * 0.9;
+                                }
+                            }
+                        }
+                        else if (isRangedMon) {
+                            const isFireAoE = (isLegend && legendKind === 'omega_dragon') || kind === 'dragon' || fusion === 'arcane_dragon';
+                            const dmg = Math.round((isLegend ? 24 : fusion === 'arcane_dragon' ? 22 : kind === 'dragon' ? 19 : 12) * evoMult);
+                            this.spawnProjectile(owner, 'duel_monster_shot', s.facingX, s.facingZ, 21.0, isFireAoE ? 0.65 : 0.42, dmg, isFireAoE ? 9.5 : 5.0, 0.68, isFireAoE, true, s.color, `dmon_${this.nextAttackId++}`, false, 0, { noUltCharge: true, maxPierceHits: isFireAoE ? 3 : 1 });
+                            const lastP = this.projectiles[this.projectiles.length - 1];
+                            if (lastP) {
+                                lastP.x = s.x + s.facingX * 0.9;
+                                lastP.z = s.z + s.facingZ * 0.9;
+                            }
+                            if (isFireAoE && d <= 4.8) {
+                                this.emit('slash', { x: nearest.x, z: nearest.z, angle: 0, radius: 3.4, arc: Math.PI * 2, color: s.color, weaponId: 'deckcase', isHeavy: true });
+                            }
+                        }
+                        else {
+                            const isAntiMech = kind === 'mech_knight' || fusion === 'shadow_mech';
+                            const isTargetGiant = nearest.constTitanTimer > 0;
+                            const baseDmg = kind === 'golem' || isAntiMech || fusion ? 17 : kind === 'assassin' ? 16 : 11;
+                            const dmg = Math.round(baseDmg * evoMult * (isAntiMech && isTargetGiant ? 1.65 : 1.0));
+                            this.applyDamage(nearest, owner, dmg, s.facingX * 7.5, s.facingZ * 7.5, s.color, true, {
+                                attackId: `dmon_${this.nextAttackId++}`,
+                                hitStopTier: 'light',
+                                noUltCharge: true,
+                            });
+                            // Mech Knight / Shadow Mech also deals heavy bonus damage to nearby enemy walls/structures
+                            if (isAntiMech) {
+                                for (let wi = this.walls.length - 1; wi >= 0; wi--) {
+                                    const w = this.walls[wi];
+                                    if (w.ownerId === owner.id)
+                                        continue;
+                                    if (Math.hypot(w.x - s.x, w.z - s.z) <= 3.6) {
+                                        w.hp -= Math.round(28 * evoMult);
+                                        if (w.hp <= 0)
+                                            this.walls.splice(wi, 1);
+                                    }
+                                }
+                            }
+                            // Slime & Slime Golem pulls hit enemy slightly toward it & slows
+                            if (kind === 'slime' || fusion === 'slime_golem') {
+                                nearest.slowTimer = Math.max(nearest.slowTimer, 1.4);
+                                nearest.slowFactor = Math.min(nearest.slowFactor, 0.72);
+                                if (nearest.positionControlImmunityTimer <= 0 && nearest.constTitanTimer <= 0) {
+                                    this.pullFighterSafely(nearest, s.x + s.facingX * 1.4, s.z + s.facingZ * 1.4);
+                                    nearest.positionControlImmunityTimer = 2.0;
+                                }
+                            }
+                        }
+                    }
+                }
                 continue;
             }
             if (s.kind === 'aquarium_fish') {
+                // AQUARIUM Fish School summon: gentle homing up to 12m, +40% speed inside Water Stream, blocked by walls, 7 dmg (NEVER grants fish stacks!)
                 if (s.spawnX !== undefined && s.spawnZ !== undefined && Math.hypot(s.x - s.spawnX, s.z - s.spawnZ) > 12.0) {
                     this.summons.splice(i, 1);
                     continue;
@@ -7043,6 +8682,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
                 let spd = 12.2;
+                // +40% move speed inside any AQUARIUM water stream
                 for (const z of this.zones) {
                     if (z.kind !== 'aquarium_stream')
                         continue;
@@ -7063,6 +8703,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         diff -= Math.PI * 2;
                     while (diff < -Math.PI)
                         diff += Math.PI * 2;
+                    // Gentle homing so enemies can dodge with dash
                     const maxTurn = 3.2 * dt;
                     const newA = curA + Math.max(-maxTurn, Math.min(maxTurn, diff));
                     s.facingX = Math.cos(newA);
@@ -7072,6 +8713,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 s.vz = s.facingZ * spd;
                 s.x += s.vx * dt;
                 s.z += s.vz * dt;
+                // Blocked by arena edge or walls/obstacles
                 if (Math.abs(s.x) > mapCityCrossing_1.ARENA_HALF_SIZE - 0.5 ||
                     Math.abs(s.z) > mapCityCrossing_1.ARENA_HALF_SIZE - 0.5 ||
                     (!this.isPointInEditorCut(s.x, s.z) && this.pointHitsStaticObstacle(s.x, s.z, s.radius * 0.6)) ||
@@ -7079,6 +8721,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.summons.splice(i, 1);
                     continue;
                 }
+                // Hit check (7 dmg, no fish stack gain)
                 let hitEnemy = false;
                 for (const f of this.fighters) {
                     if (!f.alive || f.id === owner.id || f.team === owner.team)
@@ -7099,6 +8742,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             if (s.kind === 'aquarium_jellyfish') {
+                // Sky Aquarium JELLYFISH: floats at target, applies 30% slow within 3.5m
                 for (const f of this.fighters) {
                     if (!f.alive || f.id === owner.id || f.team === owner.team)
                         continue;
@@ -7110,6 +8754,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             if (s.kind === 'aquarium_octopus') {
+                // Sky Aquarium OCTOPUS: pulls nearby enemies within 4.5m toward center + deals 12 dmg once
                 if (s.attackCooldown <= 0) {
                     s.attackCooldown = 9.0;
                     for (const f of this.fighters) {
@@ -7135,6 +8780,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             if (s.kind === 'aquarium_ray') {
+                // Sky Aquarium RAY: floats 2.1m in front of AQUARIUM blocking up to 3 enemy normal projectiles
                 s.x = this.clampArena(owner.x + owner.facingX * 2.1);
                 s.z = this.clampArena(owner.z + owner.facingZ * 2.1);
                 s.facingX = owner.facingX;
@@ -7142,6 +8788,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             if (s.kind === 'anim_afterimage') {
+                // ANIMATION Skill 2 「ループ再生」: replays recorded normal attack 3 times at 35% dmg (never copies skills/ults or spawns clones)
                 const left = s.replayCountLeft ?? 0;
                 if (left <= 0) {
                     this.summons.splice(i, 1);
@@ -7189,6 +8836,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             if (s.kind === 'const_turret') {
+                // CONSTRUCTION Skill 2 「砲台」: stationary block turret firing at nearest enemy within 13.5m
                 if (s.machineStopTimer && s.machineStopTimer > 0) {
                     s.machineStopTimer = Math.max(0, s.machineStopTimer - dt);
                     continue;
@@ -7219,6 +8867,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             if (s.kind === 'unknown_soul') {
+                // Autonomous ejected Rogue Soul (10s): chases nearest enemy & strikes repeatedly without despawning
                 let nearest = null;
                 let bestDist = 999;
                 for (const f of this.fighters) {
@@ -7271,6 +8920,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             if (s.kind === 'mirror_clone') {
                 if (s.isUltClone) {
+                    // MIRROR WORLD Ult clone: independently targets nearest enemy with clear telegraph -> fires 30% dmg beam
                     let nearest = null;
                     let bestDist = 999;
                     for (const f of this.fighters) {
@@ -7288,6 +8938,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         const len = Math.hypot(dx, dz) || 1;
                         s.facingX = dx / len;
                         s.facingZ = dz / len;
+                        // Gentle orbit/approach
                         if (bestDist > 8.5) {
                             s.vx = (dx / len) * 5.2;
                             s.vz = (dz / len) * 5.2;
@@ -7310,6 +8961,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
                 else {
+                    // Skill 1 Mirror Clone: mimics owner's movement gently & mimics owner's normal attacks after short delay
                     s.vx = owner.vx * 0.85;
                     s.vz = owner.vz * 0.85;
                     const nextPt = this.findSafePoint(s.x + s.vx * dt, s.z + s.vz * dt, s.radius);
@@ -7318,6 +8970,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     s.facingX = owner.facingX;
                     s.facingZ = owner.facingZ;
                 }
+                // Process delayed mimic shots (never recursively triggers other clones!)
                 if (s.mimicQueue && s.mimicQueue.length > 0) {
                     for (let q = s.mimicQueue.length - 1; q >= 0; q--) {
                         s.mimicQueue[q].delay -= dt;
@@ -7331,6 +8984,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             if (s.kind === 'prog_cpu') {
+                // GAME START Ally Mini CPU: orbits/approaches nearest enemy & fires code_mini shots (noUltCharge)
                 let nearest = null;
                 let bestDist = 15.0;
                 for (const f of this.fighters) {
@@ -7372,6 +9026,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.summons.splice(i, 1);
                     continue;
                 }
+                // Tick per-target internal CDs so same enemy cannot be rapidly chain-hit
                 if (s.dashCooldowns) {
                     for (const k of Object.keys(s.dashCooldowns)) {
                         s.dashCooldowns[k] = Math.max(0, s.dashCooldowns[k] - dt);
@@ -7387,6 +9042,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     const dz = s.dashDirZ ?? s.facingZ;
                     const nx = this.clampArena(s.x + dx * dashSpd * dt);
                     const nz = this.clampArena(s.z + dz * dashSpd * dt);
+                    // Wall-collision safe: stop dash if hitting a static obstacle
                     const resolved = this.resolveStaticObstacles(nx, nz, s.radius);
                     const blocked = Math.hypot(resolved.x - nx, resolved.z - nz) > 0.08;
                     s.x = resolved.x;
@@ -7434,6 +9090,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                     continue;
                 }
+                // Orbit near owner & search for next dash target
                 s.attackCooldown = Math.max(0, s.attackCooldown - dt);
                 let bestTarget = null;
                 let bestDist = 11.5;
@@ -7477,6 +9134,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
                 continue;
             }
+            // Default: paint_creature chases nearest enemy and explodes on contact
             let nearest = null;
             let bestDist = 999;
             for (const f of this.fighters) {
@@ -7527,6 +9185,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 w.x = this.clampArena(w.moveBaseX + (w.moveAxisX ?? 1) * offset);
                 w.z = this.clampArena(w.moveBaseZ + (w.moveAxisZ ?? 0) * offset);
             }
+            // DESKTOP WORLD 2.0 Window Apps: TERMINAL, RECOVERY, PORTAL, RECYCLE BIN
             if (w.isDesktopWindow && w.desktopAppKind) {
                 const owner = this.fighters.find((ft) => ft.id === w.ownerId) ?? null;
                 if (!owner || !owner.alive || !owner.imaginationReleased) {
@@ -7539,6 +9198,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
                 w.appTickTimer = Math.max(0, (w.appTickTimer ?? 0) - dt);
                 if (w.desktopAppKind === 'terminal' && w.appTickTimer <= 0) {
+                    // TERMINAL: fires cursor shots at nearest enemy within 12m
                     let bestT = null;
                     let bestD = 12.0;
                     for (const cand of this.fighters) {
@@ -7558,6 +9218,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
                 else if (w.desktopAppKind === 'recovery') {
+                    // RECOVERY: heals self & allies' Imagination (+6/s within 4.5m)
                     for (const ally of this.fighters) {
                         if (!ally.alive || ally.team !== owner.team)
                             continue;
@@ -7567,6 +9228,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
                 else if (w.desktopAppKind === 'portal' && w.portalPairId) {
+                    // PORTAL: links 2 windows for teleport (1.5s per-fighter cooldown)
                     const partner = this.walls.find((pw) => pw.id === w.portalPairId && pw.hp > 0 && pw.life > 0);
                     if (partner) {
                         for (const ally of this.fighters) {
@@ -7583,6 +9245,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
                 else if (w.desktopAppKind === 'recycle') {
+                    // RECYCLE BIN: absorbs enemy normal (non-ult, non-unparryable) projectiles within 2.8m
                     for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
                         const pr = this.projectiles[pi];
                         if (pr.ownerId === owner.id || pr.unparryable || pr.kind === 'giant_train' || pr.isBowlerUltBall)
@@ -7675,6 +9338,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     continue;
                 }
                 if (z.kind === 'bowler_ult_lane') {
+                    // Telegraph complete -> launch giant bowling ball down the warned lane!
                     const laneOwner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
                     if (laneOwner && laneOwner.alive) {
                         const isFinal = z.phase === 1;
@@ -7712,6 +9376,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     continue;
                 }
                 if (z.kind === 'aquarium_whale_telegraph') {
+                    // 0.8s telegraph complete -> summon Giant Whale (25m x 5m, 65 dmg + KB, max 1 hit/enemy) + leave 8s Water Stream!
                     const wOwner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
                     if (wOwner && wOwner.alive) {
                         const startX = (z.originX ?? wOwner.x) - z.dirX * 1.5;
@@ -7762,6 +9427,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     continue;
                 }
                 if (z.kind === 'crusher_ult_telegraph') {
+                    // CRUSHER Ultimate 「完全解体」: 0.55s telegraph complete -> unleash Giant Demolition Claw Arm!
                     const cOwner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
                     if (cOwner && cOwner.alive) {
                         const startX = (z.originX ?? cOwner.x) + z.dirX * 0.8;
@@ -7828,6 +9494,244 @@ class BattleSimulation extends eventemitter3_1.default {
                 z.life = owner.releaseTimer;
                 continue;
             }
+            else if (z.kind === 'mousetrap_house' ||
+                z.kind === 'switch_lab' ||
+                z.kind === 'slime_pool' ||
+                z.kind === 'card_studio' ||
+                z.kind === 'duel_field') {
+                if (!owner || !owner.alive || !owner.imaginationReleased) {
+                    this.zones.splice(i, 1);
+                    continue;
+                }
+                z.life = owner.releaseTimer;
+                continue;
+            }
+            else if (z.kind === 'mousetrap_snare' ||
+                z.kind === 'mousetrap_pitfall' ||
+                z.kind === 'mousetrap_spring' ||
+                z.kind === 'mousetrap_bomb_box' ||
+                z.kind === 'mousetrap_fake_heal') {
+                if (z.trapArmedTimer && z.trapArmedTimer > 0) {
+                    z.trapArmedTimer = Math.max(0, z.trapArmedTimer - dt);
+                    continue;
+                }
+                if (!owner)
+                    continue;
+                let triggered = false;
+                for (const ft of this.fighters) {
+                    if (!ft.alive || ft.id === owner.id)
+                        continue;
+                    const dist = Math.hypot(ft.x - z.x, ft.z - z.z);
+                    if (dist > z.radius + ft.radius * 0.45)
+                        continue;
+                    if (ft.team === owner.team) {
+                        if (z.kind === 'mousetrap_spring') {
+                            ft.speedBuffTimer = Math.max(ft.speedBuffTimer, 1.8);
+                        }
+                        continue;
+                    }
+                    // Enemy triggered the trap!
+                    triggered = true;
+                    this.fireMousetrapZoneEffect(owner, z, ft);
+                    this.grantMousetrapMindStack(owner);
+                    break;
+                }
+                if (triggered) {
+                    const wasLinked = Boolean(z.trapLinked) || owner.mousetrapChainActiveTimer > 0;
+                    const zx = z.x;
+                    const zz = z.z;
+                    this.zones.splice(i, 1);
+                    if (wasLinked)
+                        this.triggerMousetrapChain(owner, zx, zz);
+                }
+                continue;
+            }
+            else if (z.kind === 'switch_device') {
+                if (z.switchRetriggerCd && z.switchRetriggerCd > 0) {
+                    z.switchRetriggerCd = Math.max(0, z.switchRetriggerCd - dt);
+                }
+                if (!owner)
+                    continue;
+                // Handle DELAY gate pending countdown (only ticks when an event scheduled it!)
+                if (z.switchDelayPending && z.switchDelayPending > 0) {
+                    z.switchDelayPending -= dt;
+                    if (z.switchDelayPending <= 0) {
+                        z.switchDelayPending = 0;
+                        const pow = z.switchDelayPower ?? 1.0;
+                        this.propagateSwitchSignal(owner, z, pow, new Set([z.id]), 0);
+                    }
+                }
+                if (z.switchLinked) {
+                    const bigBtn = this.zones.find((b) => b.ownerId === owner.id && b.kind === 'switch_big_button');
+                    z.originX = bigBtn ? bigBtn.x : owner.x;
+                    z.originZ = bigBtn ? bigBtn.z : owner.z;
+                }
+                const devKind = z.switchDeviceKind ?? 'bomb';
+                // Event-driven trigger devices: sensor (proximity edge), timer (periodic tick), button (step-on)
+                if (devKind === 'sensor') {
+                    const enemyNear = this.fighters.some((ft) => ft.alive && ft.id !== owner.id && ft.team !== owner.team && Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.4);
+                    const wasActive = Boolean(z.switchSensorActive);
+                    z.switchSensorActive = enemyNear;
+                    if (enemyNear && !wasActive && (!z.switchRetriggerCd || z.switchRetriggerCd <= 0)) {
+                        z.switchRetriggerCd = owner.imaginationReleased ? 1.4 : 2.2;
+                        this.fireSwitchTriggerNode(owner, z, 1.05);
+                    }
+                }
+                else if (devKind === 'timer') {
+                    z.switchTimerAccum = (z.switchTimerAccum ?? 0) + dt;
+                    const period = owner.imaginationReleased ? 2.6 : 3.5;
+                    if (z.switchTimerAccum >= period) {
+                        z.switchTimerAccum = 0;
+                        this.fireSwitchTriggerNode(owner, z, 1.0);
+                    }
+                }
+                else if (devKind === 'button') {
+                    if (!z.switchRetriggerCd || z.switchRetriggerCd <= 0) {
+                        const pressed = this.fighters.some((ft) => ft.alive && Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.35);
+                        if (pressed) {
+                            z.switchRetriggerCd = owner.imaginationReleased ? 1.6 : 2.5;
+                            this.fireSwitchTriggerNode(owner, z, 1.15);
+                        }
+                    }
+                }
+                else if (owner.imaginationReleased && owner.switchLogicGate === 'OR' && z.switchLinked && (!z.switchRetriggerCd || z.switchRetriggerCd <= 0)) {
+                    // OR-gate during からくり実験室: enemy stepping on any linked actuator triggers linked devices!
+                    const stepped = this.fighters.some((ft) => ft.alive && ft.team !== owner.team && Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.4);
+                    if (stepped) {
+                        this.triggerAllSwitchDevices(owner, 1.15);
+                    }
+                }
+                continue;
+            }
+            else if (z.kind === 'switch_big_button') {
+                if (z.trapArmedTimer && z.trapArmedTimer > 0) {
+                    z.trapArmedTimer = Math.max(0, z.trapArmedTimer - dt);
+                    continue;
+                }
+                if (!owner)
+                    continue;
+                // Anyone (self, ally, or enemy!) stepping on the Giant Red Button presses it!
+                const pressed = this.fighters.some((ft) => ft.alive && Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.35);
+                if (pressed) {
+                    const atkId = `bigbtn_${this.nextAttackId++}`;
+                    this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: 4.8, arc: Math.PI * 2, color: 0xef4444, weaponId: 'redbutton', isHeavy: true });
+                    for (const ft of this.fighters) {
+                        if (!ft.alive || ft.id === owner.id || ft.team === owner.team)
+                            continue;
+                        const dx = ft.x - z.x;
+                        const dz = ft.z - z.z;
+                        const d = Math.hypot(dx, dz);
+                        if (d <= 4.8 + ft.radius) {
+                            const len = d || 1;
+                            this.applyDamage(ft, owner, 32, (dx / len) * 14.0, (dz / len) * 14.0, 0xef4444, true, {
+                                attackId: atkId,
+                                hitStopTier: 'ult',
+                                noUltCharge: true,
+                            });
+                        }
+                    }
+                    this.triggerAllSwitchDevices(owner, 1.45, true);
+                    this.cameraShake = Math.max(this.cameraShake, 0.55);
+                    this.zones.splice(i, 1);
+                }
+                continue;
+            }
+            else if (z.kind === 'slime_trap') {
+                if (z.trapArmedTimer && z.trapArmedTimer > 0) {
+                    z.trapArmedTimer = Math.max(0, z.trapArmedTimer - dt);
+                    continue;
+                }
+                if (!owner)
+                    continue;
+                let sprung = false;
+                for (const ft of this.fighters) {
+                    if (!ft.alive || ft.id === owner.id || ft.team === owner.team)
+                        continue;
+                    if (Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.45) {
+                        sprung = true;
+                        const dmg = z.slimeEnhanced ? 20 : 14;
+                        const stacks = z.slimeEnhanced ? 2 : 1;
+                        const landed = this.applyDamage(ft, owner, dmg, 0, 0, 0x34d399, true, { attackId: `strap_${z.id}`, hitStopTier: 'normal' });
+                        if (landed) {
+                            this.applySlimeStickyStack(ft, stacks);
+                            if (ft.stunImmunityTimer <= 0) {
+                                ft.stunTimer = Math.max(ft.stunTimer, 1.5);
+                                ft.stunImmunityTimer = 3.5;
+                            }
+                        }
+                        break;
+                    }
+                }
+                if (sprung)
+                    this.zones.splice(i, 1);
+                continue;
+            }
+            else if (z.kind === 'slime_predation') {
+                if (!owner)
+                    continue;
+                // Pull nearby enemies smoothly inward (wall-safe; reduced pull on giant robots), then burst!
+                for (const ft of this.fighters) {
+                    if (!ft.alive || ft.id === owner.id || ft.team === owner.team)
+                        continue;
+                    const dx = z.x - ft.x;
+                    const dz = z.z - ft.z;
+                    const d = Math.hypot(dx, dz);
+                    if (d <= z.radius + ft.radius && d > 0.6) {
+                        const pullSpd = ft.constTitanTimer > 0 ? 1.6 : 5.4;
+                        const stepX = ft.x + (dx / d) * pullSpd * dt;
+                        const stepZ = ft.z + (dz / d) * pullSpd * dt;
+                        if (!this.pointHitsStaticObstacle(stepX, stepZ, ft.radius * 0.85)) {
+                            ft.x = this.clampArena(stepX);
+                            ft.z = this.clampArena(stepZ);
+                        }
+                    }
+                }
+                if (z.life <= dt * 1.5) {
+                    const atkId = `pred_${this.nextAttackId++}`;
+                    this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: z.radius, arc: Math.PI * 2, color: 0xf472b6, weaponId: 'slimejar', isHeavy: true });
+                    for (const ft of this.fighters) {
+                        if (!ft.alive || ft.id === owner.id || ft.team === owner.team)
+                            continue;
+                        const dx = ft.x - z.x;
+                        const dz = ft.z - z.z;
+                        const d = Math.hypot(dx, dz);
+                        if (d <= z.radius + ft.radius) {
+                            const len = d || 1;
+                            const landed = this.applyDamage(ft, owner, 34, (dx / len) * 14.0, (dz / len) * 14.0, 0xf472b6, true, {
+                                attackId: atkId,
+                                hitStopTier: 'ult',
+                                noUltCharge: true,
+                            });
+                            if (landed)
+                                this.applySlimeStickyStack(ft, 2);
+                        }
+                    }
+                    this.cameraShake = Math.max(this.cameraShake, 0.5);
+                    this.zones.splice(i, 1);
+                }
+                continue;
+            }
+            else if (z.kind === 'card_trap' || z.kind === 'card_delay_aoe') {
+                if (!owner || !z.cardDef)
+                    continue;
+                if (z.kind === 'card_delay_aoe') {
+                    if (z.life <= dt * 1.5) {
+                        this.detonateCraftedCardAoE(owner, z.cardDef, z.x, z.z, `cdel_${this.nextAttackId++}`);
+                        this.zones.splice(i, 1);
+                    }
+                    continue;
+                }
+                if (z.trapArmedTimer && z.trapArmedTimer > 0) {
+                    z.trapArmedTimer = Math.max(0, z.trapArmedTimer - dt);
+                    continue;
+                }
+                const hitEnemy = this.fighters.some((ft) => ft.alive && ft.id !== owner.id && ft.team !== owner.team && Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.45);
+                if (hitEnemy) {
+                    this.detonateCraftedCardAoE(owner, z.cardDef, z.x, z.z, `ctrap_${this.nextAttackId++}`);
+                    this.zones.splice(i, 1);
+                }
+                continue;
+            }
             else if (z.kind === 'chem_trace') {
                 z.tickTimer += dt;
                 if (z.tickTimer >= 1.0 && owner) {
@@ -7892,6 +9796,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             else if (z.kind === 'chronos_time_stop') {
+                // 0.5s telegraph -> triggers 2.0s local time freeze on enemies, enemy projectiles, and enemy summons
                 if (z.telegraphTimer !== undefined && z.telegraphTimer > 0) {
                     z.telegraphTimer = Math.max(0, z.telegraphTimer - dt);
                 }
@@ -7902,13 +9807,14 @@ class BattleSimulation extends eventemitter3_1.default {
                         if (!target.alive || target.id === z.ownerId || (ownerTeam !== undefined && target.team === ownerTeam))
                             continue;
                         if (target.chronosTimeStopImmunity > 0)
-                            continue;
+                            continue; // 4s immunity prevents chain-freeze!
                         if (Math.hypot(target.x - z.x, target.z - z.z) <= z.radius + target.radius) {
                             target.chronosTimeStopTimer = Math.max(target.chronosTimeStopTimer, 2.0);
                             target.vx = 0;
                             target.vz = 0;
                         }
                     }
+                    // Freeze enemy normal projectiles (store velocity and resume after 2s)
                     for (const proj of this.projectiles) {
                         if (proj.ownerId === z.ownerId || proj.unparryable || proj.kind === 'giant_train')
                             continue;
@@ -7925,6 +9831,7 @@ class BattleSimulation extends eventemitter3_1.default {
                             proj.timeFrozenTimer = Math.max(proj.timeFrozenTimer ?? 0, 2.0);
                         }
                     }
+                    // Freeze enemy summons inside zone
                     for (const s of this.summons) {
                         if (s.ownerId === z.ownerId)
                             continue;
@@ -7940,6 +9847,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             else if (z.kind === 'chronos_clock_break') {
+                // Giant 6m rotating clock face: Hour (slow, high dmg, wide), Minute (med, KB), Second (fast, low dmg)
                 z.hourAngle = (z.hourAngle ?? 0) + 0.65 * dt;
                 z.minuteAngle = (z.minuteAngle ?? 0) + 1.45 * dt;
                 z.secondAngle = (z.secondAngle ?? 0) + 2.85 * dt;
@@ -7975,6 +9883,7 @@ class BattleSimulation extends eventemitter3_1.default {
                             const perpDist = Math.abs(-hz * relX + hx * relZ);
                             if (perpDist <= h.halfWidth + target.radius) {
                                 z.handHitCooldowns[cdKey] = h.cd;
+                                // Tangential knockback along rotation direction
                                 const tanX = -hz;
                                 const tanZ = hx;
                                 this.applyDamage(target, owner, h.dmg, tanX * h.kb, tanZ * h.kb, h.key === 'S' ? 0x22c55e : 0xeab308, h.heavy, {
@@ -8028,6 +9937,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             else if (z.kind === 'click_strike') {
+                // Giant cursor click telegraph -> detonates on expiration (+ DOUBLE CLICK passive)
                 if (z.life <= dt * 1.1) {
                     const dmg = Math.max(8, Math.round(z.tickTimer));
                     const strikeId = `cstrike_${z.id}`;
@@ -8054,6 +9964,7 @@ class BattleSimulation extends eventemitter3_1.default {
                                 const castDist = Math.hypot(f.x - z.originX, f.z - z.originZ);
                                 finalStrikeDmg = Math.max(2, Math.round(dmg * getOptimalRangeMultiplier(castDist)));
                             }
+                            // DOUBLE CLICK passive: hitting same enemy twice within 0.8s deals +6 bonus dmg & 30% slow for 0.5s (3s per-target CD)
                             let doubleClickProcced = false;
                             if (owner && owner.characterId === 'click' && z.phase === 0) {
                                 const prevTs = owner.clickDoubleClickHits[f.id];
@@ -8078,6 +9989,7 @@ class BattleSimulation extends eventemitter3_1.default {
                             }
                         }
                     }
+                    // Also damage enemy summons
                     for (let si = this.summons.length - 1; si >= 0; si--) {
                         const s = this.summons[si];
                         if (!s || s.ownerId === z.ownerId)
@@ -8091,6 +10003,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             else if (z.kind === 'click_select') {
+                // CLICK Charge Attack: SELECT AREA (6m x 6m) -> deals 22 dmg & marks up to 3 enemies as Selected for 5s (cyan outline)
                 if (z.life <= dt * 1.1) {
                     const hw = (z.width ?? 6.0) * 0.5;
                     const hd = (z.depth ?? 6.0) * 0.5;
@@ -8135,6 +10048,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             else if (z.kind === 'click_error_exe') {
+                // DESKTOP WORLD 2.0 App: ERROR.EXE — warns for 0.6s then explodes for 26 dmg + knockback
                 if (z.life <= dt * 1.1) {
                     const errId = `err_${z.id}`;
                     this.emit('slash', {
@@ -8166,6 +10080,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             else if (z.kind === 'click_task_telegraph') {
+                // CLICK Ultimate: TASK MANAGER — 0.45s telegraph -> applies chosen task to up to 3 enemies in range!
                 if (z.life <= dt * 1.1) {
                     const taskOpt = z.taskOption ?? 'attack';
                     const taskId = `task_${z.id}`;
@@ -8180,6 +10095,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         isHeavy: true,
                     });
                     if (taskOpt === 'summon') {
+                        // SUMMON.exe: erase up to 2 normal enemy summons (NEVER Ult summons like Giant Luna or Ult Mirror Clones)
                         let erased = 0;
                         for (let si = this.summons.length - 1; si >= 0 && erased < 2; si--) {
                             const s = this.summons[si];
@@ -8219,7 +10135,7 @@ class BattleSimulation extends eventemitter3_1.default {
                                     target.sealSkillTimer = Math.max(target.sealSkillTimer, 2.0);
                                 else if (taskOpt === 'dash')
                                     target.sealDashTimer = Math.max(target.sealDashTimer, 2.0);
-                                target.sealImmunityTimer = 6.0;
+                                target.sealImmunityTimer = 6.0; // 2s seal + 4s immunity after
                             }
                         }
                     }
@@ -8343,6 +10259,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
             else if (z.kind === 'bug_space') {
+                // NORMAL PROGRAMMER Skill 1: 4m abnormal game space (drifts toward nearest enemy during VERSION UPDATE)
                 if (owner && owner.alive && owner.imaginationReleased) {
                     let nearest = null;
                     let bestD = 18.0;
@@ -8378,14 +10295,17 @@ class BattleSimulation extends eventemitter3_1.default {
                             continue;
                         if (Math.hypot(f.x - z.x, f.z - z.z) <= z.radius + f.radius * 0.5) {
                             if (bugType === 0) {
+                                // 1. 当たり判定バグ (Hitbox Bug): +15% dmg taken (non-stacking)
                                 f.bugHitboxTimer = Math.max(f.bugHitboxTimer, 2.5);
                                 f.bugHitboxMult = Math.max(f.bugHitboxMult, hitboxMult);
                             }
                             else if (bugType === 1) {
+                                // 2. 移動バグ (Movement Bug): -30% move speed (non-stacking)
                                 f.slowTimer = Math.max(f.slowTimer, 2.0);
                                 f.slowFactor = Math.min(f.slowFactor, slowFac);
                             }
                             else if (bugType === 2) {
+                                // 3. 座標バグ (Coordinate Bug): safe short-distance shift (never inside walls or out of bounds)
                                 const ang = Math.random() * Math.PI * 2;
                                 const shiftDist = isChaos ? 2.2 : isQuality ? 1.3 : 1.8;
                                 const safe = this.findSafePoint(f.x + Math.cos(ang) * shiftDist, f.z + Math.sin(ang) * shiftDist, f.radius);
@@ -8393,9 +10313,11 @@ class BattleSimulation extends eventemitter3_1.default {
                                 f.z = safe.z;
                             }
                             else if (bugType === 3) {
+                                // 4. 描画バグ (Render Bug): fake visual afterimages without altering hitbox
                                 f.bugGhostTimer = Math.max(f.bugGhostTimer, 2.2);
                             }
                             else {
+                                // 5. 重力バグ (Gravity Bug): brief upward lift disrupting movement until landing
                                 if (f.y <= 0.1) {
                                     f.vy = isChaos ? 9.6 : isQuality ? 7.2 : 8.5;
                                 }
@@ -8410,11 +10332,13 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
             else if (z.kind === 'prog_game_world') {
+                // NORMAL PROGRAMMER Ult: 20s handmade chaotic game world with sequential capped gimmicks
                 if (z.life <= dt * 1.1) {
                     this.cleanupProgGameWorld(z.id, owner, true);
                     this.zones.splice(i, 1);
                     continue;
                 }
+                // Special Resonance 「ゲーム実況 — LET'S PLAY」 trigger & live gimmick speed editing
                 if (owner && owner.alive) {
                     if (!z.resonanceActive) {
                         const allyEditor = this.fighters.find((ed) => ed.alive &&
@@ -8474,6 +10398,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     const pt = this.findSafePoint(z.x + Math.cos(ang) * dist, z.z + Math.sin(ang) * dist, 1.0);
                     const remLife = Math.max(1.0, z.life);
                     if (step === 0) {
+                        // Item Box (usable by enemies too, cap 3 per domain)
                         const boxes = this.itemBoxes.filter((b) => b.sourceZoneId === z.id);
                         if (boxes.length < 3) {
                             const roll = Math.random();
@@ -8491,6 +10416,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         }
                     }
                     else if (step === 1) {
+                        // Jump Pad (usable by enemies too, cap 2 per domain)
                         const pads = this.jumpPads.filter((p) => p.sourceZoneId === z.id);
                         if (pads.length < 2) {
                             this.jumpPads.push({
@@ -8506,6 +10432,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         }
                     }
                     else if (step === 2) {
+                        // Mini Ally CPU (cap 2 per domain; Golden Super CPU if VERSION UPDATE active!)
                         const cpus = this.summons.filter((s) => s.sourceZoneId === z.id && s.kind === 'prog_cpu');
                         if (cpus.length < 2) {
                             const golden = Boolean(z.enhancedV2 || owner.imaginationReleased);
@@ -8533,6 +10460,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         }
                     }
                     else if (step === 3) {
+                        // Moving Platform / Game Obstacle (cap 2 per domain)
                         const plats = this.walls.filter((w) => w.sourceZoneId === z.id && w.isMovingPlatform);
                         if (plats.length < 2) {
                             const axisAng = Math.random() * Math.PI;
@@ -8561,6 +10489,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         }
                     }
                     else if (step === 4) {
+                        // Giant Falling Object with clear 1.1s telegraph (cap 2)
                         const falls = this.zones.filter((fz) => fz.sourceZoneId === z.id && fz.kind === 'prog_fall_telegraph');
                         if (falls.length < 2) {
                             this.zones.push({
@@ -8582,6 +10511,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         }
                     }
                     else {
+                        // Mini-Game AoE Attack with clear 0.9s telegraph (cap 2; bonus extra burst in v2.0!)
                         const aoes = this.zones.filter((az) => az.sourceZoneId === z.id && az.kind === 'prog_minigame_aoe');
                         if (aoes.length < 2) {
                             this.zones.push({
@@ -8643,6 +10573,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.zones.splice(i, 1);
                     continue;
                 }
+                // Comfort zone follows CATTIA gently (move & normal attack allowed!)
                 z.x = owner.x;
                 z.z = owner.z;
                 for (const f of this.fighters) {
@@ -8656,6 +10587,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         const healRate = isSelf ? 0.03 : 0.015;
                         f.hp = Math.min(f.maxHp, f.hp + f.maxHp * healRate * dt);
                         const dr = isSelf ? 0.85 : 0.925;
+                        // Non-stacking: keep strongest DR without multiplying
                         f.cattiaPurrBuffTimer = Math.max(f.cattiaPurrBuffTimer, 0.25);
                         f.cattiaPurrDrMult = Math.min(f.cattiaPurrDrMult, dr);
                     }
@@ -8670,6 +10602,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 z.z = owner.z;
             }
             else if (z.kind === 'anim_sfx_word') {
+                // Materialized comic sound-effect attack (「ドン！」「バキッ！」) triggers once after 0.12s
                 if (z.phase === 0 && z.tickTimer <= 0) {
                     z.phase = 1;
                     const atkId = `animword_${z.id}`;
@@ -8695,6 +10628,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.zones.splice(i, 1);
                     continue;
                 }
+                // Periodic music shockwave every 2.5s inside LIVE STAGE
                 if (z.tickTimer <= 0) {
                     z.tickTimer = 2.5;
                     const atkId = `stage_${z.id}_${Math.floor(this.elapsed * 10)}`;
@@ -8733,6 +10667,7 @@ class BattleSimulation extends eventemitter3_1.default {
             const resEditor = this.fighters.find((f) => f.id === srcZone.resonanceEditorId && f.alive) ??
                 this.fighters.find((f) => f.team === owner.team && f.characterId === 'editor' && f.alive) ??
                 owner;
+            // Strictly separate capped pool so normal UPLOAD likes/comments are NEVER double-consumed!
             const resLikes = Math.min(16, Math.max(4, Math.round(srcZone.resLikes ?? 0)));
             const resComments = Math.min(10, Math.max(3, Math.round(srcZone.resComments ?? 0)));
             if (resEditor && resEditor.alive) {
@@ -8774,6 +10709,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             return false;
         }
+        // Team friendly-fire guard (TEAM BATTLE & SANDBOX ally partner)
         if (attacker && attacker.id !== target.id && attacker.team === target.team)
             return false;
         const attackId = opts?.attackId ?? `hit_${this.nextAttackId++}`;
@@ -8783,6 +10719,7 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         const unparryable = opts?.unparryable ?? false;
         const isMelee = opts?.isMelee ?? false;
+        // 1. Universal Parry Shield (frontal only, cannot parry unparryable attacks)
         if (target.universalParryTimer > 0 &&
             !unparryable &&
             attacker &&
@@ -8818,6 +10755,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             return false;
         }
+        // 2. Umbrella Skill 1 Guard/Reflect blocks melee too and reflects a counter pulse!
         if (target.parryTimer > 0 && attacker && attacker.id !== target.id) {
             this.emit('reflect', { x: target.x, z: target.z, color: 0x60a5fa });
             const dx = attacker.x - target.x;
@@ -8830,6 +10768,7 @@ class BattleSimulation extends eventemitter3_1.default {
             this.triggerShigurePassive(target);
             return false;
         }
+        // 3. NULL Skill 1 「空想盾」 — frontal white shield absorbs damage; timely guard (first 0.45s) emits shockwave!
         if (target.characterId === 'null' &&
             target.nullShieldTimer > 0 &&
             target.nullShieldHp > 0 &&
@@ -8869,6 +10808,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             return false;
         }
+        // 4. CLICK Right-Click 「PROTECT」 temporary shield
         if (target.characterId === 'click' && target.clickShieldTimer > 0 && target.clickShieldHp > 0) {
             const absorbed = Math.min(target.clickShieldHp, damage);
             target.clickShieldHp -= absorbed;
@@ -8880,6 +10820,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 return false;
             }
         }
+        // 5. CONSTRUCTION BLOCK TITAN Skill 2 frontal block shield
         if (target.characterId === 'construction' &&
             target.constTitanTimer > 0 &&
             target.constTitanShieldTimer > 0 &&
@@ -8887,9 +10828,11 @@ class BattleSimulation extends eventemitter3_1.default {
             this.emit('reflect', { x: target.x, z: target.z, color: 0xfacc15 });
             return false;
         }
+        // SANDBOX Player Invincibility (checked after parry/shield so players can still practice parrying!)
         if (this.mode === 'sandbox' && this.sandboxSettings.playerInvincible && target.isPlayer) {
             return false;
         }
+        // Damage modifiers split into Damage Reduction (drMult <= 1) and Vulnerability (vulnMult >= 1)
         let drMult = 1.0;
         if (target.characterId === 'signal' && target.passiveBuffTimer > 0)
             drMult *= 0.8;
@@ -8897,6 +10840,7 @@ class BattleSimulation extends eventemitter3_1.default {
             drMult *= target.cattiaPurrDrMult;
         if (target.characterId === 'musician' && target.musicBpm === 90)
             drMult *= 0.9;
+        // Check if target is inside an ally CONSTRUCTION Defense Shelter
         for (const sz of this.zones) {
             if (sz.kind === 'const_shelter') {
                 const sOwner = this.fighters.find((ft) => ft.id === sz.ownerId);
@@ -8908,15 +10852,18 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         if (target.chronosTimeStopTimer > 0)
             drMult *= 0.5;
+        // BLOCK TITAN innate armor plating (15% DR while armor part is intact)
         const targetIsTitan = target.characterId === 'construction' && target.constTitanTimer > 0 && target.constTitanHp > 0;
         if (targetIsTitan && !target.constTitanParts.armor.broken) {
             drMult *= 0.85;
         }
+        // CRUSHER Passive 「構造解析」: attacking same target advances analysis (up to 4 stacks = 50% armor/DR ignore!)
         let analysisPierce = 0;
         let crusherBonusMult = 1.0;
         if (attacker && attacker.characterId === 'crusher') {
             analysisPierce = this.advanceCrusherAnalysis(attacker, target.id);
             if (targetIsTitan) {
+                // CRUSHER melee (巨大スパナ) deals 2x dmg to BLOCK TITAN; 巨大解体工場 adds +35% vs robots
                 if (opts?.isMelee)
                     crusherBonusMult *= 2.0;
                 if (attacker.imaginationReleased)
@@ -8938,8 +10885,10 @@ class BattleSimulation extends eventemitter3_1.default {
             vulnMult *= 1.25;
         const finalDamage = Math.max(1, Math.round(damage * effectiveDr * vulnMult * crusherBonusMult));
         target.recentHitAttackIds.set(attackId, this.elapsed);
+        // BLOCK TITAN independent robot durability absorbs damage before pilot HP (no full heal on transform!)
         if (targetIsTitan) {
             target.constTitanHp = Math.max(0, target.constTitanHp - finalDamage);
+            // Apply part damage to BLOCK TITAN's 5 destructible & repairable parts!
             const partDmg = Math.max(4, Math.round(finalDamage * (opts?.titanPartDmgMult ?? 0.65)));
             this.damageTitanPart(target, attacker, partDmg);
             if (target.constTitanHp <= 0) {
@@ -8964,6 +10913,7 @@ class BattleSimulation extends eventemitter3_1.default {
         else {
             target.hp = Math.max(0, target.hp - finalDamage);
         }
+        // Apply melee +20% knockback resistance & rapid-hit knockback diminishing returns (prevents permanent KB lock)
         let kbMult = isMeleeArchetype(target.characterId) ? exports.MELEE_KB_RESIST_MULT : 1.0;
         if (Math.hypot(kbX, kbZ) > 0.5) {
             const diminish = Math.max(0.4, 1.0 - target.kbRecentHits * 0.2);
@@ -8985,6 +10935,7 @@ class BattleSimulation extends eventemitter3_1.default {
             target.progHitQuoteCooldown = 7.0;
             this.emitCustomBanter(target, '「ラグいって！」', '「それは実力だ」', '#a3e635', false);
         }
+        // EDITOR Passive: 「メガネが本体」 — heavy knockback drops glasses (20s internal CD, 5s auto-recall)
         const kbMag = Math.hypot(kbX, kbZ);
         if (target.characterId === 'editor' &&
             target.hp > 0 &&
@@ -9038,6 +10989,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 (attackId.startsWith('s1_') || attackId.startsWith('s2_') || attackId.startsWith('bomb_'))) {
                 this.triggerReiPassive(attacker);
             }
+            // Special Resonance 「ゲーム実況 — LET'S PLAY」 engagement on hits inside/during active Game World
             if ((attacker.characterId === 'programmer' || attacker.characterId === 'editor') && this.hasResonancePartner(attacker)) {
                 attacker.resonanceGauge = Math.min(100, attacker.resonanceGauge + 6);
             }
@@ -9076,9 +11028,11 @@ class BattleSimulation extends eventemitter3_1.default {
         return true;
     }
     handleKO(victim, killer) {
+        // Auto-deactivate Imagination Release on KO (sets 10s cooldown & cleans up DREAM LEAK / DESKTOP WORLD)
         if (victim.imaginationReleased) {
             this.deactivateRelease(victim, false);
         }
+        // Clear all character-specific special states & summons on KO
         if (victim.characterId === 'unknown' && victim.unknownSeparatedTimer > 0) {
             this.returnUnknownSoul(victim, 'ko');
         }
@@ -9150,12 +11104,28 @@ class BattleSimulation extends eventemitter3_1.default {
         victim.chemInLab = false;
         victim.chemChainQueue = [];
         victim.chemChainTimer = 0;
+        victim.mousetrapChainActiveTimer = 0;
+        victim.mousetrapChainQueue = [];
+        victim.mousetrapChainTimer = 0;
+        victim.mousetrapChainHits = {};
+        victim.mousetrapInHouse = false;
+        victim.switchInLab = false;
+        victim.slimeStickyStacks = 0;
+        victim.slimeStickyTimer = 0;
+        victim.slimeInPool = false;
+        victim.slimePoolSlowed = false;
+        victim.cardPackQueue = [];
+        victim.cardPackTimer = 0;
+        victim.cardInStudio = false;
+        victim.duelistInField = false;
         this.projectiles = this.projectiles.filter((pr) => !(pr.ownerId === victim.id && pr.kind === 'cat_feint'));
         if (victim.characterId === 'cattia') {
+            // Cat Clone Soul NEVER vanishes on KO — it snuggles beside CATTIA!
             victim.cattiaMood = 'snuggle';
             victim.cattiaSoulWord = 'そばにいるよ';
             victim.cattiaSoulWordTimer = 5.0;
         }
+        // Resolve any active duration-skill pending cooldowns into full cooldowns on KO (never reset CD to 0!)
         const vw = weapons_1.WEAPONS[victim.weaponId];
         if (victim.skill1PendingCd) {
             victim.skill1PendingCd = false;
@@ -9169,9 +11139,11 @@ class BattleSimulation extends eventemitter3_1.default {
             victim.ultPendingCd = false;
             victim.ultCooldown = Math.max(victim.ultCooldown, getWeaponUltCooldown(victim.weaponId));
         }
+        // Clean up NORMAL PROGRAMMER GAME START domains & gimmicks on KO
         for (const gz of this.zones.filter((z) => z.ownerId === victim.id && z.kind === 'prog_game_world')) {
             this.cleanupProgGameWorld(gz.id, victim, true);
         }
+        // Remove independent soul entities, mirror clones, prog CPUs, giant cat summon, desktop windows, and domains belonging to KO'd fighter
         this.summons = this.summons.filter((s) => !(s.ownerId === victim.id &&
             (s.kind === 'unknown_soul' ||
                 s.kind === 'mirror_clone' ||
@@ -9312,11 +11284,13 @@ class BattleSimulation extends eventemitter3_1.default {
             this.emitBanter(f, 'respawn', true);
         }
     }
+    // ---- Character-specific helpers for UNKNOWN, NULL, MIRROR, CLICK ----
     returnUnknownSoul(f, reason) {
         this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.kind === 'unknown_soul'));
         f.unknownSeparatedTimer = 0;
         f.unknownState =
             f.unknownPossessedTimer > 0 ? 'POSSESSED' : f.imaginationReleased ? 'DREAM_LEAK' : 'NORMAL';
+        // Skill 2 cooldown starts ONLY once the soul returns to UNKNOWN's body
         f.skill2PendingCd = false;
         f.skill2Cooldown = weapons_1.WEAPONS.enigma.combat.skill2Cooldown;
         if (reason !== 'ko') {
@@ -9366,7 +11340,8 @@ class BattleSimulation extends eventemitter3_1.default {
         const dmg = enh ? 38 : 28;
         const rad = enh ? 1.1 : 0.85;
         const atkId = `ubeam_${this.nextAttackId++}`;
-        this.spawnProjectile(f, 'unknown_beam', f.unknownCannonDirX, f.unknownCannonDirZ, 34, rad, dmg, enh ? 15.0 : 10.0, 0.68, true, false, enh ? 0xef4444 : 0x991b1b, atkId, false, 0, { slowDuration: 2.0, slowFactor: 0.7 });
+        this.spawnProjectile(f, 'unknown_beam', f.unknownCannonDirX, f.unknownCannonDirZ, 34, rad, dmg, enh ? 15.0 : 10.0, 0.68, true, false, enh ? 0xef4444 : 0x991b1b, atkId, false, 0, { slowDuration: 2.0, slowFactor: 0.7 } // 30% slow for 2s
+        );
         this.cameraShake = Math.max(this.cameraShake, enh ? 0.42 : 0.24);
     }
     consumeNullFatigue(f, key) {
@@ -9385,11 +11360,13 @@ class BattleSimulation extends eventemitter3_1.default {
             const atkId = `nult_${this.nextAttackId++}_${step}`;
             f.attackAnimTimer = 0.24;
             if (step === 0) {
+                // 1. 剣斬撃 (Blade Slash)
                 f.nullManifestKind = 'blade';
                 f.nullManifestTimer = 0.28;
                 this.performMeleeArc(f, 4.8, 2.3, 18, 8.0, 0xf8fafc, false, atkId, 'normal');
             }
             else if (step === 1) {
+                // 2. 盾突進 (Shield Bash)
                 f.nullManifestKind = 'shield';
                 f.nullManifestTimer = 0.28;
                 f.vx += f.facingX * 14;
@@ -9397,6 +11374,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.performMeleeArc(f, 3.8, 1.8, 18, 12.0, 0xe2e8f0, true, atkId, 'normal');
             }
             else if (step === 2) {
+                // 3. 弾 (3-Way White Shots)
                 f.nullManifestKind = 'shot';
                 f.nullManifestTimer = 0.28;
                 const base = Math.atan2(f.facingZ, f.facingX);
@@ -9406,6 +11384,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
             else if (step === 3) {
+                // 4. 翼移動攻撃 (Wing Lunge Strike)
                 f.nullManifestKind = 'wing';
                 f.nullManifestTimer = 0.28;
                 f.vx += f.facingX * 18;
@@ -9413,6 +11392,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.performMeleeArc(f, 4.4, 2.1, 20, 10.0, 0xf8fafc, true, atkId, 'normal');
             }
             else if (step === 4) {
+                // 5. 巨大拳フィニッシュ (Giant Fist Finisher)
                 f.nullManifestKind = 'fist';
                 f.nullManifestTimer = 0.42;
                 this.performMeleeArc(f, 5.2, 2.5, 34, 22.0, 0xffffff, true, atkId, 'ult');
@@ -9458,6 +11438,7 @@ class BattleSimulation extends eventemitter3_1.default {
         return best;
     }
     openClickContextMenu(f) {
+        // Toggle off without consuming CT or Imagination if already open
         if (f.clickMenuTimer > 0) {
             f.clickMenuTimer = 0;
             return;
@@ -9472,6 +11453,7 @@ class BattleSimulation extends eventemitter3_1.default {
             f.clickMenuTargetZ = enemy.z;
         }
         else {
+            // Check for nearby movable wall/window or static obstacle at cursor
             const wall = this.walls.find((w) => Math.hypot(w.x - cursorX, w.z - cursorZ) <= 3.6);
             const staticOb = mapCityCrossing_1.CITY_CROSSING_OBSTACLES.find((ob) => Math.hypot(ob.x - cursorX, ob.z - cursorZ) <= Math.max(ob.w, ob.d) * 0.5 + 2.4);
             if (wall) {
@@ -9508,6 +11490,7 @@ class BattleSimulation extends eventemitter3_1.default {
             return;
         const w = weapons_1.WEAPONS.mouse;
         const atkId = `cmenu_${this.nextAttackId++}`;
+        // PASTE from terrain menu shares Skill 2 PASTE logic & CT directly!
         if (choice === 'paste_terrain') {
             if (this.canUseSkill2(f)) {
                 this.executeSkill2(f);
@@ -9609,6 +11592,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
         }
         else if (choice === 'undo') {
+            // UNDO: return to safe position from ~2s ago (NO HP / energy / CT rewind)
             let sample = f.clickUndoHistory[0];
             const targetTime = this.elapsed - 2.0;
             for (const h of f.clickUndoHistory) {
@@ -9625,11 +11609,13 @@ class BattleSimulation extends eventemitter3_1.default {
             }
         }
         else if (choice === 'protect') {
+            // PROTECT: 20% max HP shield for 4s
             f.clickShieldTimer = 4.0;
             f.clickShieldHp = Math.max(20, Math.round(f.maxHp * 0.2));
             this.emit('reflect', { x: f.x, z: f.z, color: 0x22d3ee });
         }
         else if (choice === 'refresh') {
+            // REFRESH: +15 Imagination, -2s Skill 2 CT
             f.imagination = Math.min(f.maxImagination, f.imagination + 15);
             f.skill2Cooldown = Math.max(0, f.skill2Cooldown - 2.0);
             this.emit('pickup', { x: f.x, z: f.z, effect: 'speed' });
@@ -9682,9 +11668,11 @@ class BattleSimulation extends eventemitter3_1.default {
         const slotIdx = Math.min(f.clickActiveSlot, Math.max(0, f.clickClipboard.length - 1));
         const item = f.clickClipboard[slotIdx];
         if (!item) {
+            // Empty clipboard: fire a crisp Giant Cursor Shot (18 dmg)
             this.spawnProjectile(f, 'click_heavy', f.facingX, f.facingZ, 24.0, 0.55, 18, 8.5, 0.75, false, true, 0x22d3ee, attackId, false, 0, { isCopiedAttack: true });
             return;
         }
+        // Consume active clipboard slot
         f.clickClipboard.splice(slotIdx, 1);
         f.clickActiveSlot = Math.max(0, Math.min(f.clickActiveSlot, f.clickClipboard.length - 1));
         if (item.kind === 'attack') {
@@ -9700,6 +11688,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
         }
         else if (item.kind === 'obstacle' || item.kind === 'window') {
+            // Cap max 3 pasted objects at once
             const existingPasted = this.walls.filter((wl) => wl.ownerId === f.id && wl.isPastedObject);
             if (existingPasted.length >= 3) {
                 const oldestIdx = this.walls.indexOf(existingPasted[0]);
@@ -9735,6 +11724,7 @@ class BattleSimulation extends eventemitter3_1.default {
         f.clickDesktopAppCd = 0.45;
         const curWindows = this.walls.filter((w) => w.ownerId === f.id && w.isDesktopWindow);
         if (app === 'error') {
+            // ERROR.EXE: warning zone at aim spot -> explodes after 0.6s
             const dist = this.resolveCastDist(f, 6.8, 1.5, 9.5);
             const ex = this.clampArena(f.x + f.facingX * dist);
             const ez = this.clampArena(f.z + f.facingZ * dist);
@@ -9756,6 +11746,7 @@ class BattleSimulation extends eventemitter3_1.default {
             return;
         }
         if (app === 'portal') {
+            // PORTAL: links 2 windows (uses 2 window slots; trims oldest if > 2)
             while (this.walls.filter((w) => w.ownerId === f.id && w.isDesktopWindow).length > 2) {
                 const oldest = this.walls.find((w) => w.ownerId === f.id && w.isDesktopWindow);
                 if (!oldest)
@@ -9803,6 +11794,7 @@ class BattleSimulation extends eventemitter3_1.default {
             this.emit('reflect', { x: p1.x, z: p1.z, color: 0x38bdf8 });
             return;
         }
+        // Single-window apps: FIREWALL, TERMINAL, RECOVERY, RECYCLE BIN (max 4 windows total)
         if (curWindows.length >= 4) {
             const oldestIdx = this.walls.indexOf(curWindows[0]);
             if (oldestIdx >= 0)
@@ -9915,11 +11907,13 @@ class BattleSimulation extends eventemitter3_1.default {
         }
     }
     isSafeDesktopWindowSpot(x, z, width, ownerId) {
+        // Disallow overlapping any fighter or completely enclosing an enemy
         for (const f of this.fighters) {
             if (!f.alive)
                 continue;
             if (Math.hypot(f.x - x, f.z - z) < f.radius + width * 0.45)
                 return false;
+            // Prevent placing 3rd wall too tightly around an enemy already near 2 desktop windows
             if (f.id !== ownerId) {
                 let nearWins = 0;
                 for (const w of this.walls) {
@@ -10095,6 +12089,7 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         return false;
     }
+    // Approximate local visual movement only; the server remains authoritative.
     getOnlineMoveSpeed(f) {
         let speed = BASE_MOVE_SPEED * weapons_1.WEAPONS[f.weaponId].combat.moveSpeedMult * (isMeleeArchetype(f.characterId) ? exports.MELEE_SPEED_MULT : 1);
         if (f.isCharging)
@@ -10112,6 +12107,7 @@ class BattleSimulation extends eventemitter3_1.default {
         f.x = Math.max(-limit, Math.min(limit, f.x));
         f.z = Math.max(-limit, Math.min(limit, f.z));
         const inEditorCut = this.isPointInEditorCut(f.x, f.z);
+        // Static obstacles (AABB vs circle; NULL Wing flight can clear low/mid obstacles; EDITOR CUT temporarily makes walls passable)
         if (!inEditorCut) {
             for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
                 if (flying && ob.kind !== 'building')
@@ -10136,6 +12132,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // Dynamic painted walls & desktop windows (NULL Wing flight can fly over walls!)
         if (!flying && !inEditorCut) {
             for (const w of this.walls) {
                 const cos = Math.cos(-w.angle);
@@ -10297,16 +12294,19 @@ class BattleSimulation extends eventemitter3_1.default {
     isSafeConstBlockSpot(x, z) {
         if (Math.abs(x) > mapCityCrossing_1.ARENA_HALF_SIZE - 2.2 || Math.abs(z) > mapCityCrossing_1.ARENA_HALF_SIZE - 2.2)
             return false;
+        // Never block spawn points
         for (const sp of mapCityCrossing_1.CITY_CROSSING_SPAWNS) {
             if (Math.hypot(x - sp.x, z - sp.z) < 3.0)
                 return false;
         }
+        // Never place directly on top of any fighter (prevents trapping)
         for (const ft of this.fighters) {
             if (!ft.alive)
                 continue;
             if (Math.hypot(x - ft.x, z - ft.z) < ft.radius + 1.15)
                 return false;
         }
+        // Never overlap static obstacles
         if (this.pointHitsStaticObstacle(x, z, 0.72))
             return false;
         return true;
@@ -10329,6 +12329,7 @@ class BattleSimulation extends eventemitter3_1.default {
             const bz = this.clampArena(baseZ + perpZ * offset);
             if (!this.isSafeConstBlockSpot(bx, bz))
                 continue;
+            // Passive 「構造強化」: count adjacent own blocks within 3.2m (max +30%, no infinite stacking!)
             let adjCount = 0;
             for (const w of this.walls) {
                 if (w.ownerId === f.id && w.isConstBlock && Math.hypot(w.x - bx, w.z - bz) <= 3.2) {
@@ -10369,6 +12370,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const cost = getEffectiveImagCost(f, weapons_1.WEAPONS.blocks.combat.skill2Imagination);
         if (owned.length < needed || f.imagination < cost)
             return;
+        // Consume oldest blocks & deduct imagination + start 15s CD only upon actual build!
         const consumed = owned.slice(0, needed);
         let cx = 0;
         let cz = 0;
@@ -10387,6 +12389,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const creativeMult = f.imaginationReleased ? 1.2 : 1.0;
         const sandboxMult = f.resonanceKind === 'sandbox_game' && f.resonanceBuffTimer > 0 ? 1.25 : 1.0;
         if (choice === 'turret') {
+            // 砲台 (Turret): 3 blocks, cap 2 active turrets
             const ownTurrets = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'const_turret');
             if (ownTurrets.length >= 2) {
                 const oi = this.summons.indexOf(ownTurrets[0]);
@@ -10415,6 +12418,7 @@ class BattleSimulation extends eventemitter3_1.default {
             });
         }
         else if (choice === 'jumppad') {
+            // ジャンプ台 (Jump Pad): 2 blocks, cap 2 active
             const ownPads = this.jumpPads.filter((jp) => jp.ownerId === f.id && jp.isConstJumpPad);
             if (ownPads.length >= 2) {
                 const oi = this.jumpPads.indexOf(ownPads[0]);
@@ -10433,6 +12437,7 @@ class BattleSimulation extends eventemitter3_1.default {
             });
         }
         else {
+            // 防御シェルター (Defense Shelter): 3 blocks, reduces ally damage inside by 25% for 10s
             this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'const_shelter'));
             this.zones.push({
                 id: `zone_${this.nextEntityId++}`,
@@ -10461,6 +12466,7 @@ class BattleSimulation extends eventemitter3_1.default {
             { a: 'construction', b: 'programmer', kind: 'sandbox_game', title: 'サンドボックスゲーム', subtitle: 'CONSTRUCTION × PROGRAMMER — 建築×ギミック連動！', color: '#f97316', procs: 4 },
             { a: 'animation', b: 'musician', kind: 'opening_op', title: 'オープニング映像', subtitle: 'ANIMATION × MUSICIAN — 音楽同期コンボ！', color: '#facc15', procs: 6 },
             { a: 'construction', b: 'cattia', kind: 'cat_tower', title: 'キャットタワー', subtitle: 'CONSTRUCTION × CATTIA — ブロック飛びかかり連携！', color: '#93c5fd', procs: 4 },
+            // TIME & STRIKE UPDATE Special Resonances (extensible table for future characters!)
             { a: 'bowler', b: 'chronos', kind: 'time_strike', title: '時間差ストライク', subtitle: 'BOWLER × CHRONOS — TIME STRIKE 時間差連撃！', color: '#f97316', procs: 4 },
             { a: 'bowler', b: 'click', kind: 'curve_edit', title: '軌道編集', subtitle: 'BOWLER × CLICK — カーソル軌道リダイレクト！', color: '#22d3ee', procs: 4 },
             { a: 'bowler', b: 'editor', kind: 'hyper_bowling', title: '1024倍速ボウリング', subtitle: 'BOWLER × EDITOR — 超高速ボウリング球発射！', color: '#a855f7', procs: 4 },
@@ -10489,6 +12495,7 @@ class BattleSimulation extends eventemitter3_1.default {
             ally.resonanceProcCd = 0;
             f.resonanceProcsLeft = pair.procs;
             ally.resonanceProcsLeft = pair.procs;
+            // Immediate one-shot resonance perk (strictly capped, non-stacking!)
             if (pair.kind === 'music_video') {
                 const ed = f.characterId === 'editor' ? f : ally;
                 this.awardEditorEngagement(ed, 4, 2);
@@ -10511,6 +12518,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
             else if (pair.kind === 'time_strike') {
+                // BOWLER × CHRONOS: freeze active BOWLER balls for 1.1s then resume at +25% speed & damage (no extra ball spam!)
                 const bowler = f.characterId === 'bowler' ? f : ally;
                 for (const p of this.projectiles) {
                     if (p.ownerId === bowler.id && (p.kind === 'bowling_ball' || p.kind === 'bowling_curve' || p.kind === 'bowling_giant')) {
@@ -10526,6 +12534,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
             else if (pair.kind === 'curve_edit') {
+                // BOWLER × CLICK: redirect active BOWLER balls toward nearest enemy!
                 const bowler = f.characterId === 'bowler' ? f : ally;
                 for (const p of this.projectiles) {
                     if (p.ownerId === bowler.id && (p.kind === 'bowling_ball' || p.kind === 'bowling_curve')) {
@@ -10542,10 +12551,12 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
             else if (pair.kind === 'hyper_bowling') {
+                // BOWLER × EDITOR: fire 1 high-speed special bowling ball (capped to 1!)
                 const bowler = f.characterId === 'bowler' ? f : ally;
                 this.spawnProjectile(bowler, 'bowling_giant', bowler.facingX, bowler.facingZ, 28.0, 0.92, 30, 14.0, 1.2, true, false, 0xa855f7, `res_hbowl_${this.nextAttackId++}`, false, 0, { maxPierceHits: 3, pierceDmgDecay: 0.85, noUltCharge: true, spinAngle: 0 });
             }
             else if (pair.kind === 'custom_alley') {
+                // BOWLER × CONSTRUCTION: grant existing BOWLER balls +2 wall/block bounces
                 const bowler = f.characterId === 'bowler' ? f : ally;
                 for (const p of this.projectiles) {
                     if (p.ownerId === bowler.id && (p.kind === 'bowling_ball' || p.kind === 'bowling_curve')) {
@@ -10555,6 +12566,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
             else if (pair.kind === 'timeline_edit' || pair.kind === 'frame_stop' || pair.kind === 'time_rhythm') {
+                // CHRONOS × EDITOR / ANIMATION / MUSICIAN: delayed golden shockwave around CHRONOS
                 const chr = f.characterId === 'chronos' ? f : ally;
                 this.triggerChronosMidnightBell(chr, `res_chr_${this.nextAttackId++}`, true);
             }
@@ -10593,6 +12605,7 @@ class BattleSimulation extends eventemitter3_1.default {
         f.bowlerFrameThrow = Math.min(2, f.bowlerFrameThrow + 1);
     }
     spawnBowlerPins(f) {
+        // Max 1 set active at a time: clear previous set & reset frame counters
         this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.kind === 'bowling_pin'));
         f.bowlerFrameThrow = 0;
         f.bowlerPinsKnockedThisFrame = 0;
@@ -10603,6 +12616,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const fwdZ = f.facingZ;
         const rightX = -fwdZ;
         const rightZ = fwdX;
+        // 10 pins in standard 1-2-3-4 bowling triangle; gently nudged away from characters so nobody gets trapped!
         const rowSpacing = 0.92;
         const colSpacing = 0.88;
         let idx = 0;
@@ -10611,6 +12625,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 const lat = (col - row * 0.5) * colSpacing;
                 let px = this.clampArena(apexX + fwdX * (row * rowSpacing) + rightX * lat);
                 let pz = this.clampArena(apexZ + fwdZ * (row * rowSpacing) + rightZ * lat);
+                // Avoid overlapping fighters or static obstacles
                 for (const ft of this.fighters) {
                     if (!ft.alive)
                         continue;
@@ -10647,6 +12662,7 @@ class BattleSimulation extends eventemitter3_1.default {
         }
     }
     triggerBowlerPinChain(owner, hitPin, ball) {
+        // Lightweight chain knock-down (capped depth & capped total damage per enemy, no heavy rigid bodies!)
         const hitPins = [];
         const queue = [{ pin: hitPin, depth: 0 }];
         const visited = new Set([hitPin.id]);
@@ -10654,7 +12670,7 @@ class BattleSimulation extends eventemitter3_1.default {
             const cur = queue.shift();
             hitPins.push(cur.pin);
             if (cur.depth >= 3)
-                continue;
+                continue; // cap chain depth to 3
             const chainRadius = ball.kind === 'bowling_giant' ? 2.6 : 1.95;
             for (const s of this.summons) {
                 if (s.kind !== 'bowling_pin' || s.ownerId !== owner.id || s.hp <= 0 || visited.has(s.id))
@@ -10665,6 +12681,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // Remove knocked pins and compute centroid for tiered AoE attack
         let cx = 0;
         let cz = 0;
         for (const pin of hitPins) {
@@ -10679,8 +12696,9 @@ class BattleSimulation extends eventemitter3_1.default {
         cx /= knockedNow;
         cz /= knockedNow;
         this.summons = this.summons.filter((s) => !(s.kind === 'bowling_pin' && s.hp <= 0));
+        // Tiered chain attack performance based on pins knocked (1-3 small, 4-6 wide, 7-9 strong KB, 10 Strike/Spare)
         const aoeRadius = knockedNow >= 7 ? 4.8 : knockedNow >= 4 ? 3.8 : 2.6;
-        const aoeDmg = Math.min(36, 10 + knockedNow * 2.5);
+        const aoeDmg = Math.min(36, 10 + knockedNow * 2.5); // capped damage!
         const aoeKb = knockedNow >= 7 ? 15.5 : knockedNow >= 4 ? 10.5 : 6.0;
         const chainAtkId = `pinchain_${this.nextAttackId++}`;
         this.emit('slash', {
@@ -10709,11 +12727,13 @@ class BattleSimulation extends eventemitter3_1.default {
             }
         }
         this.emit('time_strike_sfx', { kind: 'pin_crash', count: knockedNow, isPlayer: owner.isPlayer });
+        // Passive 「STRIKE & SPARE」 scoring (excludes Ultimate balls & enemy-destroyed pins!)
         if (!ball.isBowlerUltBall) {
             owner.bowlerPinsKnockedThisFrame = Math.min(10, owner.bowlerPinsKnockedThisFrame + knockedNow);
             const remaining = this.getBowlerPinCount(owner.id);
             if (remaining === 0 && owner.bowlerPinsKnockedThisFrame >= 10) {
                 if (owner.bowlerFrameThrow <= 1) {
+                    // STRIKE!
                     owner.bowlerStrikeStreak = Math.min(3, owner.bowlerStrikeStreak + 1);
                     if (owner.bowlerStrikeStreak >= 3) {
                         owner.bowlerNextBonus = 'turkey';
@@ -10747,6 +12767,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
                 else {
+                    // SPARE!
                     owner.bowlerStrikeStreak = 0;
                     owner.imagination = Math.min(owner.maxImagination, owner.imagination + 15);
                     owner.bowlerBannerText = 'SPARE!';
@@ -10763,6 +12784,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 owner.bowlerPinsKnockedThisFrame = 0;
             }
             else if (owner.bowlerFrameThrow >= 2) {
+                // OPEN FRAME: 2nd throw didn't clear all 10
                 owner.bowlerStrikeStreak = 0;
                 owner.bowlerBannerText = 'OPEN FRAME';
                 owner.bowlerBannerTimer = 1.4;
@@ -10855,6 +12877,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const rawDist = Math.hypot(rawDx, rawDz);
         const dirX = rawDist > 0.05 ? rawDx / rawDist : f.facingX;
         const dirZ = rawDist > 0.05 ? rawDz / rawDist : f.facingZ;
+        // Wall- and stage-bounds-safe destination resolution
         let dest = this.findSafePoint(feintProj.x, feintProj.z, f.radius);
         if (this.pointHitsAnyEnemyWall(dest.x, dest.z, f.radius * 0.92, f.id)) {
             for (let t = 0.9; t >= 0.0; t -= 0.1) {
@@ -10867,6 +12890,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // Consume active phantom and start normal Skill 1 cooldown (never allow spamming the phantom)
         const pIdx = this.projectiles.indexOf(feintProj);
         if (pIdx >= 0)
             this.projectiles.splice(pIdx, 1);
@@ -10874,6 +12898,7 @@ class BattleSimulation extends eventemitter3_1.default {
         f.cattiaFeintProjId = null;
         f.skill1PendingCd = false;
         f.skill1Cooldown = Math.max(exports.MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
+        // Emit departure trail, leap to phantom position, and resolve collisions cleanly
         this.emit('dash', { fighterId: f.id, x: startX, z: startZ, dirX, dirZ, color: 0x93c5fd });
         f.x = dest.x;
         f.z = dest.z;
@@ -10889,6 +12914,7 @@ class BattleSimulation extends eventemitter3_1.default {
         f.isCharging = false;
         f.chargeTimer = 0;
         f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.65);
+        // Immediately after leaping, next normal attack starts from the 3rd hit (lunging double-claw strike)
         f.cattiaComboStep = 2;
         f.cattiaComboResetTimer = 2.6;
         f.cattiaSoulWord = 'とびつくよっ！';
@@ -10960,6 +12986,7 @@ class BattleSimulation extends eventemitter3_1.default {
             return false;
         if (this.canRecastCattiaFeint(f))
             return true;
+        // CLICK Skill 1 Context Menu can be toggled/closed while open
         if (f.weaponId === 'mouse' && f.clickMenuTimer > 0)
             return true;
         if (f.weaponId === 'chemkit' && f.chemMenuTimer > 0)
@@ -10967,6 +12994,8 @@ class BattleSimulation extends eventemitter3_1.default {
         if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0)
             return false;
         if (f.characterId === 'unknown' && f.unknownSeparatedTimer > 0)
+            return false;
+        if (f.characterId === 'duelist' && f.duelistHand.length >= 5)
             return false;
         if (f.characterId === 'editor' && f.editorGlassesLostTimer > 0)
             return false;
@@ -10990,6 +13019,7 @@ class BattleSimulation extends eventemitter3_1.default {
             return false;
         if (f.characterId === 'mirror' && this.findBestMirrorClone(f) === null)
             return false;
+        // CONSTRUCTION can always open/close the build menu when off CD
         if (f.characterId === 'construction' && f.constTitanTimer <= 0)
             return true;
         const isUnknownPos = f.characterId === 'unknown' && f.unknownPossessedTimer > 0;
@@ -11048,13 +13078,14 @@ class BattleSimulation extends eventemitter3_1.default {
             crusher.crusherAnalysisTargetId = targetId;
             crusher.crusherAnalysisStacks = 1;
         }
-        return crusher.crusherAnalysisStacks * 0.125;
+        return crusher.crusherAnalysisStacks * 0.125; // max 4 * 0.125 = 0.50 (50% armor/DR ignore)
     }
     onCrusherPartDestroyed(crusher, healHp, healImag) {
         if (crusher.characterId !== 'crusher' || !crusher.alive)
             return;
         if (!crusher.imaginationReleased)
             return;
+        // 「巨大解体工場」: absorb destroyed parts to heal HP & Imagination
         crusher.hp = Math.min(crusher.maxHp, crusher.hp + healHp);
         crusher.imagination = Math.min(crusher.maxImagination, crusher.imagination + healImag);
         this.emit('pickup', { x: crusher.x, z: crusher.z, effect: 'heal' });
@@ -11077,14 +13108,16 @@ class BattleSimulation extends eventemitter3_1.default {
         const unbroken = order.filter((k) => !titan.constTitanParts[k].broken);
         if (unbroken.length === 0)
             return;
+        // Target the lowest-HP unbroken part (simulates targeting weakened joints/armor)
         unbroken.sort((a, b) => titan.constTitanParts[a].hp - titan.constTitanParts[b].hp);
         const key = unbroken[0];
         const part = titan.constTitanParts[key];
         part.hp = Math.max(0, part.hp - partDmg);
         if (part.hp <= 0 && !part.broken) {
             part.broken = true;
-            part.repairTimer = 6.0;
+            part.repairTimer = 6.0; // auto-repairs after 6s (or immediately via Skill 2) so never permanent!
             if (key === 'core') {
+                // Core destroyed: reduces remaining robot duration by 5 seconds!
                 titan.constTitanTimer = Math.max(0.1, titan.constTitanTimer - 5.0);
             }
             this.emit('hit', {
@@ -11292,8 +13325,10 @@ class BattleSimulation extends eventemitter3_1.default {
             phase: 0,
             color: col,
         });
+        // Leave a residual trace of the dominant reagent for Chain Reaction!
         const domKind = countR >= countB && countR >= countG ? 'red' : countB >= countG ? 'blue' : 'green';
         this.spawnChemTrace(f, tx, tz, domKind, isTriple ? 2.4 : 1.9);
+        // Damage & debuff enemies in reaction radius
         let dmg = 0;
         let kb = 8.0;
         let slowDur = 0;
@@ -11303,10 +13338,12 @@ class BattleSimulation extends eventemitter3_1.default {
         let healImag = 0;
         let speedBuff = 0;
         if (countR >= 2 && countB === 0 && countG === 0) {
+            // 大爆発 (Red x2 or x3)
             dmg = Math.round(44 * tripleMult);
             kb = 15.0;
         }
         else if (countB >= 2 && countR === 0 && countG === 0) {
+            // 絶対零度 (Blue x2 or x3)
             dmg = Math.round(26 * tripleMult);
             kb = 6.0;
             slowDur = 3.5;
@@ -11314,11 +13351,13 @@ class BattleSimulation extends eventemitter3_1.default {
             stunDur = isTriple ? 0.9 : 0.6;
         }
         else if (countG >= 2 && countR === 0 && countB === 0) {
+            // 超再生 (Green x2 or x3)
             healHp = Math.round(38 * tripleMult);
             healImag = Math.round(15 * tripleMult);
             dmg = isTriple ? 18 : 0;
         }
         else if (countR > 0 && countB > 0 && countG > 0) {
+            // トリニティ合成 (Red + Blue + Green!)
             dmg = 46;
             kb = 14.5;
             slowDur = 3.0;
@@ -11328,18 +13367,21 @@ class BattleSimulation extends eventemitter3_1.default {
             speedBuff = 3.0;
         }
         else if (countR > 0 && countB > 0) {
+            // 蒸気爆発 (Red + Blue)
             dmg = Math.round(34 * tripleMult);
             kb = 12.5;
             slowDur = 2.5;
             slowFac = 0.65;
         }
         else if (countR > 0 && countG > 0) {
+            // 活性燃焼 (Red + Green)
             dmg = Math.round(32 * tripleMult);
             kb = 10.0;
             healHp = Math.round(18 * tripleMult);
             speedBuff = 3.0;
         }
         else if (countB > 0 && countG > 0) {
+            // 冷却再生 (Blue + Green)
             dmg = Math.round(22 * tripleMult);
             kb = 7.0;
             slowDur = 2.5;
@@ -11347,6 +13389,7 @@ class BattleSimulation extends eventemitter3_1.default {
             healHp = Math.round(22 * tripleMult);
         }
         else {
+            // Unmixed fallback (single red reaction)
             dmg = 22;
             kb = 8.5;
         }
@@ -11436,6 +13479,799 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         this.cameraShake = Math.max(this.cameraShake, 0.28);
     }
+    // ===================== MOUSETRAP HELPERS =====================
+    grantMousetrapMindStack(owner) {
+        // Passive 「いたずら成功」: recover Imagination (+12) and boost speed & mindgame stacks
+        owner.mousetrapMindStacks = Math.min(4, owner.mousetrapMindStacks + 1);
+        owner.mousetrapMindDecayTimer = 6.0;
+        owner.imagination = Math.min(owner.maxImagination, owner.imagination + 12);
+        owner.speedBuffTimer = Math.max(owner.speedBuffTimer, 2.5);
+    }
+    fireMousetrapZoneEffect(owner, z, primaryTarget) {
+        const mindMult = 1 + owner.mousetrapMindStacks * 0.06;
+        const atkId = `mtrap_${z.id}_${this.nextAttackId++}`;
+        if (z.kind === 'mousetrap_snare') {
+            if (primaryTarget) {
+                const landed = this.applyDamage(primaryTarget, owner, Math.round(20 * mindMult), 0, 0, 0xf59e0b, true, {
+                    attackId: atkId,
+                    hitStopTier: 'normal',
+                });
+                if (landed && primaryTarget.stunImmunityTimer <= 0) {
+                    primaryTarget.stunTimer = Math.max(primaryTarget.stunTimer, 1.15);
+                    primaryTarget.stunImmunityTimer = 3.2;
+                }
+            }
+        }
+        else if (z.kind === 'mousetrap_pitfall') {
+            this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: z.radius + 0.6, arc: Math.PI * 2, color: 0x3f3f46, weaponId: 'toymousetrap', isHeavy: false });
+            for (const ft of this.fighters) {
+                if (!ft.alive || ft.id === owner.id || ft.team === owner.team)
+                    continue;
+                if (Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + 0.6 + ft.radius) {
+                    const landed = this.applyDamage(ft, owner, Math.round(16 * mindMult), 0, 0, 0x3f3f46, true, {
+                        attackId: atkId,
+                        hitStopTier: 'normal',
+                    });
+                    if (landed) {
+                        ft.slowTimer = Math.max(ft.slowTimer, 2.4);
+                        ft.slowFactor = Math.min(ft.slowFactor, 0.50);
+                    }
+                }
+            }
+        }
+        else if (z.kind === 'mousetrap_spring') {
+            this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: z.radius + 0.8, arc: Math.PI * 2, color: 0xa855f7, weaponId: 'toymousetrap', isHeavy: true });
+            for (const ft of this.fighters) {
+                if (!ft.alive || ft.id === owner.id || ft.team === owner.team)
+                    continue;
+                const dist = Math.hypot(ft.x - z.x, ft.z - z.z);
+                if (dist <= z.radius + 0.8 + ft.radius) {
+                    const len = dist || 1;
+                    this.applyDamage(ft, owner, Math.round(14 * mindMult), ((ft.x - z.x) / len) * 17.5, ((ft.z - z.z) / len) * 17.5, 0xa855f7, true, {
+                        attackId: atkId,
+                        hitStopTier: 'normal',
+                    });
+                }
+            }
+        }
+        else if (z.kind === 'mousetrap_bomb_box') {
+            const blastRad = 3.6;
+            this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: blastRad, arc: Math.PI * 2, color: 0xef4444, weaponId: 'toymousetrap', isHeavy: true });
+            for (const ft of this.fighters) {
+                if (!ft.alive || ft.id === owner.id || ft.team === owner.team)
+                    continue;
+                const dist = Math.hypot(ft.x - z.x, ft.z - z.z);
+                if (dist <= blastRad + ft.radius) {
+                    const len = dist || 1;
+                    this.applyDamage(ft, owner, Math.round(24 * mindMult), ((ft.x - z.x) / len) * 13.5, ((ft.z - z.z) / len) * 13.5, 0xef4444, true, {
+                        attackId: atkId,
+                        hitStopTier: 'heavy',
+                    });
+                }
+            }
+            this.cameraShake = Math.max(this.cameraShake, 0.28);
+        }
+        else if (z.kind === 'mousetrap_fake_heal') {
+            const blastRad = 3.2;
+            this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: blastRad, arc: Math.PI * 2, color: 0xf97316, weaponId: 'toymousetrap', isHeavy: true });
+            for (const ft of this.fighters) {
+                if (!ft.alive || ft.id === owner.id || ft.team === owner.team)
+                    continue;
+                const dist = Math.hypot(ft.x - z.x, ft.z - z.z);
+                if (dist <= blastRad + ft.radius) {
+                    const len = dist || 1;
+                    this.applyDamage(ft, owner, Math.round(24 * mindMult), ((ft.x - z.x) / len) * 13.0, ((ft.z - z.z) / len) * 13.0, 0xf97316, true, {
+                        attackId: atkId,
+                        hitStopTier: 'heavy',
+                    });
+                }
+            }
+        }
+    }
+    explodeMousetrapDecoy(owner, s) {
+        const atkId = `decoy_${this.nextAttackId++}`;
+        this.emit('slash', { x: s.x, z: s.z, angle: 0, radius: 3.6, arc: Math.PI * 2, color: 0xa855f7, weaponId: 'toymousetrap', isHeavy: true });
+        const mindMult = 1 + owner.mousetrapMindStacks * 0.06;
+        for (const ft of this.fighters) {
+            if (!ft.alive || ft.id === owner.id || ft.team === owner.team)
+                continue;
+            const dx = ft.x - s.x;
+            const dz = ft.z - s.z;
+            const d = Math.hypot(dx, dz);
+            if (d <= 3.6 + ft.radius) {
+                const len = d || 1;
+                this.applyDamage(ft, owner, Math.round(26 * mindMult), (dx / len) * 14.0, (dz / len) * 14.0, 0xa855f7, true, {
+                    attackId: atkId,
+                    hitStopTier: 'heavy',
+                });
+            }
+        }
+        // Skill 2 「おとり」 also triggers nearby traps around the decoy!
+        const nearTrapRadius = owner.imaginationReleased ? 9.5 : 6.5;
+        for (let i = this.zones.length - 1; i >= 0; i--) {
+            const z = this.zones[i];
+            if (z.ownerId === owner.id &&
+                (z.kind === 'mousetrap_snare' ||
+                    z.kind === 'mousetrap_pitfall' ||
+                    z.kind === 'mousetrap_spring' ||
+                    z.kind === 'mousetrap_bomb_box' ||
+                    z.kind === 'mousetrap_fake_heal') &&
+                Math.hypot(z.x - s.x, z.z - s.z) <= nearTrapRadius) {
+                this.fireMousetrapZoneEffect(owner, z);
+                this.zones.splice(i, 1);
+            }
+        }
+        this.grantMousetrapMindStack(owner);
+        this.cameraShake = Math.max(this.cameraShake, 0.3);
+        if (s.trapLinked || owner.mousetrapChainActiveTimer > 0) {
+            this.triggerMousetrapChain(owner, s.x, s.z);
+        }
+    }
+    triggerMousetrapChain(owner, originX, originZ) {
+        const chainRange = owner.imaginationReleased ? 12.5 : 8.5;
+        const ox = originX ?? owner.x;
+        const oz = originZ ?? owner.z;
+        const candidates = [];
+        for (let i = this.zones.length - 1; i >= 0; i--) {
+            const z = this.zones[i];
+            if (z.ownerId === owner.id &&
+                (z.kind === 'mousetrap_snare' ||
+                    z.kind === 'mousetrap_pitfall' ||
+                    z.kind === 'mousetrap_spring' ||
+                    z.kind === 'mousetrap_bomb_box' ||
+                    z.kind === 'mousetrap_fake_heal')) {
+                const d = Math.hypot(z.x - ox, z.z - oz);
+                if (d <= chainRange || z.trapLinked) {
+                    candidates.push({ x: z.x, z: z.z, kind: z.kind, dist: d });
+                    this.zones.splice(i, 1);
+                }
+            }
+        }
+        for (let i = this.summons.length - 1; i >= 0; i--) {
+            const s = this.summons[i];
+            if (s.ownerId === owner.id && s.kind === 'mousetrap_decoy') {
+                const d = Math.hypot(s.x - ox, s.z - oz);
+                if (d <= chainRange || s.trapLinked) {
+                    candidates.push({ x: s.x, z: s.z, kind: 'decoy', dist: d });
+                    this.summons.splice(i, 1);
+                }
+            }
+        }
+        // Order nearest-first and cap at 8 nodes to prevent infinite loops!
+        candidates.sort((a, b) => a.dist - b.dist);
+        const capped = candidates.slice(0, 8);
+        if (capped.length > 0) {
+            owner.mousetrapChainQueue = capped.map((c, idx) => ({ x: c.x, z: c.z, kind: c.kind, step: idx }));
+            owner.mousetrapChainTimer = 0.08;
+        }
+        owner.mousetrapChainActiveTimer = 0;
+    }
+    detonateMousetrapChainNode(owner, x, z, step = 0) {
+        const atkId = `mtchain_${this.nextAttackId++}`;
+        const escalate = 1 + Math.min(0.6, step * 0.15); // Escalating damage per chain step (capped at 1.6x)
+        const rad = owner.imaginationReleased ? 4.2 : 3.8;
+        this.emit('slash', { x, z, angle: 0, radius: rad, arc: Math.PI * 2, color: 0xf97316, weaponId: 'toymousetrap', isHeavy: true });
+        for (const ft of this.fighters) {
+            if (!ft.alive || ft.id === owner.id || ft.team === owner.team)
+                continue;
+            const dx = ft.x - x;
+            const dz = ft.z - z;
+            const d = Math.hypot(dx, dz);
+            if (d <= rad + ft.radius) {
+                const dealt = owner.mousetrapChainHits[ft.id] ?? 0;
+                const capRemain = Math.max(0, 68 - dealt);
+                if (capRemain <= 0)
+                    continue;
+                const dmg = Math.min(Math.round(18 * escalate), capRemain);
+                owner.mousetrapChainHits[ft.id] = dealt + dmg;
+                const len = d || 1;
+                this.applyDamage(ft, owner, dmg, (dx / len) * 11.0, (dz / len) * 11.0, 0xf97316, true, {
+                    attackId: atkId,
+                    hitStopTier: 'normal',
+                    noUltCharge: true,
+                });
+            }
+        }
+        this.cameraShake = Math.max(this.cameraShake, 0.25);
+    }
+    spawnMousetrapPrankGimmick(owner, gimmick, fx, fz) {
+        const kind = gimmick === 'pitfall' ? 'mousetrap_pitfall' : gimmick === 'spring' ? 'mousetrap_spring' : 'mousetrap_fake_heal';
+        const maxTraps = owner.imaginationReleased ? 8 : 4;
+        const ownTraps = this.zones.filter((z) => z.ownerId === owner.id &&
+            (z.kind === 'mousetrap_snare' ||
+                z.kind === 'mousetrap_pitfall' ||
+                z.kind === 'mousetrap_spring' ||
+                z.kind === 'mousetrap_bomb_box' ||
+                z.kind === 'mousetrap_fake_heal'));
+        if (ownTraps.length >= maxTraps) {
+            const oi = this.zones.indexOf(ownTraps[0]);
+            if (oi >= 0)
+                this.zones.splice(oi, 1);
+        }
+        const tx = this.clampArena(fx ?? owner.x + owner.facingX * 3.6);
+        const tz = this.clampArena(fz ?? owner.z + owner.facingZ * 3.6);
+        this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: owner.id,
+            kind,
+            x: tx,
+            z: tz,
+            dirX: owner.facingX,
+            dirZ: owner.facingZ,
+            radius: 1.75,
+            life: 16.0,
+            maxLife: 16.0,
+            tickTimer: 0,
+            phase: 0,
+            color: gimmick === 'spring' ? 0xa855f7 : gimmick === 'fake_heal' ? 0x22c55e : 0x1c1917,
+            trapArmedTimer: 0.2,
+            trapLinked: owner.mousetrapChainActiveTimer > 0,
+        });
+        owner.mousetrapGimmickCd = 2.0;
+    }
+    // ===================== SWITCH HELPERS =====================
+    isSwitchTriggerDevice(kind) {
+        return kind === 'sensor' || kind === 'timer' || kind === 'button';
+    }
+    getSwitchDeviceColor(kind) {
+        switch (kind) {
+            case 'bomb':
+                return 0xef4444;
+            case 'spring':
+                return 0xf59e0b;
+            case 'laser':
+                return 0x22d3ee;
+            case 'emp':
+                return 0xa855f7;
+            case 'sensor':
+                return 0x10b981;
+            case 'timer':
+                return 0x3b82f6;
+            case 'button':
+                return 0xf43f5e;
+        }
+    }
+    /** Cycle-checked directed wire toggle between two SWITCH devices (forbids infinite loops!). */
+    toggleSwitchWire(owner, fromId, toId) {
+        if (fromId === toId)
+            return;
+        const from = this.zones.find((z) => z.id === fromId && z.ownerId === owner.id && z.kind === 'switch_device');
+        const to = this.zones.find((z) => z.id === toId && z.ownerId === owner.id && z.kind === 'switch_device');
+        if (!from || !to)
+            return;
+        if (!from.switchTargets)
+            from.switchTargets = [];
+        const existingIdx = from.switchTargets.indexOf(toId);
+        if (existingIdx >= 0) {
+            from.switchTargets.splice(existingIdx, 1);
+            return;
+        }
+        // Cycle detection BFS: ensure `to` cannot already reach `from`
+        const visited = new Set();
+        const queue = [toId];
+        while (queue.length > 0) {
+            const curId = queue.shift();
+            if (curId === fromId)
+                return; // Would form a cycle — rejected!
+            if (visited.has(curId))
+                continue;
+            visited.add(curId);
+            const cur = this.zones.find((z) => z.id === curId && z.ownerId === owner.id && z.kind === 'switch_device');
+            if (cur?.switchTargets) {
+                for (const nxt of cur.switchTargets) {
+                    if (!visited.has(nxt))
+                        queue.push(nxt);
+                }
+            }
+        }
+        from.switchTargets.push(toId);
+        from.switchLinked = true;
+        to.switchLinked = true;
+    }
+    fireSwitchTriggerNode(owner, trigger, powerMult) {
+        const gate = owner.imaginationReleased ? owner.switchLogicGate : 'OR';
+        if (gate === 'DELAY') {
+            trigger.switchDelayPending = 1.1;
+            trigger.switchDelayPower = powerMult * 1.15;
+            return;
+        }
+        if (gate === 'AND') {
+            // AND gate: requires either >=2 trigger devices active or an enemy near any device
+            const triggers = this.zones.filter((z) => z.ownerId === owner.id && z.kind === 'switch_device' && this.isSwitchTriggerDevice(z.switchDeviceKind ?? 'bomb'));
+            if (triggers.length >= 2) {
+                const activeCount = triggers.filter((t) => t.id === trigger.id || t.switchSensorActive || (t.switchRetriggerCd && t.switchRetriggerCd > 0)).length;
+                if (activeCount < 2)
+                    return;
+            }
+        }
+        this.propagateSwitchSignal(owner, trigger, powerMult, new Set([trigger.id]), 0);
+    }
+    /** Event-driven signal propagation with visited set & depth cap (zero per-frame recalculation, no cycles). */
+    propagateSwitchSignal(owner, source, powerMult, visited, depth) {
+        if (depth >= 8)
+            return;
+        const targets = source.switchTargets ?? [];
+        let activatedCount = 0;
+        if (targets.length > 0) {
+            for (const tid of targets) {
+                if (visited.has(tid))
+                    continue;
+                visited.add(tid);
+                const target = this.zones.find((z) => z.id === tid && z.ownerId === owner.id && z.kind === 'switch_device');
+                if (!target)
+                    continue;
+                if (this.isSwitchTriggerDevice(target.switchDeviceKind ?? 'bomb')) {
+                    this.propagateSwitchSignal(owner, target, powerMult, visited, depth + 1);
+                }
+                else if (this.activateSwitchDevice(owner, target, powerMult, false)) {
+                    activatedCount++;
+                    if (target.switchTargets && target.switchTargets.length > 0) {
+                        this.propagateSwitchSignal(owner, target, powerMult, visited, depth + 1);
+                    }
+                }
+            }
+        }
+        else {
+            // Fallback: if trigger has no explicit wires yet, fire nearest actuator within 8m
+            const nearAct = this.zones.find((z) => z.ownerId === owner.id &&
+                z.kind === 'switch_device' &&
+                !this.isSwitchTriggerDevice(z.switchDeviceKind ?? 'bomb') &&
+                Math.hypot(z.x - source.x, z.z - source.z) <= 8.5);
+            if (nearAct && this.activateSwitchDevice(owner, nearAct, powerMult, false)) {
+                activatedCount++;
+            }
+        }
+        if (activatedCount > 0) {
+            owner.imagination = Math.min(owner.maxImagination, owner.imagination + Math.min(18, activatedCount * 6));
+            owner.speedBuffTimer = Math.max(owner.speedBuffTimer, 2.0);
+        }
+    }
+    triggerAllSwitchDevices(owner, powerMult = 1.0, ignoreCd = false) {
+        let activatedCount = 0;
+        for (const z of this.zones) {
+            if (z.ownerId === owner.id &&
+                z.kind === 'switch_device' &&
+                !this.isSwitchTriggerDevice(z.switchDeviceKind ?? 'bomb') &&
+                (z.switchLinked || ignoreCd)) {
+                if (this.activateSwitchDevice(owner, z, powerMult, ignoreCd)) {
+                    activatedCount++;
+                }
+            }
+        }
+        if (activatedCount > 0) {
+            owner.imagination = Math.min(owner.maxImagination, owner.imagination + Math.min(18, activatedCount * 6));
+            owner.speedBuffTimer = Math.max(owner.speedBuffTimer, 2.0);
+        }
+    }
+    activateSwitchDevice(owner, z, powerMult = 1.0, ignoreCd = false) {
+        if (!ignoreCd && z.switchRetriggerCd && z.switchRetriggerCd > 0)
+            return false;
+        const kind = z.switchDeviceKind ?? 'bomb';
+        if (this.isSwitchTriggerDevice(kind))
+            return false;
+        z.switchRetriggerCd = owner.imaginationReleased ? 1.4 : 2.2;
+        const atkId = `swdev_${this.nextAttackId++}`;
+        if (kind === 'laser') {
+            this.spawnProjectile(owner, 'switch_laser', z.dirX, z.dirZ, 28.0, 0.48, Math.round(22 * powerMult), 6.0, 0.42, true, true, 0x22d3ee, atkId, false, 0, { maxPierceHits: 3 });
+            const lastP = this.projectiles[this.projectiles.length - 1];
+            if (lastP) {
+                lastP.x = z.x;
+                lastP.z = z.z;
+            }
+            return true;
+        }
+        const rad = kind === 'bomb' ? 3.5 : kind === 'emp' ? 3.2 : 2.8;
+        const col = kind === 'bomb' ? 0xef4444 : kind === 'emp' ? 0xa855f7 : 0xf59e0b;
+        this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: rad, arc: Math.PI * 2, color: col, weaponId: 'redbutton', isHeavy: true });
+        for (const ft of this.fighters) {
+            if (!ft.alive)
+                continue;
+            const dx = ft.x - z.x;
+            const dz = ft.z - z.z;
+            const d = Math.hypot(dx, dz);
+            if (d > rad + ft.radius)
+                continue;
+            if (ft.team === owner.team) {
+                if (kind === 'spring')
+                    ft.speedBuffTimer = Math.max(ft.speedBuffTimer, 2.0);
+                continue;
+            }
+            const len = d || 1;
+            if (kind === 'bomb') {
+                this.applyDamage(ft, owner, Math.round(26 * powerMult), (dx / len) * 13.5, (dz / len) * 13.5, col, true, {
+                    attackId: atkId,
+                    hitStopTier: 'heavy',
+                });
+            }
+            else if (kind === 'spring') {
+                this.applyDamage(ft, owner, Math.round(14 * powerMult), (dx / len) * 17.0, (dz / len) * 17.0, col, true, {
+                    attackId: atkId,
+                    hitStopTier: 'normal',
+                });
+            }
+            else if (kind === 'emp') {
+                const landed = this.applyDamage(ft, owner, Math.round(16 * powerMult), 0, 0, col, true, {
+                    attackId: atkId,
+                    hitStopTier: 'normal',
+                });
+                if (landed && ft.stunImmunityTimer <= 0) {
+                    ft.stunTimer = Math.max(ft.stunTimer, 1.1);
+                    ft.stunImmunityTimer = 3.2;
+                }
+            }
+        }
+        return true;
+    }
+    // ===================== SLIME HELPERS =====================
+    applySlimeStickyStack(target, amount = 1) {
+        target.slimeStickyStacks = Math.min(3, target.slimeStickyStacks + amount);
+        target.slimeStickyTimer = 5.0;
+    }
+    pullFighterSafely(target, goalX, goalZ) {
+        const steps = 10;
+        const dx = (goalX - target.x) / steps;
+        const dz = (goalZ - target.z) / steps;
+        for (let i = 0; i < steps; i++) {
+            const nx = this.clampArena(target.x + dx);
+            const nz = this.clampArena(target.z + dz);
+            if (this.pointHitsStaticObstacle(nx, nz, target.radius * 0.9) || this.pointHitsAnyEnemyWall(nx, nz, target.radius * 0.9, target.id)) {
+                break;
+            }
+            target.x = nx;
+            target.z = nz;
+        }
+    }
+    // ===================== CARD MAKER HELPERS =====================
+    getCardElementColor(el) {
+        if (el === 'fire')
+            return 0xef4444;
+        if (el === 'water')
+            return 0x38bdf8;
+        if (el === 'electric')
+            return 0xfacc15;
+        if (el === 'ice')
+            return 0x67e8f9;
+        return 0x6366f1;
+    }
+    cycleCardDraftField(f, field) {
+        if (field === 'method') {
+            const list = ['line', 'homing', 'aoe', 'trap'];
+            f.cardDraftMethod = list[(list.indexOf(f.cardDraftMethod) + 1) % list.length];
+        }
+        else if (field === 'element') {
+            const list = ['fire', 'water', 'electric', 'ice', 'none'];
+            f.cardDraftElement = list[(list.indexOf(f.cardDraftElement) + 1) % list.length];
+        }
+        else if (field === 'effect') {
+            const list = ['heal', 'slow', 'pull', 'knockback'];
+            f.cardDraftEffect = list[(list.indexOf(f.cardDraftEffect) + 1) % list.length];
+        }
+        else if (field === 'secondaryEffect') {
+            const list = [null, 'heal', 'slow', 'pull', 'knockback'];
+            const curIdx = list.indexOf(f.cardDraftSecondaryEffect);
+            f.cardDraftSecondaryEffect = list[(curIdx + 1) % list.length];
+        }
+        else {
+            const list = ['instant', 'delay', 'proximity'];
+            f.cardDraftTrigger = list[(list.indexOf(f.cardDraftTrigger) + 1) % list.length];
+        }
+    }
+    buildCraftedCardObject(f, method, element, effect, trigger, customName, secondaryEffect) {
+        const studioBonus = f.imaginationReleased || f.cardInStudio;
+        return (0, cardAndDeckSystem_1.validateAndNormalizeCard)({
+            id: `card_${this.nextEntityId++}`,
+            name: customName || undefined,
+            author: f.name,
+            method,
+            element,
+            effect,
+            secondaryEffect: studioBonus ? (secondaryEffect ?? undefined) : undefined,
+            trigger,
+            isStudioSpecial: studioBonus,
+        }, f.cardCraftPoints);
+    }
+    craftCustomCard(f) {
+        const studioBonus = f.imaginationReleased || f.cardInStudio;
+        const secEff = studioBonus ? f.cardDraftSecondaryEffect : null;
+        const bal = (0, cardAndDeckSystem_1.calculateCardBalance)(f.cardDraftMethod, f.cardDraftElement, f.cardDraftEffect, f.cardDraftTrigger, secEff, f.cardCraftPoints, studioBonus);
+        const card = this.buildCraftedCardObject(f, f.cardDraftMethod, f.cardDraftElement, f.cardDraftEffect, f.cardDraftTrigger, f.cardDraftName, secEff);
+        if (f.cardDeck.length >= 5)
+            f.cardDeck.shift();
+        f.cardDeck.push(card);
+        f.cardActiveIdx = f.cardDeck.length - 1;
+        f.cardCraftPoints = Math.max(0, f.cardCraftPoints - Math.min(f.cardCraftPoints, Math.round(bal.craftPoints * 0.55)));
+        this.emit('card_crafted', { fighterId: f.id, isPlayer: f.isPlayer, card });
+    }
+    castCraftedCard(f, card, attackId, isUltPack) {
+        const col = this.getCardElementColor(card.element);
+        const secondaryEffect = card.secondaryEffect ??
+            (card.isStudioSpecial ? (card.effect === 'heal' ? 'slow' : 'heal') : undefined);
+        if (card.method === 'trap' || card.trigger === 'proximity') {
+            const dist = this.resolveCastDist(f, 5.2, 1.5, 8.0);
+            this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'card_trap',
+                cardDef: card,
+                x: this.clampArena(f.x + f.facingX * dist),
+                z: this.clampArena(f.z + f.facingZ * dist),
+                dirX: f.facingX,
+                dirZ: f.facingZ,
+                radius: 2.1,
+                life: 14.0,
+                maxLife: 14.0,
+                tickTimer: 0,
+                phase: 0,
+                color: col,
+                trapArmedTimer: 0.35,
+            });
+            return;
+        }
+        if (card.method === 'aoe' || card.trigger === 'delay') {
+            const dist = this.resolveCastDist(f, 5.6, 1.5, 8.5);
+            const tx = this.clampArena(f.x + f.facingX * dist);
+            const tz = this.clampArena(f.z + f.facingZ * dist);
+            if (card.trigger === 'delay') {
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'card_delay_aoe',
+                    cardDef: card,
+                    x: tx,
+                    z: tz,
+                    dirX: f.facingX,
+                    dirZ: f.facingZ,
+                    radius: 3.6,
+                    life: 1.0,
+                    maxLife: 1.0,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: col,
+                });
+            }
+            else {
+                this.detonateCraftedCardAoE(f, card, tx, tz, attackId, isUltPack);
+            }
+            return;
+        }
+        this.spawnProjectile(f, 'card_custom', f.facingX, f.facingZ, card.method === 'homing' ? 18.0 : 23.0, 0.50, card.power, card.effect === 'knockback' ? 12.0 : 6.0, 0.72, false, true, col, attackId, false, 0, {
+            homing: card.method === 'homing',
+            noUltCharge: isUltPack,
+            cardElement: card.element,
+            cardEffect: card.effect,
+            cardSecondaryEffect: secondaryEffect,
+        });
+    }
+    detonateCraftedCardAoE(owner, card, x, z, attackId, noUlt = false) {
+        const col = this.getCardElementColor(card.element);
+        const rad = 3.6;
+        this.emit('slash', { x, z, angle: 0, radius: rad, arc: Math.PI * 2, color: col, weaponId: 'blankcards', isHeavy: true });
+        const secEff = card.secondaryEffect ?? (card.isStudioSpecial ? (card.effect === 'slow' ? 'knockback' : 'slow') : undefined);
+        if (card.effect === 'heal' || secEff === 'heal') {
+            owner.hp = Math.min(owner.maxHp, owner.hp + 10);
+        }
+        for (const ft of this.fighters) {
+            if (!ft.alive || ft.id === owner.id || ft.team === owner.team)
+                continue;
+            const dx = ft.x - x;
+            const dz = ft.z - z;
+            const d = Math.hypot(dx, dz);
+            if (d <= rad + ft.radius) {
+                const len = d || 1;
+                const kb = card.effect === 'knockback' || secEff === 'knockback' ? 13.5 : 6.0;
+                const landed = this.applyDamage(ft, owner, card.power, (dx / len) * kb, (dz / len) * kb, col, true, {
+                    attackId,
+                    hitStopTier: 'normal',
+                    noUltCharge: noUlt,
+                });
+                if (landed) {
+                    this.applyCardEffectOnHit(owner, ft, card.effect);
+                    if (secEff) {
+                        this.applyCardEffectOnHit(owner, ft, secEff);
+                    }
+                }
+            }
+        }
+    }
+    applyCardEffectOnHit(owner, target, eff) {
+        if (eff === 'heal') {
+            owner.hp = Math.min(owner.maxHp, owner.hp + 10);
+        }
+        else if (eff === 'slow') {
+            target.slowTimer = Math.max(target.slowTimer, 2.0);
+            target.slowFactor = Math.min(target.slowFactor, 0.65);
+        }
+        else if (eff === 'pull' && target.positionControlImmunityTimer <= 0 && target.constTitanTimer <= 0) {
+            const goalX = this.clampArena(owner.x + owner.facingX * 2.4);
+            const goalZ = this.clampArena(owner.z + owner.facingZ * 2.4);
+            this.pullFighterSafely(target, goalX, goalZ);
+            target.positionControlImmunityTimer = 1.6;
+        }
+        else if (eff === 'knockback') {
+            const dx = target.x - owner.x;
+            const dz = target.z - owner.z;
+            const d = Math.hypot(dx, dz) || 1;
+            target.vx += (dx / d) * 10.0;
+            target.vz += (dz / d) * 10.0;
+        }
+    }
+    // ===================== DUELIST HELPERS =====================
+    shuffleDeckEntries(entries) {
+        const copy = entries.map((e) => (e.kind === 'monster' ? { ...e } : { ...e, card: { ...e.card } }));
+        for (let i = copy.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+    }
+    buildInitialDuelistState(isPlayer) {
+        const cfg = isPlayer ? (0, cardAndDeckSystem_1.sanitizeDuelistDeck)(this.playerDuelistDeck) : (0, cardAndDeckSystem_1.createDefaultDuelistDeck)();
+        const deck = this.shuffleDeckEntries(cfg.cards);
+        const hand = [];
+        for (let i = 0; i < 3 && deck.length > 0; i++) {
+            hand.push(deck.pop());
+        }
+        return {
+            duelistDeckTemplate: cfg.cards,
+            duelistDeck: deck,
+            duelistHand: hand,
+            duelistSelectedHandIdx: 0,
+            duelistLegendKind: cfg.legend,
+        };
+    }
+    drawDuelistCard(f, count = 1) {
+        for (let i = 0; i < count; i++) {
+            if (f.duelistHand.length >= 5)
+                break; // Strict max hand 5
+            if (f.duelistDeck.length === 0) {
+                const tpl = f.duelistDeckTemplate.length === 16 ? f.duelistDeckTemplate : (0, cardAndDeckSystem_1.createDefaultDuelistDeck)().cards;
+                f.duelistDeck = this.shuffleDeckEntries(tpl);
+            }
+            const drawn = f.duelistDeck.pop();
+            if (drawn)
+                f.duelistHand.push(drawn);
+        }
+    }
+    /** Returns the first available Fusion recipe matching 2 active summons owned by f. */
+    findAvailableDuelistFusion(f) {
+        const mons = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'duel_monster' && !s.duelFusionKind);
+        for (const recipe of cardAndDeckSystem_1.DUELIST_FUSION_RECIPES) {
+            const [m1, m2] = recipe.ingredients;
+            const a = mons.find((s) => s.duelCardKind === m1);
+            const b = mons.find((s) => s.duelCardKind === m2 && s.id !== a?.id);
+            if (a && b)
+                return { recipe, a, b };
+        }
+        return null;
+    }
+    tryDuelistFusionSummon(f) {
+        if (!f.imaginationReleased && !f.duelistInField)
+            return false;
+        const match = this.findAvailableDuelistFusion(f);
+        if (!match)
+            return false;
+        const { recipe, a, b } = match;
+        const fx = (a.x + b.x) * 0.5;
+        const fz = (a.z + b.z) * 0.5;
+        this.summons = this.summons.filter((s) => s.id !== a.id && s.id !== b.id);
+        this.summons.push({
+            id: `sum_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: 'duel_monster',
+            duelCardKind: recipe.ingredients[1],
+            duelFusionKind: recipe.kind,
+            duelEvolved: true,
+            x: this.clampArena(fx),
+            z: this.clampArena(fz),
+            vx: 0,
+            vz: 0,
+            facingX: f.facingX,
+            facingZ: f.facingZ,
+            radius: 1.08,
+            hp: recipe.hp,
+            maxHp: recipe.hp,
+            life: 18.0,
+            maxLife: 18.0,
+            color: recipe.color,
+            attackCooldown: 0.35,
+            telegraphTimer: 0,
+        });
+        this.emit('slash', { x: fx, z: fz, angle: 0, radius: 3.4, arc: Math.PI * 2, color: recipe.color, weaponId: 'deckcase', isHeavy: true });
+        return true;
+    }
+    tryDuelistEvolutionSummon(f) {
+        if (!f.imaginationReleased && !f.duelistInField)
+            return false;
+        if (f.duelistMana < 2)
+            return false;
+        const target = this.summons.find((s) => s.ownerId === f.id && s.kind === 'duel_monster' && !s.duelEvolved && !s.duelFusionKind);
+        if (!target)
+            return false;
+        f.duelistMana = Math.max(0, f.duelistMana - 2);
+        target.duelEvolved = true;
+        target.maxHp = Math.round(target.maxHp * 1.45);
+        target.hp = Math.min(target.maxHp, target.hp + Math.round(target.maxHp * 0.45));
+        target.life = Math.min(target.maxLife, target.life + 6.0);
+        target.radius = Math.min(1.1, target.radius * 1.18);
+        this.emit('slash', { x: target.x, z: target.z, angle: 0, radius: 2.8, arc: Math.PI * 2, color: 0x38bdf8, weaponId: 'deckcase', isHeavy: true });
+        return true;
+    }
+    executeDuelistSummon(f) {
+        if (f.duelistHand.length === 0) {
+            this.drawDuelistCard(f, 1);
+            if (f.duelistHand.length === 0)
+                return;
+        }
+        let idx = Math.max(0, Math.min(f.duelistHand.length - 1, f.duelistSelectedHandIdx));
+        let entry = f.duelistHand[idx];
+        let cost = (0, cardAndDeckSystem_1.getDeckEntryCost)(entry);
+        if (f.duelistMana < cost) {
+            const altIdx = f.duelistHand.findIndex((e) => (0, cardAndDeckSystem_1.getDeckEntryCost)(e) <= f.duelistMana);
+            if (altIdx >= 0) {
+                idx = altIdx;
+                entry = f.duelistHand[idx];
+                cost = (0, cardAndDeckSystem_1.getDeckEntryCost)(entry);
+            }
+            else {
+                return; // Not enough mana for any card in hand
+            }
+        }
+        f.duelistMana = Math.max(0, f.duelistMana - cost);
+        f.duelistHand.splice(idx, 1);
+        if (f.duelistHand.length < 2)
+            this.drawDuelistCard(f, 1);
+        // If it's a CARD MAKER custom Spell Card, cast it directly!
+        if (entry.kind === 'spell') {
+            const validated = (0, cardAndDeckSystem_1.validateAndNormalizeCard)(entry.card);
+            this.castCraftedCard(f, validated, `duelspell_${this.nextAttackId++}`, false);
+            return;
+        }
+        const kind = entry.monster;
+        const existing = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'duel_monster');
+        const maxMons = f.imaginationReleased || f.duelistInField ? 6 : 4;
+        // During DUEL FIELD, if summoning the same monster type already on field, trigger Evolution Summon!
+        if (f.imaginationReleased || f.duelistInField) {
+            const sameMon = existing.find((s) => s.duelCardKind === kind && !s.duelEvolved && !s.duelFusionKind);
+            if (sameMon) {
+                sameMon.duelEvolved = true;
+                sameMon.maxHp = Math.round(sameMon.maxHp * 1.45);
+                sameMon.hp = sameMon.maxHp;
+                sameMon.life = sameMon.maxLife;
+                sameMon.radius = Math.min(1.1, sameMon.radius * 1.18);
+                this.emit('slash', { x: sameMon.x, z: sameMon.z, angle: 0, radius: 2.8, arc: Math.PI * 2, color: 0x38bdf8, weaponId: 'deckcase', isHeavy: true });
+                return;
+            }
+        }
+        if (existing.length >= maxMons) {
+            const oi = this.summons.indexOf(existing[0]);
+            if (oi >= 0)
+                this.summons.splice(oi, 1);
+        }
+        const meta = cardAndDeckSystem_1.DUELIST_MONSTER_META[kind];
+        const dist = this.resolveCastDist(f, 4.0, 1.5, 6.5);
+        this.summons.push({
+            id: `sum_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: 'duel_monster',
+            duelCardKind: kind,
+            duelEvolved: false,
+            duelMimicRevealed: false,
+            x: this.clampArena(f.x + f.facingX * dist),
+            z: this.clampArena(f.z + f.facingZ * dist),
+            vx: 0,
+            vz: 0,
+            facingX: f.facingX,
+            facingZ: f.facingZ,
+            radius: kind === 'dragon' || kind === 'golem' ? 0.95 : 0.72,
+            hp: meta.hp,
+            maxHp: meta.hp,
+            life: 16.0,
+            maxLife: 16.0,
+            color: meta.color,
+            attackCooldown: 0.4,
+            telegraphTimer: 0,
+        });
+    }
     clampArena(v) {
         return Math.max(-mapCityCrossing_1.ARENA_HALF_SIZE + 1.5, Math.min(mapCityCrossing_1.ARENA_HALF_SIZE - 1.5, v));
     }
@@ -11443,350 +14279,11 @@ class BattleSimulation extends eventemitter3_1.default {
 exports.BattleSimulation = BattleSimulation;
 
 },
-"eventemitter3":function(module,exports,require){
-'use strict';
-
-var has = Object.prototype.hasOwnProperty
-  , prefix = '~';
-
-/**
- * Constructor to create a storage for our `EE` objects.
- * An `Events` instance is a plain object whose properties are event names.
- *
- * @constructor
- * @private
- */
-function Events() {}
-
-//
-// We try to not inherit from `Object.prototype`. In some engines creating an
-// instance in this way is faster than calling `Object.create(null)` directly.
-// If `Object.create(null)` is not supported we prefix the event names with a
-// character to make sure that the built-in object properties are not
-// overridden or used as an attack vector.
-//
-if (Object.create) {
-  Events.prototype = Object.create(null);
-
-  //
-  // This hack is needed because the `__proto__` property is still inherited in
-  // some old browsers like Android 4, iPhone 5.1, Opera 11 and Safari 5.
-  //
-  if (!new Events().__proto__) prefix = false;
-}
-
-/**
- * Representation of a single event listener.
- *
- * @param {Function} fn The listener function.
- * @param {*} context The context to invoke the listener with.
- * @param {Boolean} [once=false] Specify if the listener is a one-time listener.
- * @constructor
- * @private
- */
-function EE(fn, context, once) {
-  this.fn = fn;
-  this.context = context;
-  this.once = once || false;
-}
-
-/**
- * Add a listener for a given event.
- *
- * @param {EventEmitter} emitter Reference to the `EventEmitter` instance.
- * @param {(String|Symbol)} event The event name.
- * @param {Function} fn The listener function.
- * @param {*} context The context to invoke the listener with.
- * @param {Boolean} once Specify if the listener is a one-time listener.
- * @returns {EventEmitter}
- * @private
- */
-function addListener(emitter, event, fn, context, once) {
-  if (typeof fn !== 'function') {
-    throw new TypeError('The listener must be a function');
-  }
-
-  var listener = new EE(fn, context || emitter, once)
-    , evt = prefix ? prefix + event : event;
-
-  if (!emitter._events[evt]) emitter._events[evt] = listener, emitter._eventsCount++;
-  else if (!emitter._events[evt].fn) emitter._events[evt].push(listener);
-  else emitter._events[evt] = [emitter._events[evt], listener];
-
-  return emitter;
-}
-
-/**
- * Clear event by name.
- *
- * @param {EventEmitter} emitter Reference to the `EventEmitter` instance.
- * @param {(String|Symbol)} evt The Event name.
- * @private
- */
-function clearEvent(emitter, evt) {
-  if (--emitter._eventsCount === 0) emitter._events = new Events();
-  else delete emitter._events[evt];
-}
-
-/**
- * Minimal `EventEmitter` interface that is molded against the Node.js
- * `EventEmitter` interface.
- *
- * @constructor
- * @public
- */
-function EventEmitter() {
-  this._events = new Events();
-  this._eventsCount = 0;
-}
-
-/**
- * Return an array listing the events for which the emitter has registered
- * listeners.
- *
- * @returns {Array}
- * @public
- */
-EventEmitter.prototype.eventNames = function eventNames() {
-  var names = []
-    , events
-    , name;
-
-  if (this._eventsCount === 0) return names;
-
-  for (name in (events = this._events)) {
-    if (has.call(events, name)) names.push(prefix ? name.slice(1) : name);
-  }
-
-  if (Object.getOwnPropertySymbols) {
-    return names.concat(Object.getOwnPropertySymbols(events));
-  }
-
-  return names;
-};
-
-/**
- * Return the listeners registered for a given event.
- *
- * @param {(String|Symbol)} event The event name.
- * @returns {Array} The registered listeners.
- * @public
- */
-EventEmitter.prototype.listeners = function listeners(event) {
-  var evt = prefix ? prefix + event : event
-    , handlers = this._events[evt];
-
-  if (!handlers) return [];
-  if (handlers.fn) return [handlers.fn];
-
-  for (var i = 0, l = handlers.length, ee = new Array(l); i < l; i++) {
-    ee[i] = handlers[i].fn;
-  }
-
-  return ee;
-};
-
-/**
- * Return the number of listeners listening to a given event.
- *
- * @param {(String|Symbol)} event The event name.
- * @returns {Number} The number of listeners.
- * @public
- */
-EventEmitter.prototype.listenerCount = function listenerCount(event) {
-  var evt = prefix ? prefix + event : event
-    , listeners = this._events[evt];
-
-  if (!listeners) return 0;
-  if (listeners.fn) return 1;
-  return listeners.length;
-};
-
-/**
- * Calls each of the listeners registered for a given event.
- *
- * @param {(String|Symbol)} event The event name.
- * @returns {Boolean} `true` if the event had listeners, else `false`.
- * @public
- */
-EventEmitter.prototype.emit = function emit(event, a1, a2, a3, a4, a5) {
-  var evt = prefix ? prefix + event : event;
-
-  if (!this._events[evt]) return false;
-
-  var listeners = this._events[evt]
-    , len = arguments.length
-    , args
-    , i;
-
-  if (listeners.fn) {
-    if (listeners.once) this.removeListener(event, listeners.fn, undefined, true);
-
-    switch (len) {
-      case 1: return listeners.fn.call(listeners.context), true;
-      case 2: return listeners.fn.call(listeners.context, a1), true;
-      case 3: return listeners.fn.call(listeners.context, a1, a2), true;
-      case 4: return listeners.fn.call(listeners.context, a1, a2, a3), true;
-      case 5: return listeners.fn.call(listeners.context, a1, a2, a3, a4), true;
-      case 6: return listeners.fn.call(listeners.context, a1, a2, a3, a4, a5), true;
-    }
-
-    for (i = 1, args = new Array(len -1); i < len; i++) {
-      args[i - 1] = arguments[i];
-    }
-
-    listeners.fn.apply(listeners.context, args);
-  } else {
-    var length = listeners.length
-      , j;
-
-    for (i = 0; i < length; i++) {
-      if (listeners[i].once) this.removeListener(event, listeners[i].fn, undefined, true);
-
-      switch (len) {
-        case 1: listeners[i].fn.call(listeners[i].context); break;
-        case 2: listeners[i].fn.call(listeners[i].context, a1); break;
-        case 3: listeners[i].fn.call(listeners[i].context, a1, a2); break;
-        case 4: listeners[i].fn.call(listeners[i].context, a1, a2, a3); break;
-        default:
-          if (!args) for (j = 1, args = new Array(len -1); j < len; j++) {
-            args[j - 1] = arguments[j];
-          }
-
-          listeners[i].fn.apply(listeners[i].context, args);
-      }
-    }
-  }
-
-  return true;
-};
-
-/**
- * Add a listener for a given event.
- *
- * @param {(String|Symbol)} event The event name.
- * @param {Function} fn The listener function.
- * @param {*} [context=this] The context to invoke the listener with.
- * @returns {EventEmitter} `this`.
- * @public
- */
-EventEmitter.prototype.on = function on(event, fn, context) {
-  return addListener(this, event, fn, context, false);
-};
-
-/**
- * Add a one-time listener for a given event.
- *
- * @param {(String|Symbol)} event The event name.
- * @param {Function} fn The listener function.
- * @param {*} [context=this] The context to invoke the listener with.
- * @returns {EventEmitter} `this`.
- * @public
- */
-EventEmitter.prototype.once = function once(event, fn, context) {
-  return addListener(this, event, fn, context, true);
-};
-
-/**
- * Remove the listeners of a given event.
- *
- * @param {(String|Symbol)} event The event name.
- * @param {Function} fn Only remove the listeners that match this function.
- * @param {*} context Only remove the listeners that have this context.
- * @param {Boolean} once Only remove one-time listeners.
- * @returns {EventEmitter} `this`.
- * @public
- */
-EventEmitter.prototype.removeListener = function removeListener(event, fn, context, once) {
-  var evt = prefix ? prefix + event : event;
-
-  if (!this._events[evt]) return this;
-  if (!fn) {
-    clearEvent(this, evt);
-    return this;
-  }
-
-  var listeners = this._events[evt];
-
-  if (listeners.fn) {
-    if (
-      listeners.fn === fn &&
-      (!once || listeners.once) &&
-      (!context || listeners.context === context)
-    ) {
-      clearEvent(this, evt);
-    }
-  } else {
-    for (var i = 0, events = [], length = listeners.length; i < length; i++) {
-      if (
-        listeners[i].fn !== fn ||
-        (once && !listeners[i].once) ||
-        (context && listeners[i].context !== context)
-      ) {
-        events.push(listeners[i]);
-      }
-    }
-
-    //
-    // Reset the array, or remove it completely if we have no more listeners.
-    //
-    if (events.length) this._events[evt] = events.length === 1 ? events[0] : events;
-    else clearEvent(this, evt);
-  }
-
-  return this;
-};
-
-/**
- * Remove all listeners, or those of the specified event.
- *
- * @param {(String|Symbol)} [event] The event name.
- * @returns {EventEmitter} `this`.
- * @public
- */
-EventEmitter.prototype.removeAllListeners = function removeAllListeners(event) {
-  var evt;
-
-  if (event) {
-    evt = prefix ? prefix + event : event;
-    if (this._events[evt]) clearEvent(this, evt);
-  } else {
-    this._events = new Events();
-    this._eventsCount = 0;
-  }
-
-  return this;
-};
-
-//
-// Alias methods names because people roll like that.
-//
-EventEmitter.prototype.off = EventEmitter.prototype.removeListener;
-EventEmitter.prototype.addListener = EventEmitter.prototype.on;
-
-//
-// Expose the prefix.
-//
-EventEmitter.prefixed = prefix;
-
-//
-// Allow `EventEmitter` to be imported as module namespace.
-//
-EventEmitter.EventEmitter = EventEmitter;
-
-//
-// Expose the module.
-//
-if ('undefined' !== typeof module) {
-  module.exports = EventEmitter;
-}
-
-},
 "src/data/weapons.ts":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.WEAPONS = exports.WEAPON_LIST = void 0;
-exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit'];
+exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase'];
 exports.WEAPONS = {
     phone: {
         id: 'phone',
@@ -11825,7 +14322,7 @@ exports.WEAPONS = {
             normalDamage: 12,
             normalImagination: 4,
             chargeTime: 0.55,
-            chargeDamage: 14,
+            chargeDamage: 14, // 3-way burst
             chargeImagination: 14,
             skill1Name: 'ゲームブレード',
             skill1Desc: 'ゲーム内の光剣を具現化し、前方を広範囲に斬り払う。',
@@ -11978,7 +14475,7 @@ exports.WEAPONS = {
             normalDamage: 13,
             normalImagination: 5,
             chargeTime: 0.6,
-            chargeDamage: 11,
+            chargeDamage: 11, // 5-way ink splash
             chargeImagination: 16,
             skill1Name: 'ペイントウォール',
             skill1Desc: '前方に実体化したインクの壁を描き、敵の移動と弾丸を遮断する。',
@@ -12029,7 +14526,7 @@ exports.WEAPONS = {
             normalDamage: 15,
             normalImagination: 5,
             chargeTime: 0.65,
-            chargeDamage: 26,
+            chargeDamage: 26, // piercing express
             chargeImagination: 18,
             skill1Name: 'レール敷設',
             skill1Desc: '前方に線路を設置。線路上で移動速度が上昇し、小型列車が強化される。',
@@ -12820,6 +15317,266 @@ exports.WEAPONS = {
             ultCooldown: 35.0,
         },
     },
+    toymousetrap: {
+        id: 'toymousetrap',
+        name: 'おもちゃのネズミ捕り',
+        enName: 'TOY MOUSETRAP',
+        role: '罠設置・心理戦・中距離',
+        summary: 'バネ仕掛けのおもちゃのネズミ捕りを飛ばし、拘束罠・爆発するおとり・連鎖トラップ・いたずら屋敷で相手の行動を読み切って翻弄する。',
+        color: '#f59e0b',
+        colorHex: 0xf59e0b,
+        accentHex: 0xa855f7,
+        modelPath: 'assets/models/weapon_toymousetrap.glb',
+        soul: {
+            id: 'soul_021',
+            code: 'CLONE-021',
+            name: 'トリック',
+            personality: '罠を見破ることが得意な策士のクローン魂。少年が作った罠にわざと引っかかって改善点を教えている',
+            hobby: 'トラップの解体検証とドッキリ企画のダメ出し',
+            favorite: '見事な心理戦と予想外の裏かき',
+            dislike: '読まれやすい単調な罠と工夫のない力押し',
+            catchphrase: '「そんな簡単な罠に引っかかるかよ！」',
+            quotes: {
+                start: ['「そんな簡単な罠に引っかかるかよ！」', '「相手の動きを読んで、先回りで仕掛けるぞ！」'],
+                skill: ['「仕掛け完了！ さあ、どっちへ逃げるかな？」', '「偽物のおとり設置！ 殴ったらドカンだぜ！」'],
+                ult: ['「連鎖トラップ連結完了！ 1つ踏んだら全部ドミノ発動だ！」'],
+                ko: ['「読み勝ちだぜ！ ……ま、俺なら見破ってたけどな！」', '「心理戦の完全勝利だな！」'],
+                defeated: ['「うわっ、逆に裏をかかれたか……5秒で改良版を組むぞ！」'],
+                release: ['「いたずら屋敷、開館！ 落とし穴もバネも偽回復も出し放題だ！」'],
+                revert: ['「屋敷はお片付け。でも仕掛けた罠は油断すんなよ！」'],
+            },
+        },
+        stats: { range: 4, power: 3, mobility: 4, control: 5 },
+        combat: {
+            preferredRange: 9.0,
+            moveSpeedMult: 1.05,
+            normalCooldown: 0.50,
+            normalDamage: 13,
+            normalImagination: 4,
+            chargeTime: 0.55,
+            chargeDamage: 24,
+            chargeImagination: 14,
+            skill1Name: '仕掛け完了',
+            skill1Desc: 'ネズミ捕り(拘束)／バネ床(吹飛)／爆発箱(範囲)／落とし穴(移動妨害)から選んで設置（最大4個・いたずら屋敷中は8個＆偽回復も設置可）。CD11秒・空想20。',
+            skill1Cooldown: 11.0,
+            skill1Imagination: 20,
+            skill2Name: 'おとり',
+            skill2Desc: '自分に似た偽物を設置（最大2体）。敵が攻撃または接触すると爆発し、付近のトラップも連動発動する！CD12.5秒・空想22。',
+            skill2Cooldown: 12.5,
+            skill2Imagination: 22,
+            ultName: '連鎖トラップ — CHAIN TRAP',
+            ultDesc: '設置したトラップを接続！1つが発動すると接続された罠が順番に連鎖発動し、連鎖するほど威力が上昇（無限連鎖防止あり）。CD35秒。',
+            ultCooldown: 35.0,
+        },
+    },
+    redbutton: {
+        id: 'redbutton',
+        name: '赤い押しボタンスイッチ',
+        enName: 'RED PUSH BUTTON',
+        role: '装置設置・回路構築・条件発動',
+        summary: '7種の装置（爆発・バネ床・レーザー・電磁拘束・センサー・タイマー・押しボタン）を設置して回路接続し、巨大赤ボタンと論理回路（AND/OR/NOT/DELAY）で制御する。',
+        color: '#ef4444',
+        colorHex: 0xef4444,
+        accentHex: 0x22d3ee,
+        modelPath: 'assets/models/weapon_redbutton.glb',
+        soul: {
+            id: 'soul_022',
+            code: 'CLONE-022',
+            name: 'リレー',
+            personality: '元からくり技師から複製された職人気質のクローン魂。少年がすぐボタンを押したがるため、毎日新しい仕掛けを組み続けている',
+            hobby: '精密からくり設計と配線レイアウトの最適化',
+            favorite: '美しい並列回路と計画通りの連鎖起動',
+            dislike: 'テスト前のフライング押下と無茶な過負荷',
+            catchphrase: '「だから押すなって言っただろ！！」',
+            quotes: {
+                start: ['「だから押すなって言っただろ！！ ……まずは装置を配置しろ！」', '「回路チェック完了。設計通りに動かすぞ！」'],
+                skill: ['「からくり装置設置よし！ 回路を繋いでから押せ！」', '「回路接続＆一斉通電！ ……おい、出力上げすぎだ！」'],
+                ult: ['「巨大赤ボタン設置！ 絶対に押すなよ！？ ……ああっ、押しやがった！！」'],
+                ko: ['「完璧な回路連動だ！ ……次はもう少し安全運転で頼む！」', '「からくり技師の設計を舐めるなよ！」'],
+                defeated: ['「ヒューズが飛んだ！？ 5秒で再配線して復帰するぞ！」'],
+                release: ['「からくり実験室展開！ AND・OR・NOT・DELAY論理回路で完全制御だ！」'],
+                revert: ['「実験室の主電源を落としたぞ。通常回路に戻る。」'],
+            },
+        },
+        stats: { range: 4, power: 4, mobility: 3, control: 5 },
+        combat: {
+            preferredRange: 9.5,
+            moveSpeedMult: 1.03,
+            normalCooldown: 0.48,
+            normalDamage: 13,
+            normalImagination: 4,
+            chargeTime: 0.56,
+            chargeDamage: 23,
+            chargeImagination: 14,
+            skill1Name: '装置設置',
+            skill1Desc: '爆発・バネ床・レーザー・電磁拘束・敵接近センサー・タイマー・押しボタンの7種から選んで設置（最大6個/実験室8個）。CD10.5秒・空想20。',
+            skill1Cooldown: 10.5,
+            skill1Imagination: 20,
+            skill2Name: '回路接続',
+            skill2Desc: '設置した装置同士を色付きの回路ラインで接続し一斉起動！回路エディターでタップ接続も可能。CD11秒・空想18。',
+            skill2Cooldown: 11.0,
+            skill2Imagination: 18,
+            ultName: '絶対に押すな！ — DO NOT PRESS!',
+            ultDesc: '巨大な赤いボタンを設置！自分または敵が押すと大衝撃波と共に接続された全装置が一斉に強化発動！未押下時は一定時間後に消滅。CD35秒。',
+            ultCooldown: 35.0,
+        },
+    },
+    slimejar: {
+        id: 'slimejar',
+        name: '透明な容器に入ったスライム',
+        enName: 'SLIME JAR',
+        role: '近接・引き寄せ・拘束・トラップ',
+        summary: 'ぷるぷるのミントスライムを自在に伸ばし、粘着スタック・最大12mの引き寄せ・べたべた拘束罠・巨大スライム捕食で敵を逃がさない。',
+        color: '#34d399',
+        colorHex: 0x34d399,
+        accentHex: 0xf472b6,
+        modelPath: 'assets/models/weapon_slimejar.glb',
+        soul: {
+            id: 'soul_023',
+            code: 'CLONE-023',
+            name: 'メルト',
+            personality: 'スライム作りが好きだった人物から複製された甘えん坊のクローン魂。自由に形を変えられ、いつも少女の腕にむにゅっとくっついている',
+            hobby: 'いろんな形への変身と、少女の腕にぴたっとくっつくこと',
+            favorite: 'ぷにぷにの感触、透明な容器、なでなで',
+            dislike: '乾燥しすぎることと、ひとりぼっちになること',
+            catchphrase: '「むにゅ〜！（もっとくっつきたい！）」',
+            quotes: {
+                start: ['「むにゅ〜！（もっとくっつきたい！）」', '「ぷるんと準備オッケー！ びよーんと伸ばすよ！」'],
+                skill: ['「粘着キャッチ！ 逃がさないよ〜！」', '「べたべたトラップ設置！ 1.5秒くっつけちゃうよ♪」'],
+                ult: ['「スライム捕食〜！ みんなまとめて吸い込んで、パチンッ！」'],
+                ko: ['「むにゅ〜♪ きれいにキャッチできたね！」', '「えへへ、もっとくっついてもいい？」'],
+                defeated: ['「うにゅぅ……ばらばらになっちゃった……5秒で戻るよぉ！」'],
+                release: ['「スライムプール展開！ ぷるぷるの沼でびよーんと伸びちゃうよ！」'],
+                revert: ['「ふぅ、容器に戻ってひとやすみ♪」'],
+            },
+        },
+        stats: { range: 3, power: 4, mobility: 4, control: 5 },
+        combat: {
+            preferredRange: 4.6,
+            moveSpeedMult: 1.04,
+            normalCooldown: 0.48,
+            normalDamage: 15,
+            normalImagination: 3,
+            chargeTime: 0.58,
+            chargeDamage: 28,
+            chargeImagination: 14,
+            skill1Name: '粘着キャッチ',
+            skill1Desc: 'スライムの腕を最大12m（プール中15.5m）伸ばし壁すり抜けなしで引き寄せ！粘着MAX(3)に追加ダメ、巨大ロボには移動＆攻撃速度低下を付与。CD11秒・空想20。',
+            skill1Cooldown: 11.0,
+            skill1Imagination: 20,
+            skill2Name: 'べたべたトラップ',
+            skill2Desc: '地面にスライムの罠を設置（最大3個）。踏んだ敵を1.5秒間拘束！スライムプール中は範囲＆威力強化。CD11.5秒・空想22。',
+            skill2Cooldown: 11.5,
+            skill2Imagination: 22,
+            ultName: 'PREDATION — スライム捕食',
+            ultDesc: '巨大なスライムを召喚し周囲の敵を中心へ吸い寄せ、最後に弾けて範囲ダメージ＆粘着+2！CD35秒。',
+            ultCooldown: 35.0,
+        },
+    },
+    blankcards: {
+        id: 'blankcards',
+        name: '白紙のカードとペン',
+        enName: 'BLANK CARDS & PEN',
+        role: '自由な能力制作・カード発動',
+        summary: '白紙のカードに攻撃方法・属性・追加効果・発動条件・名前を書き込んでオリジナルカードを制作・保存・共有し、新カードパックで連続コンボを放つ。',
+        color: '#6366f1',
+        colorHex: 0x6366f1,
+        accentHex: 0xf59e0b,
+        modelPath: 'assets/models/weapon_blankcards.glb',
+        soul: {
+            id: 'soul_024',
+            code: 'CLONE-024',
+            name: 'ルール',
+            personality: '元カードゲーム開発者から複製された、ゲームバランスとテキストの正確さに厳しいクローン魂',
+            hobby: 'カードコスト計算とエラッタ修正案の執筆',
+            favorite: '美しいシナジーと健全なカードバランス',
+            dislike: 'コスト1で攻撃力999のような壊れカードと禁止カード化',
+            catchphrase: '「そのカード、強すぎるから修正しようか。」',
+            quotes: {
+                start: ['「そのカード、強すぎるから修正しようか。」', '「まずは制作ポイントを集めて設計図を固めろ！」'],
+                skill: ['「オリジナルカード登録完了！ コストは自動で査定しておいたぞ！」', '「カード効果発動！ テキスト通りの完璧な処理だ！」'],
+                ult: ['「新カードパック開封！ 最大5枚連続コンボで叩き込め！」'],
+                ko: ['「環境トップの強さだな……あとで修正パッチを書くぞ。」', '「完璧なコンボ設計だ！」'],
+                defeated: ['「調整不足だったか……5秒でバランス見直しだ！」'],
+                release: ['「カード開発室オープン！ 追加効果2種類の特殊カードが作れるぞ！」'],
+                revert: ['「開発室を閉鎖。作成したカードは大事に使えよ。」'],
+            },
+        },
+        stats: { range: 4, power: 4, mobility: 3, control: 5 },
+        combat: {
+            preferredRange: 9.5,
+            moveSpeedMult: 1.03,
+            normalCooldown: 0.48,
+            normalDamage: 13,
+            normalImagination: 4,
+            chargeTime: 0.56,
+            chargeDamage: 25,
+            chargeImagination: 14,
+            skill1Name: 'オリジナルカード',
+            skill1Desc: '攻撃方法×属性×追加効果×発動条件×名前を自由に組合わせてバランス査定済みカードを制作（最大5枚保持・保存＆コード共有対応）。CD10.5秒・空想18。',
+            skill1Cooldown: 10.5,
+            skill1Imagination: 18,
+            skill2Name: 'カード発動',
+            skill2Desc: '制作したカードを選択して発動する（最大5枚保持・開発室中は2重効果対応）。CD10.5秒・空想20。',
+            skill2Cooldown: 10.5,
+            skill2Imagination: 20,
+            ultName: '新カードパック — BOOSTER PACK',
+            ultDesc: '制作済みカードを最大5枚まで順番に連続発動！単発威力を抑え複数カードのコンボ重視で戦場を制圧。CD35秒。',
+            ultCooldown: 35.0,
+        },
+    },
+    deckcase: {
+        id: 'deckcase',
+        name: 'カードゲームのデッキケース',
+        enName: 'DUEL DECK CASE',
+        role: 'モンスター召喚・デッキ構築・マナ管理',
+        summary: '自分だけの16枚デッキと最大10のマナを管理し、8種のモンスター・自作スペルカード・伝説の切り札・融合＆進化召喚で戦場を制圧する。',
+        color: '#eab308',
+        colorHex: 0xeab308,
+        accentHex: 0xdc2626,
+        modelPath: 'assets/models/weapon_deckcase.glb',
+        soul: {
+            id: 'soul_025',
+            code: 'CLONE-025',
+            name: 'ドロー',
+            personality: 'どんな逆境でも次の1枚を信じ続ける、熱い闘志のカードバトラー魂',
+            hobby: 'デッキシャッフルと逆転コンボの研究',
+            favorite: '運命のトップドローと切り札の降臨',
+            dislike: '諦めることと手札事故',
+            catchphrase: '「まだ負けてない！ 次のドローがある！」',
+            quotes: {
+                start: ['「まだ負けてない！ 次のドローがある！」', '「デッキシャッフル完了！ 最高の初手を引くぜ！」'],
+                skill: ['「ドロー！！ 運命の1枚が来たぜ！」', '「モンスター召喚！ マナの力を見せてやれ！」'],
+                ult: ['「切り札召喚！！ 伝説級モンスター、今ここに降臨だ！」'],
+                ko: ['「決まったぜ！ 俺たちのデッキの勝利だ！」', '「最高のトップドローだったな！」'],
+                defeated: ['「まだ負けてない！ 次のドローがある！ 5秒後に逆転だ！」'],
+                release: ['「DUEL FIELD展開！ 召喚上限6体＆融合・進化召喚解禁だ！」'],
+                revert: ['「フィールド解除！ でも勝負はまだまだこれからだ！」'],
+            },
+        },
+        stats: { range: 4, power: 4, mobility: 3, control: 5 },
+        combat: {
+            preferredRange: 9.5,
+            moveSpeedMult: 1.03,
+            normalCooldown: 0.48,
+            normalDamage: 13,
+            normalImagination: 4,
+            chargeTime: 0.58,
+            chargeDamage: 32,
+            chargeImagination: 14,
+            skill1Name: 'ドロー',
+            skill1Desc: '16枚デッキからカードを1枚引く（最大手札5枚・手札上限時は発動不可）。CD10秒・空想14。',
+            skill1Cooldown: 10.0,
+            skill1Imagination: 14,
+            skill2Name: '召喚',
+            skill2Desc: '手札のモンスター（通常最大4体/DUEL FIELD6体）をマナ消費で召喚、または自作スペルカードを発動！CD10.5秒・空想18。',
+            skill2Cooldown: 10.5,
+            skill2Imagination: 18,
+            ultName: '切り札召喚 — ACE SUMMON',
+            ultDesc: 'デッキ構築時に設定した伝説級モンスター（終焉の魔竜／聖盾の巨神／幻影皇帝）を降臨させる！CD35秒。',
+            ultCooldown: 35.0,
+        },
+    },
 };
 
 },
@@ -12828,7 +15585,7 @@ exports.WEAPONS = {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CHARACTERS = exports.WEAPON_TO_CHARACTER = exports.CHARACTER_LIST = void 0;
 exports.getCharacterPrimaryWeapon = getCharacterPrimaryWeapon;
-exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist'];
+exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist'];
 exports.WEAPON_TO_CHARACTER = {
     phone: 'rei',
     umbrella: 'shigure',
@@ -12850,6 +15607,11 @@ exports.WEAPON_TO_CHARACTER = {
     fishbowl: 'aquarium',
     toolbox: 'crusher',
     chemkit: 'chemist',
+    toymousetrap: 'mousetrap',
+    redbutton: 'switch',
+    slimejar: 'slime',
+    blankcards: 'card_maker',
+    deckcase: 'duelist',
 };
 exports.CHARACTERS = {
     rei: {
@@ -14812,6 +17574,496 @@ exports.CHARACTERS = {
             ],
         },
     },
+    mousetrap: {
+        id: 'mousetrap',
+        name: 'MOUSETRAP',
+        jpName: 'マウストラップ',
+        codename: 'DREAMER-21',
+        role: '罠設置・心理戦・中距離',
+        summary: 'いたずらが大好きで、友達を驚かせるために罠を作り続ける少年と、罠を見破るのが得意なクローン魂「トリック」のペア。拘束罠・爆発するおとり・連鎖トラップ・いたずら屋敷で相手の行動を読み切る心理戦ファイター。',
+        personality: 'ニヤリと笑いながら次のいたずらを企む策士な少年。トリックがわざと罠に引っかかってくれるおかげで毎日どんどん改良されている。',
+        affinityNote: 'アンバーとダークチャコールにネオンオレンジ＆パープルのアクセント。トリックの毒舌アドバイスと少年の奇抜な発想が噛み合うと誰も抜け出せない罠屋敷が完成する。',
+        color: '#f59e0b',
+        colorHex: 0xf59e0b,
+        accentHex: 0xa855f7,
+        weapons: ['toymousetrap'],
+        passive: {
+            name: 'いたずら成功 — PRANK SUCCESS',
+            shortTag: '罠回復＆心理戦',
+            desc: '敵が自身の罠・おとり・偽回復に引っかかるたび、空想力+12回復＆2.5秒加速し「心理戦スタック」（最大4・1層ごとに攻撃＆罠威力+6%）を獲得する。',
+        },
+        normalDesc: '【ミニネズミ捕り投げ】小型のネズミ捕りを投げて攻撃する（間隔0.50秒・13ダメ）。',
+        chargeDesc: '【ジャンボバネ捕り】着弾時に半径2.2mへバネが弾け、ダメージ（24）と1.2秒スローを与える。',
+        releaseDesc: '【いたずら屋敷 — PRANK HOUSE】周囲7mにいたずら屋敷を展開（初回15・毎秒5・最大12秒・解除後CD25秒）。罠上限8個・設置速度上昇・偽回復アイテム設置解禁・連鎖範囲拡大！',
+        appearance: {
+            coatColor: 0x1c1917,
+            accentColor: 0xf59e0b,
+            secondaryColor: 0xa855f7,
+            hairColor: 0x292524,
+            scaleX: 0.96,
+            scaleY: 0.96,
+            scaleZ: 0.96,
+            outfitStyle: 'prankster_hoodie',
+        },
+        banter: {
+            lobby: [
+                {
+                    dreamerLine: '「ねえトリック、新作のネズミ捕り試してみてよ！ 今回は絶対バレない自信あるんだ！」',
+                    soulLine: '「そんな簡単な罠に引っかかるかよ！ ……ほら、バネの角度が3ミリ甘いんだよな。」',
+                },
+                {
+                    dreamerLine: '「おとりの人形、僕にそっくりでしょ？ 殴ったらドカンって弾けるんだよ！」',
+                    soulLine: '「はは、わざと引っかかってやったぜ。爆発のタイミングは合格点だ！」',
+                },
+                {
+                    dreamerLine: '「相手がどっちに逃げるか……先読みして罠を置くのが最高に楽しいんだよね！」',
+                    soulLine: '「読み合いで勝ってこそ本物のトリックスターだ。行くぞ！」',
+                },
+            ],
+            start: [
+                {
+                    dreamerLine: '「よーし、どっきり大作戦スタート！ どこに逃げても罠だらけだよ！」',
+                    soulLine: '「そんな簡単な罠に引っかかるかよ！ ……って言わせないくらい巧妙に仕掛けろよな！」',
+                },
+                {
+                    dreamerLine: '「ほらほら、足元に気をつけないとパチンって挟まれちゃうよ〜？」',
+                    soulLine: '「相手の癖を見抜くのが先決だ。心理戦、始めようぜ！」',
+                },
+            ],
+            skill: [
+                {
+                    dreamerLine: '「仕掛け完了っと！ 絶対ここを通ると思ったんだよね！」',
+                    soulLine: '「そんな簡単な罠に引っかかるかよ！ ……いや、意外と死角に置いたな？」',
+                },
+                {
+                    dreamerLine: '「はい、おとり設置！ 本物はこっちでーす！」',
+                    soulLine: '「偽物を殴ったらドカンだぜ！ 引っかかる顔が目に浮かぶな！」',
+                },
+            ],
+            release: [
+                {
+                    dreamerLine: '「ようこそ、僕の『いたずら屋敷』へ！ 落とし穴も偽回復も全部入りだよ！」',
+                    soulLine: '「おいおい、部屋ごと改造したのか！？ ま、罠だらけでワクワクしてきたぜ！」',
+                },
+            ],
+            ult: [
+                {
+                    dreamerLine: '「全部の罠を繋げちゃうよ——『連鎖トラップ』、スイッチオン！！」',
+                    soulLine: '「1つ踏んだら終わりだぜ！ ドミノ倒しみたいに全部まとめてパチンといこう！」',
+                },
+            ],
+            ko: [
+                {
+                    dreamerLine: '「あははっ！ 見事に引っかかったね、大成功！」',
+                    soulLine: '「見事な読み勝ちだ！ ……ま、俺なら見破ってたけどな！」',
+                },
+            ],
+            defeated: [
+                {
+                    dreamerLine: '「うわっ、自分の罠より先にやられちゃった……！」',
+                    soulLine: '「おいおい、警戒が甘すぎるぜ！ 5秒で改良版を組んでやり返そう！」',
+                },
+            ],
+            respawn: [
+                {
+                    dreamerLine: '「さっきの反省を活かして、改良トラップいくよー！」',
+                    soulLine: '「よし、次はもっとひねりの効いた罠で驚かせてやれ！」',
+                },
+            ],
+        },
+    },
+    switch: {
+        id: 'switch',
+        name: 'SWITCH',
+        jpName: 'スイッチ',
+        codename: 'DREAMER-22',
+        role: '装置設置・回路構築・条件発動',
+        summary: '赤い押しボタンスイッチを愛する少年と、元からくり技師のクローン魂「リレー」のペア。7種の装置を設置して回路エディターで接続し、巨大赤ボタンと論理回路（AND/OR/NOT/DELAY）で戦場を巨大な仕掛け盤に変える。',
+        personality: '「押すな」と言われるほど押したくなる好奇心旺盛な少年。リレーが苦労して組んだ精密からくりを笑顔で全起動させては怒られている。',
+        affinityNote: 'クリムゾンレッド・白・メタリックシルバーに電撃シアン＆アンバーの回路発光。センサーやタイマーで条件発動する回路構築が持ち味。',
+        color: '#ef4444',
+        colorHex: 0xef4444,
+        accentHex: 0x22d3ee,
+        weapons: ['redbutton'],
+        passive: {
+            name: 'からくり回路網 — RELAY CIRCUIT',
+            shortTag: '回路連動＆回復',
+            desc: '最大6個（実験室中は8個）の装置を設置し回路接続で条件発動。回路経由で装置が発動するたび空想力+6回復＆2秒間移動速度+12%。',
+        },
+        normalDesc: '【スイッチ弾】小型のスイッチ型空想弾を中距離へ発射（間隔0.48秒・13ダメ）。',
+        chargeDesc: '【オーバーロードパルス】貫通する高電圧パルス（23ダメ）。通過した自分の装置を遠隔起動する！',
+        releaseDesc: '【からくり実験室 — CLOCKWORK LAB】周囲7mを論理回路フィールドへ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。AND／OR／NOT／DELAY論理回路を切替可能＆装置上限8個！',
+        appearance: {
+            coatColor: 0xf8fafc,
+            accentColor: 0xef4444,
+            secondaryColor: 0x22d3ee,
+            hairColor: 0x334155,
+            scaleX: 0.97,
+            scaleY: 0.98,
+            scaleZ: 0.97,
+            outfitStyle: 'gadget_vest',
+        },
+        banter: {
+            lobby: [
+                {
+                    dreamerLine: '「リレー！ この新しい赤いボタン、押したらどうなるの！？ 押していい！？」',
+                    soulLine: '「だから押すなって言っただろ！！ まだ安全リレーの調整中なんだよ！」',
+                },
+                {
+                    dreamerLine: '「爆発装置とレーザーと電磁拘束、全部ひとつのスイッチに繋いじゃおうよ！」',
+                    soulLine: '「無茶苦茶な並列回路組みやがって……しゃあない、配線の最適化は俺がやる！」',
+                },
+                {
+                    dreamerLine: '「絶対に押すなって書かれたボタンが一番光ってるの、最高だよね！」',
+                    soulLine: '「敵も味方もお前も、誰も彼も押しやがるから困るんだよ……」',
+                },
+            ],
+            start: [
+                {
+                    dreamerLine: '「よーし、装置を並べてスイッチオン！ ぜんぶ同時に動かしてみよう！」',
+                    soulLine: '「まずは回路設計から落ち着いて始めろ！ 勝手に押すなよ！」',
+                },
+                {
+                    dreamerLine: '「今日のからくりもピカピカだね！ 早く押したいな〜！」',
+                    soulLine: '「はぁ……だから押すなって言っただろ！ せめて敵が近づいてからにしろ！」',
+                },
+            ],
+            skill: [
+                {
+                    dreamerLine: '「ここに装置をペタッと設置！ 次はどれにしようかな！」',
+                    soulLine: '「設置角度よし！ ちゃんと回路を繋いでから起動しろよ！」',
+                },
+                {
+                    dreamerLine: '「回路接続完了！ せーのっ、ポチッとな！！」',
+                    soulLine: '「全装置一斉通電！？ だから押すなって言っただろ！！」',
+                },
+            ],
+            release: [
+                {
+                    dreamerLine: '「ANDもORもNOTもDELAYも全部つなぐよ！ からくり実験室、起動！！」',
+                    soulLine: '「論理回路フル稼働だ！ 条件が噛み合えば誰も止められんぞ！」',
+                },
+            ],
+            ult: [
+                {
+                    dreamerLine: '「特大の赤いボタン、置いちゃった！ ……『絶対に押すな！』だよ！」',
+                    soulLine: '「おい待て、自分で押す気か！？ だから押すなって言っただろおおお！！」',
+                },
+            ],
+            ko: [
+                {
+                    dreamerLine: '「やったー！ 大爆発の大成功だね、リレー！」',
+                    soulLine: '「威力は申し分ないが……少しは計画的に押してくれ！」',
+                },
+            ],
+            defeated: [
+                {
+                    dreamerLine: '「うわーん、配線がショートしちゃった……！」',
+                    soulLine: '「無茶な過負荷をかけるからだ！ 5秒でヒューズを交換して復帰するぞ！」',
+                },
+            ],
+            respawn: [
+                {
+                    dreamerLine: '「電源復旧！ さあ、次のボタン押しに行こう！」',
+                    soulLine: '「回路チェック完了だ。今度こそ完璧なタイミングで押せ！」',
+                },
+            ],
+        },
+    },
+    slime: {
+        id: 'slime',
+        name: 'SLIME',
+        jpName: 'スライム',
+        codename: 'DREAMER-23',
+        role: '近接・引き寄せ・拘束・トラップ',
+        summary: '透明な容器に入ったスライムを大切にする少女と、自由に形を変えられる甘えん坊のクローン魂「メルト」のペア。粘着スタックで敵の足を奪い、最大12mの粘着キャッチとべたべたトラップ、巨大スライム捕食で逃がさない。',
+        personality: '穏やかで優しい少女。いつも腕にむにゅっとくっついてくるメルトを可愛がっており、息の合った伸縮コンボで相手を包み込む。',
+        affinityNote: '半透明のミント・ライムグリーンにパステルピンク＆シアンと透明ガラスの煌めき。罠を設置してから敵を引きずり込む戦術が極めて強力。',
+        color: '#34d399',
+        colorHex: 0x34d399,
+        accentHex: 0xf472b6,
+        weapons: ['slimejar'],
+        passive: {
+            name: '粘着性 — STICKINESS',
+            shortTag: '粘着スロー(最大3)',
+            desc: '攻撃命中ごとに敵へスライムが付着（最大3段階・5秒持続）。段階ごとに移動速度低下（-10%/-20%/-32%）。最大段階の敵に「粘着キャッチ」を当てると追加ダメージ！巨大ロボには移動＆攻撃速度低下を付与。',
+        },
+        normalDesc: '【スライムスラップ】スライムの腕をびよんと伸ばして前方を叩く近中距離攻撃（間隔0.48秒・15ダメ・粘着+1）。',
+        chargeDesc: '【スライムハンマー】巨大なスライムハンマーを形成して地面に叩きつけ、周囲3.2mへ28ダメ＆ノックバック＋粘着+1。',
+        releaseDesc: '【スライムプール — SLIME POOL】周囲7.2mを巨大なスライムの沼へ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。自身移動+28%・敵移動-28%・粘着キャッチ射程15.5m・スライムの罠を強化！',
+        appearance: {
+            coatColor: 0xecfdf5,
+            accentColor: 0x34d399,
+            secondaryColor: 0xf472b6,
+            hairColor: 0x34d399,
+            scaleX: 0.95,
+            scaleY: 0.96,
+            scaleZ: 0.95,
+            outfitStyle: 'slime_parka',
+        },
+        banter: {
+            lobby: [
+                {
+                    dreamerLine: '「メルト、また腕にぴったりくっついてるよ？ ぷにぷにしてて気持ちいいね。」',
+                    soulLine: '「むにゅ〜！（もっとくっつきたい！） 離れちゃやだよ〜！」',
+                },
+                {
+                    dreamerLine: '「今日のスライム、透明感があってすっごくよく伸びそう！」',
+                    soulLine: '「えへへ、12メートルくらいならびよーんと伸ばせるよ！ 任せて！」',
+                },
+                {
+                    dreamerLine: '「べたべたにして動けなくしたら、優しく捕まえちゃおうね。」',
+                    soulLine: '「むにゅ〜！ ぎゅーって引き寄せて、ハンマーでぽこんっだね！」',
+                },
+            ],
+            start: [
+                {
+                    dreamerLine: '「容器のフタを開けるね。行こう、メルト！」',
+                    soulLine: '「むにゅ〜！（もっとくっつきたい！） みんなまとめてくっつけちゃうよ〜！」',
+                },
+                {
+                    dreamerLine: '「ぷにぷにだけど、逃がさないからね？」',
+                    soulLine: '「びよーんと伸びる準備、ばっちりだよ！」',
+                },
+            ],
+            skill: [
+                {
+                    dreamerLine: '「伸びて、メルト！ 粘着キャッチ！」',
+                    soulLine: '「むにゅ〜！ つかまえたっ、こっちにおいで〜！」',
+                },
+                {
+                    dreamerLine: '「足元にべたべたトラップ、ぺたっと置いておくね。」',
+                    soulLine: '「踏んだら最後、1.5秒は動けないよ〜♪」',
+                },
+            ],
+            release: [
+                {
+                    dreamerLine: '「あたり一面、メルトの海にしちゃおう——スライムプール！」',
+                    soulLine: '「わーい！ ぷるぷるの沼だよ！ もっと遠くまで伸ばせちゃう！」',
+                },
+            ],
+            ult: [
+                {
+                    dreamerLine: '「大きく膨らんで、ぜんぶ包み込もう——『スライム捕食』！」',
+                    soulLine: '「むにゅにゅ〜っ！ 吸い込んで……せーのっ、パチンッ！！」',
+                },
+            ],
+            ko: [
+                {
+                    dreamerLine: '「きれいに捕まえられたね、えらいよメルト♪」',
+                    soulLine: '「むにゅ〜！（もっとくっつきたい！） なでなでして〜！」',
+                },
+            ],
+            defeated: [
+                {
+                    dreamerLine: '「きゃっ、スライムが飛び散っちゃった……！」',
+                    soulLine: '「うにゅぅ……5秒で元のかたちに集まり直すよぉ！」',
+                },
+            ],
+            respawn: [
+                {
+                    dreamerLine: '「メルトも容器に戻ったね。もう一回いこう！」',
+                    soulLine: '「ぷるんと復活！ 今度はもっとぴったりくっつくよ！」',
+                },
+            ],
+        },
+    },
+    card_maker: {
+        id: 'card_maker',
+        name: 'CARD MAKER',
+        jpName: 'カードメーカー',
+        codename: 'DREAMER-24',
+        role: '自由な能力制作・カード発動',
+        summary: '白紙のカードとペンで自分だけの能力をデザインして戦うクリエイターと、元カードゲーム開発者のクローン魂「ルール」のペア。カード制作エディターでオリジナルカードを設計・保存・共有し、新カードパックで連続コンボを叩き込む。',
+        personality: '「こんな最強カード思いついた！」と目を輝かせる自由奔放な発明家。バランス崩壊カードを量産してはルールに即座にナーフ修正されている。',
+        affinityNote: 'インディゴ・クリーム・ゴールドインクのクリエイター装束。制作したカードは試合後も保存＆カードコードで共有でき、DUELISTのデッキにもスペルカードとして登録可能！',
+        color: '#6366f1',
+        colorHex: 0x6366f1,
+        accentHex: 0xf59e0b,
+        weapons: ['blankcards'],
+        passive: {
+            name: 'カード制作 — CARD CRAFT',
+            shortTag: '制作Pt＆カード保存',
+            desc: '敵への攻撃命中で制作ポイント（0〜100）を獲得。制作ポイントを消費してバランス自動査定済みのオリジナルカードを制作・保存・共有できる！',
+        },
+        normalDesc: '【白紙カード投げ】鋭い白紙のカードを中距離へ飛ばす（間隔0.48秒・13ダメ・制作Pt+12）。',
+        chargeDesc: '【試作品 — PROTOTYPE】制作途中のカードから不安定な空想エネルギー（25ダメ＋ランダム属性効果）を放つ。',
+        releaseDesc: '【カード開発室 — CARD STUDIO】周囲7mをカード開発室へ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。追加効果を最大2種類まで組み合わせ可能＆制作ポイント獲得効率2倍！',
+        appearance: {
+            coatColor: 0x312e81,
+            accentColor: 0x6366f1,
+            secondaryColor: 0xf59e0b,
+            hairColor: 0x1e1b4b,
+            scaleX: 0.96,
+            scaleY: 0.98,
+            scaleZ: 0.96,
+            outfitStyle: 'designer_apron',
+        },
+        banter: {
+            lobby: [
+                {
+                    dreamerLine: '「ねえルール！ コスト1で攻撃力999のオリジナルカード描いたんだけど！」',
+                    soulLine: '「そのカード、強すぎるから修正しようか。まずはコストとダメージを常識の範囲に収めろ！」',
+                },
+                {
+                    dreamerLine: '「炎属性の追尾弾に引き寄せと回復を付けたら最強じゃない！？」',
+                    soulLine: '「カード開発室なら複数効果も許してやる。……ちゃんとテストプレイしてからな！」',
+                },
+                {
+                    dreamerLine: '「白紙のカードとペンさえあれば、どんな戦術だって描けるんだ！」',
+                    soulLine: '「創造力は満点だ。バランス調整は俺が引き受けてやるよ。」',
+                },
+            ],
+            start: [
+                {
+                    dreamerLine: '「新しいデッキコンセプト、実戦テスト開始だよ！」',
+                    soulLine: '「そのカード、強すぎるから修正しようか。……まずは制作ポイントを集めろ！」',
+                },
+                {
+                    dreamerLine: '「まずは白紙カードで相手を観察して、特効カードを作っちゃおう！」',
+                    soulLine: '「よし、環境メタに合わせた構築を見せてみろ！」',
+                },
+            ],
+            skill: [
+                {
+                    dreamerLine: '「オリジナルカード完成！ これぞ僕だけの最強デザイン！」',
+                    soulLine: '「そのカード、強すぎるから修正しようか。……まあ、コスト相応に調整しておいたぞ！」',
+                },
+                {
+                    dreamerLine: '「自作カード発動！ テキスト通りの効果、食らってみな！」',
+                    soulLine: '「効果処理確認よし！ 綺麗にコンボが通ったな！」',
+                },
+            ],
+            release: [
+                {
+                    dreamerLine: '「ここからは特別仕様——『カード開発室』オープン！！」',
+                    soulLine: '「複数能力の特殊カード解禁だ！ ……大会では禁止カードになるぞこれ！」',
+                },
+            ],
+            ult: [
+                {
+                    dreamerLine: '「ぜんぶ詰め込んだよ——『新カードパック』、開封スタート！！」',
+                    soulLine: '「最大5枚連続コンボだと！？ 威力は調整しておいたが……派手でヨシ！」',
+                },
+            ],
+            ko: [
+                {
+                    dreamerLine: '「やったー！ 新作カード、採用決定だねルール！」',
+                    soulLine: '「強すぎたな……試合後に下方修正パッチを当てておくぞ。」',
+                },
+            ],
+            defeated: [
+                {
+                    dreamerLine: '「うわーん、テストプレイでボツになっちゃった……！」',
+                    soulLine: '「弱点が見つかって良かったじゃないか。5秒で上方修正して復帰するぞ！」',
+                },
+            ],
+            respawn: [
+                {
+                    dreamerLine: '「ver.2.0のカード案できたよ！ さあリベンジ！」',
+                    soulLine: '「調整完了だ。今度こそ完璧なバランスで押し切れ！」',
+                },
+            ],
+        },
+    },
+    duelist: {
+        id: 'duelist',
+        name: 'DUELIST',
+        jpName: 'デュエリスト',
+        codename: 'DREAMER-25',
+        role: 'モンスター召喚・デッキ構築・マナ管理',
+        summary: '自分だけの16枚デッキ（最大2枚制限）と最大10のマナを操り、8種のモンスター・CARD MAKERのスペルカード・伝説の切り札を召喚するカードバトラーと、不屈のクローン魂「ドロー」のペア。DUEL FIELDで融合＆進化召喚を繰り出す。',
+        personality: 'どんなピンチでも逆転のトップドローを信じ続ける熱いデュエリスト。モンスターたちを仲間として大切に扱う。',
+        affinityNote: 'ロイヤルゴールド・ディープネイビー・クリムゾンのデュエリストコート。試合前のデッキ構築でCARD MAKERの自作カードをスペルカードとして組み込める！',
+        color: '#eab308',
+        colorHex: 0xeab308,
+        accentHex: 0xdc2626,
+        weapons: ['deckcase'],
+        passive: {
+            name: 'デッキ＆マナ — DECK & MANA',
+            shortTag: 'マナ管理＆5枚手札',
+            desc: '最大マナ10（時間経過回復）・最大手札5枚・16枚デッキ。通常時最大4体（DUEL FIELD中6体）までモンスターを召喚でき、スペルカードも発動可能！',
+        },
+        normalDesc: '【カードエネルギー弾】カードから小さな空想エネルギー弾を発射（間隔0.48秒・13ダメ）。',
+        chargeDesc: '【生贄 — SACRIFICE】自分の召喚モンスター1体を消費して超強力な貫通空想弾（36ダメ＋マナ+2）を放つ！召喚物がいない時は通常のチャージ弾を発射。',
+        releaseDesc: '【DUEL FIELD】周囲7.5mをカードゲームフィールドへ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。マナ回復速度上昇・召喚上限6体・融合召喚＆進化召喚が解禁！',
+        appearance: {
+            coatColor: 0x1e1b4b,
+            accentColor: 0xeab308,
+            secondaryColor: 0xdc2626,
+            hairColor: 0x0f172a,
+            scaleX: 0.98,
+            scaleY: 1.02,
+            scaleZ: 0.98,
+            outfitStyle: 'duelist_coat',
+        },
+        banter: {
+            lobby: [
+                {
+                    dreamerLine: '「16枚のデッキ構築は完璧だ。マナの巡りも最高、行こうドロー！」',
+                    soulLine: '「おう！ どんな逆境でも、俺たちのデッキは必ず応えてくれるぜ！」',
+                },
+                {
+                    dreamerLine: '「スライムで盤面を繋いで、マナが溜まったらドラゴン召喚だ！」',
+                    soulLine: '「ヒーラーやゴーレムも忘れんなよ！ 状況に応じた手札選びが勝負の鍵だ！」',
+                },
+                {
+                    dreamerLine: '「切り札を引いた時の高揚感……これがカードバトルの醍醐味だよな！」',
+                    soulLine: '「まだ負けてない！ 次のドローがある！ いつだって全力で行くぜ！」',
+                },
+            ],
+            start: [
+                {
+                    dreamerLine: '「デュエル開始！ 手札よし、マナチャージ開始！」',
+                    soulLine: '「さあ、最高の初手を決めてやろうぜ！」',
+                },
+                {
+                    dreamerLine: '「俺のターンだ！ モンスターたち、力を貸してくれ！」',
+                    soulLine: '「まだ負けてない！ 次のドローがある！ ガンガン展開しようぜ！」',
+                },
+            ],
+            skill: [
+                {
+                    dreamerLine: '「俺のターン——ドロー！！ この1枚に賭ける！」',
+                    soulLine: '「いい引きだ！ マナも乗ってきたぜ！」',
+                },
+                {
+                    dreamerLine: '「マナ消費——モンスター召喚！ 戦場へ出ろ！」',
+                    soulLine: '「ナイス盤面展開だ！ そのまま押し切れ！」',
+                },
+            ],
+            release: [
+                {
+                    dreamerLine: '「フィールド魔法発動——『DUEL FIELD』展開！！」',
+                    soulLine: '「マナ回復爆上がりだ！ 融合・進化召喚で一気に決めようぜ！」',
+                },
+            ],
+            ult: [
+                {
+                    dreamerLine: '「これが俺のデッキの頂点——『切り札召喚』、降臨せよ！！」',
+                    soulLine: '「伝説級モンスター降臨だ！！ 逆転の切り札、見せてやれ！」',
+                },
+            ],
+            ko: [
+                {
+                    dreamerLine: '「チェックメイト！ 俺たちのデッキの勝利だ！」',
+                    soulLine: '「完璧なプレイングだったぜ！ 次のマッチも勝とう！」',
+                },
+            ],
+            defeated: [
+                {
+                    dreamerLine: '「くっ……ライフが尽きたか……！」',
+                    soulLine: '「まだ負けてない！ 次のドローがある！ 5秒後に逆転だ！」',
+                },
+            ],
+            respawn: [
+                {
+                    dreamerLine: '「デッキをシャッフルし直した！ ここから逆転劇の始まりだ！」',
+                    soulLine: '「まだ負けてない！ 次のドローがある！ 行くぞ！」',
+                },
+            ],
+        },
+    },
 };
 function getCharacterPrimaryWeapon(charId) {
     return exports.CHARACTERS[charId].weapons[0];
@@ -14822,9 +18074,15 @@ function getCharacterPrimaryWeapon(charId) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CITY_CROSSING_OBSTACLES = exports.CITY_CROSSING_SPAWNS = exports.ARENA_HALF_SIZE = void 0;
-exports.ARENA_HALF_SIZE = 30;
+exports.ARENA_HALF_SIZE = 30; // 60x60 playable urban intersection
+/**
+ * CITY CROSSING — Stylized modern Japanese urban intersection
+ * Central 4-way road (width 16 along X and Z), crosswalks around center,
+ * 4 raised sidewalk plazas in the corners with low-poly buildings, vending machines,
+ * planters, and traffic light poles.
+ */
 exports.CITY_CROSSING_SPAWNS = [
-    { x: 0, z: 10 },
+    { x: 0, z: 10 }, // Player spawn: south crosswalk looking north toward center intersection
     { x: 0, z: -12 },
     { x: 12, z: 0 },
     { x: -12, z: 0 },
@@ -14834,22 +18092,27 @@ exports.CITY_CROSSING_SPAWNS = [
     { x: -15, z: 15 },
 ];
 exports.CITY_CROSSING_OBSTACLES = [
+    // 4 Corner Low-Poly Urban Buildings (outer corners of sidewalks, leaving wide combat lanes)
     { id: 'bldg_nw', kind: 'building', x: -22.5, z: -22.5, w: 11, d: 11, h: 14, color: 0x262b3d, accentColor: 0x7c3aed },
     { id: 'bldg_ne', kind: 'building', x: 22.5, z: -22.5, w: 11, d: 11, h: 16, color: 0x22293b, accentColor: 0x38bdf8 },
     { id: 'bldg_sw', kind: 'building', x: -22.5, z: 22.5, w: 11, d: 11, h: 13, color: 0x282d40, accentColor: 0x6366f1 },
     { id: 'bldg_se', kind: 'building', x: 22.5, z: 22.5, w: 11, d: 11, h: 15, color: 0x242938, accentColor: 0xa855f7 },
+    // Mid-sidewalk urban cover blocks (vending machines & concrete planters)
     { id: 'vend_nw', kind: 'vending', x: -13.5, z: -17.5, w: 2.2, d: 1.4, h: 2.8, color: 0xe2e8f0, accentColor: 0x38bdf8 },
     { id: 'vend_ne', kind: 'vending', x: 17.5, z: -13.5, w: 1.4, d: 2.2, h: 2.8, color: 0xe2e8f0, accentColor: 0xf43f5e },
     { id: 'vend_sw', kind: 'vending', x: -17.5, z: 13.5, w: 1.4, d: 2.2, h: 2.8, color: 0xe2e8f0, accentColor: 0xa855f7 },
     { id: 'vend_se', kind: 'vending', x: 13.5, z: 17.5, w: 2.2, d: 1.4, h: 2.8, color: 0xe2e8f0, accentColor: 0xfbbf24 },
+    // Street planters providing tactical cover near intersection approaches
     { id: 'planter_nw', kind: 'planter', x: -12.0, z: -12.0, w: 3.0, d: 3.0, h: 1.3, color: 0x475569, accentColor: 0x34d399 },
     { id: 'planter_ne', kind: 'planter', x: 12.0, z: -12.0, w: 3.0, d: 3.0, h: 1.3, color: 0x475569, accentColor: 0x34d399 },
     { id: 'planter_sw', kind: 'planter', x: -12.0, z: 12.0, w: 3.0, d: 3.0, h: 1.3, color: 0x475569, accentColor: 0x34d399 },
     { id: 'planter_se', kind: 'planter', x: 12.0, z: 12.0, w: 3.0, d: 3.0, h: 1.3, color: 0x475569, accentColor: 0x34d399 },
+    // 4 Traffic Light Poles at intersection corners
     { id: 'pole_nw', kind: 'traffic_pole', x: -9.2, z: -9.2, w: 0.7, d: 0.7, h: 6.2, color: 0x94a3b8, accentColor: 0xef4444 },
     { id: 'pole_ne', kind: 'traffic_pole', x: 9.2, z: -9.2, w: 0.7, d: 0.7, h: 6.2, color: 0x94a3b8, accentColor: 0x22c55e },
     { id: 'pole_sw', kind: 'traffic_pole', x: -9.2, z: 9.2, w: 0.7, d: 0.7, h: 6.2, color: 0x94a3b8, accentColor: 0x22c55e },
     { id: 'pole_se', kind: 'traffic_pole', x: 9.2, z: 9.2, w: 0.7, d: 0.7, h: 6.2, color: 0x94a3b8, accentColor: 0xef4444 },
+    // Tactical urban road medians & crosswalk cover planters (break up 60m open sightlines & create melee approach routes)
     { id: 'planter_road_n', kind: 'planter', x: -3.2, z: -18.0, w: 3.0, d: 2.2, h: 1.4, color: 0x475569, accentColor: 0x34d399 },
     { id: 'planter_road_s', kind: 'planter', x: 3.2, z: 18.0, w: 3.0, d: 2.2, h: 1.4, color: 0x475569, accentColor: 0x34d399 },
     { id: 'planter_road_e', kind: 'planter', x: 18.0, z: -3.2, w: 2.2, d: 3.0, h: 1.4, color: 0x475569, accentColor: 0x34d399 },
@@ -14857,6 +18120,550 @@ exports.CITY_CROSSING_OBSTACLES = [
     { id: 'planter_cross_nw', kind: 'planter', x: -5.2, z: -5.2, w: 2.4, d: 2.4, h: 1.35, color: 0x475569, accentColor: 0x38bdf8 },
     { id: 'planter_cross_se', kind: 'planter', x: 5.2, z: 5.2, w: 2.4, d: 2.4, h: 1.35, color: 0x475569, accentColor: 0xa855f7 },
 ];
+
+},
+"src/data/cardAndDeckSystem.ts":function(module,exports,require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.DUELIST_FUSION_RECIPES = exports.DUELIST_LEGEND_META = exports.DUELIST_LEGEND_LIST = exports.DUELIST_MONSTER_META = exports.DUELIST_MONSTER_LIST = exports.CARD_ELEMENT_CSS = exports.CARD_ELEMENT_HEX = exports.CARD_TRIGGER_LABELS = exports.CARD_EFFECT_LABELS = exports.CARD_ELEMENT_LABELS = exports.CARD_METHOD_LABELS = exports.CARD_TRIGGERS = exports.CARD_EFFECTS = exports.CARD_ELEMENTS = exports.CARD_METHODS = void 0;
+exports.sanitizeCardText = sanitizeCardText;
+exports.defaultCardName = defaultCardName;
+exports.getCardArtIcon = getCardArtIcon;
+exports.calculateCardBalance = calculateCardBalance;
+exports.validateAndNormalizeCard = validateAndNormalizeCard;
+exports.encodeCardCode = encodeCardCode;
+exports.decodeCardCode = decodeCardCode;
+exports.getDuelistFusionMeta = getDuelistFusionMeta;
+exports.createDefaultDuelistDeck = createDefaultDuelistDeck;
+exports.getDeckEntryKey = getDeckEntryKey;
+exports.getDeckEntryCost = getDeckEntryCost;
+exports.getDeckEntryName = getDeckEntryName;
+exports.sanitizeDuelistDeck = sanitizeDuelistDeck;
+exports.CARD_METHODS = ['line', 'homing', 'aoe', 'trap'];
+exports.CARD_ELEMENTS = ['fire', 'water', 'electric', 'ice', 'none'];
+exports.CARD_EFFECTS = ['heal', 'slow', 'pull', 'knockback'];
+exports.CARD_TRIGGERS = ['instant', 'delay', 'proximity'];
+exports.CARD_METHOD_LABELS = {
+    line: '直線弾',
+    homing: '追尾弾',
+    aoe: '範囲攻撃',
+    trap: 'トラップ',
+};
+exports.CARD_ELEMENT_LABELS = {
+    fire: '炎',
+    water: '水',
+    electric: '電気',
+    ice: '氷',
+    none: '無属性',
+};
+exports.CARD_EFFECT_LABELS = {
+    heal: '回復',
+    slow: '減速',
+    pull: '引き寄せ',
+    knockback: 'ノックバック',
+};
+exports.CARD_TRIGGER_LABELS = {
+    instant: '即時',
+    delay: '時間差',
+    proximity: '敵の接近',
+};
+exports.CARD_ELEMENT_HEX = {
+    fire: 0xef4444,
+    water: 0x38bdf8,
+    electric: 0xfacc15,
+    ice: 0x67e8f9,
+    none: 0x818cf8,
+};
+exports.CARD_ELEMENT_CSS = {
+    fire: '#ef4444',
+    water: '#38bdf8',
+    electric: '#facc15',
+    ice: '#67e8f9',
+    none: '#818cf8',
+};
+function sanitizeCardText(raw, maxLen, fallback) {
+    const cleaned = String(raw ?? '')
+        .replace(/[<>{}[\]`$\\]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, maxLen);
+    return cleaned || fallback;
+}
+function defaultCardName(method, element, effect) {
+    const eShort = {
+        fire: '紅蓮',
+        water: '蒼波',
+        electric: '迅雷',
+        ice: '氷結',
+        none: '無色',
+    };
+    const mShort = {
+        line: 'ショット',
+        homing: 'チェイサー',
+        aoe: 'バースト',
+        trap: 'トラップ',
+    };
+    const fShort = {
+        heal: '癒',
+        slow: '縛',
+        pull: '引',
+        knockback: '衝',
+    };
+    return `${eShort[element]}${mShort[method]}・${fShort[effect]}`;
+}
+function getCardArtIcon(method, element) {
+    const eIcon = {
+        fire: '🔥',
+        water: '💧',
+        electric: '⚡',
+        ice: '❄️',
+        none: '✦',
+    };
+    const mIcon = {
+        line: '➡',
+        homing: '🎯',
+        aoe: '💥',
+        trap: '🪤',
+    };
+    return `${eIcon[element]}${mIcon[method]}`;
+}
+/**
+ * Shared balance calculation & validation used for crafting, importing Card Codes,
+ * and equipping CARD MAKER spells into DUELIST decks.
+ * Guarantees: no instant-kill, no zero-cost high power, no infinite heal/stun/chain.
+ */
+function calculateCardBalance(method, element, effect, trigger, secondaryEffect, craftPointBonus = 0, isStudioSpecial = false) {
+    const methodPower = {
+        line: 20,
+        homing: 17,
+        aoe: 22,
+        trap: 21,
+    };
+    const methodCost = {
+        line: 1.5,
+        homing: 2.2,
+        aoe: 2.5,
+        trap: 2.0,
+    };
+    const elemPower = {
+        fire: 2,
+        water: 1,
+        electric: 1,
+        ice: 0,
+        none: 0,
+    };
+    const elemCost = {
+        fire: 0.6,
+        water: 0.4,
+        electric: 0.5,
+        ice: 0.5,
+        none: 0.0,
+    };
+    const effectCost = {
+        heal: 1.2,
+        slow: 0.8,
+        pull: 1.3,
+        knockback: 0.8,
+    };
+    const triggerPower = {
+        instant: 0,
+        delay: 3,
+        proximity: 2,
+    };
+    const triggerCost = {
+        instant: 0.6,
+        delay: 0.2,
+        proximity: 0.3,
+    };
+    const hasSecond = Boolean(secondaryEffect && secondaryEffect !== effect && isStudioSpecial);
+    const clampedBonus = Math.max(0, Math.min(6, Math.round((craftPointBonus / 100) * 6)));
+    const rawPower = methodPower[method] +
+        elemPower[element] +
+        triggerPower[trigger] +
+        clampedBonus +
+        (hasSecond ? 2 : 0);
+    // Strict anti-instant-kill cap [12..32]
+    const power = Math.max(12, Math.min(32, Math.round(rawPower)));
+    const rawCost = methodCost[method] +
+        elemCost[element] +
+        effectCost[effect] +
+        triggerCost[trigger] +
+        (hasSecond && secondaryEffect ? effectCost[secondaryEffect] + 0.6 : 0) +
+        (power >= 26 ? 0.8 : 0);
+    // Strict anti-zero-cost cap [2..7]
+    const cost = Math.max(2, Math.min(7, Math.round(rawCost)));
+    const craftPoints = Math.max(12, Math.min(45, Math.round(10 + cost * 4.5 + (hasSecond ? 6 : 0))));
+    const healAmount = effect === 'heal' || (hasSecond && secondaryEffect === 'heal') ? Math.min(12, 8 + Math.floor(cost * 0.6)) : 0;
+    return {
+        power,
+        cost,
+        craftPoints,
+        healAmount,
+        valid: true,
+        note: hasSecond ? '開発室2重効果・バランス検証済' : 'バランス検証済',
+    };
+}
+function validateAndNormalizeCard(input, craftPointBonus = 0) {
+    const method = exports.CARD_METHODS.includes(input.method)
+        ? input.method
+        : 'line';
+    const element = exports.CARD_ELEMENTS.includes(input.element)
+        ? input.element
+        : 'none';
+    const effect = exports.CARD_EFFECTS.includes(input.effect)
+        ? input.effect
+        : 'knockback';
+    const trigger = exports.CARD_TRIGGERS.includes(input.trigger)
+        ? input.trigger
+        : 'instant';
+    const isStudioSpecial = Boolean(input.isStudioSpecial);
+    const rawSec = input.secondaryEffect;
+    const secondaryEffect = isStudioSpecial && rawSec && exports.CARD_EFFECTS.includes(rawSec) && rawSec !== effect ? rawSec : undefined;
+    const bal = calculateCardBalance(method, element, effect, trigger, secondaryEffect, craftPointBonus, isStudioSpecial);
+    const name = sanitizeCardText(input.name ?? '', 18, defaultCardName(method, element, effect));
+    const author = sanitizeCardText(input.author ?? '', 14, 'PLAYER');
+    const id = sanitizeCardText(input.id ?? '', 32, `card_${Date.now().toString(36)}_${Math.floor(Math.random() * 9999)}`);
+    const card = {
+        id,
+        name,
+        author,
+        artIcon: getCardArtIcon(method, element),
+        method,
+        element,
+        effect,
+        secondaryEffect,
+        trigger,
+        cost: bal.cost,
+        power: bal.power,
+        craftPoints: bal.craftPoints,
+        isStudioSpecial,
+    };
+    card.cardCode = encodeCardCode(card);
+    return card;
+}
+function fnv1a32(str) {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+        hash ^= str.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193);
+    }
+    return ((hash >>> 0) % 0xffff).toString(36).toUpperCase().padStart(3, '0');
+}
+function toBase64Url(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++)
+        bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function fromBase64Url(b64) {
+    const padded = b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4);
+    const bin = atob(padded);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++)
+        bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+}
+/**
+ * Encodes a CraftedCardDef as a safe, structured, checksummed Card Code (PV4-...).
+ * Contains only declarative attributes — never executable code.
+ */
+function encodeCardCode(card) {
+    const payload = JSON.stringify({
+        v: 4,
+        n: card.name.slice(0, 18),
+        a: (card.author ?? 'PLAYER').slice(0, 14),
+        m: card.method,
+        e: card.element,
+        f: card.effect,
+        f2: card.secondaryEffect ?? null,
+        t: card.trigger,
+        s: card.isStudioSpecial ? 1 : 0,
+    });
+    const encoded = toBase64Url(payload);
+    const sig = fnv1a32(encoded);
+    return `PV4-${sig}-${encoded}`;
+}
+/**
+ * Safely decodes and balance-validates an imported Card Code.
+ * Returns null if malformed or checksum fails.
+ */
+function decodeCardCode(rawCode) {
+    try {
+        const trimmed = String(rawCode ?? '').trim();
+        if (!trimmed.startsWith('PV4-') || trimmed.length > 420)
+            return null;
+        const parts = trimmed.split('-');
+        if (parts.length < 3)
+            return null;
+        const sig = parts[1];
+        const encoded = parts.slice(2).join('-');
+        if (fnv1a32(encoded) !== sig)
+            return null;
+        const parsed = JSON.parse(fromBase64Url(encoded));
+        if (!parsed || typeof parsed !== 'object' || parsed.v !== 4)
+            return null;
+        return validateAndNormalizeCard({
+            id: `imp_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`,
+            name: typeof parsed.n === 'string' ? parsed.n : undefined,
+            author: typeof parsed.a === 'string' ? parsed.a : 'GUEST',
+            method: parsed.m,
+            element: parsed.e,
+            effect: parsed.f,
+            secondaryEffect: parsed.f2 ?? undefined,
+            trigger: parsed.t,
+            isStudioSpecial: parsed.s === 1,
+        });
+    }
+    catch {
+        return null;
+    }
+}
+exports.DUELIST_MONSTER_LIST = [
+    'slime',
+    'mage',
+    'healer',
+    'mimic',
+    'golem',
+    'assassin',
+    'mech_knight',
+    'dragon',
+];
+exports.DUELIST_MONSTER_META = {
+    slime: {
+        kind: 'slime',
+        name: 'スライム',
+        cost: 2,
+        hp: 60,
+        color: 0x34d399,
+        cssColor: '#34d399',
+        role: '敵を引き寄せ＆減速',
+        icon: '🟢',
+    },
+    mage: {
+        kind: 'mage',
+        name: '魔法使い',
+        cost: 3,
+        hp: 55,
+        color: 0x38bdf8,
+        cssColor: '#38bdf8',
+        role: '遠距離魔法攻撃',
+        icon: '🧙',
+    },
+    healer: {
+        kind: 'healer',
+        name: 'ヒーラー',
+        cost: 3,
+        hp: 60,
+        color: 0xf472b6,
+        cssColor: '#f472b6',
+        role: '味方＆召喚物を回復',
+        icon: '💖',
+    },
+    mimic: {
+        kind: 'mimic',
+        name: 'ミミック',
+        cost: 3,
+        hp: 75,
+        color: 0xf59e0b,
+        cssColor: '#f59e0b',
+        role: '宝箱擬態トラップ',
+        icon: '🧰',
+    },
+    golem: {
+        kind: 'golem',
+        name: 'ゴーレム',
+        cost: 4,
+        hp: 135,
+        color: 0x94a3b8,
+        cssColor: '#94a3b8',
+        role: '主を守る防御型',
+        icon: '🗿',
+    },
+    assassin: {
+        kind: 'assassin',
+        name: 'アサシン',
+        cost: 4,
+        hp: 65,
+        color: 0xa855f7,
+        cssColor: '#a855f7',
+        role: '背後を狙う高速型',
+        icon: '🗡️',
+    },
+    mech_knight: {
+        kind: 'mech_knight',
+        name: 'メカナイト',
+        cost: 5,
+        hp: 115,
+        color: 0xeab308,
+        cssColor: '#eab308',
+        role: '建築物・ロボ特効',
+        icon: '🤖',
+    },
+    dragon: {
+        kind: 'dragon',
+        name: 'ドラゴン',
+        cost: 7,
+        hp: 165,
+        color: 0xdc2626,
+        cssColor: '#dc2626',
+        role: '広範囲炎ブレス',
+        icon: '🐉',
+    },
+};
+exports.DUELIST_LEGEND_LIST = ['omega_dragon', 'aegis_titan', 'phantom_emperor'];
+exports.DUELIST_LEGEND_META = {
+    omega_dragon: {
+        kind: 'omega_dragon',
+        name: '終焉の魔竜',
+        title: 'OMEGA DRAGON',
+        hp: 240,
+        color: 0xf97316,
+        cssColor: '#f97316',
+        desc: '広範囲の貫通炎ブレスと爆発衝撃波を放つ破壊の切り札',
+        icon: '🔥🐉',
+    },
+    aegis_titan: {
+        kind: 'aegis_titan',
+        name: '聖盾の巨神',
+        title: 'AEGIS TITAN',
+        hp: 310,
+        color: 0x38bdf8,
+        cssColor: '#38bdf8',
+        desc: '超高耐久で主と味方を回復＆守護し、周囲へ衝撃波を放つ',
+        icon: '🛡️🗿',
+    },
+    phantom_emperor: {
+        kind: 'phantom_emperor',
+        name: '幻影皇帝',
+        title: 'PHANTOM EMPEROR',
+        hp: 215,
+        color: 0xc084fc,
+        cssColor: '#c084fc',
+        desc: '高速で敵の背後へ回り込み3WAY幻影弾を連射する覇王',
+        icon: '👑⚡',
+    },
+};
+exports.DUELIST_FUSION_RECIPES = [
+    {
+        kind: 'slime_golem',
+        name: 'スライムゴーレム',
+        ingredients: ['slime', 'golem'],
+        hp: 210,
+        color: 0x10b981,
+        cssColor: '#10b981',
+        desc: '敵を引き寄せて足止めする鉄壁の粘着巨人',
+        icon: '🟢🗿',
+    },
+    {
+        kind: 'arcane_dragon',
+        name: '魔導竜',
+        ingredients: ['mage', 'dragon'],
+        hp: 225,
+        color: 0x6366f1,
+        cssColor: '#6366f1',
+        desc: '貫通魔導弾と広範囲炎爆発を同時に撃つ究極竜',
+        icon: '✨🐉',
+    },
+    {
+        kind: 'shadow_mech',
+        name: 'シャドウメカ',
+        ingredients: ['assassin', 'mech_knight'],
+        hp: 185,
+        color: 0xa855f7,
+        cssColor: '#a855f7',
+        desc: '超高速の背後奇襲＆建築物・巨大ロボ特効',
+        icon: '🌑🤖',
+    },
+    {
+        kind: 'guardian_titan',
+        name: '守護巨人',
+        ingredients: ['healer', 'golem'],
+        hp: 235,
+        color: 0xf472b6,
+        cssColor: '#f472b6',
+        desc: '味方と召喚物を継続回復しながら主を守る聖巨人',
+        icon: '💖🛡️',
+    },
+];
+function getDuelistFusionMeta(kind) {
+    return exports.DUELIST_FUSION_RECIPES.find((r) => r.kind === kind) ?? exports.DUELIST_FUSION_RECIPES[0];
+}
+function createDefaultDuelistDeck() {
+    const cards = [];
+    for (const m of exports.DUELIST_MONSTER_LIST) {
+        cards.push({ kind: 'monster', monster: m });
+        cards.push({ kind: 'monster', monster: m });
+    }
+    return {
+        id: 'deck_default_balanced',
+        name: 'バランス標準デッキ',
+        legend: 'omega_dragon',
+        cards,
+    };
+}
+function getDeckEntryKey(entry) {
+    return entry.kind === 'monster' ? `m:${entry.monster}` : `s:${entry.cardId}`;
+}
+function getDeckEntryCost(entry) {
+    return entry.kind === 'monster' ? exports.DUELIST_MONSTER_META[entry.monster].cost : entry.card.cost;
+}
+function getDeckEntryName(entry) {
+    return entry.kind === 'monster' ? exports.DUELIST_MONSTER_META[entry.monster].name : entry.card.name;
+}
+/**
+ * Validates and normalizes a SavedDuelistDeck:
+ * - Exactly 16 cards
+ * - Max 2 copies of any card (monster or custom spell)
+ * - Every embedded custom spell card is passed through validateAndNormalizeCard
+ */
+function sanitizeDuelistDeck(raw) {
+    const def = createDefaultDuelistDeck();
+    const id = sanitizeCardText(raw.id ?? '', 36, `deck_${Date.now().toString(36)}`);
+    const name = sanitizeCardText(raw.name ?? '', 20, 'カスタムデッキ');
+    const legend = exports.DUELIST_LEGEND_LIST.includes(raw.legend)
+        ? raw.legend
+        : 'omega_dragon';
+    const counts = new Map();
+    const validCards = [];
+    if (Array.isArray(raw.cards)) {
+        for (const c of raw.cards) {
+            if (validCards.length >= 16)
+                break;
+            if (!c || typeof c !== 'object')
+                continue;
+            if (c.kind === 'monster' && exports.DUELIST_MONSTER_LIST.includes(c.monster)) {
+                const key = `m:${c.monster}`;
+                const cnt = counts.get(key) ?? 0;
+                if (cnt < 2) {
+                    counts.set(key, cnt + 1);
+                    validCards.push({ kind: 'monster', monster: c.monster });
+                }
+            }
+            else if (c.kind === 'spell' && c.card && typeof c.card === 'object') {
+                const cleanCard = validateAndNormalizeCard(c.card);
+                const key = `s:${cleanCard.id}`;
+                const cnt = counts.get(key) ?? 0;
+                if (cnt < 2) {
+                    counts.set(key, cnt + 1);
+                    validCards.push({ kind: 'spell', cardId: cleanCard.id, card: cleanCard });
+                }
+            }
+        }
+    }
+    // Pad to 16 cards if short
+    for (const fallback of def.cards) {
+        if (validCards.length >= 16)
+            break;
+        const key = getDeckEntryKey(fallback);
+        const cnt = counts.get(key) ?? 0;
+        if (cnt < 2) {
+            counts.set(key, cnt + 1);
+            validCards.push(fallback);
+        }
+    }
+    return { id, name, legend, cards: validCards };
+}
 
 },
 "src/ai/cpuController.ts":function(module,exports,require){
@@ -14912,6 +18719,7 @@ class CpuController {
             };
             this.memory.set(f.id, mem);
         }
+        // Track stuck state so CPUs smoothly detour around cover (mobile CPUs only)
         if (!isStationary) {
             const movedDist = Math.hypot(f.x - mem.lastX, f.z - mem.lastZ);
             if (movedDist < 0.35 * dt) {
@@ -14936,10 +18744,12 @@ class CpuController {
             mem.strafeSign = -mem.strafeSign;
             mem.strafeTimer = 1.2 + Math.random() * 2.2;
         }
+        // Occasional tactical weapon switch (only for future multi-weapon characters)
         if (f.weapons.length > 1 && mem.switchTimer <= 0 && f.switchCooldown <= 0) {
             out.switchSlot = (f.activeSlot + 1) % f.weapons.length;
             mem.switchTimer = 12 + Math.random() * 12;
         }
+        // Find best target (nearest alive enemy fighter, or a nearby enemy UNKNOWN separated soul)
         let target = null;
         let bestScore = Infinity;
         for (const other of sim.fighters) {
@@ -14968,6 +18778,7 @@ class CpuController {
                 }
             }
         }
+        // Special Resonance 「ゲーム実況 — LET'S PLAY」 ally CPU cooperation
         if (!isStationary && f.characterId === 'editor') {
             const allyGameWorld = sim.zones.find((z) => {
                 if (z.kind !== 'prog_game_world')
@@ -15000,6 +18811,7 @@ class CpuController {
         const dist = Math.hypot(dx, dz) || 0.001;
         const dirX = dx / dist;
         const dirZ = dz / dist;
+        // Aim with difficulty-based precision (TAIL FEINT decoy briefly disrupts enemy auto-aim)
         const decoyJitter = f.cattiaDecoyTimer > 0 ? Math.sin(sim.elapsed * 19.0 + f.z) * 0.72 : 0;
         const jitter = Math.sin(sim.elapsed * 3.7 + f.x) * cfg.aimJitter + decoyJitter;
         const baseAng = Math.atan2(dirZ, dirX) + jitter;
@@ -15008,10 +18820,12 @@ class CpuController {
         const wDef = weapons_1.WEAPONS[f.weaponId];
         const pref = wDef.combat.preferredRange;
         const lowHp = f.hp < f.maxHp * 0.28;
+        // Movement: approach, kite/retreat, or strafe (skipped entirely for stationary_attack CPUs)
         if (!isStationary) {
             let moveX = 0;
             let moveZ = 0;
             if (lowHp && dist < 11) {
+                // Tactical retreat when low HP
                 moveX -= dirX * 0.9;
                 moveZ -= dirZ * 0.9;
             }
@@ -15023,8 +18837,10 @@ class CpuController {
                 moveX -= dirX * 0.7;
                 moveZ -= dirZ * 0.7;
             }
+            // Strafe perpendicular to target
             moveX += -dirZ * mem.strafeSign * 0.65;
             moveZ += dirX * mem.strafeSign * 0.65;
+            // Obstacle avoidance steering with tangential slide so CPUs smoothly detour around cover planters
             for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
                 const ox = f.x - ob.x;
                 const oz = f.z - ob.z;
@@ -15038,6 +18854,7 @@ class CpuController {
                     moveZ += nz * push * 2.1 + nx * mem.strafeSign * push * 1.1;
                 }
             }
+            // Keep away from arena edges
             if (Math.abs(f.x) > 25)
                 moveX -= Math.sign(f.x) * 1.2;
             if (Math.abs(f.z) > 25)
@@ -15048,6 +18865,7 @@ class CpuController {
                 out.moveZ = moveZ / mLen;
             }
         }
+        // Incoming projectile dodge / guard / universal parry check (imperfect timing by design)
         let incomingThreat = false;
         let incomingUnparryable = false;
         for (const p of sim.projectiles) {
@@ -15077,8 +18895,10 @@ class CpuController {
                 out.dashPressed = true;
             }
         }
+        // Combat decisions
         if (mem.decisionTimer <= 0) {
             mem.decisionTimer = cfg.reaction;
+            // CLICK Task Manager & Right-Click Context Menu immediate AI choices
             if (f.characterId === 'click' && f.clickTaskTimer > 0) {
                 const hasEnemyNormalSummon = sim.summons.some((s) => s.ownerId !== f.id && s.kind !== 'cattia_giant_cat' && !s.isUltClone && s.hp > 0);
                 if (hasEnemyNormalSummon)
@@ -15116,6 +18936,7 @@ class CpuController {
                 }
                 return out;
             }
+            // NULL AI: check fatigue and switch form via 空想転換 (F) instead of repeating fatigued attacks!
             if (f.characterId === 'null') {
                 const curFatigue = f.nullFatigue[f.nullForm];
                 if (f.releaseCooldown <= 0 && (curFatigue >= 2 || (f.nullForm === 'shot' && dist < 3.5) || (f.nullForm !== 'shot' && dist > 7.5))) {
@@ -15124,6 +18945,7 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'unknown') {
+                // UNKNOWN AI: DREAM LEAK when enemy is within 4.5m and soul is in body; turn off if enemy leaves
                 if (f.unknownSeparatedTimer <= 0 &&
                     !f.imaginationReleased &&
                     f.releaseCooldown <= 0 &&
@@ -15139,6 +18961,7 @@ class CpuController {
                 }
             }
             else {
+                // Situational Imagination Release toggle for other characters
                 if (!f.imaginationReleased && f.releaseCooldown <= 0 && f.imagination >= 55 && dist < pref + 5.5) {
                     if (Math.random() < cfg.skillRate * 0.32) {
                         out.releaseTogglePressed = true;
@@ -15150,6 +18973,7 @@ class CpuController {
                     return out;
                 }
             }
+            // Ultimate when ready & in range
             if (f.ultGauge >= 100 &&
                 dist < 13.5 &&
                 !(f.characterId === 'unknown' && (f.unknownSeparatedTimer > 0 || f.unknownPossessedTimer > 0)) &&
@@ -15157,10 +18981,12 @@ class CpuController {
                 out.ultPressed = true;
                 return out;
             }
+            // Skills based on character archetype
             if (f.characterId === 'unknown') {
                 const sep = f.unknownSeparatedTimer > 0;
                 const pos = f.unknownPossessedTimer > 0;
                 if (pos) {
+                    // POSSESSED: aggressive rush & enhanced overwrite beam
                     if (!isStationary && f.skill2Cooldown <= 0 && f.imagination >= 20 && dist > 4.2 && dist < 11.5 && Math.random() < cfg.skillRate * 0.72) {
                         out.skill2Pressed = true;
                         return out;
@@ -15171,6 +18997,7 @@ class CpuController {
                     }
                 }
                 else if (!sep) {
+                    // NORMAL: eject soul for autonomous pressure, or fire Overwrite Beam at mid-range
                     if (f.skill2Cooldown <= 0 && f.imagination >= wDef.combat.skill2Imagination && dist < 11 && Math.random() < cfg.skillRate * 0.45) {
                         out.skill2Pressed = true;
                         return out;
@@ -15182,6 +19009,7 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'null') {
+                // NULL AI: Shield against threats, Wing to close/escape when wing fatigue is low
                 if ((incomingThreat || dist < 4.0) && f.skill1Cooldown <= 0 && f.imagination >= wDef.combat.skill1Imagination && f.nullFatigue.shield < 3 && Math.random() < cfg.skillRate * 0.62) {
                     out.skill1Pressed = true;
                     return out;
@@ -15196,6 +19024,7 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'mirror') {
+                // MIRROR AI: spawns Mirror Clone as decoy & swaps (反転) to dodge or ambush!
                 const hasClone = sim.findBestMirrorClone(f) !== null;
                 if (!hasClone && f.skill1Cooldown <= 0 && f.imagination >= wDef.combat.skill1Imagination && dist < 12 && Math.random() < cfg.skillRate * 0.72) {
                     out.skill1Pressed = true;
@@ -15207,6 +19036,7 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'click') {
+                // CLICK AI: Context Menu (S1), Ctrl+V Paste (S2), Desktop World 2.0 Taskbar Apps
                 if (f.imaginationReleased && f.clickDesktopAppCd <= 0 && Math.random() < cfg.skillRate * 0.45) {
                     if (incomingThreat || lowHp)
                         out.clickDesktopApp = 'firewall';
@@ -15228,11 +19058,14 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'programmer') {
+                // NORMAL PROGRAMMER AI:
+                // 1. Evaluate CHAOS/QUALITY balance and enemy density
                 const costMult = f.progChaos >= 80 ? 1.2 : f.progChaos <= 20 ? 0.8 : 1.0;
                 const s1Cost = Math.round(wDef.combat.skill1Imagination * costMult);
                 const s2Cost = Math.round(wDef.combat.skill2Imagination * costMult);
                 const hasOwnBugZone = sim.zones.some((z) => z.ownerId === f.id && z.kind === 'bug_space');
                 const disadvantaged = lowHp || f.slowTimer > 0 || dist < 4.8 || (f.progChaos >= 80 && f.imagination < 45);
+                // Use OPTIMIZE when disadvantaged, slowed, or needing imagination recovery from own bug zone
                 if (f.skill2Cooldown <= 0 &&
                     f.imagination >= s2Cost &&
                     (disadvantaged || (hasOwnBugZone && f.imagination < 35)) &&
@@ -15240,11 +19073,13 @@ class CpuController {
                     out.skill2Pressed = true;
                     return out;
                 }
+                // Place BUG IMPLEMENT toward enemy cluster or target at mid-range
                 if (f.skill1Cooldown <= 0 &&
                     f.imagination >= s1Cost &&
                     dist < 11.5 &&
                     f.progChaos < 90 &&
                     Math.random() < cfg.skillRate * 0.68) {
+                    // Aim toward densest nearby enemy cluster if multiple enemies exist
                     let cx = target.x;
                     let cz = target.z;
                     let clusterCount = 1;
@@ -15269,6 +19104,7 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'editor') {
+                // EDITOR AI: retrieve dropped glasses first, use CUT on escape paths, 1024x into enemies, UPLOAD when stacked
                 if (!isStationary && f.editorGlassesLostTimer > 0) {
                     const gdx = f.editorGlassesX - f.x;
                     const gdz = f.editorGlassesZ - f.z;
@@ -15298,6 +19134,7 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'cattia') {
+                // CATTIA AI: agile melee combos, 12m TAIL FEINT + 2s recast leap (approach or escape), PURR TIME when HP < 72%
                 const feintProj = sim.getCattiaFeintProjectile(f);
                 if (!isStationary && feintProj && sim.canUseSkill1(f)) {
                     const projDistToTarget = Math.hypot(feintProj.x - target.x, feintProj.z - target.z);
@@ -15316,6 +19153,7 @@ class CpuController {
                 }
                 if (!feintProj && sim.canUseSkill1(f)) {
                     if (!isStationary && lowHp && dist < 5.5 && Math.random() < cfg.skillRate * 0.65) {
+                        // Cast Tail Feint away from enemy to set up an escape leap!
                         out.aimX = -dirX;
                         out.aimZ = -dirZ;
                         out.skill1Pressed = true;
@@ -15328,6 +19166,7 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'animation') {
+                // ANIMATION AI: Skill 1 blink-in at 3.5..7m, Skill 2 loop replay after recording normal attack
                 if (!isStationary && sim.canUseSkill1(f) && dist >= 3.2 && dist <= 7.2 && Math.random() < cfg.skillRate * 0.68) {
                     out.skill1Pressed = true;
                     return out;
@@ -15338,6 +19177,7 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'musician') {
+                // MUSICIAN AI: BASS BOOST against incoming projectiles or close enemies, BPM CHANGE for tempo control
                 if (sim.canUseSkill1(f) && (incomingThreat || dist <= 6.8) && Math.random() < cfg.skillRate * 0.7) {
                     out.skill1Pressed = true;
                     return out;
@@ -15348,6 +19188,7 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'construction') {
+                // CONSTRUCTION AI: pick build option when menu open, place blocks, assemble turret/shelter, use TITAN skills
                 if (f.constMenuTimer > 0) {
                     const blocks = sim.getConstBlockCount(f.id);
                     if (blocks >= 3)
@@ -15379,12 +19220,14 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'bowler') {
+                // BOWLER AI: place pins in enemy path, aim at own pins to trigger chain, use Curve Shot around cover, bounce in MY LANE
                 const pinCount = sim.getBowlerPinCount(f.id);
                 if (pinCount === 0 && sim.canUseSkill2(f) && dist >= 4.0 && dist <= 10.5 && Math.random() < cfg.skillRate * 0.65) {
                     out.skill2Pressed = true;
                     return out;
                 }
                 if (pinCount > 0) {
+                    // Aim toward own standing pins when enemy is near them!
                     const pin = sim.summons.find((s) => s.ownerId === f.id && s.kind === 'bowling_pin' && s.hp > 0);
                     if (pin && Math.hypot(pin.x - target.x, pin.z - target.z) <= 5.2) {
                         const pdx = pin.x - f.x;
@@ -15401,6 +19244,7 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'chronos') {
+                // CHRONOS AI: approach with clock hands, use TIME STOP on nearby/clustered enemies, REWIND after heavy damage (avoiding unsafe spots)
                 const rewindSample = sim.getChronosRewindSample(f);
                 if (sim.canUseSkill2(f) &&
                     rewindSample &&
@@ -15416,6 +19260,7 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'aquarium') {
+                // AQUARIUM AI: build fish stacks, deploy Water Stream (S2), release Fish School / Sky Aquarium creatures (S1)
                 if (f.imaginationReleased && f.aquariumFishStacks >= 2) {
                     if (incomingThreat && f.aquariumFishStacks >= 3)
                         out.aquariumCreatureChoice = 'ray';
@@ -15436,6 +19281,7 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'crusher') {
+                // CRUSHER AI: prioritize BLOCK TITAN & enemy structures (blocks, turrets, windows), use 分解(S1), 緊急停止(S2), 装甲破壊(Charge), 完全解体(Ult)
                 const titanEnemy = sim.fighters.find((ft) => ft.alive && ft.id !== f.id && ft.team !== f.team && ft.characterId === 'construction' && ft.constTitanTimer > 0);
                 const enemyStruct = sim.walls.find((w) => {
                     if (w.ownerId === f.id || w.hp <= 0)
@@ -15490,9 +19336,11 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'chemist') {
+                // CHEMIST AI: mix 2 (or 3 in Dream Lab) reagents via Skill 1, cast Chemical Reaction (S2), scatter traces with normal/charge
                 if (f.chemMenuTimer > 0) {
                     const step = f.chemMixBuffer.length;
                     if (f.imaginationReleased) {
+                        // In 空想研究室: mix Red + Blue + Green Trinity synthesis!
                         out.chemMixChoice = step === 0 ? 'red' : step === 1 ? 'blue' : 'green';
                     }
                     else if (lowHp) {
@@ -15516,6 +19364,132 @@ class CpuController {
                     return out;
                 }
             }
+            else if (f.characterId === 'mousetrap') {
+                // MOUSETRAP AI: predict enemy path, rotate all 4 trap types (+fake_heal in Release), deploy decoy when pressured
+                if (target) {
+                    const predX = target.x + (target.vx ?? 0) * 0.45 - f.x;
+                    const predZ = target.z + (target.vz ?? 0) * 0.45 - f.z;
+                    const plen = Math.hypot(predX, predZ) || 1;
+                    out.aimX = predX / plen;
+                    out.aimZ = predZ / plen;
+                }
+                if (f.imaginationReleased && f.mousetrapGimmickCd <= 0 && Math.random() < 0.25) {
+                    const gimmicks = ['pitfall', 'spring', 'fake_heal'];
+                    out.mousetrapGimmickChoice = gimmicks[Math.floor(Math.random() * gimmicks.length)];
+                }
+                if (sim.canUseSkill1(f) && dist <= 9.0 && Math.random() < cfg.skillRate * 0.76) {
+                    const trapTypes = f.imaginationReleased
+                        ? ['snare', 'bomb_box', 'spring', 'pitfall', 'fake_heal']
+                        : ['snare', 'bomb_box', 'spring', 'pitfall'];
+                    const ownTrapCount = sim.zones.filter((z) => z.ownerId === f.id && z.kind.startsWith('mousetrap_')).length;
+                    out.mousetrapTrapChoice = trapTypes[ownTrapCount % trapTypes.length];
+                    out.skill1Pressed = true;
+                    return out;
+                }
+                if (sim.canUseSkill2(f) && (dist <= 6.8 || lowHp) && Math.random() < cfg.skillRate * 0.70) {
+                    out.skill2Pressed = true;
+                    return out;
+                }
+            }
+            else if (f.characterId === 'switch') {
+                // SWITCH AI: build compact smart circuit (sensor/timer + bomb/emp/laser), wire & pulse with S2
+                const ownDevs = sim.zones.filter((z) => z.ownerId === f.id && z.kind === 'switch_device');
+                const hasTrigger = ownDevs.some((z) => z.switchDeviceKind === 'sensor' || z.switchDeviceKind === 'timer' || z.switchDeviceKind === 'button');
+                const actuators = ownDevs.filter((z) => z.switchDeviceKind !== 'sensor' && z.switchDeviceKind !== 'timer' && z.switchDeviceKind !== 'button');
+                if (f.imaginationReleased && Math.random() < 0.08) {
+                    const gates = ['OR', 'AND', 'NOT', 'DELAY'];
+                    out.switchLogicGateChoice = gates[Math.floor(Math.random() * gates.length)];
+                }
+                if (actuators.length >= 2 && sim.canUseSkill2(f) && dist <= 12.0 && Math.random() < cfg.skillRate * 0.78) {
+                    out.skill2Pressed = true;
+                    return out;
+                }
+                if (sim.canUseSkill1(f) && dist <= 9.5 && Math.random() < cfg.skillRate * 0.76) {
+                    if (!hasTrigger && actuators.length >= 1) {
+                        out.switchDeviceChoice = Math.random() < 0.6 ? 'sensor' : 'timer';
+                    }
+                    else {
+                        const devs = ['bomb', 'emp', 'laser', 'spring'];
+                        out.switchDeviceChoice = devs[actuators.length % devs.length];
+                    }
+                    out.skill1Pressed = true;
+                    return out;
+                }
+            }
+            else if (f.characterId === 'slime') {
+                // SLIME AI: place sticky trap first (S2), then pull enemies into traps with Sticky Catch (S1)!
+                const ownTraps = sim.zones.filter((z) => z.ownerId === f.id && z.kind === 'slime_trap');
+                const grabRange = f.slimeInPool ? 15.0 : 11.8;
+                if (ownTraps.length < 2 && sim.canUseSkill2(f) && dist <= 8.0 && Math.random() < cfg.skillRate * 0.74) {
+                    out.skill2Pressed = true;
+                    return out;
+                }
+                if (sim.canUseSkill1(f) && dist > 3.2 && dist <= grabRange && Math.random() < cfg.skillRate * 0.78) {
+                    out.skill1Pressed = true;
+                    return out;
+                }
+                if (sim.canUseSkill2(f) && dist <= 7.5 && Math.random() < cfg.skillRate * 0.65) {
+                    out.skill2Pressed = true;
+                    return out;
+                }
+            }
+            else if (f.characterId === 'card_maker') {
+                // CARD MAKER AI: craft situation-aware cards (heal when low HP, homing when far, aoe+kb when close) and cast!
+                if (f.cardDeck.length < 3 && sim.canUseSkill1(f) && Math.random() < cfg.skillRate * 0.75) {
+                    const desiredMethod = dist > 8.5 ? 'homing' : dist < 4.8 ? 'aoe' : 'line';
+                    const desiredEffect = lowHp ? 'heal' : dist < 5.0 ? 'knockback' : 'slow';
+                    const elems = ['fire', 'electric', 'ice', 'water'];
+                    out.cardDraftPatch = {
+                        method: desiredMethod,
+                        element: elems[f.cardDeck.length % elems.length],
+                        effect: desiredEffect,
+                        secondaryEffect: f.imaginationReleased ? (lowHp ? 'knockback' : 'heal') : null,
+                        trigger: 'instant',
+                    };
+                    out.skill1Pressed = true;
+                    return out;
+                }
+                if (sim.canUseSkill2(f) && dist <= 11.5 && Math.random() < cfg.skillRate * 0.76) {
+                    out.skill2Pressed = true;
+                    return out;
+                }
+            }
+            else if (f.characterId === 'duelist') {
+                // DUELIST AI: manage 5-card hand & mana, fuse/evolve in DUEL FIELD, summon context-appropriate monsters!
+                if ((f.imaginationReleased || f.duelistInField) && sim.findAvailableDuelistFusion(f)) {
+                    out.duelistFusePressed = true;
+                    return out;
+                }
+                if (f.duelistHand.length < 4 && sim.canUseSkill1(f) && Math.random() < cfg.skillRate * 0.72) {
+                    out.skill1Pressed = true;
+                    return out;
+                }
+                if (f.duelistMana >= 2 && f.duelistHand.length > 0 && sim.canUseSkill2(f) && Math.random() < cfg.skillRate * 0.78) {
+                    // Pick best affordable card in hand
+                    let bestIdx = -1;
+                    let bestScore = -1;
+                    for (let hi = 0; hi < f.duelistHand.length; hi++) {
+                        const entry = f.duelistHand[hi];
+                        const cost = entry.kind === 'spell' ? entry.card.cost : entry.monster === 'dragon' ? 7 : entry.monster === 'mech_knight' ? 5 : entry.monster === 'golem' || entry.monster === 'assassin' ? 4 : entry.monster === 'slime' ? 2 : 3;
+                        if (f.duelistMana < cost)
+                            continue;
+                        let sc = cost;
+                        if (lowHp && entry.kind === 'monster' && entry.monster === 'healer')
+                            sc += 6;
+                        if (target && (target.constTitanTimer ?? 0) > 0 && entry.kind === 'monster' && entry.monster === 'mech_knight')
+                            sc += 6;
+                        if (sc > bestScore) {
+                            bestScore = sc;
+                            bestIdx = hi;
+                        }
+                    }
+                    if (bestIdx >= 0) {
+                        out.duelistSelectHandIdx = bestIdx;
+                        out.skill2Pressed = true;
+                        return out;
+                    }
+                }
+            }
             else if (f.imagination >= 30 && Math.random() < cfg.skillRate * 0.45) {
                 if (f.skill1Cooldown <= 0 && dist < pref + 3.5) {
                     out.skill1Pressed = true;
@@ -15529,6 +19503,7 @@ class CpuController {
             }
             mem.wantCharge = f.imagination > 50 && Math.random() < 0.25;
         }
+        // Normal / charge attack when in engagement range
         const effectiveRange = f.characterId === 'null' ? (f.nullForm === 'shot' ? 12.5 : f.nullForm === 'blade' ? 4.4 : 3.4) : pref + 2.8;
         const minImag = f.characterId === 'unknown' && f.unknownPossessedTimer > 0 ? 3 : wDef.combat.normalImagination;
         if (dist <= effectiveRange && f.imagination >= minImag) {
@@ -15553,6 +19528,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.InputManager = void 0;
 const weapons_1 = require("src/data/weapons.ts");
 const TOUCH_DRAG_THRESHOLD_PX = 14;
+/**
+ * Unified Human Input Manager:
+ * - PC: WASD + Mouse aim (default) + Auto-Aim toggle / Shift+Attack/Skill + Left Click + Space + Q/E/R/F + 1/2/3/4/5/6
+ * - Mobile / iPad: Twin-stick virtual controls + Quick-Tap Auto-Aim / Drag-to-Aim right stick & skill buttons
+ * - Hardware Gamepad: Standard Gamepad API support
+ */
 class InputManager {
     keys = new Set();
     mouseDown = false;
@@ -15562,7 +19543,9 @@ class InputManager {
     mouseNdcY = 0;
     lastAimX = 0;
     lastAimZ = -1;
+    // PC Auto-Aim setting (off by default; Shift+Attack/Skill also triggers auto-aim anytime)
     pcAutoAim = false;
+    // One-shot queued triggers
     dashQueued = false;
     skill1Queued = false;
     skill2Queued = false;
@@ -15578,8 +19561,22 @@ class InputManager {
     aquariumCreatureQueued = null;
     constBuildChoiceQueued = null;
     chemMixQueued = null;
+    mousetrapTrapQueued = null;
+    mousetrapGimmickQueued = null;
+    switchDeviceQueued = null;
+    switchLogicGateQueued = null;
+    switchWirePairQueued = null;
+    cardCycleFieldQueued = null;
+    cardDraftPatchQueued = null;
+    cardCraftNowQueued = false;
+    cardLoadSavedQueued = null;
+    cardSelectIdxQueued = -1;
+    duelistSelectHandIdxQueued = -1;
+    duelistFuseQueued = false;
+    duelistEvolveQueued = false;
     curveSpin = 0.5;
     prevPadButtons = [];
+    // Touch / tablet state
     isTouchDevice = false;
     touchControlsVisible = false;
     touchMode = 'auto';
@@ -15595,12 +19592,14 @@ class InputManager {
     oneShotAimDist = undefined;
     oneShotAutoAim = false;
     preserveFacingOnNextSample = false;
+    // Simultaneous multi-touch pointer tracking
     leftStickPointerId = null;
     rightStickPointerId = null;
     rightStickMoved = false;
     leftOrigin = { x: 0, y: 0 };
     rightOrigin = { x: 0, y: 0 };
     rightStickDownPos = { x: 0, y: 0 };
+    // Drag-to-aim / quick-tap skill button tracking (Q / E / R)
     skillPointerId = null;
     activeSkillAim = null;
     activeSkillBtn = null;
@@ -15614,6 +19613,7 @@ class InputManager {
     onUserGesture;
     aimResolver;
     autoAimResolver;
+    // Touch UI refs
     touchLayer = null;
     leftKnob = null;
     rightKnob = null;
@@ -15970,6 +19970,7 @@ class InputManager {
             }
         }
         else if (this.preserveFacingOnNextSample) {
+            // Quick tap with no enemy in range: fire in character's current facing direction
             aimX = fallbackAimX;
             aimZ = fallbackAimZ;
             if (!justEmittedPendingTap) {
@@ -16112,6 +20113,34 @@ class InputManager {
                 resolvedChemMix = reagents[this.clickMenuDigitQueued];
             }
         }
+        let resolvedMousetrapTrap = this.mousetrapTrapQueued;
+        let resolvedMousetrapGimmick = this.mousetrapGimmickQueued;
+        if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'mousetrap' && !resolvedMousetrapTrap) {
+            const traps = player.imaginationReleased
+                ? ['snare', 'spring', 'bomb_box', 'pitfall', 'fake_heal']
+                : ['snare', 'spring', 'bomb_box', 'pitfall'];
+            if (this.clickMenuDigitQueued < traps.length) {
+                resolvedMousetrapTrap = traps[this.clickMenuDigitQueued];
+            }
+        }
+        let resolvedSwitchDevice = this.switchDeviceQueued;
+        let resolvedSwitchLogicGate = this.switchLogicGateQueued;
+        if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'switch') {
+            const devs = ['bomb', 'spring', 'laser', 'emp', 'sensor', 'timer', 'button'];
+            if (!resolvedSwitchDevice && this.clickMenuDigitQueued < devs.length) {
+                resolvedSwitchDevice = devs[this.clickMenuDigitQueued];
+            }
+        }
+        let resolvedCardCycle = this.cardCycleFieldQueued;
+        if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'card_maker' && !resolvedCardCycle) {
+            if (this.clickMenuDigitQueued < player.cardDeck.length && this.cardSelectIdxQueued < 0) {
+                this.cardSelectIdxQueued = this.clickMenuDigitQueued;
+            }
+        }
+        let resolvedDuelHand = this.duelistSelectHandIdxQueued;
+        if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'duelist' && resolvedDuelHand < 0 && this.clickMenuDigitQueued < 5) {
+            resolvedDuelHand = this.clickMenuDigitQueued;
+        }
         const input = {
             moveX,
             moveZ,
@@ -16132,6 +20161,19 @@ class InputManager {
             aquariumCreatureChoice: resolvedAquariumCreature,
             constBuildChoice: this.constBuildChoiceQueued,
             chemMixChoice: resolvedChemMix,
+            mousetrapTrapChoice: resolvedMousetrapTrap,
+            mousetrapGimmickChoice: resolvedMousetrapGimmick,
+            switchDeviceChoice: resolvedSwitchDevice,
+            switchLogicGateChoice: resolvedSwitchLogicGate,
+            switchWirePair: this.switchWirePairQueued,
+            cardCycleField: resolvedCardCycle,
+            cardDraftPatch: this.cardDraftPatchQueued,
+            cardCraftNow: this.cardCraftNowQueued,
+            cardLoadSaved: this.cardLoadSavedQueued,
+            cardSelectIdx: this.cardSelectIdxQueued,
+            duelistSelectHandIdx: resolvedDuelHand,
+            duelistFusePressed: this.duelistFuseQueued,
+            duelistEvolvePressed: this.duelistEvolveQueued,
             curveSpin: this.curveSpin,
             aimTargetDist,
             autoAimUsed,
@@ -16151,6 +20193,19 @@ class InputManager {
         this.aquariumCreatureQueued = null;
         this.constBuildChoiceQueued = null;
         this.chemMixQueued = null;
+        this.mousetrapTrapQueued = null;
+        this.mousetrapGimmickQueued = null;
+        this.switchDeviceQueued = null;
+        this.switchLogicGateQueued = null;
+        this.switchWirePairQueued = null;
+        this.cardCycleFieldQueued = null;
+        this.cardDraftPatchQueued = null;
+        this.cardCraftNowQueued = false;
+        this.cardLoadSavedQueued = null;
+        this.cardSelectIdxQueued = -1;
+        this.duelistSelectHandIdxQueued = -1;
+        this.duelistFuseQueued = false;
+        this.duelistEvolveQueued = false;
         return input;
     }
     clearState() {
@@ -16199,6 +20254,19 @@ class InputManager {
         this.aquariumCreatureQueued = null;
         this.constBuildChoiceQueued = null;
         this.chemMixQueued = null;
+        this.mousetrapTrapQueued = null;
+        this.mousetrapGimmickQueued = null;
+        this.switchDeviceQueued = null;
+        this.switchLogicGateQueued = null;
+        this.switchWirePairQueued = null;
+        this.cardCycleFieldQueued = null;
+        this.cardDraftPatchQueued = null;
+        this.cardCraftNowQueued = false;
+        this.cardLoadSavedQueued = null;
+        this.cardSelectIdxQueued = -1;
+        this.duelistSelectHandIdxQueued = -1;
+        this.duelistFuseQueued = false;
+        this.duelistEvolveQueued = false;
         this.prevPadButtons = [];
     }
     triggerSwitch(slot) {
@@ -16231,13 +20299,60 @@ class InputManager {
     triggerChemMixChoice(reagent) {
         this.chemMixQueued = reagent;
     }
+    triggerMousetrapTrap(trap) {
+        this.mousetrapTrapQueued = trap;
+    }
+    triggerMousetrapGimmick(gimmick) {
+        this.mousetrapGimmickQueued = gimmick;
+    }
+    triggerSwitchDevice(device) {
+        this.switchDeviceQueued = device;
+    }
+    triggerSwitchLogicGate(gate) {
+        this.switchLogicGateQueued = gate;
+    }
+    triggerSwitchWirePair(fromId, toId) {
+        this.switchWirePairQueued = { fromId, toId };
+    }
+    triggerCardCycleField(field) {
+        this.cardCycleFieldQueued = field;
+    }
+    triggerCardDraftPatch(patch) {
+        this.cardDraftPatchQueued = { ...(this.cardDraftPatchQueued ?? {}), ...patch };
+    }
+    triggerCardCraftNow() {
+        this.cardCraftNowQueued = true;
+    }
+    triggerCardLoadSaved(card) {
+        this.cardLoadSavedQueued = card;
+    }
+    triggerCardSelectIdx(idx) {
+        this.cardSelectIdxQueued = idx;
+    }
+    triggerDuelistHandSelect(idx) {
+        this.duelistSelectHandIdxQueued = idx;
+    }
+    triggerDuelistFuse() {
+        this.duelistFuseQueued = true;
+    }
+    triggerDuelistEvolve() {
+        this.duelistEvolveQueued = true;
+    }
     bindKeyboardAndMouse() {
         window.addEventListener('keydown', (e) => {
             this.onUserGesture();
+            const activeTag = document.activeElement?.tagName;
+            const typingInField = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
             if (e.code === 'Escape') {
+                if (typingInField) {
+                    document.activeElement?.blur();
+                    return;
+                }
                 this.onPauseToggle();
                 return;
             }
+            if (typingInField)
+                return;
             if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
                 e.preventDefault();
             }
@@ -16255,6 +20370,9 @@ class InputManager {
                 if (e.code === 'Digit1') {
                     this.clickMenuDigitQueued = 0;
                     this.constBuildChoiceQueued = 'turret';
+                }
+                if (e.code === 'Digit7') {
+                    this.clickMenuDigitQueued = 6;
                 }
                 if (e.code === 'Digit2') {
                     this.clickMenuDigitQueued = 1;
@@ -16298,6 +20416,7 @@ class InputManager {
         window.addEventListener('blur', () => {
             this.clearState();
         });
+        // Dynamically enable touch controls on the first real touch on hybrid devices (e.g. iPad + keyboard)
         window.addEventListener('touchstart', () => {
             if (!this.isTouchDevice) {
                 this.isTouchDevice = true;
@@ -16328,6 +20447,7 @@ class InputManager {
             if (e.button === 0)
                 this.mouseDown = false;
         });
+        // Prevent context menu / pinch zoom / double-tap zoom on iPadOS & iOS Safari
         this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
         document.addEventListener('gesturestart', (e) => e.preventDefault());
         document.addEventListener('gesturechange', (e) => e.preventDefault());
@@ -16377,12 +20497,14 @@ class InputManager {
         const rightZone = layer.querySelector('#tc-right');
         const maxR = 46;
         const skillMaxR = 40;
+        // Prevent iPad Safari scrolling/zooming/selection on touch events inside controls
         const blockTouchScroll = (e) => {
             e.preventDefault();
         };
         layer.addEventListener('touchstart', blockTouchScroll, { passive: false });
         layer.addEventListener('touchmove', blockTouchScroll, { passive: false });
         layer.addEventListener('contextmenu', (e) => e.preventDefault());
+        // Left Movement Stick (Pointer Events for simultaneous multi-touch on iPad + mouse fallback)
         leftZone.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             if (e.pointerType === 'touch')
@@ -16395,6 +20517,7 @@ class InputManager {
             this.leftOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
             this.updateLeftStick(e.clientX, e.clientY, maxR);
         });
+        // Right Aim & Attack Stick (drag to aim predictive reticle, release to fire; quick tap auto-aims)
         rightZone.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             if (e.pointerType === 'touch')
@@ -16410,6 +20533,7 @@ class InputManager {
             this.rightStickDownPos = { x: e.clientX, y: e.clientY };
             this.touchFiring = true;
         });
+        // Skill, Release, Parry & Dash buttons
         layer.querySelectorAll('.tc-btn').forEach((btn) => {
             btn.addEventListener('pointerdown', (e) => {
                 e.preventDefault();
@@ -16439,6 +20563,7 @@ class InputManager {
                 }
                 if (this.skillPointerId !== null)
                     return;
+                // Block aiming and activation while on cooldown, locked, or currently active (except recast-ready)
                 if (btn.classList.contains('on-cd') ||
                     btn.classList.contains('locked') ||
                     (btn.classList.contains('skill-active') && !btn.classList.contains('recast-ready'))) {
@@ -16457,6 +20582,7 @@ class InputManager {
                 btn.classList.add('aiming');
             });
         });
+        // Global pointermove / pointerup / pointercancel so fast multi-touch drags never drop on iPad
         window.addEventListener('pointermove', (e) => {
             if (e.pointerId === this.leftStickPointerId) {
                 e.preventDefault();
@@ -16490,6 +20616,7 @@ class InputManager {
                         this.preserveFacingOnNextSample = false;
                     }
                     else {
+                        // Quick tap without drag: auto-aim at nearest valid enemy, or current facing if none in range
                         const target = this.autoAimResolver('normal');
                         if (target) {
                             this.oneShotAimX = target.dirX;
@@ -16506,6 +20633,7 @@ class InputManager {
                             this.preserveFacingOnNextSample = true;
                         }
                     }
+                    // Ensure ultra-fast taps that press & release within one simulation frame still fire
                     if (!this.touchAttackSeenBySim) {
                         this.pendingTapAttack = true;
                     }
@@ -16533,6 +20661,7 @@ class InputManager {
                         this.preserveFacingOnNextSample = false;
                     }
                     else {
+                        // Quick tap on skill button: auto-aim at nearest valid enemy, or current facing if none in range
                         const target = this.autoAimResolver(skill);
                         if (target) {
                             this.oneShotAimX = target.dirX;
@@ -16688,6 +20817,7 @@ class BattleRenderer3D {
     fighterTemplate = null;
     weaponTemplates = {};
     propTemplates = {};
+    // Urban dynamic references so quality toggles can update normal/roughness maps cleanly
     cityPropGroup = new THREE.Group();
     roadMat;
     sideMat;
@@ -16701,9 +20831,12 @@ class BattleRenderer3D {
     padMeshes = new Map();
     trackMeshes = new Map();
     zoneMeshes = new Map();
+    circuitWirePool = [];
+    circuitWireGeo = new THREE.PlaneGeometry(0.16, 1.0);
     particles = [];
     particleCursor = 0;
     timedVfx = [];
+    // Shared geometries & materials for optimization
     slashPlaneGeo = new THREE.PlaneGeometry(2, 2);
     shockPlaneGeo = new THREE.PlaneGeometry(2, 2);
     camTarget = new THREE.Vector3(0, 0, 8);
@@ -16733,6 +20866,7 @@ class BattleRenderer3D {
         const farDist = this.qualityPreset === 'low' ? 95 : this.qualityPreset === 'medium' ? 135 : 165;
         this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / Math.max(1, window.innerHeight), 0.5, farDist);
         this.camera.position.copy(this.camPos);
+        // Bright, high-readability anime urban lighting: strong sky hemisphere + warm key sun + cool rim + soft front fill
         const hemi = new THREE.HemisphereLight(0xf0f6ff, 0x64748b, 2.35);
         this.scene.add(hemi);
         this.sunLight = new THREE.DirectionalLight(0xfffcf0, 2.95);
@@ -16779,7 +20913,7 @@ class BattleRenderer3D {
                 return null;
             }
         };
-        const [fighter, phone, umbrella, stopsign, paintbrush, railway, laptop, glasses, flipbook, headphones, blocks, bowling, pocketwatch, toolbox, chemkit, vending, trafficLight, planter, utilityPole, car, trainGiant, demoArm,] = await Promise.all([
+        const [fighter, phone, umbrella, stopsign, paintbrush, railway, laptop, glasses, flipbook, headphones, blocks, bowling, pocketwatch, toolbox, chemkit, toymousetrap, redbutton, slimejar, blankcards, deckcase, vending, trafficLight, planter, utilityPole, car, trainGiant, demoArm,] = await Promise.all([
             loadModel('assets/models/fighter.glb', true),
             loadModel(weapons_1.WEAPONS.phone.modelPath, false),
             loadModel(weapons_1.WEAPONS.umbrella.modelPath, false),
@@ -16795,6 +20929,11 @@ class BattleRenderer3D {
             loadModel(weapons_1.WEAPONS.pocketwatch.modelPath, false),
             loadModel(weapons_1.WEAPONS.toolbox.modelPath, false),
             loadModel(weapons_1.WEAPONS.chemkit.modelPath, false),
+            loadModel(weapons_1.WEAPONS.toymousetrap.modelPath, false),
+            loadModel(weapons_1.WEAPONS.redbutton.modelPath, false),
+            loadModel(weapons_1.WEAPONS.slimejar.modelPath, false),
+            loadModel(weapons_1.WEAPONS.blankcards.modelPath, false),
+            loadModel(weapons_1.WEAPONS.deckcase.modelPath, false),
             loadModel('assets/models/prop_vending.glb', false),
             loadModel('assets/models/prop_traffic_light.glb', false),
             loadModel('assets/models/prop_planter.glb', false),
@@ -16823,6 +20962,11 @@ class BattleRenderer3D {
             ['pocketwatch', pocketwatch],
             ['toolbox', toolbox],
             ['chemkit', chemkit],
+            ['toymousetrap', toymousetrap],
+            ['redbutton', redbutton],
+            ['slimejar', slimejar],
+            ['blankcards', blankcards],
+            ['deckcase', deckcase],
         ];
         for (const [id, obj] of wMap) {
             if (obj)
@@ -16842,6 +20986,7 @@ class BattleRenderer3D {
             this.propTemplates.train_giant = trainGiant;
         if (demoArm)
             this.propTemplates.demo_arm = demoArm;
+        // Populate upgraded GLB urban props into City Crossing
         this.rebuildCityProps();
     }
     onlineScale = 1;
@@ -16885,6 +21030,7 @@ class BattleRenderer3D {
         if (this.scene.fog instanceof THREE.FogExp2) {
             this.scene.fog.density = isLow ? 0.0065 : 0.0045;
         }
+        // Quality presets only affect rendering (never hitboxes or gameplay fairness)
         if (this.roadMat) {
             this.roadMat.normalMap = this.highQuality ? this.tex.asphaltNormal : null;
             this.roadMat.roughnessMap = this.highQuality ? this.tex.asphaltRoughness : null;
@@ -16945,6 +21091,9 @@ class BattleRenderer3D {
         for (const p of this.particles)
             p.sprite.visible = false;
     }
+    /**
+     * Spawn weapon-themed Fantasy Shards (空想の破片) + impact shockwaves/cracks.
+     */
     spawnBurst(x, y, z, color, count, speed = 8, weaponId, tier = 'light') {
         const budget = this.highQuality ? count : Math.max(3, Math.ceil(count * 0.6));
         const maxPool = this.highQuality ? MAX_PARTICLES : 100;
@@ -16953,6 +21102,7 @@ class BattleRenderer3D {
             this.particleCursor = (this.particleCursor + 1) % maxPool;
             p.sprite.visible = true;
             p.sprite.position.set(x, y, z);
+            // Select weapon-themed Fantasy Shard or spark texture
             let mapTex = this.tex.vfxSpark;
             let tint = color;
             if (weaponId) {
@@ -16962,7 +21112,7 @@ class BattleRenderer3D {
                 }
                 else if (i % 3 !== 0) {
                     mapTex = this.tex.shardByWeapon[weaponId];
-                    tint = 0xffffff;
+                    tint = 0xffffff; // preserve full-color shard art
                 }
                 else if (weaponId === 'umbrella') {
                     mapTex = this.tex.vfxWaterDrop;
@@ -16994,6 +21144,7 @@ class BattleRenderer3D {
             p.scale = (tier === 'ult' ? 0.85 : tier === 'heavy' ? 0.62 : 0.44) + Math.random() * 0.28;
             p.sprite.scale.setScalar(p.scale);
         }
+        // Add textured radial shockwave & spatial crack on heavy/ult impacts
         if (tier === 'heavy' || tier === 'ult') {
             this.spawnTimedPlane(this.tex.vfxShockwave, color, x, 0.16, z, tier === 'ult' ? 1.5 : 0.9, tier === 'ult' ? 7.5 : 3.8, tier === 'ult' ? 0.42 : 0.26, 3.5, 0.92);
             this.spawnTimedPlane(this.tex.vfxSpatialCrack, tier === 'ult' ? 0xffffff : color, x, 0.12, z, tier === 'ult' ? 2.2 : 1.3, tier === 'ult' ? 5.2 : 2.6, tier === 'ult' ? 0.52 : 0.32, 0.2, 0.85);
@@ -17057,6 +21208,7 @@ class BattleRenderer3D {
         });
     }
     pushTimedVfx(vfx) {
+        // Cap translucent VFX count for 60FPS stability on iPad
         const cap = this.highQuality ? MAX_TIMED_VFX : 24;
         while (this.timedVfx.length >= cap) {
             const oldest = this.timedVfx.shift();
@@ -17066,10 +21218,12 @@ class BattleRenderer3D {
         this.timedVfx.push(vfx);
     }
     syncAndRender(sim, dt, isTitleMode, aimPreview) {
+        // Subtle rotation on center intersection magic circle emblem
         if (this.centerEmblem) {
             this.centerEmblem.rotation.z = sim.elapsed * 0.16;
         }
         this.aimReticle.update(sim, aimPreview, dt, isTitleMode);
+        // 1. Sync fighters
         const activeFighterIds = new Set();
         for (const f of sim.fighters) {
             activeFighterIds.add(f.id);
@@ -17087,6 +21241,7 @@ class BattleRenderer3D {
                 this.fighterVisuals.delete(id);
             }
         }
+        // 2. Sync projectiles
         const activeProjIds = new Set();
         for (const p of sim.projectiles) {
             activeProjIds.add(p.id);
@@ -17106,6 +21261,7 @@ class BattleRenderer3D {
                 this.projMeshes.delete(id);
             }
         }
+        // 3. Sync walls (Paint walls & CLICK Desktop Window obstacles)
         const activeWallIds = new Set();
         for (const w of sim.walls) {
             activeWallIds.add(w.id);
@@ -17197,6 +21353,7 @@ class BattleRenderer3D {
                 this.wallMeshes.delete(id);
             }
         }
+        // 4. Sync summons (Paint creature, UNKNOWN rogue soul, MIRROR 3D clone, NORMAL PROGRAMMER mini CPU, ANIMATION afterimage, CONSTRUCTION turret)
         const activeSumIds = new Set();
         for (const s of sim.summons) {
             activeSumIds.add(s.id);
@@ -17232,6 +21389,7 @@ class BattleRenderer3D {
                 const body = grp.getObjectByName('MirrorCloneBody');
                 if (body)
                     body.rotation.y = Math.atan2(s.facingX, s.facingZ);
+                // Floating HP bar
                 const hpBg = grp.getObjectByName('CloneHpBg');
                 const hpFill = grp.getObjectByName('CloneHpFill');
                 if (hpBg && hpFill) {
@@ -17241,6 +21399,7 @@ class BattleRenderer3D {
                     hpBg.quaternion.copy(this.camera.quaternion);
                     hpFill.quaternion.copy(this.camera.quaternion);
                 }
+                // Clear attack telegraph ring when preparing to fire
                 const tele = grp.getObjectByName('CloneTelegraph');
                 if (tele) {
                     tele.visible = s.telegraphTimer > 0;
@@ -17320,6 +21479,7 @@ class BattleRenderer3D {
                 this.summonMeshes.delete(id);
             }
         }
+        // 5. Sync Game World item boxes (retro glowing pixel cubes!)
         const activeBoxIds = new Set();
         for (const b of sim.itemBoxes) {
             activeBoxIds.add(b.id);
@@ -17349,6 +21509,7 @@ class BattleRenderer3D {
                 this.boxMeshes.delete(id);
             }
         }
+        // 6. Sync jump pads (glowing cyber pixel spring pad!)
         const activePadIds = new Set();
         for (const p of sim.jumpPads) {
             activePadIds.add(p.id);
@@ -17388,6 +21549,7 @@ class BattleRenderer3D {
                 this.padMeshes.delete(id);
             }
         }
+        // 7. Sync railway tracks (Railway World glowing ballast + twin golden rails + overhead catenary posts!)
         const activeTrackIds = new Set();
         for (const t of sim.tracks) {
             activeTrackIds.add(t.id);
@@ -17409,6 +21571,7 @@ class BattleRenderer3D {
                 const railR = railL.clone();
                 railR.position.x = t.width * 0.34;
                 grp.add(bed, railL, railR);
+                // Glowing fantasy overhead catenary gates
                 const postMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 });
                 const gateCount = Math.max(2, Math.floor(t.length / 6));
                 for (let i = 0; i < gateCount; i++) {
@@ -17433,6 +21596,7 @@ class BattleRenderer3D {
                 this.trackMeshes.delete(id);
             }
         }
+        // 8. Sync Imaginary Domains & Telegraphs (空想領域・予兆)
         const activeZoneIds = new Set();
         for (const z of sim.zones) {
             activeZoneIds.add(z.id);
@@ -17527,6 +21691,55 @@ class BattleRenderer3D {
                 this.zoneMeshes.delete(id);
             }
         }
+        // 8b. Render pooled colored circuit wires (SWITCH) & chain links (MOUSETRAP)
+        let wireUsed = 0;
+        const drawWire = (x1, z1, x2, z2, colorHex) => {
+            if (wireUsed >= 32)
+                return;
+            let mesh = this.circuitWirePool[wireUsed];
+            if (!mesh) {
+                mesh = new THREE.Mesh(this.circuitWireGeo, new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false }));
+                mesh.rotation.x = -Math.PI / 2;
+                this.scene.add(mesh);
+                this.circuitWirePool.push(mesh);
+            }
+            const dx = x2 - x1;
+            const dz = z2 - z1;
+            const len = Math.max(0.15, Math.hypot(dx, dz));
+            mesh.visible = true;
+            mesh.position.set((x1 + x2) * 0.5, 0.11, (z1 + z2) * 0.5);
+            mesh.scale.set(1, len, 1);
+            mesh.rotation.set(-Math.PI / 2, 0, -Math.atan2(dx, dz));
+            mesh.material.color.setHex(colorHex);
+            wireUsed++;
+        };
+        for (const z of sim.zones) {
+            if (z.kind === 'switch_device' && z.switchTargets && z.switchTargets.length > 0) {
+                for (const tid of z.switchTargets) {
+                    const dst = sim.zones.find((t) => t.id === tid);
+                    if (dst)
+                        drawWire(z.x, z.z, dst.x, dst.z, z.color || 0x22d3ee);
+                }
+            }
+        }
+        // MOUSETRAP linked trap chain lines
+        const linkedByOwner = new Map();
+        for (const z of sim.zones) {
+            if (z.trapLinked && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house') {
+                const arr = linkedByOwner.get(z.ownerId) ?? [];
+                arr.push(z);
+                linkedByOwner.set(z.ownerId, arr);
+            }
+        }
+        for (const arr of linkedByOwner.values()) {
+            for (let i = 0; i < arr.length - 1; i++) {
+                drawWire(arr[i].x, arr[i].z, arr[i + 1].x, arr[i + 1].z, 0xf97316);
+            }
+        }
+        for (let i = wireUsed; i < this.circuitWirePool.length; i++) {
+            this.circuitWirePool[i].visible = false;
+        }
+        // 9. Update pooled Fantasy Shard sprites & timed VFX planes
         for (const p of this.particles) {
             if (!p.sprite.visible)
                 continue;
@@ -17561,6 +21774,7 @@ class BattleRenderer3D {
                 sv.mesh.material.opacity = (1 - t) * sv.baseOpacity;
             }
         }
+        // 10. Camera (65-degree overhead tactical camera with smooth tracking + slight aim-shift)
         if (isTitleMode) {
             this.demoAngle += dt * 0.22;
             const r = 24;
@@ -17587,6 +21801,7 @@ class BattleRenderer3D {
         this.renderer.render(this.scene, this.camera);
     }
     buildCityCrossing() {
+        // 1. Base Clean Urban Asphalt Road (with subtle PBR normal/roughness maps for clear figure-ground contrast)
         this.roadMat = new THREE.MeshStandardMaterial({
             map: this.tex.asphalt,
             normalMap: this.highQuality ? this.tex.asphaltNormal : null,
@@ -17600,6 +21815,7 @@ class BattleRenderer3D {
         ground.rotation.x = -Math.PI / 2;
         ground.receiveShadow = true;
         this.scene.add(ground);
+        // 2. 4 Corner Raised Sidewalks with concrete curbs & pedestrian metal guardrails
         this.sideMat = new THREE.MeshStandardMaterial({
             map: this.tex.sidewalk,
             normalMap: this.highQuality ? this.tex.sidewalkNormal : null,
@@ -17626,12 +21842,14 @@ class BattleRenderer3D {
             slab.position.set(sx * sideOffset, 0.13, sz * sideOffset);
             slab.receiveShadow = true;
             this.scene.add(slab);
+            // Curb edge strips facing the road
             const curbX = new THREE.Mesh(new THREE.BoxGeometry(sideSize + 0.12, 0.28, 0.35), curbMat);
             curbX.position.set(sx * sideOffset, 0.14, sz * (sideOffset - sideSize * 0.5));
             this.scene.add(curbX);
             const curbZ = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.28, sideSize + 0.12), curbMat);
             curbZ.position.set(sx * (sideOffset - sideSize * 0.5), 0.14, sz * sideOffset);
             this.scene.add(curbZ);
+            // Japanese metal pedestrian guardrails along outer road approaches (outside crosswalk gaps)
             const rail1 = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 0.95), fenceMat);
             rail1.position.set(sx * 19.5, 0.72, sz * 8.65);
             this.scene.add(rail1);
@@ -17640,6 +21858,7 @@ class BattleRenderer3D {
             rail2.position.set(sx * 8.65, 0.72, sz * 19.5);
             this.scene.add(rail2);
         }
+        // 3. Crosswalk Stripes, Stop Lines & Center Lane Dashes
         const paintMat = new THREE.MeshBasicMaterial({ color: 0xe6edf5, transparent: true, opacity: 0.88 });
         const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.82 });
         for (let i = -3; i <= 3; i++) {
@@ -17658,6 +21877,7 @@ class BattleRenderer3D {
             sW.position.x = -10.5;
             this.scene.add(sW);
         }
+        // Stop lines behind each crosswalk + center road lane lines
         for (const dir of [-1, 1]) {
             const stopNS = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 0.45), paintMat);
             stopNS.rotation.x = -Math.PI / 2;
@@ -17676,6 +21896,7 @@ class BattleRenderer3D {
             centerEW.position.set(dir * 21.5, 0.028, 0);
             this.scene.add(centerEW);
         }
+        // 4. Urban Circular Iron Manhole Covers on the asphalt
         const manholeMat = new THREE.MeshBasicMaterial({
             map: this.tex.manholeCover,
             transparent: true,
@@ -17687,6 +21908,7 @@ class BattleRenderer3D {
             mh.position.set(mx, 0.025, mz);
             this.scene.add(mh);
         }
+        // 5. Subtle Center Intersection Emblem (low opacity so combat VFX and characters always read first)
         this.centerEmblem = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), new THREE.MeshBasicMaterial({
             map: this.tex.vfxMagicCircle,
             color: 0x818cf8,
@@ -17699,6 +21921,7 @@ class BattleRenderer3D {
         this.centerEmblem.rotation.x = -Math.PI / 2;
         this.centerEmblem.position.y = 0.032;
         this.scene.add(this.centerEmblem);
+        // 6. Arena Perimeter Glowing Boundary
         const borderMat = new THREE.MeshBasicMaterial({
             color: 0x7c3aed,
             transparent: true,
@@ -17717,6 +21940,7 @@ class BattleRenderer3D {
             wall.position.set(bx, 0.5, bz);
             this.scene.add(wall);
         }
+        // 7. Textured Modern Japanese Corner Buildings with Rooftop Details & Shop Signs
         this.buildingMat = new THREE.MeshStandardMaterial({
             map: this.tex.buildingFacade,
             normalMap: this.highQuality ? this.tex.buildingNormal : null,
@@ -17724,7 +21948,7 @@ class BattleRenderer3D {
             roughnessMap: this.highQuality ? this.tex.buildingRoughness : null,
             roughness: 0.65,
             metalness: 0.12,
-            color: 0xdbe5f2,
+            color: 0xdbe5f2, // bright readable architectural concrete/glass
         });
         const roofMat = new THREE.MeshStandardMaterial({
             map: this.tex.concreteWall,
@@ -17740,15 +21964,18 @@ class BattleRenderer3D {
             mesh.castShadow = this.highQuality;
             mesh.receiveShadow = true;
             this.scene.add(mesh);
+            // Rooftop parapet & urban HVAC / mechanical penthouse
             const roofCap = new THREE.Mesh(new THREE.BoxGeometry(ob.w + 0.35, 0.6, ob.d + 0.35), roofMat);
             roofCap.position.set(ob.x, ob.h + 0.2, ob.z);
             this.scene.add(roofCap);
             const hvac = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.4, 2.4), roofMat);
             hvac.position.set(ob.x - 1.5, ob.h + 1.1, ob.z - 1.2);
             this.scene.add(hvac);
+            // Subtle neon roofline accent strip
             const trim = new THREE.Mesh(new THREE.BoxGeometry(ob.w + 0.42, 0.24, ob.d + 0.42), new THREE.MeshBasicMaterial({ color: ob.accentColor ?? 0x7c3aed }));
             trim.position.set(ob.x, ob.h - 0.15, ob.z);
             this.scene.add(trim);
+            // Mounted Japanese Shop Sign from 2x2 atlas (facing toward center intersection)
             const qx = bldgIndex % 2;
             const qy = Math.floor(bldgIndex / 2) % 2;
             const signGeo = new THREE.PlaneGeometry(4.4, 2.2);
@@ -17778,6 +22005,7 @@ class BattleRenderer3D {
             if (ob.kind === 'vending' && this.propTemplates.vending) {
                 const inst = this.propTemplates.vending.clone(true);
                 inst.position.set(ob.x, 0.24, ob.z);
+                // Orient vending machine front toward the intersection
                 if (ob.w < ob.d) {
                     inst.rotation.y = ob.x > 0 ? Math.PI / 2 : -Math.PI / 2;
                 }
@@ -17794,6 +22022,7 @@ class BattleRenderer3D {
             else if (ob.kind === 'traffic_pole' && this.propTemplates.traffic_pole) {
                 const inst = this.propTemplates.traffic_pole.clone(true);
                 inst.position.set(ob.x, 0.2, ob.z);
+                // Aim cantilever traffic light arm over the road
                 if (ob.x < 0 && ob.z < 0)
                     inst.rotation.y = 0;
                 else if (ob.x > 0 && ob.z < 0)
@@ -17805,6 +22034,7 @@ class BattleRenderer3D {
                 this.cityPropGroup.add(inst);
             }
         }
+        // Add 4 authentic Japanese Concrete Utility Poles with streetlights at outer sidewalk edges
         if (this.propTemplates.utility_pole) {
             const poleCoords = [
                 [-10.2, -25.0, Math.PI],
@@ -17881,6 +22111,7 @@ class BattleRenderer3D {
             fallback.position.y = 0.9;
             bodyGroup.add(fallback);
         }
+        // Weapon pivot attached to Right Hand if articulated, else right side of body (NORMAL PROGRAMMER floats laptop in front!)
         const weaponPivot = new THREE.Group();
         if (f.characterId === 'programmer') {
             weaponPivot.position.set(0, 1.16, 0.72);
@@ -17894,6 +22125,7 @@ class BattleRenderer3D {
             weaponPivot.position.set(0.54, 0.95, 0.28);
             bodyGroup.add(weaponPivot);
         }
+        // Subtle soul-light ring orbiting slotted weapon
         const weaponSoulHalo = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.85), new THREE.MeshBasicMaterial({
             map: this.tex.vfxMagicCircle,
             color: weapons_1.WEAPONS[f.weaponId].colorHex,
@@ -17919,6 +22151,7 @@ class BattleRenderer3D {
             weaponPivot.add(obj);
             weaponMeshes[wid] = obj;
         }
+        // Expressive Translucent Floating Clone Soul Spirit!
         const soulOrb = new THREE.Group();
         const wColor = f.characterId === 'unknown' ? 0x1c060c : f.characterId === 'programmer' ? 0x38bdf8 : weapons_1.WEAPONS[f.weaponId].colorHex;
         const auraColor = f.characterId === 'unknown' ? 0xdc2626 : wColor;
@@ -17928,10 +22161,12 @@ class BattleRenderer3D {
             opacity: f.characterId === 'unknown' ? 0.9 : f.characterId === 'programmer' ? 0.68 : 0.78,
         }));
         soulBody.scale.set(1.0, 1.15, 0.95);
+        // Floating wispy spirit tail
         const soulTail = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.36, 8), new THREE.MeshBasicMaterial({ color: auraColor, transparent: true, opacity: 0.55 }));
         soulTail.rotation.x = Math.PI;
         soulTail.position.y = -0.34;
         soulBody.add(soulTail);
+        // Softly glowing spirit rim aura
         const soulAura = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), new THREE.MeshBasicMaterial({
             color: auraColor,
             transparent: true,
@@ -17939,6 +22174,7 @@ class BattleRenderer3D {
             blending: THREE.AdditiveBlending,
             depthWrite: false,
         }));
+        // Expressive anime spirit face billboard
         const soulFace = new THREE.Sprite(new THREE.SpriteMaterial({
             map: this.tex.soulFaces[f.characterId === 'unknown' ? 'fierce' : 'idle'],
             transparent: true,
@@ -17946,6 +22182,7 @@ class BattleRenderer3D {
         }));
         soulFace.scale.setScalar(0.46);
         soulFace.position.set(0, 0.02, 0.26);
+        // Weapon-specific hobby accessories for each Clone Soul
         const soulAccessories = {};
         for (const wid of weapons_1.WEAPON_LIST) {
             const acc = this.buildSoulAccessory(wid);
@@ -17955,10 +22192,12 @@ class BattleRenderer3D {
         }
         soulOrb.add(soulBody, soulAura, soulFace);
         soulOrb.position.set(-0.85, 1.95, -0.35);
+        // NULL has NO Clone Soul
         if (f.characterId === 'null') {
             soulOrb.visible = false;
         }
         root.add(soulOrb);
+        // Translucent Hexagonal Water Guard Shield (Umbrella Skill 1)
         const parryShield = new THREE.Mesh(new THREE.SphereGeometry(1.52, 16, 12), new THREE.MeshBasicMaterial({
             map: this.tex.vfxParryShield,
             color: 0x7dd3fc,
@@ -17971,6 +22210,7 @@ class BattleRenderer3D {
         parryShield.position.y = 1.05;
         parryShield.visible = false;
         root.add(parryShield);
+        // Universal Parry Shield (Frontal translucent imaginary barrier, distinct from Umbrella guard)
         const universalParryShield = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.32, 1.75, 16, 1, true, -Math.PI * 0.42, Math.PI * 0.84), new THREE.MeshBasicMaterial({
             map: this.tex.vfxParryShield,
             color: 0xe0f2fe,
@@ -17983,6 +22223,7 @@ class BattleRenderer3D {
         universalParryShield.position.set(0, 1.05, 0.2);
         universalParryShield.visible = false;
         bodyGroup.add(universalParryShield);
+        // Weapon-specific Imagination Release (空想解放) transformation auras
         const releaseAuraGroups = {};
         for (const wid of weapons_1.WEAPON_LIST) {
             const aura = this.buildReleaseAura(wid);
@@ -17990,10 +22231,12 @@ class BattleRenderer3D {
             releaseAuraGroups[wid] = aura;
             root.add(aura);
         }
+        // --- Dynamic character-specific attachments (UNKNOWN / NULL / CLICK) ---
         let unknownCannon;
         let unknownEyeMats;
         let unknownGiantFists;
         if (f.characterId === 'unknown') {
+            // Expressive eyes on head (blue normally, glowing crimson in POSSESSED)
             const headParent = rig.head ?? bodyGroup;
             const eyeY = rig.head ? 0.14 : 1.66;
             const eyeMatL = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
@@ -18004,6 +22247,7 @@ class BattleRenderer3D {
             eyeR.position.set(0.08, eyeY, 0.215);
             headParent.add(eyeL, eyeR);
             unknownEyeMats = [eyeMatL, eyeMatR];
+            // Skill 1 mini fantasy cannon (starts blue, violently erodes into crimson-black before firing)
             unknownCannon = new THREE.Group();
             const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.05, 10), new THREE.MeshToonMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.9, gradientMap: this.tex.toonGradient }));
             barrel.name = 'CannonBarrel';
@@ -18015,6 +22259,7 @@ class BattleRenderer3D {
             unknownCannon.position.set(0.55, 1.35, 0.65);
             unknownCannon.visible = false;
             bodyGroup.add(unknownCannon);
+            // Giant crimson-black fantasy fists for POSSESSED state
             const fistMat = new THREE.MeshToonMaterial({
                 color: 0x1c060c,
                 emissive: 0xdc2626,
@@ -18055,6 +22300,7 @@ class BattleRenderer3D {
                 gradientMap: this.tex.toonGradient,
             });
             const crackMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, wireframe: true });
+            // Manifested white blade
             nullBlade = new THREE.Group();
             const bMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.45, 0.22), whiteMat);
             bMesh.position.y = 0.55;
@@ -18065,6 +22311,7 @@ class BattleRenderer3D {
             nullBlade.add(bMesh, bCrack);
             nullBlade.visible = false;
             weaponPivot.add(nullBlade);
+            // Manifested white fist gauntlet
             nullFist = new THREE.Group();
             const fMesh = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.54, 0.62), whiteMat);
             const fCrack = new THREE.Mesh(new THREE.BoxGeometry(0.57, 0.57, 0.65), crackMat);
@@ -18073,6 +22320,7 @@ class BattleRenderer3D {
             nullFist.add(fMesh, fCrack);
             nullFist.visible = false;
             weaponPivot.add(nullFist);
+            // Manifested white frontal shield (Skill 1)
             nullShield = new THREE.Group();
             const sMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.12, 6), whiteMat);
             sMesh.rotation.x = Math.PI / 2;
@@ -18084,6 +22332,7 @@ class BattleRenderer3D {
             nullShield.position.set(0, 1.1, 0.98);
             nullShield.visible = false;
             bodyGroup.add(nullShield);
+            // Manifested white wings (Skill 2)
             nullWings = new THREE.Group();
             const wL = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.52, 0.08), whiteMat);
             wL.position.set(-0.72, 0.25, -0.3);
@@ -18120,6 +22369,7 @@ class BattleRenderer3D {
             clickShield.visible = false;
             root.add(clickShield);
         }
+        // Stun Warning Ring
         const stunRing = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshBasicMaterial({
             map: this.tex.vfxMagicCircle,
             color: 0xf43f5e,
@@ -18132,6 +22382,7 @@ class BattleRenderer3D {
         stunRing.position.y = 2.35;
         stunRing.visible = false;
         root.add(stunRing);
+        // Charge Magic Circle under feet
         const chargeRing = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({
             map: this.tex.vfxMagicCircle,
             color: 0xffffff,
@@ -18145,6 +22396,7 @@ class BattleRenderer3D {
         chargeRing.position.y = 0.08;
         chargeRing.visible = false;
         root.add(chargeRing);
+        // Railway Ride Train (uses detailed prop_train_giant.glb scaled to ride size)
         let rideTrain;
         if (this.propTemplates.train_giant) {
             rideTrain = this.propTemplates.train_giant.clone(true);
@@ -18157,6 +22409,7 @@ class BattleRenderer3D {
         }
         rideTrain.visible = false;
         bodyGroup.add(rideTrain);
+        // In-world floating HP bar for CPU / enemies (high-contrast border + bright fill)
         const hpBarBg = new THREE.Mesh(new THREE.PlaneGeometry(1.76, 0.24), new THREE.MeshBasicMaterial({ color: 0x090d1a, side: THREE.DoubleSide }));
         hpBarBg.position.set(0, 2.66, 0);
         hpBarBg.renderOrder = 14;
@@ -18168,10 +22421,12 @@ class BattleRenderer3D {
             hpBarFill.visible = false;
         }
         root.add(hpBarBg, hpBarFill);
+        // Ground contact shadow disc for every fighter so silhouettes anchor cleanly on the street
         const contactShadow = new THREE.Mesh(new THREE.CircleGeometry(0.76, 20), new THREE.MeshBasicMaterial({ color: 0x050814, transparent: true, opacity: 0.42, depthWrite: false }));
         contactShadow.rotation.x = -Math.PI / 2;
         contactShadow.position.y = 0.032;
         root.add(contactShadow);
+        // Tactical ground base ring (player = bright character/cyan ring, enemies = crisp crimson ring)
         let aimArrow = null;
         if (f.isPlayer) {
             aimArrow = new THREE.Mesh(new THREE.RingGeometry(0.84, 1.06, 28), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }));
@@ -18192,6 +22447,7 @@ class BattleRenderer3D {
             enemyRing.position.y = 0.048;
             root.add(enemyRing);
         }
+        // Render Bug fake visual afterimages (does not alter actual hitbox)
         const bugGhosts = new THREE.Group();
         const gMat1 = new THREE.MeshBasicMaterial({ color: 0xa3e635, transparent: true, opacity: 0.42, wireframe: true });
         const gMat2 = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42, wireframe: true });
@@ -18202,6 +22458,7 @@ class BattleRenderer3D {
         bugGhosts.add(gh1, gh2);
         bugGhosts.visible = false;
         root.add(bugGhosts);
+        // EDITOR manifested Dream Sword (visible during PITCH UP, CUT, 1024x, and MY STUDIO)
         let editorSword;
         let editorFaceGlasses;
         if (f.characterId === 'editor') {
@@ -18223,6 +22480,7 @@ class BattleRenderer3D {
         let constTitanGroup;
         let constTitanShield;
         if (f.characterId === 'construction') {
+            // Rideable Giant Block Robot — BLOCK TITAN (20s Ult)
             constTitanGroup = new THREE.Group();
             const tOrange = new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: this.tex.toonGradient });
             const tYellow = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: this.tex.toonGradient });
@@ -18331,6 +22589,7 @@ class BattleRenderer3D {
             gradientMap: this.tex.toonGradient,
         });
         if (app.outfitStyle === 'tech_hoodie') {
+            // REI: Cyber hoodie cowl + glowing cyan headset/visor + back tech pouch
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const band = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 8, 16, Math.PI), toon(app.accentColor, app.accentColor, 0.8));
@@ -18356,6 +22615,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'rain_coat') {
+            // SHIGURE: High rain collar capelet + aqua trim + raindrop hairpin
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const pin = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), toon(0x38bdf8, 0x38bdf8, 0.9));
@@ -18376,6 +22636,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'traffic_vest') {
+            // SIGNAL: Traffic warden peaked cap + neon-yellow reflective X-vest + red shoulder pads
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.14, 12), toon(0x1e293b));
@@ -18403,6 +22664,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'painter_smock') {
+            // IROHA: Tilted artist beret + colorful flowing scarf + paint palette hip pouch
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const beret = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.11, 14), toon(app.accentColor));
@@ -18427,6 +22689,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'conductor_jacket') {
+            // RAIL: Conductor peaked cap with gold band + brass epaulettes + amber scarf
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 0.14, 12), toon(0x1e2238));
@@ -18454,6 +22717,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'boy_hoodie') {
+            // UNKNOWN: Casual everyday boy hoodie resting on shoulders + drawstrings (no special battle suit)
             const torsoGrp = new THREE.Group();
             torsoGrp.position.y = torsoOffY;
             const hoodRest = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.09, 8, 14), toon(app.coatColor));
@@ -18467,6 +22731,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'void_coat') {
+            // NULL: Minimal monochrome black & white attire (NO halo, NO clone soul)
             const torsoGrp = new THREE.Group();
             torsoGrp.position.y = torsoOffY;
             const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.27, 0.14, 10, 1, true), toon(0xf8fafc));
@@ -18477,6 +22742,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'prism_cape') {
+            // MIRROR: Silver/white/black symmetric outfit + twin floating reflective glass shards
             const torsoGrp = new THREE.Group();
             torsoGrp.position.y = torsoOffY;
             const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.16, 8, 1, true), toon(0xf8fafc, 0x94a3b8, 0.3));
@@ -18494,6 +22760,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'cursor_jacket') {
+            // CLICK: Black jacket + cyan & lime-green electronic visor and glowing collar
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.065, 0.05), toon(0x22d3ee, 0x22d3ee, 1.15));
@@ -18513,6 +22780,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'coder_hoodie') {
+            // NORMAL PROGRAMMER: Black hoodie with lime-green & cyan trim + over-ear headphones
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const band = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.036, 8, 16, Math.PI), toon(0x111827, 0xa3e635, 0.65));
@@ -18540,6 +22808,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'creator_casual') {
+            // EDITOR: Black-rimmed glasses (EditorFaceGlasses) + red/white/purple casual jacket + waist camera/edit rig
             const glassesGrp = new THREE.Group();
             glassesGrp.name = 'EditorFaceGlasses';
             glassesGrp.position.y = headOffY;
@@ -18566,6 +22835,7 @@ class BattleRenderer3D {
             stripeL.position.set(-0.14, 0.22, 0.21);
             const stripeR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.04), toon(0xa855f7, 0xa855f7, 0.75));
             stripeR.position.set(0.14, 0.22, 0.21);
+            // Waist compact action camera + edit rig
             const camBody = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.12), toon(0x111827));
             camBody.position.set(-0.28, 0.04, 0.14);
             const camLens = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.06, 10), toon(0xf43f5e, 0xf43f5e, 0.9));
@@ -18575,6 +22845,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'cat_casual') {
+            // CATTIA: White & pale-blue cardigan outfit, cat-ear headband with golden bell, cream bow & paw-print accents
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const band = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 8, 18, Math.PI), toon(0xf8fafc));
@@ -18607,6 +22878,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'animator_casual') {
+            // ANIMATION: Yellow & black casual hoodie + pocket pencil & flipbook
             const torsoGrp = new THREE.Group();
             torsoGrp.position.y = torsoOffY;
             const collar = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.06, 8, 14), toon(0xfacc15));
@@ -18621,6 +22893,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'musician_street') {
+            // MUSICIAN: Purple/cyan/black street jacket + over-ear studio headphones on head
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const band = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.036, 8, 18, Math.PI), toon(0x0f172a, 0x22d3ee, 0.4));
@@ -18641,6 +22914,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'builder_workwear') {
+            // CONSTRUCTION: Orange & yellow workwear + yellow builder helmet + waist block pouch
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), toon(0xfacc15));
@@ -18661,6 +22935,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'bowling_shirt') {
+            // BOWLER: Red & black sporty bowling shirt + orange racing stripes + athletic headband
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const headband = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.04, 8, 16), toon(0xef4444, 0xf97316, 0.35));
@@ -18681,6 +22956,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'clockwork_coat') {
+            // CHRONOS: Black & deep-green coat + golden pocket watch chain + floating back clock halo
             const torsoGrp = new THREE.Group();
             torsoGrp.position.y = torsoOffY;
             const lapel = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.04, 8, 14), toon(0xeab308, 0xfacc15, 0.4));
@@ -18695,6 +22971,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'aquarium_dress') {
+            // AQUARIUM: Breezy light-blue & white dress with translucent bubble hairpins and orange goldfish ribbon
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const bubble1 = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.85 }));
@@ -18715,6 +22992,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'demolition_gear') {
+            // CRUSHER: Yellow/black/red demolition hard hat + safety harness X-straps + waist toolbox belt
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.29, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), toon(0xfacc15));
@@ -18741,6 +23019,7 @@ class BattleRenderer3D {
             torsoParent.add(torsoGrp);
         }
         else if (app.outfitStyle === 'lab_coat') {
+            // CHEMIST: White lab-coat collar, forehead cyan/magenta safety goggles, and colorful test-tube belt
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
             const goggleL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.08), toon(0x22d3ee, 0x22d3ee, 0.45));
@@ -18767,6 +23046,111 @@ class BattleRenderer3D {
             torsoGrp.add(collar, coatHem, belt, tRed, tBlue);
             torsoParent.add(torsoGrp);
         }
+        else if (app.outfitStyle === 'prankster_hoodie') {
+            // MOUSETRAP: Sideways amber prankster cap with purple spring antenna + dark charcoal hoodie & orange gadget pouch
+            const headGrp = new THREE.Group();
+            headGrp.position.y = headOffY;
+            const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), toon(0xf59e0b));
+            cap.position.set(0, 0.24, 0);
+            const brim = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.16), toon(0x1c1917));
+            brim.position.set(0.20, 0.23, 0.04);
+            const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.18, 8), toon(0xa855f7, 0xa855f7, 0.45));
+            antenna.position.set(0, 0.46, 0);
+            const tip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), toon(0xf97316, 0xf97316, 0.6));
+            tip.position.set(0, 0.56, 0);
+            headGrp.add(cap, brim, antenna, tip);
+            headParent.add(headGrp);
+            const torsoGrp = new THREE.Group();
+            torsoGrp.position.y = torsoOffY;
+            const hood = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.06, 6, 12), toon(0xf97316));
+            hood.rotation.x = Math.PI / 2;
+            hood.position.set(0, 0.34, -0.04);
+            const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.14, 0.12), toon(0xf59e0b));
+            pouch.position.set(0.24, 0.04, 0.14);
+            torsoGrp.add(hood, pouch);
+            torsoParent.add(torsoGrp);
+        }
+        else if (app.outfitStyle === 'gadget_vest') {
+            // SWITCH: Metallic silver headband with cyan LED + crimson-white gadget vest & chest red button emblem
+            const headGrp = new THREE.Group();
+            headGrp.position.y = headOffY;
+            const band = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.03, 6, 14), toon(0xcbd5e1));
+            band.rotation.x = Math.PI / 2;
+            band.position.set(0, 0.25, 0);
+            const led = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), toon(0x22d3ee, 0x22d3ee, 0.7));
+            led.position.set(0, 0.25, 0.25);
+            headGrp.add(band, led);
+            headParent.add(headGrp);
+            const torsoGrp = new THREE.Group();
+            torsoGrp.position.y = torsoOffY;
+            const btnBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.05, 12), toon(0xcbd5e1));
+            btnBase.rotation.x = Math.PI / 2;
+            btnBase.position.set(0, 0.18, 0.24);
+            const btnRed = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 12), toon(0xef4444, 0xef4444, 0.65));
+            btnRed.rotation.x = Math.PI / 2;
+            btnRed.position.set(0, 0.18, 0.27);
+            const padL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.22), toon(0xcbd5e1));
+            padL.position.set(-0.32, 0.32, 0);
+            const padR = padL.clone();
+            padR.position.x = 0.32;
+            torsoGrp.add(btnBase, btnRed, padL, padR);
+            torsoParent.add(torsoGrp);
+        }
+        else if (app.outfitStyle === 'slime_parka') {
+            // SLIME: Mint translucent slime hair-drop clip + oversized mint-white parka with pastel pink ribbon
+            const headGrp = new THREE.Group();
+            headGrp.position.y = headOffY;
+            const drop = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), toon(0xf472b6, 0xf472b6, 0.45));
+            drop.position.set(-0.18, 0.29, 0.16);
+            const drop2 = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), toon(0x34d399, 0x34d399, 0.45));
+            drop2.position.set(0.18, 0.29, 0.14);
+            headGrp.add(drop, drop2);
+            headParent.add(headGrp);
+            const torsoGrp = new THREE.Group();
+            torsoGrp.position.y = torsoOffY;
+            const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.15, 12), toon(0x34d399, 0x34d399, 0.25));
+            collar.position.set(0, 0.35, 0);
+            const bow = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.07), toon(0xf472b6));
+            bow.position.set(0, 0.26, 0.24);
+            const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.40, 0.22, 14), toon(0xecfdf5));
+            hem.position.set(0, -0.05, 0);
+            torsoGrp.add(collar, bow, hem);
+            torsoParent.add(torsoGrp);
+        }
+        else if (app.outfitStyle === 'designer_apron') {
+            // CARD MAKER: Indigo-cream designer coat, golden hairpin, and floating belt cards
+            const headGrp = new THREE.Group();
+            headGrp.position.y = headOffY;
+            const pin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.04), toon(0xf59e0b, 0xf59e0b, 0.5));
+            pin.position.set(0.16, 0.26, 0.20);
+            headGrp.add(pin);
+            headParent.add(headGrp);
+            const torsoGrp = new THREE.Group();
+            torsoGrp.position.y = torsoOffY;
+            const scarf = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.32, 0.14, 12), toon(0xfef9c3));
+            scarf.position.set(0, 0.34, 0);
+            const cardL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.02), toon(0xfef9c3, 0x6366f1, 0.35));
+            cardL.position.set(-0.28, 0.04, 0.14);
+            const cardR = cardL.clone();
+            cardR.position.x = 0.28;
+            torsoGrp.add(scarf, cardL, cardR);
+            torsoParent.add(torsoGrp);
+        }
+        else if (app.outfitStyle === 'duelist_coat') {
+            // DUELIST: High-collar navy-gold duelist coat, crimson lapel, and glowing cyan mana crystal brooch
+            const torsoGrp = new THREE.Group();
+            torsoGrp.position.y = torsoOffY;
+            const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.26, 0.22, 12, 1, true), toon(0x1e1b4b, 0xeab308, 0.25));
+            collar.position.set(0, 0.38, -0.02);
+            const coatHem = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.42, 0.32, 14), toon(0x1e1b4b));
+            coatHem.position.set(0, -0.08, 0);
+            const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), toon(0x38bdf8, 0x38bdf8, 0.7));
+            brooch.position.set(0, 0.20, 0.26);
+            const goldTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.29, 0.06, 12), toon(0xeab308, 0xeab308, 0.35));
+            goldTrim.position.set(0, 0.04, 0);
+            torsoGrp.add(collar, coatHem, brooch, goldTrim);
+            torsoParent.add(torsoGrp);
+        }
     }
     buildReleaseAura(wid) {
         const grp = new THREE.Group();
@@ -18788,6 +23172,7 @@ class BattleRenderer3D {
         orbit.name = 'AuraOrbit';
         grp.add(orbit);
         if (wid === 'phone') {
+            // Floating holographic game windows/weapons
             for (let i = 0; i < 3; i++) {
                 const a = (i / 3) * Math.PI * 2;
                 const win = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.48), new THREE.MeshBasicMaterial({
@@ -18805,6 +23190,7 @@ class BattleRenderer3D {
             }
         }
         else if (wid === 'umbrella') {
+            // Swirling water currents + floating mini raincloud
             const cloud = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.96, 0.26, 12), new THREE.MeshBasicMaterial({
                 color: 0x60a5fa,
                 transparent: true,
@@ -18822,6 +23208,7 @@ class BattleRenderer3D {
             }
         }
         else if (wid === 'stopsign') {
+            // Floating orbiting STOP traffic signs
             for (let i = 0; i < 3; i++) {
                 const a = (i / 3) * Math.PI * 2;
                 const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.shardByWeapon.stopsign, transparent: true, opacity: 0.95 }));
@@ -18831,6 +23218,7 @@ class BattleRenderer3D {
             }
         }
         else if (wid === 'paintbrush') {
+            // Rainbow-glowing orbiting paint orbs
             const cols = [0xf43f5e, 0xfbbf24, 0x34d399, 0x38bdf8, 0xc084fc];
             cols.forEach((c, i) => {
                 const a = (i / cols.length) * Math.PI * 2;
@@ -18840,12 +23228,14 @@ class BattleRenderer3D {
             });
         }
         else if (wid === 'railway') {
+            // Glowing golden rail ring + electric sparks
             const railRing = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.06, 8, 24), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
             railRing.rotation.x = Math.PI / 2;
             railRing.position.y = 0.24;
             orbit.add(railRing);
         }
         else if (wid === 'enigma') {
+            // UNKNOWN: Crimson-black leaking soul energy shards
             for (let i = 0; i < 4; i++) {
                 const a = (i / 4) * Math.PI * 2;
                 const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xdc2626 : 0x1c060c, wireframe: i % 2 === 1 }));
@@ -18854,12 +23244,14 @@ class BattleRenderer3D {
             }
         }
         else if (wid === 'eraser') {
+            // NULL uses Imagination Switch instead of Release, minimal white rings if ever shown
             const r1 = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.04, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffffff }));
             r1.rotation.x = Math.PI / 2;
             r1.position.y = 0.85;
             orbit.add(r1);
         }
         else if (wid === 'handmirror') {
+            // MIRROR: Orbiting silver-white mirror panes
             for (let i = 0; i < 4; i++) {
                 const a = (i / 4) * Math.PI * 2;
                 const pane = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.56, 0.05), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xf8fafc : 0x67e8f9, transparent: true, opacity: 0.88 }));
@@ -18869,6 +23261,7 @@ class BattleRenderer3D {
             }
         }
         else if (wid === 'mouse') {
+            // CLICK: Orbiting cyan & lime cursor pointers
             for (let i = 0; i < 4; i++) {
                 const a = (i / 4) * Math.PI * 2;
                 const ptr = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.38, 4), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x22d3ee : 0xa3e635 }));
@@ -18879,6 +23272,7 @@ class BattleRenderer3D {
             }
         }
         else if (wid === 'laptop') {
+            // NORMAL PROGRAMMER VERSION UPDATE v2.0.0: Orbiting glowing terminal/code windows & digital halo
             for (let i = 0; i < 4; i++) {
                 const a = (i / 4) * Math.PI * 2;
                 const win = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.36, 0.04), new THREE.MeshBasicMaterial({
@@ -18893,6 +23287,7 @@ class BattleRenderer3D {
             }
         }
         else if (wid === 'glasses') {
+            // EDITOR MY STUDIO: Orbiting warm purple/rose video-editing timeline clips & playhead bars
             for (let i = 0; i < 4; i++) {
                 const a = (i / 4) * Math.PI * 2;
                 const clip = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.2, 0.04), new THREE.MeshBasicMaterial({
@@ -18910,6 +23305,7 @@ class BattleRenderer3D {
     buildSoulAccessory(wid) {
         const grp = new THREE.Group();
         if (wid === 'phone') {
+            // Floating glowing retro pixel cubes
             const matC = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
             const matL = new THREE.MeshBasicMaterial({ color: 0xa3e635 });
             const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), matL);
@@ -18919,6 +23315,7 @@ class BattleRenderer3D {
             grp.add(c1, c2);
         }
         else if (wid === 'umbrella') {
+            // Floating aqua water droplets
             const sp1 = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.vfxWaterDrop, transparent: true }));
             sp1.position.set(-0.30, 0.22, 0);
             sp1.scale.setScalar(0.24);
@@ -18928,12 +23325,14 @@ class BattleRenderer3D {
             grp.add(sp1, sp2);
         }
         else if (wid === 'stopsign') {
+            // Mini floating triangular STOP badge
             const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.shardByWeapon.stopsign, transparent: true }));
             sp.position.set(0, 0.42, 0);
             sp.scale.setScalar(0.34);
             grp.add(sp);
         }
         else if (wid === 'paintbrush') {
+            // Floating rainbow paint droplets
             const cols = [0xf43f5e, 0xfbbf24, 0x38bdf8, 0xc084fc];
             cols.forEach((c, i) => {
                 const a = (i / cols.length) * Math.PI * 2;
@@ -18943,6 +23342,7 @@ class BattleRenderer3D {
             });
         }
         else if (wid === 'railway') {
+            // Floating train ticket & golden wheel halo
             const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.shardByWeapon.railway, transparent: true }));
             sp.position.set(0.28, 0.26, 0);
             sp.scale.setScalar(0.30);
@@ -18952,6 +23352,7 @@ class BattleRenderer3D {
             grp.add(sp, wheel);
         }
         else if (wid === 'enigma') {
+            // UNKNOWN rogue soul: jagged crimson energy horns
             const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.26, 5), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
             hornL.position.set(-0.18, 0.32, 0);
             hornL.rotation.z = 0.35;
@@ -18961,6 +23362,7 @@ class BattleRenderer3D {
             grp.add(hornL, hornR);
         }
         else if (wid === 'eraser') {
+            // NULL has no Clone Soul
         }
         else if (wid === 'handmirror') {
             const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
@@ -18975,6 +23377,7 @@ class BattleRenderer3D {
             grp.add(ptr);
         }
         else if (wid === 'laptop') {
+            // NORMAL PROGRAMMER Clone Soul (Lint): Dark-rimmed glasses + floating debug windows!
             const gMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
             const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.03), gMat);
             lensL.position.set(-0.09, 0.04, 0.29);
@@ -18991,6 +23394,7 @@ class BattleRenderer3D {
             grp.add(lensL, lensR, bridge, dbgWin1, dbgWin2);
         }
         else if (wid === 'glasses') {
+            // EDITOR Clone Soul (テロップ): Floating video-editing timeline tracks & red playhead
             const track1 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.02), new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.82 }));
             track1.position.set(-0.34, 0.26, 0.02);
             track1.rotation.y = 0.28;
@@ -19002,6 +23406,7 @@ class BattleRenderer3D {
             grp.add(track1, track2, playhead);
         }
         else if (wid === 'catheadband') {
+            // CATTIA Cat Clone Soul (ルナ): Glowing translucent pale-blue & white kitten ears + expressive wagging tail
             const earMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.9 });
             const inMat = new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.95 });
             const earL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 4), earMat);
@@ -19030,6 +23435,7 @@ class BattleRenderer3D {
             grp.add(earL, earR, innerL, innerR, tailGrp);
         }
         else if (wid === 'flipbook') {
+            // ANIMATION Soul (コマ): Floating cel animation frame & yellow pencil halo
             const frame = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.03), new THREE.MeshBasicMaterial({ color: 0xfefce8, transparent: true, opacity: 0.9 }));
             frame.position.set(0, 0.32, -0.06);
             const border = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.37, 0.04), new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: true }));
@@ -19040,6 +23446,7 @@ class BattleRenderer3D {
             grp.add(frame, border, pencil);
         }
         else if (wid === 'headphones') {
+            // MUSICIAN Soul (ビート): Floating cyan headphones halo + musical note
             const arc = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.03, 6, 16, Math.PI), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
             arc.position.set(0, 0.14, 0);
             const noteHead = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
@@ -19049,6 +23456,7 @@ class BattleRenderer3D {
             grp.add(arc, noteHead, noteStem);
         }
         else if (wid === 'blocks') {
+            // CONSTRUCTION Soul (タテル): Mini yellow safety helmet + orbiting toy block
             const helm = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
             helm.position.set(0, 0.22, 0);
             const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.035, 12), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
@@ -19058,6 +23466,7 @@ class BattleRenderer3D {
             grp.add(helm, brim, miniBlock);
         }
         else if (wid === 'bowling') {
+            // BOWLER Soul (プロ魂): Translucent orange aura ring + orbiting mini bowling pin
             const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.03, 8, 16), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.78 }));
             ring.rotation.x = Math.PI / 2;
             const miniPin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.24, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
@@ -19065,12 +23474,14 @@ class BattleRenderer3D {
             grp.add(ring, miniPin);
         }
         else if (wid === 'pocketwatch') {
+            // CHRONOS Soul (クロノ職人): Translucent golden clockwork gear ring
             const gearRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 8, 16), new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.85 }));
             const gearInner = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.025, 6, 12), new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.8 }));
             gearInner.position.set(0.26, 0.18, 0);
             grp.add(gearRing, gearInner);
         }
         else if (wid === 'fishbowl') {
+            // AQUARIUM Clone Soul (フィン): Translucent floating orange goldfish with fins and rising bubbles
             const finMat = new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.9 });
             const tailMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.85 });
             const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), finMat);
@@ -19085,6 +23496,7 @@ class BattleRenderer3D {
             grp.add(body, tail, bub1, bub2);
         }
         else if (wid === 'toolbox') {
+            // CRUSHER Clone Soul (カイ): Black-yellow mechanic hard hat, red beacon, and orbiting gear
             const helm = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), new THREE.MeshBasicMaterial({ color: 0x18181b }));
             helm.position.set(0, 0.22, 0);
             const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.035, 12), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
@@ -19096,6 +23508,7 @@ class BattleRenderer3D {
             grp.add(helm, brim, beacon, gear);
         }
         else if (wid === 'chemkit') {
+            // CHEMIST Clone Soul (ラボ): Cautious researcher spirit with round glasses & orbiting molecular ring
             const glassL = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.018, 6, 12), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
             glassL.position.set(-0.10, 0.04, 0.22);
             const glassR = glassL.clone();
@@ -19106,12 +23519,56 @@ class BattleRenderer3D {
             manual.position.set(0.32, 0.18, 0);
             grp.add(glassL, glassR, orbRing, manual);
         }
+        else if (wid === 'toymousetrap') {
+            // MOUSETRAP Clone Soul (トリック): Mischievous amber-purple spirit with mouse ears & glowing spring halo
+            const earL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+            earL.position.set(-0.20, 0.22, 0);
+            const earR = earL.clone();
+            earR.position.x = 0.20;
+            const springRing = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.025, 6, 16), new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.85 }));
+            springRing.rotation.x = Math.PI / 2.6;
+            grp.add(earL, earR, springRing);
+        }
+        else if (wid === 'redbutton') {
+            // SWITCH Clone Soul (リレー): Clockwork engineer spirit with spinning amber gear halo & cyan spark antenna
+            const gearHalo = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.032, 6, 10), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+            gearHalo.rotation.x = Math.PI / 2;
+            gearHalo.position.y = 0.24;
+            const btnCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.07, 12), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+            btnCrown.position.y = 0.28;
+            grp.add(gearHalo, btnCrown);
+        }
+        else if (wid === 'slimejar') {
+            // SLIME Clone Soul (メルト): Squishy translucent mint-pink slime spirit with orbiting bubbles
+            const gelAura = new THREE.Mesh(new THREE.SphereGeometry(0.31, 12, 10), new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.42 }));
+            const bubble1 = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.85 }));
+            bubble1.position.set(0.28, 0.20, 0.08);
+            const bubble2 = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.85 }));
+            bubble2.position.set(-0.26, 0.14, -0.06);
+            grp.add(gelAura, bubble1, bubble2);
+        }
+        else if (wid === 'blankcards') {
+            // CARD MAKER Clone Soul (ルール): Game designer spirit framed by glowing golden card border & glasses
+            const frame = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.03), new THREE.MeshBasicMaterial({ color: 0xf59e0b, wireframe: true }));
+            const card = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.28, 0.02), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+            card.position.set(0.32, 0.12, 0);
+            grp.add(frame, card);
+        }
+        else if (wid === 'deckcase') {
+            // DUELIST Clone Soul (ドロー): Radiant gold & cyan card spirit with hovering holographic mana diamond
+            const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.88 }));
+            diamond.position.set(0, 0.36, 0);
+            const halo = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.025, 6, 16), new THREE.MeshBasicMaterial({ color: 0xeab308 }));
+            halo.rotation.x = Math.PI / 2.2;
+            grp.add(diamond, halo);
+        }
         return grp;
     }
     buildProceduralWeapon(wid) {
         const grp = new THREE.Group();
         const wDef = weapons_1.WEAPONS[wid];
         if (wid === 'fishbowl') {
+            // AQUARIUM Dream Weapon: Little Fishbowl with translucent cyan glass, water sphere, and tiny orange fish
             const glass = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.38 }));
             const water = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10, 0, Math.PI * 2, Math.PI * 0.25, Math.PI * 0.75), new THREE.MeshToonMaterial({
                 color: 0x38bdf8,
@@ -19137,12 +23594,15 @@ class BattleRenderer3D {
             return grp;
         }
         if (wid === 'enigma') {
+            // UNKNOWN's fantasy weapon is his own body (no held item)
             return grp;
         }
         if (wid === 'eraser') {
+            // NULL carries no weapon at idle (manifests white weapons dynamically on action)
             return grp;
         }
         if (wid === 'handmirror') {
+            // MIRROR: Compact silver/white/black symmetric hand mirror with orbiting glass shard
             const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.4, 8), new THREE.MeshToonMaterial({ color: 0x0f172a, gradientMap: this.tex.toonGradient }));
             handle.position.y = -0.24;
             const frame = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 16), new THREE.MeshToonMaterial({ color: 0xe2e8f0, emissive: 0x94a3b8, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient }));
@@ -19161,6 +23621,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (wid === 'mouse') {
+            // CLICK: Black wireless mouse with glowing cyan & lime-green LED accents
             const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.24, 6, 10), new THREE.MeshToonMaterial({ color: 0x0f172a, emissive: 0x22d3ee, emissiveIntensity: 0.32, gradientMap: this.tex.toonGradient }));
             body.scale.set(1.0, 1.0, 0.65);
             const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.14, 10), new THREE.MeshBasicMaterial({ color: 0xa3e635 }));
@@ -19175,6 +23636,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (wid === 'laptop') {
+            // NORMAL PROGRAMMER: Floating dark laptop (normal at idle, glowing code terminals on ReleaseGroup!)
             const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.42), new THREE.MeshToonMaterial({ color: 0x111827, gradientMap: this.tex.toonGradient }));
             const screen = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.38, 0.035), new THREE.MeshToonMaterial({ color: 0x1e293b, emissive: 0x38bdf8, emissiveIntensity: 0.55, gradientMap: this.tex.toonGradient }));
             screen.position.set(0, 0.2, -0.2);
@@ -19191,6 +23653,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (wid === 'glasses') {
+            // EDITOR fallback glasses
             const fMat = new THREE.MeshToonMaterial({ color: 0x0f172a, gradientMap: this.tex.toonGradient });
             const lMat = new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.72 });
             const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.05), fMat);
@@ -19209,9 +23672,11 @@ class BattleRenderer3D {
         return grp;
     }
     updateFighterVisual(vis, f, elapsed, dt) {
+        // Handle KO collapse pose cleanly before hiding
         if (!f.alive) {
             vis.koTimer += dt;
             if (f.characterId === 'cattia') {
+                // CATTIA KO: Cat Clone Soul NEVER disappears — it lowers and snuggles gently beside her!
                 vis.root.visible = true;
                 vis.bodyGroup.rotation.x = Math.min(Math.PI / 2, vis.koTimer * 3.0);
                 vis.bodyGroup.position.y = Math.max(-0.35, -vis.koTimer * 0.65);
@@ -19234,6 +23699,7 @@ class BattleRenderer3D {
         vis.root.visible = true;
         vis.bodyGroup.rotation.x = 0;
         vis.bodyGroup.position.y = 0;
+        // Per-character Hit-Stop pauses ONLY this fighter's animation clock!
         if (f.hitStopTimer <= 0) {
             vis.animTime += dt;
         }
@@ -19243,6 +23709,7 @@ class BattleRenderer3D {
         vis.bodyGroup.rotation.y = faceAngle;
         const isUnknownPossessed = f.characterId === 'unknown' && f.unknownPossessedTimer > 0;
         const isUnknownSeparated = f.characterId === 'unknown' && f.unknownSeparatedTimer > 0;
+        // Weapon switch & Clone Soul accent sync
         const wDef = weapons_1.WEAPONS[f.weaponId];
         if (vis.activeWeaponId !== f.weaponId) {
             const oldW = vis.weaponMeshes[vis.activeWeaponId];
@@ -19266,6 +23733,7 @@ class BattleRenderer3D {
             if (vis.aimArrow)
                 vis.aimArrow.material.color.setHex(wDef.colorHex);
         }
+        // --- Procedural Anime Limb Animations (Idle, Run, Dash, Attack, Parry, Hit) ---
         const speed = Math.hypot(f.vx, f.vz);
         const isMoving = speed > 0.8;
         const isDashing = f.dashTimer > 0;
@@ -19315,6 +23783,7 @@ class BattleRenderer3D {
                 vis.rig.armR.rotation.x = -0.35;
             }
             else if (isMoving) {
+                // UNKNOWN POSSESSED walks with a menacing hunched predator stride
                 const strideAmp = isUnknownPossessed ? 0.96 : cid === 'signal' ? 0.66 : cid === 'rail' ? 0.88 : 0.78;
                 const stride = Math.sin(charRunPhase) * strideAmp;
                 vis.rig.pelvis.position.y =
@@ -19327,6 +23796,7 @@ class BattleRenderer3D {
                 vis.rig.armR.rotation.z = isUnknownPossessed ? 0.24 : 0;
             }
             else {
+                // Character-flavored idle breathing pose
                 const bobAmp = isUnknownPossessed ? 0.04 : cid === 'iroha' ? 0.045 : cid === 'shigure' ? 0.018 : 0.025;
                 const bobFreq = isUnknownPossessed ? 5.2 : cid === 'iroha' ? 4.4 : cid === 'shigure' ? 2.4 : 3.2;
                 vis.rig.pelvis.position.y = (isUnknownPossessed ? 0.73 : 0.78) + Math.sin(animT * bobFreq) * bobAmp;
@@ -19353,6 +23823,7 @@ class BattleRenderer3D {
             else {
                 vis.rig.torso.rotation.y = 0;
             }
+            // NORMAL PROGRAMMER: Lively typing motion on floating laptop while moving or idle!
             if (cid === 'programmer' && !isDashing && !isParrying && !isHit) {
                 const typeFreq = isAttacking || f.skillGlowTimer > 0 ? 28 : 15;
                 vis.rig.armL.rotation.x = -0.85 + Math.sin(animT * typeFreq) * 0.16;
@@ -19361,6 +23832,7 @@ class BattleRenderer3D {
                 vis.rig.armR.rotation.z = 0.18;
             }
         }
+        // Render Bug / TAIL FEINT decoy visual afterimages (does not alter actual hitbox)
         if (vis.bugGhosts) {
             const showDecoy = f.bugGhostTimer > 0 || f.cattiaDecoyTimer > 0;
             vis.bugGhosts.visible = showDecoy;
@@ -19370,6 +23842,7 @@ class BattleRenderer3D {
                 vis.bugGhosts.position.z = Math.cos(elapsed * 29) * 0.18;
             }
         }
+        // CATTIA Cat Clone Soul expressive ear & tail mood animation
         if (f.characterId === 'cattia') {
             const catAcc = vis.soulAccessories.catheadband;
             if (catAcc) {
@@ -19390,6 +23863,7 @@ class BattleRenderer3D {
                 }
             }
         }
+        // ANIMATION: comic squash/stretch & enlarged right arm during normal attack + Overdrive scale pop
         if (f.characterId === 'animation') {
             if (f.animSquashTimer > 0) {
                 const t = Math.sin((f.animSquashTimer / 0.28) * Math.PI);
@@ -19404,6 +23878,7 @@ class BattleRenderer3D {
                     vis.rig.armR.scale.setScalar(1.0);
             }
         }
+        // MUSICIAN: pulsing beat ring synced to personal BPM
         if (f.characterId === 'musician' && vis.musicBeatRing) {
             const beatPhase = (elapsed * (f.musicBpm / 60)) % 1.0;
             const distToBeat = Math.min(beatPhase, 1.0 - beatPhase);
@@ -19413,6 +23888,7 @@ class BattleRenderer3D {
             bm.color.setHex(f.musicClimaxTimer > 0 ? 0xf472b6 : distToBeat < 0.14 ? 0xfacc15 : 0x22d3ee);
             bm.opacity = distToBeat < 0.14 ? 0.88 : 0.42;
         }
+        // CONSTRUCTION: Rideable giant BLOCK TITAN robot & Block Shield
         if (f.characterId === 'construction') {
             const inTitan = f.constTitanTimer > 0;
             if (vis.constTitanGroup) {
@@ -19425,11 +23901,13 @@ class BattleRenderer3D {
                 vis.constTitanShield.visible = inTitan && f.constTitanShieldTimer > 0;
             }
         }
+        // Dash afterimage trail (crimson-black for UNKNOWN POSSESSED!)
         if (isDashing && elapsed - vis.lastDashTrail > 0.045) {
             vis.lastDashTrail = elapsed;
             const trailCol = isUnknownPossessed ? 0xdc2626 : wDef.colorHex;
             this.spawnTimedPlane(this.tex.vfxSpark, trailCol, f.x, 0.9, f.z, 1.0, isUnknownPossessed ? 2.2 : 1.8, 0.22, 0, 0.65);
         }
+        // --- UNKNOWN special visual state (Eyes, Giant Fists, Skill 1 Cannon Erosion, Irregular Soul Leak) ---
         if (f.characterId === 'unknown') {
             if (vis.unknownEyeMats) {
                 const eyeHex = isUnknownPossessed ? 0xff1f42 : 0x38bdf8;
@@ -19461,6 +23939,7 @@ class BattleRenderer3D {
             if (vis.aimArrow) {
                 vis.aimArrow.material.color.setHex(isUnknownPossessed || f.imaginationReleased ? 0xdc2626 : 0x38bdf8);
             }
+            // Irregular crimson-black soul energy leaking from UNKNOWN's body when soul is inside
             if (!isUnknownSeparated) {
                 vis.unknownLeakTimer -= dt;
                 if (vis.unknownLeakTimer <= 0) {
@@ -19469,6 +23948,7 @@ class BattleRenderer3D {
                 }
             }
         }
+        // --- NULL dynamic white weapon manifestation + fatigue cracks ---
         if (f.characterId === 'null') {
             if (vis.nullBlade) {
                 vis.nullBlade.visible = f.nullManifestTimer > 0 && f.nullManifestKind === 'blade';
@@ -19495,6 +23975,7 @@ class BattleRenderer3D {
                     crack.visible = f.nullFatigue.wing >= 3;
             }
         }
+        // --- CLICK PROTECT firewall shield ---
         if (vis.clickShield) {
             vis.clickShield.visible = f.clickShieldTimer > 0;
             if (f.clickShieldTimer > 0) {
@@ -19502,6 +23983,7 @@ class BattleRenderer3D {
                 vis.clickShield.rotation.x = elapsed * 1.3;
             }
         }
+        // --- EDITOR face glasses passive, manifested Dream Sword, & 1024x purple afterimages ---
         if (f.characterId === 'editor') {
             if (vis.editorFaceGlasses) {
                 vis.editorFaceGlasses.visible = f.editorGlassesLostTimer <= 0;
@@ -19516,6 +23998,7 @@ class BattleRenderer3D {
                 this.spawnTimedPlane(this.tex.vfxSlash, 0xa855f7, f.x, 0.95, f.z, 1.3, 2.6, 0.24, 6.0, 0.85);
             }
         }
+        // --- Weapon Normal vs. Imagination Release (空想解放) State ---
         const isFantasyRelease = f.imaginationReleased || f.skillGlowTimer > 0 || f.isCharging || isAttacking || isParrying || f.rideTimer > 0;
         const relGrp = vis.weaponReleaseGroups[f.weaponId];
         if (relGrp) {
@@ -19537,6 +24020,7 @@ class BattleRenderer3D {
                 vis.weaponSoulHalo.material.color.setHex(isUnknownPossessed ? 0xdc2626 : wDef.colorHex);
             }
         }
+        // Weapon-specific persistent Imagination Release 3D transformation aura
         for (const wid of weapons_1.WEAPON_LIST) {
             const aura = vis.releaseAuraGroups[wid];
             if (!aura)
@@ -19569,6 +24053,7 @@ class BattleRenderer3D {
                     ? 1.12
                     : 1.0;
         vis.weaponPivot.scale.setScalar(glowScale);
+        // --- Clone Soul Spirit Hover & Emotional Expression ---
         if (f.characterId === 'null' || isUnknownSeparated) {
             vis.soulOrb.visible = false;
         }
@@ -19588,6 +24073,7 @@ class BattleRenderer3D {
                 vis.soulFace.material.map = this.tex.soulFaces[desiredMood];
             }
         }
+        // Umbrella guard shield, Universal Parry frontal shield, Stun ring, Charge magic circle, Train ride
         vis.parryShield.visible = f.parryTimer > 0;
         if (f.parryTimer > 0)
             vis.parryShield.rotation.y = elapsed * 3.5;
@@ -19611,6 +24097,7 @@ class BattleRenderer3D {
         else {
             vis.chargeRing.visible = false;
         }
+        // Billboard HP bar for enemies
         if (!f.isPlayer) {
             const ratio = Math.max(0.01, f.hp / f.maxHp);
             vis.hpBarFill.scale.x = ratio;
@@ -19618,6 +24105,7 @@ class BattleRenderer3D {
             vis.hpBarBg.quaternion.copy(this.camera.quaternion);
             vis.hpBarFill.quaternion.copy(this.camera.quaternion);
         }
+        // Hit squash feedback (plus subtle hit-stop vibrate)
         if (f.hitStopTimer > 0) {
             vis.bodyGroup.scale.set(1.06, 0.94, 1.06);
         }
@@ -19631,6 +24119,7 @@ class BattleRenderer3D {
     createSummonMesh(s) {
         const grp = new THREE.Group();
         if (s.kind === 'unknown_soul') {
+            // UNKNOWN's independent rogue soul entity (crimson-black menacing spirit with 500 HP bar!)
             const bodyGrp = new THREE.Group();
             bodyGrp.name = 'RogueSoulBody';
             const core = new THREE.Mesh(new THREE.IcosahedronGeometry(s.radius * 0.82, 1), new THREE.MeshToonMaterial({
@@ -19657,6 +24146,7 @@ class BattleRenderer3D {
             hornR.position.x = 0.34;
             hornR.rotation.z = -0.4;
             bodyGrp.add(core, aura, face, hornL, hornR);
+            // Independent HP bar above separated soul (500 HP)
             const hpBg = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.2), new THREE.MeshBasicMaterial({ color: 0x090d1a, side: THREE.DoubleSide }));
             hpBg.name = 'SoulHpBg';
             hpBg.position.set(0, 1.32, 0);
@@ -19669,6 +24159,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (s.kind === 'mirror_clone') {
+            // MIRROR's Mirror Clone: uses MIRROR's actual 3D model + independent HP bar + attack telegraph ring!
             const bodyGrp = new THREE.Group();
             bodyGrp.name = 'MirrorCloneBody';
             const cDef = characters_1.CHARACTERS.mirror;
@@ -19720,6 +24211,7 @@ class BattleRenderer3D {
                 fb.position.y = 0.9;
                 bodyGrp.add(fb);
             }
+            // Equip handmirror on right arm
             const wp = new THREE.Group();
             const mirrorMesh = this.buildProceduralWeapon('handmirror');
             wp.add(mirrorMesh);
@@ -19732,9 +24224,11 @@ class BattleRenderer3D {
                 wp.position.set(0.54, 0.95, 0.28);
                 bodyGrp.add(wp);
             }
+            // Base reflective ring
             const baseRing = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.94, 24), new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
             baseRing.rotation.x = -Math.PI / 2;
             baseRing.position.y = 0.05;
+            // Clear attack telegraph ring (visible right before clone fires)
             const tele = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), new THREE.MeshBasicMaterial({
                 map: this.tex.vfxMagicCircle,
                 color: 0x67e8f9,
@@ -19748,6 +24242,7 @@ class BattleRenderer3D {
             tele.rotation.x = -Math.PI / 2;
             tele.position.y = 0.12;
             tele.visible = false;
+            // Independent HP bar above clone so enemies can counterplay
             const hpBg = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.2), new THREE.MeshBasicMaterial({ color: 0x090d1a, side: THREE.DoubleSide }));
             hpBg.name = 'CloneHpBg';
             hpBg.position.set(0, 2.52, 0);
@@ -19760,6 +24255,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (s.kind === 'prog_cpu') {
+            // GAME START Ally Mini CPU character (retro arcade bot with glowing visor, antenna & HP bar)
             const bodyGrp = new THREE.Group();
             bodyGrp.name = 'ProgCpuBody';
             const mainCol = s.isGoldenCpu ? 0xfbbf24 : 0xa3e635;
@@ -19783,6 +24279,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (s.kind === 'cattia_giant_cat') {
+            // CATTIA Ult: 「ナインライブス — NINE LIVES」 Translucent glowing Giant Spirit Cat with ears, tail, HP bar & dash telegraph
             const bodyGrp = new THREE.Group();
             bodyGrp.name = 'GiantCatBody';
             const spiritMat = new THREE.MeshToonMaterial({
@@ -19813,6 +24310,7 @@ class BattleRenderer3D {
             tail.position.set(0, 1.25, -1.25);
             tail.rotation.x = -0.65;
             bodyGrp.add(torso, head, earL, earR, eyeL, eyeR, tail);
+            // Dash telegraph line (lights up when telegraphTimer > 0)
             const tele = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 6.8), new THREE.MeshBasicMaterial({
                 color: 0xfef3c7,
                 transparent: true,
@@ -19837,6 +24335,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (s.kind === 'anim_afterimage') {
+            // ANIMATION Skill 2 「ループ再生」: reuses fighterTemplate as a translucent yellow hand-drawn afterimage!
             const ghostMat = new THREE.MeshBasicMaterial({
                 color: 0xfacc15,
                 transparent: true,
@@ -19864,6 +24363,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (s.kind === 'const_turret') {
+            // CONSTRUCTION Skill 2 「砲台」: studded orange/yellow block turret with twin barrels & HP bar
             const baseMat = new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: this.tex.toonGradient });
             const topMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: this.tex.toonGradient });
             const darkMat = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: this.tex.toonGradient });
@@ -19889,6 +24389,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (s.kind === 'bowling_pin') {
+            // BOWLER Skill 2 「ピンセッティング」: crisp white bowling pin with red neck stripes
             const whiteMat = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: this.tex.toonGradient });
             const redMat = new THREE.MeshToonMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.25, gradientMap: this.tex.toonGradient });
             const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 0.95, 12), whiteMat);
@@ -19905,6 +24406,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (s.kind === 'aquarium_fish') {
+            // Translucent orange & cyan imaginary goldfish
             const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), new THREE.MeshToonMaterial({ color: 0xfb923c, emissive: 0x38bdf8, emissiveIntensity: 0.35, transparent: true, opacity: 0.9, gradientMap: this.tex.toonGradient }));
             body.scale.set(0.75, 0.85, 1.5);
             body.position.y = 0.72;
@@ -19915,6 +24417,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (s.kind === 'aquarium_jellyfish') {
+            // Translucent glowing blue jellyfish with floating tentacles
             const bell = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.78 }));
             bell.position.y = 1.15;
             const ring = new THREE.Mesh(new THREE.RingGeometry(3.1, 3.5, 28), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
@@ -19930,6 +24433,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (s.kind === 'aquarium_octopus') {
+            // Translucent orange-pink octopus with vortex pull ring
             const head = new THREE.Mesh(new THREE.SphereGeometry(0.58, 12, 10), new THREE.MeshToonMaterial({ color: 0xfb923c, emissive: 0xf43f5e, emissiveIntensity: 0.35, transparent: true, opacity: 0.88, gradientMap: this.tex.toonGradient }));
             head.position.y = 0.85;
             const ring = new THREE.Mesh(new THREE.RingGeometry(3.8, 4.4, 28), new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
@@ -19939,6 +24443,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (s.kind === 'aquarium_ray') {
+            // Wide floating translucent manta ray shield blocking up to 3 enemy normal projectiles
             const wing = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, 1.15), new THREE.MeshToonMaterial({ color: 0x38bdf8, emissive: 0x7dd3fc, emissiveIntensity: 0.5, transparent: true, opacity: 0.78, gradientMap: this.tex.toonGradient }));
             wing.position.y = 1.05;
             const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.07, 1.1, 6), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85 }));
@@ -19947,6 +24452,81 @@ class BattleRenderer3D {
             grp.add(wing, tail);
             return grp;
         }
+        if (s.kind === 'mousetrap_decoy') {
+            // MOUSETRAP Skill 2 「おとり」: Mischievous amber-purple decoy puppet with ticking spring halo
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 1.15, 10), new THREE.MeshToonMaterial({ color: 0x1c1917, emissive: 0xf59e0b, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient }));
+            body.position.y = 0.6;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshToonMaterial({ color: 0xfde047, emissive: 0xf97316, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient }));
+            head.position.y = 1.35;
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 6, 16), new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.78 }));
+            ring.rotation.x = Math.PI / 2;
+            ring.position.y = 0.12;
+            grp.add(body, head, ring);
+            return grp;
+        }
+        if (s.kind === 'duel_monster' || s.kind === 'duel_legend') {
+            // DUELIST Summoned Monsters, Fusion Monsters & Legendary Ace Summons
+            const isLegend = s.kind === 'duel_legend';
+            const isFusion = Boolean(s.duelFusionKind);
+            const evolved = Boolean(s.duelEvolved);
+            const scale = isLegend ? 1.65 : isFusion ? 1.42 : evolved ? 1.25 : 1.0;
+            const col = s.color;
+            const baseRing = new THREE.Mesh(new THREE.RingGeometry(s.radius * 0.72, s.radius * 1.08, 20), new THREE.MeshBasicMaterial({
+                color: isLegend ? 0xfef08a : isFusion ? 0x38bdf8 : evolved ? 0xeab308 : col,
+                transparent: true,
+                opacity: 0.88,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+            }));
+            baseRing.rotation.x = -Math.PI / 2;
+            baseRing.position.y = 0.07;
+            // Mimic disguised as treasure chest!
+            if (!isLegend && !isFusion && s.duelCardKind === 'mimic' && !s.duelMimicRevealed) {
+                const chest = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.68, 0.72), new THREE.MeshToonMaterial({ color: 0xb45309, emissive: 0xf59e0b, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient }));
+                chest.position.y = 0.38;
+                const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.76), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                clasp.position.y = 0.42;
+                grp.add(baseRing, chest, clasp);
+                return grp;
+            }
+            const bodyGeo = isLegend && s.duelLegendKind === 'aegis_titan'
+                ? new THREE.CylinderGeometry(0.62 * scale, 0.78 * scale, 1.25 * scale, 8)
+                : isLegend && s.duelLegendKind === 'phantom_emperor'
+                    ? new THREE.ConeGeometry(0.55 * scale, 1.35 * scale, 6)
+                    : isLegend || s.duelCardKind === 'dragon' || s.duelFusionKind === 'arcane_dragon'
+                        ? new THREE.OctahedronGeometry(0.56 * scale, 1)
+                        : s.duelCardKind === 'golem' ||
+                            s.duelCardKind === 'mech_knight' ||
+                            s.duelFusionKind === 'slime_golem' ||
+                            s.duelFusionKind === 'guardian_titan'
+                            ? new THREE.BoxGeometry(0.88 * scale, 1.15 * scale, 0.88 * scale)
+                            : new THREE.IcosahedronGeometry(0.48 * scale, 1);
+            const body = new THREE.Mesh(bodyGeo, new THREE.MeshToonMaterial({
+                color: col,
+                emissive: isLegend ? 0xf97316 : isFusion ? 0x38bdf8 : col,
+                emissiveIntensity: isLegend ? 0.68 : isFusion ? 0.58 : evolved ? 0.5 : 0.36,
+                gradientMap: this.tex.toonGradient,
+            }));
+            body.position.y = 0.68 * scale;
+            grp.add(baseRing, body);
+            if (isLegend || s.duelCardKind === 'dragon' || s.duelFusionKind === 'arcane_dragon') {
+                const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.95 * scale, 0.12, 0.55 * scale), new THREE.MeshBasicMaterial({ color: isLegend ? 0xfef08a : 0xeab308, transparent: true, opacity: 0.84 }));
+                wingL.position.set(-0.78 * scale, 0.85 * scale, -0.1);
+                wingL.rotation.z = 0.32;
+                const wingR = wingL.clone();
+                wingR.position.x = 0.78 * scale;
+                wingR.rotation.z = -0.32;
+                grp.add(wingL, wingR);
+            }
+            if (evolved || isLegend || isFusion) {
+                const crown = new THREE.Mesh(new THREE.TorusGeometry(0.48 * scale, 0.05, 6, 16), new THREE.MeshBasicMaterial({ color: isFusion ? 0x38bdf8 : 0xfef08a }));
+                crown.rotation.x = Math.PI / 2;
+                crown.position.y = 1.48 * scale;
+                grp.add(crown);
+            }
+            return grp;
+        }
+        // Default: IROHA Paint creature summon
         const body = new THREE.Mesh(new THREE.IcosahedronGeometry(s.radius, 1), new THREE.MeshToonMaterial({
             map: this.tex.domainPaint,
             color: s.color,
@@ -19992,6 +24572,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'aqua_whale') {
+            // AQUARIUM Ultimate: Giant translucent imaginary whale swimming through the air!
             const grp = new THREE.Group();
             const whaleMat = new THREE.MeshToonMaterial({
                 color: 0x38bdf8,
@@ -20018,6 +24599,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'crusher_drill') {
+            // CRUSHER Charge Attack 「装甲破壊」: Giant spinning yellow/steel demolition drill cone
             const grp = new THREE.Group();
             const cone = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.85, radius * 2.6, 8), new THREE.MeshToonMaterial({ color: 0xfacc15, emissive: 0xef4444, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient }));
             cone.rotation.x = Math.PI / 2;
@@ -20029,6 +24611,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'crusher_stop_plug') {
+            // CRUSHER Skill 2 「緊急停止」: Red-black emergency stop button device with flashing beacon
             const grp = new THREE.Group();
             const housing = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.5, radius * 1.1, radius * 1.5), new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: this.tex.toonGradient }));
             const btn = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.52, radius * 0.58, radius * 0.48, 12), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
@@ -20039,6 +24622,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'crusher_demo_arm') {
+            // CRUSHER Ultimate 「完全解体」: Giant cel-shaded hydraulic demolition claw arm
             const grp = new THREE.Group();
             if (this.propTemplates.demo_arm) {
                 const clone = this.propTemplates.demo_arm.clone(true);
@@ -20059,6 +24643,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'chem_flask' || kind === 'chem_heavy') {
+            // CHEMIST Normal/Charge: Glowing colorful reagent flask / sphere with bubble halo
             const grp = new THREE.Group();
             const body = new THREE.Mesh(new THREE.SphereGeometry(radius * (kind === 'chem_heavy' ? 1.1 : 0.92), 12, 10), new THREE.MeshToonMaterial({
                 color,
@@ -20073,6 +24658,57 @@ class BattleRenderer3D {
             const halo = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.12, 0.055, 6, 14), new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.65 }));
             halo.rotation.x = Math.PI / 2;
             grp.add(body, neck, halo);
+            return grp;
+        }
+        if (kind === 'mousetrap_snap' || kind === 'mousetrap_heavy') {
+            const grp = new THREE.Group();
+            const s = kind === 'mousetrap_heavy' ? 1.35 : 0.92;
+            const board = new THREE.Mesh(new THREE.BoxGeometry(0.46 * s, 0.08 * s, 0.62 * s), new THREE.MeshToonMaterial({ color: 0xf59e0b, emissive: 0xf97316, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient }));
+            const bail = new THREE.Mesh(new THREE.TorusGeometry(0.24 * s, 0.035 * s, 6, 12, Math.PI), new THREE.MeshBasicMaterial({ color: 0xa855f7 }));
+            bail.position.y = 0.08 * s;
+            grp.add(board, bail);
+            return grp;
+        }
+        if (kind === 'switch_bolt' || kind === 'switch_pulse' || kind === 'switch_laser') {
+            const grp = new THREE.Group();
+            if (kind === 'switch_laser') {
+                const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 2.2, 8), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+                beam.rotation.x = Math.PI / 2;
+                grp.add(beam);
+            }
+            else {
+                const btn = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.9, radius * 1.0, 0.24, 12), new THREE.MeshToonMaterial({ color, emissive: color, emissiveIntensity: 0.65, gradientMap: this.tex.toonGradient }));
+                const rim = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.05, 0.05, 6, 14), new THREE.MeshBasicMaterial({ color: 0xcbd5e1 }));
+                rim.rotation.x = Math.PI / 2;
+                grp.add(btn, rim);
+            }
+            return grp;
+        }
+        if (kind === 'slime_grab') {
+            const grp = new THREE.Group();
+            const fist = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.1, 12, 10), new THREE.MeshToonMaterial({ color: 0x34d399, emissive: 0x34d399, emissiveIntensity: 0.55, transparent: true, opacity: 0.85, gradientMap: this.tex.toonGradient }));
+            const trail = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 1.8, 8), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.68 }));
+            trail.rotation.x = Math.PI / 2;
+            trail.position.z = -0.9;
+            grp.add(fist, trail);
+            return grp;
+        }
+        if (kind === 'card_blank' || kind === 'card_proto' || kind === 'card_custom') {
+            const grp = new THREE.Group();
+            const s = kind === 'card_blank' ? 1.0 : 1.35;
+            const card = new THREE.Mesh(new THREE.BoxGeometry(0.42 * s, 0.04, 0.58 * s), new THREE.MeshToonMaterial({ color: 0xfef9c3, emissive: color, emissiveIntensity: 0.6, gradientMap: this.tex.toonGradient }));
+            const glow = new THREE.Mesh(new THREE.RingGeometry(0.32 * s, 0.44 * s, 14), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.78, side: THREE.DoubleSide }));
+            glow.rotation.x = -Math.PI / 2;
+            grp.add(card, glow);
+            return grp;
+        }
+        if (kind === 'duel_bolt' || kind === 'duel_sacrifice' || kind === 'duel_monster_shot') {
+            const grp = new THREE.Group();
+            const s = kind === 'duel_sacrifice' ? 1.65 : 1.0;
+            const core = new THREE.Mesh(new THREE.OctahedronGeometry(radius * s, 0), new THREE.MeshToonMaterial({ color, emissive: color, emissiveIntensity: 0.72, gradientMap: this.tex.toonGradient }));
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.2 * s, 0.05, 6, 14), new THREE.MeshBasicMaterial({ color: 0xeab308 }));
+            ring.rotation.x = Math.PI / 2;
+            grp.add(core, ring);
             return grp;
         }
         if (kind === 'bowling_ball' || kind === 'bowling_curve' || kind === 'bowling_giant') {
@@ -20106,6 +24742,7 @@ class BattleRenderer3D {
             const grp = new THREE.Group();
             const inst = this.propTemplates.car.clone(true);
             inst.position.y = -0.3;
+            // Red unparryable warning ring around speeding car
             const warn = new THREE.Mesh(new THREE.RingGeometry(radius * 1.15, radius * 1.38, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
             warn.rotation.x = -Math.PI / 2;
             warn.position.y = -0.82;
@@ -20116,6 +24753,7 @@ class BattleRenderer3D {
             const grp = new THREE.Group();
             const inst = this.propTemplates.train_giant.clone(true);
             inst.position.y = -0.8;
+            // Red unparryable warning aura for giant express train
             const warn = new THREE.Mesh(new THREE.RingGeometry(radius * 1.05, radius * 1.28, 28), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
             warn.rotation.x = -Math.PI / 2;
             warn.position.y = -0.95;
@@ -20166,6 +24804,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'unknown_beam') {
+            // UNKNOWN Skill 1: Unstable crimson-black overwritten piercing beam
             const grp = new THREE.Group();
             const core = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.45, radius * 0.45, radius * 4.4, 8), new THREE.MeshBasicMaterial({ color: 0x1c060c }));
             core.rotation.x = Math.PI / 2;
@@ -20176,6 +24815,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'null_shot') {
+            // NULL SHOT: Pure white geometric fantasy bolt (with dark crack wireframe if fatigued!)
             const grp = new THREE.Group();
             const bolt = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.75, radius * 3.4, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
             bolt.rotation.x = Math.PI / 2;
@@ -20188,6 +24828,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'prism_beam') {
+            // MIRROR: Reflective silver-white & cyan straight light beam
             const grp = new THREE.Group();
             const beam = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.55, radius * 0.55, radius * 4.6), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
             const shard = new THREE.Mesh(new THREE.OctahedronGeometry(radius * 1.05, 0), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88 }));
@@ -20195,6 +24836,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'code_shot' || kind === 'code_pierce' || kind === 'code_mini') {
+            // NORMAL PROGRAMMER: Code/Symbol projectile (3rd shot is elongated piercing cyan/lime bolt!)
             const grp = new THREE.Group();
             const isPierce = kind === 'code_pierce';
             const core = new THREE.Mesh(new THREE.BoxGeometry(radius * (isPierce ? 0.9 : 1.0), radius * (isPierce ? 0.9 : 1.0), radius * (isPierce ? 3.8 : 1.8)), new THREE.MeshBasicMaterial({ color }));
@@ -20212,6 +24854,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'cut_ground' || kind === 'cut_rock') {
+            // EDITOR Skill 1: Cut terrain slab or giant cut rock with glowing video-clip frame
             const grp = new THREE.Group();
             const isRock = kind === 'cut_rock';
             const slab = new THREE.Mesh(isRock ? new THREE.DodecahedronGeometry(radius * 0.95, 0) : new THREE.BoxGeometry(radius * 2.2, 0.35, radius * 1.5), new THREE.MeshToonMaterial({
@@ -20226,6 +24869,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'like_homing') {
+            // EDITOR Ult: Glowing crimson/pink Like orb projectile
             const grp = new THREE.Group();
             const core = new THREE.Mesh(new THREE.OctahedronGeometry(radius * 1.15, 0), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
             const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.3, 0.06, 6, 14), new THREE.MeshBasicMaterial({ color: 0xfda4af }));
@@ -20233,6 +24877,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'comment_pierce') {
+            // EDITOR Ult: Piercing white/purple speech-bubble comment bar
             const grp = new THREE.Group();
             const bubble = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.4, radius * 0.85, radius * 3.2), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
             const border = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(radius * 1.5, radius * 0.95, radius * 3.3)), new THREE.LineBasicMaterial({ color: 0xa855f7 }));
@@ -20240,6 +24885,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'cat_feint') {
+            // CATTIA Skill 1: Glowing translucent cat phantom dashing forward
             const grp = new THREE.Group();
             const mat = new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.85 });
             const earMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.92 });
@@ -20256,6 +24902,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'cat_claw_wave') {
+            // CATTIA: Triple pale-blue/cream crescent cat-claw slash wave
             const grp = new THREE.Group();
             const cMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
             for (const ox of [-0.36, 0, 0.36]) {
@@ -20265,6 +24912,7 @@ class BattleRenderer3D {
             }
             return grp;
         }
+        // Digital pixel shot (Phone)
         const grp = new THREE.Group();
         const core = new THREE.Mesh(new THREE.OctahedronGeometry(radius * 1.1, 0), new THREE.MeshBasicMaterial({ color }));
         const halo = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -20283,6 +24931,7 @@ class BattleRenderer3D {
         const { kind, radius, color } = z;
         const grp = new THREE.Group();
         if (kind === 'aquarium_sky') {
+            // AQUARIUM Release: 「空中水族館 — SKY AQUARIUM」 8m translucent light-blue aquatic domain with glowing bubble ring
             const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 36), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
             floor.rotation.x = -Math.PI / 2;
             const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.92, radius, 40), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
@@ -20295,6 +24944,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'aquarium_stream') {
+            // AQUARIUM Skill 2 / Ult trail: 12m x 3m (or 22m x 4m) translucent flowing water stream with directional chevrons
             const w = z.width ?? 3.0;
             const d = z.depth ?? 12.0;
             const river = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false }));
@@ -20302,6 +24952,7 @@ class BattleRenderer3D {
             const border = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.06, d)), new THREE.LineBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.85 }));
             border.position.y = 0.04;
             grp.add(river, border);
+            // Directional flow arrows pointing +Z (aligned with dirX/dirZ via rotation.y)
             const arrowMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false });
             const steps = Math.max(3, Math.floor(d / 3.2));
             for (let i = 0; i < steps; i++) {
@@ -20313,6 +24964,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'aquarium_whale_telegraph') {
+            // AQUARIUM Ultimate 0.8s telegraph: 25m x 5m glowing deep-sea warning corridor
             const w = z.width ?? 5.0;
             const d = z.depth ?? 25.0;
             const lane = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }));
@@ -20323,6 +24975,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'crusher_factory') {
+            // CRUSHER Release 「巨大解体工場」: 6.5m demolition factory floor with hazard ring, safety cones, barricades & flashing beacons
             const floor = new THREE.Mesh(new THREE.CircleGeometry(z.radius, 32), new THREE.MeshBasicMaterial({ color: 0x18181b, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
             floor.rotation.x = -Math.PI / 2;
             const ring = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.35, z.radius, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
@@ -20332,6 +24985,7 @@ class BattleRenderer3D {
             innerRing.rotation.x = -Math.PI / 2;
             innerRing.position.y = 0.05;
             grp.add(floor, ring, innerRing);
+            // 6 perimeter safety cones & 3 yellow-black factory barricades with red beacons
             const coneMat = new THREE.MeshToonMaterial({ color: 0xef4444, gradientMap: this.tex.toonGradient });
             const barMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: this.tex.toonGradient });
             const postMat = new THREE.MeshBasicMaterial({ color: 0x18181b });
@@ -20357,6 +25011,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'crusher_disassemble') {
+            // CRUSHER Skill 1 「分解」: Glowing yellow-red disassembly target ring & wrench burst
             const ring = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.25, z.radius, 24), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
             ring.rotation.x = -Math.PI / 2;
             ring.position.y = 0.06;
@@ -20369,6 +25024,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'crusher_ult_telegraph') {
+            // CRUSHER Ultimate 「完全解体」 telegraph: wide red-yellow hazard corridor
             const w = z.width ?? 4.4;
             const d = z.depth ?? 13.5;
             const lane = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }));
@@ -20379,6 +25035,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'chem_trace') {
+            // CHEMIST Passive: Glowing colorful reagent puddle trace on the ground (chain reaction anchor!)
             const puddle = new THREE.Mesh(new THREE.CircleGeometry(z.radius, 20), new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }));
             puddle.rotation.x = -Math.PI / 2;
             puddle.position.y = 0.04;
@@ -20391,6 +25048,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'chem_reaction') {
+            // CHEMIST Skill 2 / Ult detonation burst ring & glowing dome
             const dome = new THREE.Mesh(new THREE.SphereGeometry(z.radius * 0.72, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
             const ring = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.35, z.radius, 28), new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
             ring.rotation.x = -Math.PI / 2;
@@ -20399,6 +25057,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'chem_lab') {
+            // CHEMIST Release 「空想研究室」: 6.5m futuristic holographic lab floor with molecular orbital rings & glowing test-tube pillars
             const floor = new THREE.Mesh(new THREE.CircleGeometry(z.radius, 6), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
             floor.rotation.x = -Math.PI / 2;
             const ring = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.32, z.radius, 6), new THREE.MeshBasicMaterial({ color: 0x84cc16, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
@@ -20417,7 +25076,152 @@ class BattleRenderer3D {
             }
             return grp;
         }
+        if (kind === 'mousetrap_snare' ||
+            kind === 'mousetrap_pitfall' ||
+            kind === 'mousetrap_spring' ||
+            kind === 'mousetrap_bomb_box' ||
+            kind === 'mousetrap_fake_heal') {
+            const col = kind === 'mousetrap_pitfall'
+                ? 0x1c1917
+                : kind === 'mousetrap_spring'
+                    ? 0xa855f7
+                    : kind === 'mousetrap_bomb_box'
+                        ? 0xef4444
+                        : kind === 'mousetrap_fake_heal'
+                            ? 0x22c55e
+                            : 0xf59e0b;
+            const base = new THREE.Mesh(new THREE.CircleGeometry(z.radius, 18), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: kind === 'mousetrap_pitfall' ? 0.72 : 0.35, side: THREE.DoubleSide, depthWrite: false }));
+            base.rotation.x = -Math.PI / 2;
+            base.position.y = 0.04;
+            const rim = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.18, z.radius, 18), new THREE.MeshBasicMaterial({ color: z.trapLinked ? 0xf97316 : 0xfde047, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }));
+            rim.rotation.x = -Math.PI / 2;
+            rim.position.y = 0.05;
+            grp.add(base, rim);
+            if (kind === 'mousetrap_snare') {
+                const board = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.12, 1.05), new THREE.MeshToonMaterial({ color: 0xf59e0b, emissive: 0xf97316, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient }));
+                board.position.y = 0.08;
+                const cheese = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.22), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+                cheese.position.set(0, 0.20, 0.25);
+                grp.add(board, cheese);
+            }
+            else if (kind === 'mousetrap_spring') {
+                const coil = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.09, 6, 14), new THREE.MeshBasicMaterial({ color: 0xa855f7 }));
+                coil.rotation.x = Math.PI / 2;
+                coil.position.y = 0.18;
+                grp.add(coil);
+            }
+            else if (kind === 'mousetrap_bomb_box') {
+                const crate = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.62, 0.72), new THREE.MeshToonMaterial({ color: 0xef4444, emissive: 0xf97316, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient }));
+                crate.position.y = 0.34;
+                const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.76), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+                stripe.position.y = 0.36;
+                grp.add(crate, stripe);
+            }
+            else if (kind === 'mousetrap_fake_heal') {
+                const box = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.62), new THREE.MeshToonMaterial({ color: 0x22c55e, emissive: 0xf97316, emissiveIntensity: 0.3, gradientMap: this.tex.toonGradient }));
+                box.position.y = 0.42;
+                grp.add(box);
+            }
+            return grp;
+        }
+        if (kind === 'mousetrap_house') {
+            const floor = new THREE.Mesh(new THREE.CircleGeometry(z.radius, 8), new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+            floor.rotation.x = -Math.PI / 2;
+            const ring = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.35, z.radius, 8), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }));
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.05;
+            grp.add(floor, ring);
+            for (let i = 0; i < 4; i++) {
+                const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.8, 0.32), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xf59e0b : 0xa855f7, transparent: true, opacity: 0.65 }));
+                post.position.set(Math.cos(a) * (z.radius - 0.6), 0.9, Math.sin(a) * (z.radius - 0.6));
+                grp.add(post);
+            }
+            return grp;
+        }
+        if (kind === 'switch_device') {
+            const devCol = z.color || 0xef4444;
+            const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 0.22, 12), new THREE.MeshToonMaterial({ color: 0xcbd5e1, emissive: devCol, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient }));
+            pad.position.y = 0.12;
+            const coreGeo = z.switchDeviceKind === 'sensor'
+                ? new THREE.ConeGeometry(0.32, 0.56, 8)
+                : z.switchDeviceKind === 'timer'
+                    ? new THREE.CylinderGeometry(0.34, 0.34, 0.32, 12)
+                    : z.switchDeviceKind === 'button'
+                        ? new THREE.CylinderGeometry(0.45, 0.5, 0.35, 14)
+                        : new THREE.SphereGeometry(0.28, 10, 8);
+            const core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: devCol }));
+            core.position.y = 0.40;
+            const ring = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.18, z.radius, 20), new THREE.MeshBasicMaterial({ color: z.switchLinked ? 0x22d3ee : devCol, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false }));
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.05;
+            grp.add(pad, core, ring);
+            if (z.switchLinked && z.originX !== undefined && z.originZ !== undefined) {
+                const dx = z.originX - z.x;
+                const dz = z.originZ - z.z;
+                const len = Math.max(0.2, Math.hypot(dx, dz));
+                const cable = new THREE.Mesh(new THREE.PlaneGeometry(0.14, len), new THREE.MeshBasicMaterial({ color: devCol, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false }));
+                cable.rotation.x = -Math.PI / 2;
+                cable.rotation.z = -Math.atan2(dx, dz);
+                cable.position.set(dx * 0.5, 0.08, dz * 0.5);
+                grp.add(cable);
+            }
+            return grp;
+        }
+        if (kind === 'switch_big_button') {
+            // SWITCH Ultimate 「絶対に押すな！」: Giant glossy red push-button on metallic silver base!
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.75, 0.35, 18), new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: this.tex.toonGradient }));
+            base.position.y = 0.18;
+            const btn = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.25, 0.62, 18), new THREE.MeshToonMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.72, gradientMap: this.tex.toonGradient }));
+            btn.position.y = 0.58;
+            const warn = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.25, z.radius, 24), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+            warn.rotation.x = -Math.PI / 2;
+            warn.position.y = 0.06;
+            grp.add(base, btn, warn);
+            return grp;
+        }
+        if (kind === 'switch_lab') {
+            const floor = new THREE.Mesh(new THREE.CircleGeometry(z.radius, 12), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+            floor.rotation.x = -Math.PI / 2;
+            const ring = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.32, z.radius, 12), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.05;
+            grp.add(floor, ring);
+            return grp;
+        }
+        if (kind === 'slime_trap' || kind === 'slime_pool' || kind === 'slime_predation') {
+            const floor = new THREE.Mesh(new THREE.CircleGeometry(z.radius, 24), new THREE.MeshBasicMaterial({
+                color: kind === 'slime_predation' ? 0xf472b6 : 0x34d399,
+                transparent: true,
+                opacity: kind === 'slime_pool' ? 0.34 : 0.48,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+            }));
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = 0.04;
+            const rim = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.22, z.radius, 24), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+            rim.rotation.x = -Math.PI / 2;
+            rim.position.y = 0.05;
+            grp.add(floor, rim);
+            if (kind === 'slime_predation') {
+                const dome = new THREE.Mesh(new THREE.SphereGeometry(z.radius * 0.58, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshToonMaterial({ color: 0x34d399, emissive: 0xf472b6, emissiveIntensity: 0.45, transparent: true, opacity: 0.62, gradientMap: this.tex.toonGradient }));
+                grp.add(dome);
+            }
+            return grp;
+        }
+        if (kind === 'card_trap' || kind === 'card_delay_aoe' || kind === 'card_studio' || kind === 'duel_field') {
+            const col = kind === 'duel_field' ? 0xeab308 : kind === 'card_studio' ? 0x6366f1 : z.color;
+            const floor = new THREE.Mesh(new THREE.CircleGeometry(z.radius, kind === 'duel_field' || kind === 'card_studio' ? 4 : 20), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: kind === 'duel_field' || kind === 'card_studio' ? 0.20 : 0.36, side: THREE.DoubleSide, depthWrite: false }));
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = 0.04;
+            const rim = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.25, z.radius, kind === 'duel_field' || kind === 'card_studio' ? 4 : 20), new THREE.MeshBasicMaterial({ color: kind === 'duel_field' ? 0x38bdf8 : 0xf59e0b, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }));
+            rim.rotation.x = -Math.PI / 2;
+            rim.position.y = 0.05;
+            grp.add(floor, rim);
+            return grp;
+        }
         if (kind === 'anim_world') {
+            // ANIMATION Release 「アニメの世界」: yellow/black hand-drawn manga border & speedline ring
             const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 32), new THREE.MeshBasicMaterial({ color: 0xfefce8, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
             floor.rotation.x = -Math.PI / 2;
             const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.9, radius, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
@@ -20427,6 +25231,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'anim_sfx_word') {
+            // Materialized comic sound-effect attack (「ドン！」「バキッ！」) burst ring
             const burst = new THREE.Mesh(new THREE.RingGeometry(radius * 0.4, radius, 12), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
             burst.rotation.x = -Math.PI / 2;
             burst.position.y = 0.25;
@@ -20434,6 +25239,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'music_climax_ring') {
+            // MUSICIAN Ult CLIMAX telegraph ring
             const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.82, radius, 36), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
             ring.rotation.x = -Math.PI / 2;
             ring.position.y = 0.06;
@@ -20441,6 +25247,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'music_stage') {
+            // MUSICIAN Release 「LIVE STAGE」: glowing stage floor, equalizer ring, and 4 corner speakers
             const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 36), new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
             floor.rotation.x = -Math.PI / 2;
             const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.9, radius, 36), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -20458,6 +25265,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'const_shelter') {
+            // CONSTRUCTION Skill 2 「防御シェルター」: orange/yellow protective block dome
             const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }));
             floor.rotation.x = -Math.PI / 2;
             const dome = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48), new THREE.MeshBasicMaterial({ color: 0xf97316, wireframe: true, transparent: true, opacity: 0.55, depthWrite: false }));
@@ -20465,6 +25273,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'bowler_my_lane') {
+            // BOWLER Release 「マイレーン — MY LANE」: 6m neon bowling alley with glowing bumper ring & neon lane boards
             const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 36), new THREE.MeshBasicMaterial({ color: 0x2e1012, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
             floor.rotation.x = -Math.PI / 2;
             const bumper = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.18, 10, 40), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
@@ -20480,6 +25289,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'bowler_ult_lane') {
+            // BOWLER Ult 「PERFECT GAME 300」: glowing warning bowling lane telegraph
             const laneW = z.width ?? 2.2;
             const laneD = z.depth ?? 22.0;
             const lane = new THREE.Mesh(new THREE.PlaneGeometry(laneW, laneD), new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -20493,12 +25303,14 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'chronos_time_stop') {
+            // CHRONOS Skill 1 「時間停止 — TIME STOP」: 3.5m glowing golden clock-face freeze zone
             const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 32), new THREE.MeshBasicMaterial({ color: 0x14532d, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }));
             floor.rotation.x = -Math.PI / 2;
             const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.22, radius, 32), new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
             ring.rotation.x = -Math.PI / 2;
             ring.position.y = 0.04;
             ring.name = 'DomainBorder';
+            // 12 Roman-style hour ticks around the clock face
             for (let i = 0; i < 12; i++) {
                 const a = (i * Math.PI) / 6;
                 const tick = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.42), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
@@ -20510,6 +25322,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'chronos_clock_break') {
+            // CHRONOS Ult 「時間崩壊 — CLOCK BREAK」: 6m giant golden clock face with 3 independently rotating 3D hands!
             const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 40), new THREE.MeshBasicMaterial({ color: 0x0f291e, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }));
             floor.rotation.x = -Math.PI / 2;
             const rim = new THREE.Mesh(new THREE.RingGeometry(radius - 0.3, radius, 40), new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -20539,6 +25352,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'chronos_time_dominion') {
+            // CHRONOS Release 「時の支配 — TIME DOMINION」: 5m clockwork interior with counter-rotating golden gears
             const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 36), new THREE.MeshBasicMaterial({ color: 0x14532d, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
             floor.rotation.x = -Math.PI / 2;
             const outer = new THREE.Mesh(new THREE.RingGeometry(radius - 0.25, radius, 36), new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -20553,6 +25367,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'chronos_midnight_bell') {
+            // CHRONOS Passive 「12時の鐘 — MIDNIGHT BELL」: expanding golden shockwave ring
             const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.75, radius, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
             ring.rotation.x = -Math.PI / 2;
             ring.position.y = 0.1;
@@ -20560,6 +25375,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'cattia_purr_zone') {
+            // CATTIA Skill 2: 「ごろごろタイム — PURR TIME」 3.5m soft warm cream & pale-blue comfort dome
             const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 32), new THREE.MeshBasicMaterial({
                 color: 0xfef3c7,
                 transparent: true,
@@ -20589,6 +25405,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'cattia_second_cat') {
+            // CATTIA Release: 「第二の飼いねこ — SECOND CAT」 5m cozy cat sanctuary with paw-print floor, cushions, yarn balls, golden bell & cat tower!
             const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 36), new THREE.MeshBasicMaterial({
                 color: 0x93c5fd,
                 transparent: true,
@@ -20609,6 +25426,7 @@ class BattleRenderer3D {
             border.name = 'DomainBorder';
             border.rotation.x = -Math.PI / 2;
             border.position.y = 0.04;
+            // Paw-print floor motif in center
             const pawMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
             const mainPad = new THREE.Mesh(new THREE.CircleGeometry(1.1, 18), pawMat);
             mainPad.rotation.x = -Math.PI / 2;
@@ -20620,20 +25438,24 @@ class BattleRenderer3D {
                 toe.position.set(px, 0.03, pz);
                 grp.add(toe);
             }
+            // Cozy cushions, yarn balls, golden bell & multi-tier cat tower along perimeter (non-blocking visual props!)
             const creamToon = new THREE.MeshToonMaterial({ color: 0xfef3c7, gradientMap: this.tex.toonGradient });
             const blueToon = new THREE.MeshToonMaterial({ color: 0x93c5fd, gradientMap: this.tex.toonGradient });
             const whiteToon = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: this.tex.toonGradient });
             const goldToon = new THREE.MeshToonMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient });
+            // Cushion 1 & 2
             const cush1 = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.82, 0.28, 16), creamToon);
             cush1.position.set(-2.9, 0.14, 1.8);
             const cush2 = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 0.24, 16), blueToon);
             cush2.position.set(2.8, 0.12, 1.9);
+            // Yarn balls & golden bell
             const yarn1 = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), blueToon);
             yarn1.position.set(-2.2, 0.36, -2.5);
             const yarn2 = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), creamToon);
             yarn2.position.set(-1.5, 0.28, -2.8);
             const bell = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), goldToon);
             bell.position.set(2.4, 0.32, -2.6);
+            // Multi-tier Cat Tower
             const towerBase = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.16, 1.4), creamToon);
             towerBase.position.set(3.2, 0.08, -1.6);
             const post1 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.65, 10), whiteToon);
@@ -20648,6 +25470,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'editor_cut_zone') {
+            // EDITOR Skill 1: Rectangular video-clip cut frame showing temporary cut terrain/wall passage
             const w = z.width ?? 3.4;
             const d = z.depth ?? 5.0;
             const fill = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({
@@ -20660,6 +25483,7 @@ class BattleRenderer3D {
             fill.rotation.x = -Math.PI / 2;
             const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.25, d)), new THREE.LineBasicMaterial({ color: z.phase > 0 ? 0xf43f5e : 0xa855f7 }));
             edges.position.y = 0.14;
+            // Corner cut markers
             const mMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
             for (const [cx, cz] of [[-w * 0.5, -d * 0.5], [w * 0.5, -d * 0.5], [-w * 0.5, d * 0.5], [w * 0.5, d * 0.5]]) {
                 const mk = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.45, 0.22), mMat);
@@ -20670,6 +25494,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'editor_studio') {
+            // EDITOR Release: 「編集部屋 — MY STUDIO」 5m cozy purple & warm amber editing room with desk, dual monitors, chair, ring light, speakers
             const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 36), new THREE.MeshBasicMaterial({
                 color: 0x2e1065,
                 transparent: true,
@@ -20699,6 +25524,7 @@ class BattleRenderer3D {
             border.name = 'DomainBorder';
             border.rotation.x = -Math.PI / 2;
             border.position.y = 0.04;
+            // Stylized 3D editing desk + dual monitors + gaming chair + ring light + speakers (non-blocking visual props!)
             const deskMat = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: this.tex.toonGradient });
             const deskTop = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 1.0), deskMat);
             deskTop.position.set(0, 0.95, -3.1);
@@ -20712,15 +25538,18 @@ class BattleRenderer3D {
             const mon2 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.56, 0.06), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
             mon2.position.set(0.52, 1.38, -3.25);
             mon2.rotation.y = -0.15;
+            // Speakers
             const spkMat = new THREE.MeshToonMaterial({ color: 0x0f172a, emissive: 0xa855f7, emissiveIntensity: 0.5, gradientMap: this.tex.toonGradient });
             const spkL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.52, 0.3), spkMat);
             spkL.position.set(-1.45, 1.25, -3.1);
             const spkR = spkL.clone();
             spkR.position.x = 1.45;
+            // Gaming chair
             const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.68), deskMat);
             chairSeat.position.set(0, 0.55, -2.05);
             const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.95, 0.14), new THREE.MeshToonMaterial({ color: 0xf43f5e, gradientMap: this.tex.toonGradient }));
             chairBack.position.set(0, 1.08, -1.75);
+            // Warm Ring Light on stand
             const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 2.2, 8), deskMat);
             stand.position.set(2.3, 1.1, -2.2);
             const ringLight = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.055, 8, 20), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
@@ -20730,6 +25559,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'editor_dropped_glasses') {
+            // EDITOR Passive: Dropped glasses on ground with pulsing beacon ring
             const border = new THREE.Mesh(new THREE.RingGeometry(radius * 0.72, radius, 24), new THREE.MeshBasicMaterial({
                 color: 0xf43f5e,
                 transparent: true,
@@ -20772,6 +25602,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'dream_leak') {
+            // UNKNOWN Release: 4m crimson-black leaking soul zone
             const darkDisc = new THREE.Mesh(new THREE.CircleGeometry(radius, 32), new THREE.MeshBasicMaterial({
                 color: 0x1c060c,
                 transparent: true,
@@ -20796,6 +25627,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'click_strike') {
+            // CLICK Normal Attack: Circular telegraph + giant 3D mouse cursor slamming down
             const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), new THREE.MeshBasicMaterial({
                 color: 0x22d3ee,
                 transparent: true,
@@ -20814,6 +25646,7 @@ class BattleRenderer3D {
             border.name = 'DomainBorder';
             border.rotation.x = -Math.PI / 2;
             border.position.y = 0.03;
+            // Giant 3D cursor arrow hovering above the impact point
             const cursor = new THREE.Group();
             cursor.name = 'GiantCursor';
             const tip = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.05, 4), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
@@ -20828,6 +25661,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'click_select') {
+            // CLICK Ult: Giant rectangular drag-selection marquee with forward displacement arrow
             const w = z.width ?? 6.8;
             const d = z.depth ?? 5.6;
             const boxFill = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({
@@ -20840,6 +25674,7 @@ class BattleRenderer3D {
             boxFill.rotation.x = -Math.PI / 2;
             const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.06, d)), new THREE.LineBasicMaterial({ color: 0xa3e635 }));
             edges.position.y = 0.06;
+            // Forward pull direction arrow
             const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 4), new THREE.MeshBasicMaterial({ color: 0xa3e635 }));
             arrow.rotation.x = Math.PI / 2;
             arrow.position.set(0, 0.24, d * 0.5 + 0.85);
@@ -20870,6 +25705,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'desktop_world') {
+            // CLICK Release: Glowing cyan/lime desktop grid circle
             const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 32), new THREE.MeshBasicMaterial({
                 map: this.tex.domainGame,
                 color: 0x22d3ee,
@@ -20893,6 +25729,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'bug_space') {
+            // NORMAL PROGRAMMER Skill 1: Abnormal game space (glitching lime/magenta circle + floating error windows!)
             const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 28), new THREE.MeshBasicMaterial({
                 map: this.tex.vfxDigitalNoise,
                 color: z.chaosMode === 'CHAOS' ? 0xf43f5e : 0xa3e635,
@@ -20931,6 +25768,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'prog_fall_telegraph') {
+            // GAME START Giant Falling Object: bright orange-red telegraph ring + descending pixel block!
             const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), new THREE.MeshBasicMaterial({
                 color: 0xf97316,
                 transparent: true,
@@ -20962,6 +25800,7 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'prog_minigame_aoe') {
+            // GAME START Mini-Game AoE warning ring
             const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), new THREE.MeshBasicMaterial({
                 map: this.tex.domainGame,
                 color: 0xa3e635,
@@ -20984,6 +25823,7 @@ class BattleRenderer3D {
             grp.add(disc, border);
             return grp;
         }
+        // Select dedicated Imaginary Domain ground texture
         let domainTex = this.tex.domainDream;
         if (kind === 'game_world' || kind === 'prog_game_world')
             domainTex = this.tex.domainGame;
@@ -20993,6 +25833,7 @@ class BattleRenderer3D {
             domainTex = this.tex.domainStop;
         else if (kind === 'rain_storm')
             domainTex = this.tex.domainDream;
+        // Ground circle transforming urban asphalt into the Imaginary Domain
         const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 32), new THREE.MeshBasicMaterial({
             map: domainTex,
             transparent: true,
@@ -21001,6 +25842,7 @@ class BattleRenderer3D {
             depthWrite: false,
         }));
         disc.rotation.x = -Math.PI / 2;
+        // Glowing Magic Circle Domain Boundary (visually separates normal city from Imaginary Domain)
         const border = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2.08, radius * 2.08), new THREE.MeshBasicMaterial({
             map: this.tex.vfxMagicCircle,
             color,
@@ -21015,6 +25857,7 @@ class BattleRenderer3D {
         border.position.y = 0.04;
         grp.add(disc, border);
         if (kind === 'rain_storm') {
+            // Dream/Rain World floating storm cloud + glowing water ripple canopy
             const cloud = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.72, radius * 0.85, 0.8, 16), new THREE.MeshBasicMaterial({
                 map: this.tex.domainDream,
                 color: 0x60a5fa,
@@ -21026,6 +25869,7 @@ class BattleRenderer3D {
             grp.add(cloud);
         }
         else if (kind === 'intersection') {
+            // Crossroad glowing lanes
             const b1 = new THREE.Mesh(new THREE.PlaneGeometry(3.4, radius * 2), new THREE.MeshBasicMaterial({
                 map: this.tex.domainStop,
                 transparent: true,
@@ -21069,6 +25913,7 @@ class BattleRenderer3D {
     getWeaponTemplate(id) {
         return this.weaponTemplates[id] ?? null;
     }
+    /** Build a full 3D DREAMER model with custom outfit, primary DREAM WEAPON, and floating Clone Soul for Character Select preview */
     createCharacterPreviewGroup(charId) {
         const cDef = characters_1.CHARACTERS[charId];
         const wid = cDef.weapons[0];
@@ -21130,6 +25975,7 @@ class BattleRenderer3D {
             fallback.position.y = 0.9;
             root.add(fallback);
         }
+        // Equip primary DREAM WEAPON on right hand (or floating in front for NORMAL PROGRAMMER)
         const weaponPivot = new THREE.Group();
         if (charId === 'programmer') {
             if (rig.armL)
@@ -21164,6 +26010,7 @@ class BattleRenderer3D {
                 rel.visible = false;
             weaponPivot.add(proc);
         }
+        // Floating Clone Soul beside shoulder (omitted for NULL, crimson-black for UNKNOWN, cyan for PROGRAMMER)
         if (charId !== 'null') {
             const soulOrb = new THREE.Group();
             soulOrb.name = 'PreviewSoulOrb';
@@ -21184,6 +26031,7 @@ class BattleRenderer3D {
             soulOrb.position.set(-0.78, 1.75, 0.08);
             root.add(soulOrb);
         }
+        // Subtle pedestal magic circle ring
         const ring = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.75), new THREE.MeshBasicMaterial({
             map: this.tex.vfxMagicCircle,
             color: cDef.colorHex,
@@ -21205,6 +26053,9 @@ class BattleRenderer3D {
     }
 }
 exports.BattleRenderer3D = BattleRenderer3D;
+/**
+ * Lightweight rotating 3D preview renderer for the Character Select screen (DREAMER + DREAM WEAPON + Clone Soul).
+ */
 class WeaponPreview3D {
     renderer;
     scene;
@@ -21337,9 +26188,16 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AssetTextureBank = void 0;
 const THREE = __importStar(require("three"));
+/**
+ * Centralized texture, cel-shading gradient, and shared material manager.
+ * Enforces SRGBColorSpace for color maps, linear space for PBR normal/roughness maps,
+ * mipmapping, material reuse, and iPad lightweight mode toggles.
+ */
 class AssetTextureBank {
     loader = new THREE.TextureLoader();
+    // Crisp 3-step anime cel-shading gradient map
     toonGradient;
+    // Urban environment textures
     asphalt;
     asphaltNormal;
     asphaltRoughness;
@@ -21356,17 +26214,20 @@ class AssetTextureBank {
     shopSigns;
     manholeCover;
     metalFence;
+    // Character & Weapon textures
     fighterDiffuse;
     weaponPhone;
     weaponUmbrella;
     weaponStopsign;
     weaponPaintbrush;
     weaponRailway;
+    // Imaginary Domain (空想領域) ground textures
     domainGame;
     domainRailway;
     domainPaint;
     domainDream;
     domainStop;
+    // Dedicated transparent Combat VFX textures
     vfxSlash;
     vfxShockwave;
     vfxMagicCircle;
@@ -21376,10 +26237,14 @@ class AssetTextureBank {
     vfxWaterDrop;
     vfxSpark;
     vfxSpatialCrack;
+    // Weapon-themed Fantasy Shards (空想の破片)
     shardByWeapon;
+    // Clone Soul emotional face textures
     soulFaces;
+    // Shared anime outline material (inverted hull)
     outlineMat;
     constructor() {
+        // 4-texel cel-shading ramp for crisp, bright anime shadow bands
         const ramp = new Uint8Array([148, 148, 148, 255, 198, 198, 198, 255, 234, 234, 234, 255, 255, 255, 255, 255]);
         this.toonGradient = new THREE.DataTexture(ramp, 4, 1, THREE.RGBAFormat);
         this.toonGradient.minFilter = THREE.NearestFilter;
@@ -21390,6 +26255,7 @@ class AssetTextureBank {
             color: 0x0b0f1e,
             side: THREE.BackSide,
         });
+        // Urban seamless textures
         this.asphalt = this.loadColor('assets/textures/asphalt_road.png', true, 7, 7);
         this.asphaltNormal = this.loadLinear('assets/textures/asphalt_road_normal.png', true, 7, 7);
         this.asphaltRoughness = this.loadLinear('assets/textures/asphalt_road_roughness.png', true, 7, 7);
@@ -21406,17 +26272,20 @@ class AssetTextureBank {
         this.shopSigns = this.loadColor('assets/textures/shop_signs_atlas.png', false);
         this.manholeCover = this.loadColor('assets/textures/manhole_cover.png', false);
         this.metalFence = this.loadColor('assets/textures/metal_fence.png', true, 3, 1);
+        // Character & Weapon textures (flipY=false for glTF UV space!)
         this.fighterDiffuse = this.loadGltfColor('assets/textures/fighter_diffuse.png');
         this.weaponPhone = this.loadGltfColor('assets/textures/weapon_phone.png');
         this.weaponUmbrella = this.loadGltfColor('assets/textures/weapon_umbrella.png');
         this.weaponStopsign = this.loadGltfColor('assets/textures/weapon_stopsign.png');
         this.weaponPaintbrush = this.loadGltfColor('assets/textures/weapon_paintbrush.png');
         this.weaponRailway = this.loadGltfColor('assets/textures/weapon_railway.png');
+        // Imaginary Domain textures
         this.domainGame = this.loadColor('assets/textures/domain_game.png', true, 3, 3);
         this.domainRailway = this.loadColor('assets/textures/domain_railway.png', true, 2, 4);
         this.domainPaint = this.loadColor('assets/textures/domain_paint.png', true, 2, 2);
         this.domainDream = this.loadColor('assets/textures/domain_dream.png', true, 2, 2);
         this.domainStop = this.loadColor('assets/textures/domain_stop.png', true, 2, 2);
+        // Combat VFX transparent textures
         this.vfxSlash = this.loadVfx('assets/vfx/vfx_slash.png');
         this.vfxShockwave = this.loadVfx('assets/vfx/vfx_shockwave.png');
         this.vfxMagicCircle = this.loadVfx('assets/vfx/vfx_magic_circle.png');
@@ -21426,6 +26295,7 @@ class AssetTextureBank {
         this.vfxWaterDrop = this.loadVfx('assets/vfx/vfx_water_drop.png');
         this.vfxSpark = this.loadVfx('assets/vfx/vfx_spark.png');
         this.vfxSpatialCrack = this.loadVfx('assets/vfx/vfx_spatial_crack.png');
+        // Fantasy Shards per weapon
         this.shardByWeapon = {
             phone: this.loadVfx('assets/vfx/vfx_shard_phone.png'),
             umbrella: this.loadVfx('assets/vfx/vfx_shard_umbrella.png'),
@@ -21447,7 +26317,13 @@ class AssetTextureBank {
             fishbowl: this.loadVfx('assets/vfx/vfx_shard_umbrella.png'),
             toolbox: this.vfxSpark,
             chemkit: this.vfxInkSplash,
+            toymousetrap: this.vfxSpark,
+            redbutton: this.vfxDigitalNoise,
+            slimejar: this.vfxWaterDrop,
+            blankcards: this.vfxSpark,
+            deckcase: this.vfxSpark,
         };
+        // Clone Soul emotion faces
         this.soulFaces = {
             idle: this.loadVfx('assets/vfx/vfx_soul_face_idle.png'),
             happy: this.loadVfx('assets/vfx/vfx_soul_face_happy.png'),
@@ -21518,6 +26394,10 @@ class AssetTextureBank {
             return { map: this.weaponRailway };
         return { map: null };
     }
+    /**
+     * Convert imported GLB MeshStandardMaterials into anime cel-shaded MeshToonMaterials
+     * while binding shared high-craft textures and preserving emissive/transparency.
+     */
     applyAnimeCelStyle(root, addOutline = false, outlineScale = 1.045) {
         const meshes = [];
         root.traverse((obj) => {
@@ -21532,6 +26412,7 @@ class AssetTextureBank {
             const isTransparent = orig.transparent || orig.opacity < 0.98;
             const resolved = this.resolveSharedTexture(orig.name || '');
             const boundMap = resolved.map ?? orig.map ?? null;
+            // Ensure textured surfaces use neutral white base tint so artwork colors stay vibrant
             const baseColor = resolved.map
                 ? new THREE.Color(orig.name.includes('Foliage') ? 0xd8f5e0 : orig.name.includes('PlanterConcrete') ? 0xb8c4d4 : 0xffffff)
                 : orig.color
@@ -21609,6 +26490,11 @@ const mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
 const WARNING_RED = 0xef4444;
 const MAX_LANES = 5;
 const ARC_SEGMENTS = 32;
+/**
+ * Ground-projected 3D predictive aiming reticle for PHANTOM VESSEL.
+ * Renders linear projectile lanes (with obstacle/wall clipping + impact cap),
+ * multi-ray fans, melee cones/arcs, circular AoE zones, and rectangular placement footprints.
+ */
 class PredictiveAimReticle {
     root = new THREE.Group();
     laneTex;
@@ -21645,12 +26531,15 @@ class PredictiveAimReticle {
         this.crossTex = this.createCrossTexture();
         this.rectTex = this.createRectTexture();
         this.arcTex = this.createArcTexture();
+        // 1. Pooled linear lanes (up to 5 for multi-ray charged attacks)
+        // Plane spans z in [0, 1] by translating geometry +0.5 on Z after rotating to XZ
         const laneGeo = new THREE.PlaneGeometry(1, 1);
         laneGeo.rotateX(-Math.PI / 2);
         laneGeo.translate(0, 0, 0.5);
         const capGeo = new THREE.PlaneGeometry(1, 1);
         capGeo.rotateX(-Math.PI / 2);
         for (let i = 0; i < MAX_LANES; i++) {
+            // Clone texture so each lane can scroll smoothly without fighting if needed
             const tex = this.laneTex.clone();
             tex.needsUpdate = true;
             tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -21687,6 +26576,7 @@ class PredictiveAimReticle {
             this.root.add(mesh, cap);
             this.lanes.push({ mesh, mat, cap, capMat });
         }
+        // 2. Melee cone / sector arc mesh
         this.arcGeo = new THREE.BufferGeometry();
         this.buildArcGeometry(Math.PI * 0.7);
         this.arcMat = new THREE.MeshBasicMaterial({
@@ -21720,6 +26610,7 @@ class PredictiveAimReticle {
         this.arcGroup.add(this.arcMesh, this.arcEdgeL, this.arcEdgeR);
         this.arcGroup.visible = false;
         this.root.add(this.arcGroup);
+        // 3. Circular AoE target zone + optional intersection cross
         const circleGeo = new THREE.PlaneGeometry(2, 2);
         circleGeo.rotateX(-Math.PI / 2);
         this.circleMat = new THREE.MeshBasicMaterial({
@@ -21753,6 +26644,7 @@ class PredictiveAimReticle {
         this.circleGroup.add(this.circleMesh, this.crossMesh);
         this.circleGroup.visible = false;
         this.root.add(this.circleGroup);
+        // 4. Rectangular footprint (Paint Wall / Railway Track)
         const rectGeo = new THREE.PlaneGeometry(1, 1);
         rectGeo.rotateX(-Math.PI / 2);
         this.rectMat = new THREE.MeshBasicMaterial({
@@ -21770,6 +26662,7 @@ class PredictiveAimReticle {
         this.rectMesh.renderOrder = 10;
         this.rectMesh.visible = false;
         this.root.add(this.rectMesh);
+        // 5. Auto-Aim target lock-on ring (ground-projected around locked target)
         this.lockRingMat = new THREE.MeshBasicMaterial({
             map: this.impactTex,
             color: 0xfacc15,
@@ -21795,6 +26688,7 @@ class PredictiveAimReticle {
         }
         this.root.visible = true;
         this.scrollOffset = (this.scrollOffset + dt * 2.2) % 1;
+        // Hide all sub-parts before configuring active shape
         for (const lane of this.lanes) {
             lane.mesh.visible = false;
             lane.cap.visible = false;
@@ -21810,6 +26704,7 @@ class PredictiveAimReticle {
         const baseOpacity = (preview.strong ? 0.88 : 0.42) * pulse;
         let colorHex = ready ? wDef.colorHex : WARNING_RED;
         if (ready && preview.action === 'charge' && preview.chargeRatio >= 1) {
+            // Bright empowered tint when fully charged
             colorHex = new THREE.Color(wDef.colorHex).lerp(new THREE.Color(0xffffff), 0.38).getHex();
         }
         const dirLen = Math.hypot(preview.dirX, preview.dirZ);
@@ -21974,6 +26869,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'enigma': {
+                // UNKNOWN: melee fan for normal, wide piercing beam for S1, soul eject/rush for S2, 4m aura for Ult/Release
                 const pos = p.unknownPossessedTimer > 0;
                 const col = pos ? 0xdc2626 : colorHex;
                 if (action === 'normal' || action === 'charge') {
@@ -21998,6 +26894,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'eraser': {
+                // NULL: BLADE (fan), SHOT (range scaled by fatigue), FIST (short fan), SHIELD (front), WING (flight path scaled by fatigue)
                 if (action === 'normal' || action === 'charge') {
                     if (p.nullForm === 'blade') {
                         this.showArc(p.x, p.z, aimYaw, action === 'charge' ? 4.8 : 3.8, action === 'charge' ? 2.6 : 1.75, colorHex, opacity);
@@ -22025,6 +26922,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'handmirror': {
+                // MIRROR: straight beam (normal/charge), clone placement circle (S1), swap marker on clone (S2), 3-clone ring (Ult)
                 if (action === 'normal' || action === 'charge') {
                     this.showLane(0, sim, p, dirX, dirZ, 23.8, action === 'charge' ? 1.15 : 0.82, 0.36, false, false, colorHex, opacity, elapsed);
                 }
@@ -22052,6 +26950,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'mouse': {
+                // CLICK: 8.5m LEFT CLICK circle (normal), 6x6 SELECT AREA rect (charge), RIGHT CLICK context preview (S1), Ctrl+V PASTE preview (S2), TASK MANAGER AoE (Ult)
                 if (action === 'normal') {
                     const tx = this.clampArena(p.x + dirX * 8.5);
                     const tz = this.clampArena(p.z + dirZ * 8.5);
@@ -22092,6 +26991,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'laptop': {
+                // NORMAL PROGRAMMER: straight code lane (normal/charge), 4m bug circle (S1), self/ally optimize aura (S2), 12.5m game world boundary (Ult)
                 if (action === 'normal') {
                     const range = p.progChaos <= 20 ? 22.5 : 19.5;
                     this.showLane(0, sim, p, dirX, dirZ, range, 0.92, 0.36, false, false, colorHex, opacity, elapsed);
@@ -22120,6 +27020,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'glasses': {
+                // EDITOR: melee fan (normal/charge), rectangular CUT box (S1), 12m 1024x path (S2), 14m UPLOAD target range (Ult)
                 const noGlasses = p.editorGlassesLostTimer > 0;
                 if (action === 'normal' || action === 'charge') {
                     const range = noGlasses ? 2.3 : action === 'charge' ? 4.6 : 3.7;
@@ -22140,6 +27041,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'catheadband': {
+                // CATTIA: close-range fan (normal/charge), 12m straight line or phantom leap marker (S1 TAIL FEINT), 3.5m circle (S2 PURR TIME), summon zone + dash lane (Ult NINE LIVES)
                 if (action === 'normal' || action === 'charge') {
                     const bonus = p.cattiaInSecondCat ? 0.5 : 0;
                     const bondBonus = action === 'normal' && p.cattiaComboStep % 3 === 2 && p.cattiaBondGauge >= 100 ? 0.8 : 0;
@@ -22177,6 +27079,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'flipbook': {
+                // ANIMATION: comic melee fan (normal/charge, +20% range in Overdrive), 7m blink lane (S1), afterimage spot (S2), Overdrive self aura (Ult)
                 const odMult = p.animOverdriveTimer > 0 ? 1.2 : 1.0;
                 if (action === 'normal' || action === 'charge') {
                     const range = (action === 'charge' ? 4.4 : 3.6) * odMult;
@@ -22196,6 +27099,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'headphones': {
+                // MUSICIAN: straight note lane (normal), 3-note chord fan (charge), 7.2m bass cone (S1), BPM aura (S2), 6.2m CLIMAX aura (Ult)
                 if (action === 'normal') {
                     this.showLane(0, sim, p, dirX, dirZ, 19.5, 1.05, 0.44, false, false, colorHex, opacity, elapsed);
                 }
@@ -22218,6 +27122,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'blocks': {
+                // CONSTRUCTION: hammer fan (normal/charge, larger in TITAN), 3-block placement footprint (S1, or 6.2m slam in TITAN), build preview circle (S2), TITAN ring (Ult)
                 const inTitan = p.constTitanTimer > 0;
                 if (action === 'normal' || action === 'charge') {
                     const range = inTitan ? 5.4 : action === 'charge' ? 4.8 : 4.2;
@@ -22250,6 +27155,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'bowling': {
+                // BOWLER: straight lane (or melee arc at point-blank), curved 5-segment trajectory (S1), 10-pin triangle area (S2), bowling lane (Ult)
                 const inLane = p.bowlerInMyLane;
                 if (action === 'normal' || action === 'charge') {
                     const pointBlank = sim.fighters.some((ft) => ft.alive && ft.id !== p.id && ft.team !== p.team && Math.hypot(ft.x - p.x, ft.z - p.z) <= 2.65);
@@ -22266,6 +27172,7 @@ class PredictiveAimReticle {
                     }
                 }
                 else if (action === 'skill1') {
+                    // CURVE SHOT: render actual curved trajectory matching curveAccel = spin * 1.35 using pooled lane segments!
                     const spin = Math.abs(p.bowlerCurveSpin) < 0.08 ? 0.5 : p.bowlerCurveSpin;
                     const speed = 15.0 * (inLane ? 1.3 : 1.0);
                     const curveAccel = spin * 1.35;
@@ -22303,17 +27210,20 @@ class PredictiveAimReticle {
                     }
                 }
                 else if (action === 'skill2') {
+                    // PIN SETTING: 10-pin triangle footprint at target location
                     const px = this.clampArena(p.x + dirX * 6.4);
                     const pz = this.clampArena(p.z + dirZ * 6.4);
                     this.showCircle(px, pz, 2.25, 0xf97316, opacity, elapsed, false);
                     this.showRect(px, pz, aimYaw, 3.0, 3.0, 0xef4444, opacity * 0.65);
                 }
                 else {
+                    // PERFECT GAME 300: giant bowling alley lanes
                     this.showLane(0, sim, p, dirX, dirZ, 22.0, 5.2, 1.25, true, true, 0xfacc15, opacity, elapsed);
                 }
                 break;
             }
             case 'pocketwatch': {
+                // CHRONOS: Hour (short thick arc), Minute (wide arc), Second (long straight thrust), S1 3.5m Time Stop, S2 3s Rewind marker, Ult 6m Clock Break
                 if (action === 'normal' || action === 'charge') {
                     const step = p.chronosHandStep;
                     if (step === 0) {
@@ -22354,6 +27264,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'fishbowl': {
+                // AQUARIUM: Aqua Shot lane (normal), Aqua Burst AoE sphere (charge), Fish School / Creature (S1), 12x3 Water Stream (S2), 25x5 Ocean Giant Whale (Ult)
                 if (action === 'normal') {
                     this.showLane(0, sim, p, dirX, dirZ, 11.0, 0.95, 0.4, false, false, colorHex, opacity, elapsed);
                 }
@@ -22384,6 +27295,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'toolbox': {
+                // CRUSHER: Giant Wrench fan (normal), Armor-Piercing Drill line (charge), Disassemble circle (S1), Emergency Stop plug line (S2), Giant Dismantle Arm corridor (Ult)
                 if (action === 'normal') {
                     this.showArc(p.x, p.z, aimYaw, 4.3, 1.95, colorHex, opacity);
                 }
@@ -22405,6 +27317,7 @@ class PredictiveAimReticle {
                 break;
             }
             case 'chemkit': {
+                // CHEMIST: Reagent flask lane (normal), Heavy flask + 2.6m splash circle (charge), Mix aura (S1), Reaction AoE circle colored by formula (S2), Chain Reaction ring (Ult)
                 if (action === 'normal') {
                     this.showLane(0, sim, p, dirX, dirZ, 13.0, 0.95, 0.42, false, false, colorHex, opacity, elapsed);
                 }
@@ -22436,6 +27349,148 @@ class PredictiveAimReticle {
                 }
                 break;
             }
+            case 'toymousetrap': {
+                // MOUSETRAP: Mini mousetrap lane (normal), Heavy snap + 2.2m AoE (charge), Snare trap placement (S1), Decoy placement (S2), Chain Trap link ring (Ult)
+                if (action === 'normal') {
+                    this.showLane(0, sim, p, dirX, dirZ, 12.2, 0.9, 0.4, false, false, 0xf59e0b, opacity, elapsed);
+                }
+                else if (action === 'charge') {
+                    this.showLane(0, sim, p, dirX, dirZ, 11.5, 1.15, 0.52, false, false, 0xf97316, opacity * 0.85, elapsed);
+                    const bx = this.clampArena(p.x + dirX * 9.0);
+                    const bz = this.clampArena(p.z + dirZ * 9.0);
+                    this.showCircle(bx, bz, 2.2, 0xa855f7, opacity, elapsed, false);
+                }
+                else if (action === 'skill1') {
+                    const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(7.5, p.autoAimTargetDist)) : 5.0;
+                    const tx = this.clampArena(p.x + dirX * castDist);
+                    const tz = this.clampArena(p.z + dirZ * castDist);
+                    this.showCircle(tx, tz, 1.7, 0xf59e0b, opacity, elapsed, true);
+                }
+                else if (action === 'skill2') {
+                    const tx = this.clampArena(p.x + dirX * 3.0);
+                    const tz = this.clampArena(p.z + dirZ * 3.0);
+                    this.showCircle(tx, tz, 3.6, 0xa855f7, opacity, elapsed, true);
+                }
+                else {
+                    this.showCircle(p.x, p.z, 13.5, 0xf97316, opacity * 0.85, elapsed, false);
+                }
+                break;
+            }
+            case 'redbutton': {
+                // SWITCH: Switch bolt lane (normal), Overload piercing pulse (charge), Device placement circle (S1), Circuit link ring (S2), Giant Red Button placement (Ult)
+                if (action === 'normal') {
+                    this.showLane(0, sim, p, dirX, dirZ, 12.5, 0.9, 0.4, false, false, 0xef4444, opacity, elapsed);
+                }
+                else if (action === 'charge') {
+                    this.showLane(0, sim, p, dirX, dirZ, 13.5, 1.25, 0.52, false, false, 0x22d3ee, opacity, elapsed);
+                }
+                else if (action === 'skill1') {
+                    const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(7.5, p.autoAimTargetDist)) : 5.2;
+                    const tx = this.clampArena(p.x + dirX * castDist);
+                    const tz = this.clampArena(p.z + dirZ * castDist);
+                    const devCol = p.switchSelectedDevice === 'bomb'
+                        ? 0xef4444
+                        : p.switchSelectedDevice === 'spring'
+                            ? 0xf59e0b
+                            : p.switchSelectedDevice === 'laser'
+                                ? 0x22d3ee
+                                : 0xa855f7;
+                    this.showCircle(tx, tz, p.switchSelectedDevice === 'bomb' ? 3.4 : 2.8, devCol, opacity, elapsed, true);
+                    if (p.switchSelectedDevice === 'laser') {
+                        this.showLane(0, sim, p, dirX, dirZ, 12.0, 1.0, 0.45, false, false, 0x22d3ee, opacity * 0.75, elapsed);
+                    }
+                }
+                else if (action === 'skill2') {
+                    this.showCircle(p.x, p.z, 12.0, 0x22d3ee, opacity * 0.8, elapsed, false);
+                }
+                else {
+                    const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(6.5, p.autoAimTargetDist)) : 4.5;
+                    const tx = this.clampArena(p.x + dirX * castDist);
+                    const tz = this.clampArena(p.z + dirZ * castDist);
+                    this.showCircle(tx, tz, 4.8, 0xef4444, opacity, elapsed, true);
+                }
+                break;
+            }
+            case 'slimejar': {
+                // SLIME: Slime slap cone (normal), Slime Hammer AoE (charge), Sticky Catch 12m/15.5m grab lane (S1), Sticky Trap circle (S2), Predation giant dome (Ult)
+                if (action === 'normal') {
+                    this.showArc(p.x, p.z, Math.atan2(dirX, dirZ), 4.8, 1.65, 0x34d399, opacity);
+                }
+                else if (action === 'charge') {
+                    const bx = this.clampArena(p.x + dirX * 2.8);
+                    const bz = this.clampArena(p.z + dirZ * 2.8);
+                    this.showCircle(bx, bz, 3.2, 0xf472b6, opacity, elapsed, true);
+                }
+                else if (action === 'skill1') {
+                    const grabRange = p.slimeInPool ? 15.5 : 12.0;
+                    this.showLane(0, sim, p, dirX, dirZ, grabRange, 1.2, 0.56, false, false, 0x34d399, opacity, elapsed);
+                }
+                else if (action === 'skill2') {
+                    const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(7.0, p.autoAimTargetDist)) : 4.8;
+                    const tx = this.clampArena(p.x + dirX * castDist);
+                    const tz = this.clampArena(p.z + dirZ * castDist);
+                    this.showCircle(tx, tz, 1.8, 0x67e8f9, opacity, elapsed, true);
+                }
+                else {
+                    const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(6.5, p.autoAimTargetDist)) : 4.5;
+                    const tx = this.clampArena(p.x + dirX * castDist);
+                    const tz = this.clampArena(p.z + dirZ * castDist);
+                    this.showCircle(tx, tz, 6.2, 0x34d399, opacity, elapsed, true);
+                }
+                break;
+            }
+            case 'blankcards': {
+                if (action === 'normal') {
+                    this.showLane(0, sim, p, dirX, dirZ, 12.5, 0.9, 0.4, false, false, 0x6366f1, opacity, elapsed);
+                }
+                else if (action === 'charge') {
+                    this.showLane(0, sim, p, dirX, dirZ, 12.0, 1.2, 0.54, false, false, 0xf59e0b, opacity, elapsed);
+                }
+                else if (action === 'skill1') {
+                    this.showCircle(p.x, p.z, 2.3, 0x6366f1, opacity, elapsed, false);
+                }
+                else if (action === 'skill2') {
+                    const activeCard = p.cardDeck[p.cardActiveIdx] ?? null;
+                    const method = activeCard?.method ?? p.cardDraftMethod;
+                    if (method === 'aoe' || method === 'trap') {
+                        const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(8.5, p.autoAimTargetDist)) : 5.5;
+                        const tx = this.clampArena(p.x + dirX * castDist);
+                        const tz = this.clampArena(p.z + dirZ * castDist);
+                        this.showCircle(tx, tz, method === 'aoe' ? 3.6 : 2.1, 0x22d3ee, opacity, elapsed, true);
+                    }
+                    else {
+                        this.showLane(0, sim, p, dirX, dirZ, 13.5, 1.1, 0.48, false, false, 0x6366f1, opacity, elapsed);
+                    }
+                }
+                else {
+                    this.showLane(0, sim, p, dirX, dirZ, 13.5, 1.5, 0.6, false, false, 0xf59e0b, opacity, elapsed);
+                }
+                break;
+            }
+            case 'deckcase': {
+                if (action === 'normal') {
+                    this.showLane(0, sim, p, dirX, dirZ, 12.5, 0.9, 0.4, false, false, 0xeab308, opacity, elapsed);
+                }
+                else if (action === 'charge') {
+                    this.showLane(0, sim, p, dirX, dirZ, 14.0, 1.4, 0.62, false, false, 0xdc2626, opacity, elapsed);
+                }
+                else if (action === 'skill1') {
+                    this.showCircle(p.x, p.z, 2.2, 0x38bdf8, opacity, elapsed, false);
+                }
+                else if (action === 'skill2') {
+                    const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(6.5, p.autoAimTargetDist)) : 4.2;
+                    const tx = this.clampArena(p.x + dirX * castDist);
+                    const tz = this.clampArena(p.z + dirZ * castDist);
+                    this.showCircle(tx, tz, 2.2, 0xeab308, opacity, elapsed, true);
+                }
+                else {
+                    const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(6.5, p.autoAimTargetDist)) : 4.5;
+                    const tx = this.clampArena(p.x + dirX * castDist);
+                    const tz = this.clampArena(p.z + dirZ * castDist);
+                    this.showCircle(tx, tz, 3.8, 0xdc2626, opacity, elapsed, true);
+                }
+                break;
+            }
         }
     }
     showLane(slotIndex, sim, p, dirX, dirZ, maxRange, width, projRadius, ignoreStatic, ignoreWalls, colorHex, opacity, elapsed) {
@@ -22457,6 +27512,7 @@ class PredictiveAimReticle {
         const repeatY = Math.max(1, dist / Math.max(2.2, width * 1.9));
         tex.repeat.set(1, repeatY);
         tex.offset.set(0, this.scrollOffset * 2.0);
+        // Impact / end-cap reticle
         slot.cap.visible = true;
         slot.cap.position.set(ox + dirX * dist, 0.015, oz + dirZ * dist);
         slot.cap.rotation.y = elapsed * (hitObstacle ? 4.5 : 1.8);
@@ -22516,8 +27572,10 @@ class PredictiveAimReticle {
             const a = -half + t * arcRad;
             const sx = Math.sin(a);
             const cz = Math.cos(a);
+            // Inner vertex
             positions.push(sx * innerR, 0, cz * innerR);
             uvs.push(t, 0);
+            // Outer vertex
             positions.push(sx, 0, cz);
             uvs.push(t, 1);
             if (i < ARC_SEGMENTS) {
@@ -22534,6 +27592,7 @@ class PredictiveAimReticle {
     raycastLane(ox, oz, dx, dz, maxDist, projRadius, ignoreStatic, ignoreWalls, ownerId, walls) {
         let best = maxDist;
         let hitObstacle = false;
+        // 1. Arena bounds
         const limit = mapCityCrossing_1.ARENA_HALF_SIZE + 0.5;
         if (Math.abs(dx) > 1e-4) {
             const tx = ((dx > 0 ? limit : -limit) - ox) / dx;
@@ -22549,6 +27608,7 @@ class PredictiveAimReticle {
                 hitObstacle = true;
             }
         }
+        // 2. Static urban obstacles (AABB slab test)
         if (!ignoreStatic) {
             const pad = projRadius * 0.6;
             for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
@@ -22559,6 +27619,7 @@ class PredictiveAimReticle {
                 }
             }
         }
+        // 3. Enemy painted walls (OBB slab test)
         if (!ignoreWalls) {
             for (const w of walls) {
                 if (w.ownerId === ownerId)
@@ -22618,12 +27679,14 @@ class PredictiveAimReticle {
     clampArena(v) {
         return Math.max(-mapCityCrossing_1.ARENA_HALF_SIZE + 1.5, Math.min(mapCityCrossing_1.ARENA_HALF_SIZE - 1.5, v));
     }
+    // ---- Procedural Canvas Textures (white-tinted so material.color controls weapon/warning color) ----
     createLaneTexture() {
         const c = document.createElement('canvas');
         c.width = 128;
         c.height = 256;
         const ctx = c.getContext('2d');
         ctx.clearRect(0, 0, c.width, c.height);
+        // Translucent glowing corridor interior
         const fill = ctx.createLinearGradient(0, 0, c.width, 0);
         fill.addColorStop(0, 'rgba(255,255,255,0)');
         fill.addColorStop(0.1, 'rgba(255,255,255,0.22)');
@@ -22632,9 +27695,11 @@ class PredictiveAimReticle {
         fill.addColorStop(1, 'rgba(255,255,255,0)');
         ctx.fillStyle = fill;
         ctx.fillRect(0, 0, c.width, c.height);
+        // Crisp luminous side rails
         ctx.fillStyle = 'rgba(255,255,255,0.92)';
         ctx.fillRect(8, 0, 6, c.height);
         ctx.fillRect(c.width - 14, 0, 6, c.height);
+        // Repeating forward chevrons (pointing toward +Z / bottom of texture UV)
         ctx.strokeStyle = 'rgba(255,255,255,0.88)';
         ctx.lineWidth = 7;
         ctx.lineCap = 'round';
@@ -22659,17 +27724,20 @@ class PredictiveAimReticle {
         const ctx = c.getContext('2d');
         const cx = 64;
         const cy = 64;
+        // Soft radial glow
         const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 56);
         grad.addColorStop(0, 'rgba(255,255,255,0.85)');
         grad.addColorStop(0.45, 'rgba(255,255,255,0.32)');
         grad.addColorStop(1, 'rgba(255,255,255,0)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, 128, 128);
+        // Outer target ring
         ctx.strokeStyle = 'rgba(255,255,255,0.95)';
         ctx.lineWidth = 6;
         ctx.beginPath();
         ctx.arc(cx, cy, 44, 0, Math.PI * 2);
         ctx.stroke();
+        // 4 directional ticks
         ctx.lineWidth = 5;
         for (let i = 0; i < 4; i++) {
             const a = (i * Math.PI) / 2;
@@ -22678,6 +27746,7 @@ class PredictiveAimReticle {
             ctx.lineTo(cx + Math.cos(a) * 56, cy + Math.sin(a) * 56);
             ctx.stroke();
         }
+        // Center dot
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(cx, cy, 8, 0, Math.PI * 2);
@@ -22693,6 +27762,7 @@ class PredictiveAimReticle {
         const ctx = c.getContext('2d');
         const cx = 128;
         const cy = 128;
+        // Soft radial interior fill
         const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 118);
         grad.addColorStop(0, 'rgba(255,255,255,0.12)');
         grad.addColorStop(0.75, 'rgba(255,255,255,0.28)');
@@ -22702,11 +27772,13 @@ class PredictiveAimReticle {
         ctx.beginPath();
         ctx.arc(cx, cy, 120, 0, Math.PI * 2);
         ctx.fill();
+        // Solid outer ring
         ctx.strokeStyle = 'rgba(255,255,255,0.96)';
         ctx.lineWidth = 7;
         ctx.beginPath();
         ctx.arc(cx, cy, 114, 0, Math.PI * 2);
         ctx.stroke();
+        // Dashed inner tactical ring
         ctx.strokeStyle = 'rgba(255,255,255,0.75)';
         ctx.lineWidth = 4;
         ctx.setLineDash([14, 10]);
@@ -22714,6 +27786,7 @@ class PredictiveAimReticle {
         ctx.arc(cx, cy, 94, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+        // Center crosshair
         ctx.strokeStyle = 'rgba(255,255,255,0.85)';
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -22749,6 +27822,7 @@ class PredictiveAimReticle {
         const ctx = c.getContext('2d');
         ctx.fillStyle = 'rgba(255,255,255,0.26)';
         ctx.fillRect(10, 10, 236, 236);
+        // Subtle diagonal stripe pattern
         ctx.strokeStyle = 'rgba(255,255,255,0.25)';
         ctx.lineWidth = 6;
         for (let i = -256; i < 512; i += 32) {
@@ -22757,6 +27831,7 @@ class PredictiveAimReticle {
             ctx.lineTo(i + 236, 246);
             ctx.stroke();
         }
+        // Crisp outer border
         ctx.strokeStyle = 'rgba(255,255,255,0.96)';
         ctx.lineWidth = 10;
         ctx.strokeRect(10, 10, 236, 236);
@@ -22769,6 +27844,7 @@ class PredictiveAimReticle {
         c.width = 128;
         c.height = 128;
         const ctx = c.getContext('2d');
+        // V=0 is inner edge (bottom), V=1 is outer arc rim (top)
         const grad = ctx.createLinearGradient(0, 128, 0, 0);
         grad.addColorStop(0, 'rgba(255,255,255,0.12)');
         grad.addColorStop(0.65, 'rgba(255,255,255,0.34)');
@@ -22776,8 +27852,10 @@ class PredictiveAimReticle {
         grad.addColorStop(1, 'rgba(255,255,255,0.98)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, 128, 128);
+        // Bright outer rim bar
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, 128, 10);
+        // Subtle sweep ribs
         ctx.fillStyle = 'rgba(255,255,255,0.35)';
         ctx.fillRect(0, 38, 128, 4);
         ctx.fillRect(0, 76, 128, 3);
@@ -22793,6 +27871,10 @@ exports.PredictiveAimReticle = PredictiveAimReticle;
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AudioManager = void 0;
+/**
+ * Procedural Web Audio API electronic-rock synth BGM + crisp combat SFX.
+ * Starts cleanly only after first user gesture (browser autoplay safe).
+ */
 class AudioManager {
     ctx = null;
     masterGain = null;
@@ -22843,6 +27925,7 @@ class AudioManager {
             return;
         this.bgmPlaying = true;
         this.bgmStep = 0;
+        // 138 BPM sixteenth-note electronic-rock sequencer
         const stepMs = (60 / 138 / 4) * 1000;
         this.bgmTimer = window.setInterval(() => this.tickBGM(), stepMs);
     }
@@ -22868,15 +27951,19 @@ class AudioManager {
         this.bgmStep++;
         if (this.intensityBoost > 0)
             this.intensityBoost--;
+        // Kick on 0, 4, 8, 12, 14, 16, 20, 24, 28
         if (step % 4 === 0 || step === 14 || step === 30) {
             this.synthKick(now);
         }
+        // Snare on 4, 12, 20, 28
         if (step % 8 === 4) {
             this.synthSnare(now);
         }
+        // Hi-hat on off-beats
         if (step % 2 === 1) {
             this.synthHat(now, step % 4 === 3 ? 0.14 : 0.07);
         }
+        // Driving E-minor / cyber-rock synth bassline
         const bassNotes = [
             82.41, 82.41, 0, 82.41, 98.0, 0, 110.0, 98.0,
             82.41, 82.41, 0, 82.41, 123.47, 110.0, 98.0, 0,
@@ -22887,12 +27974,14 @@ class AudioManager {
         if (bFreq > 0) {
             this.synthBass(now, bFreq, 0.12);
         }
+        // Arpeggio / lead synth
         const leadScale = [329.63, 392.0, 493.88, 587.33, 659.25, 587.33, 493.88, 392.0];
         if (step % 2 === 0 || this.intensityBoost > 0 || this.releaseLayerActive) {
             const note = leadScale[(step + Math.floor(this.bgmStep / 32)) % leadScale.length];
             const boosted = this.intensityBoost > 0 || this.releaseLayerActive;
             this.synthLead(now, note * (this.intensityBoost > 0 ? 1.5 : 1), 0.08, boosted ? 0.13 : 0.08);
         }
+        // Dynamic Imagination Release harmonic shimmer layer (16th-note high octave pulse + power fifth)
         if (this.releaseLayerActive) {
             const shimmerScale = [659.25, 783.99, 987.77, 1174.66, 1318.51, 987.77, 783.99, 659.25];
             if (step % 2 === 1) {
@@ -22988,6 +28077,7 @@ class AudioManager {
         osc.start(t);
         osc.stop(t + dur + 0.02);
     }
+    // ---- Combat SFX ----
     playClick() {
         this.tone(720, 980, 0.06, 'sine', 0.16);
     }
@@ -23098,7 +28188,42 @@ class AudioManager {
             case 'chemkit':
                 this.playChemBubble();
                 break;
+            case 'toymousetrap':
+                this.playMousetrapSnap();
+                break;
+            case 'redbutton':
+                this.playSwitchClick();
+                break;
+            case 'slimejar':
+                this.playSlimeSquish();
+                break;
+            case 'blankcards':
+                this.playCardFlick();
+                break;
+            case 'deckcase':
+                this.playDuelDraw();
+                break;
         }
+    }
+    playCardFlick() {
+        this.tone(860, 1420, 0.06, 'triangle', 0.18);
+        this.tone(540, 960, 0.08, 'sine', 0.12);
+    }
+    playDuelDraw() {
+        this.tone(520, 1180, 0.09, 'sawtooth', 0.16);
+        this.tone(780, 1560, 0.08, 'triangle', 0.15);
+    }
+    playMousetrapSnap() {
+        this.tone(920, 260, 0.08, 'square', 0.22);
+        this.tone(420, 140, 0.10, 'triangle', 0.16);
+    }
+    playSwitchClick() {
+        this.tone(680, 1180, 0.07, 'square', 0.2);
+        this.tone(1040, 760, 0.09, 'triangle', 0.15);
+    }
+    playSlimeSquish() {
+        this.tone(240, 560, 0.13, 'sine', 0.22);
+        this.tone(480, 290, 0.11, 'triangle', 0.16);
     }
     playChemBubble() {
         this.tone(360, 880, 0.14, 'sine', 0.2);
@@ -23274,6 +28399,8 @@ const weapons_1 = require("src/data/weapons.ts");
 const characters_1 = require("src/data/characters.ts");
 const simulation_1 = require("src/sim/simulation.ts");
 const portraits_1 = require("src/ui/portraits.ts");
+const cardDeckModals_1 = require("src/ui/cardDeckModals.ts");
+const cardAndDeckSystem_1 = require("src/data/cardAndDeckSystem.ts");
 const MODE_LABELS = {
     soul_battle: { title: 'SOUL BATTLE', sub: '8人乱闘・5分間KO競争' },
     team_battle: { title: 'TEAM BATTLE', sub: '4対4チーム戦・特殊共鳴対応' },
@@ -23295,11 +28422,17 @@ class UIManager {
     settingsOpen = false;
     paused = false;
     sandboxCollapsed = false;
+    cardDeckModals;
+    switchCircuitOpen = false;
+    switchWireSourceId = null;
+    cardCreatorOpen = false;
+    lastPlayerRef = null;
     quoteTimeout = null;
     cutInTimeout = null;
     updateToastTimeout = null;
     progBannerTimeout = null;
     uploadCardTimeout = null;
+    // Cached HUD nodes for 60fps updates without DOM thrashing
     hudTimerEl;
     hudModeEl;
     hudRankEl;
@@ -23349,6 +28482,7 @@ class UIManager {
     hudClickTaskTimer;
     lastClickMenuCtx = '';
     lastClickStripSig = '';
+    // Sandbox HUD control panel refs
     hudSandboxPanel;
     sbCountEl;
     sbCharSelect;
@@ -23366,11 +28500,18 @@ class UIManager {
         this.cb = cb;
         this.previewCharId = save.selectedCharacter;
         this.buildDOM();
+        this.cardDeckModals = new cardDeckModals_1.CardDeckModals(this.root, this.save, {
+            onSaveChanged: (updated) => {
+                this.save = updated;
+                this.cb.onSaveDataUpdated(updated);
+            },
+        });
         this.setScreen('title');
     }
     syncSave(save) {
         this.save = save;
         this.previewCharId = save.selectedCharacter;
+        this.cardDeckModals.syncSave(save);
         this.refreshTitleUI();
         this.refreshCharacterSelectUI();
         this.refreshSettingsUI();
@@ -23524,6 +28665,7 @@ class UIManager {
         const p = sim.getPlayer();
         if (!p)
             return;
+        // Timer
         if (sim.mode === 'sandbox') {
             this.hudTimerEl.textContent = '∞ FREE';
         }
@@ -23533,6 +28675,7 @@ class UIManager {
             this.hudTimerEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
         }
         this.hudModeEl.textContent = `${MODE_LABELS[sim.mode].title} // CITY CROSSING`;
+        // Compact live ranking (top 3 + player)
         const ranks = sim.getRankings();
         const pIdx = ranks.findIndex((f) => f.isPlayer);
         const shown = ranks.slice(0, 3);
@@ -23544,6 +28687,7 @@ class UIManager {
             return `<span class="rank-chip ${f.isPlayer ? 'rank-me' : ''}"><b>#${r}</b> ${f.name} <em>${f.kos}KO</em></span>`;
         })
             .join('');
+        // Kill feed
         this.hudFeedEl.innerHTML = sim.killFeed
             .slice(0, 3)
             .map((k) => `<div class="feed-item"><b style="color:${k.color}">${k.killerName}</b> <small>[${k.weaponName}]</small> ▶ ${k.victimName}</div>`)
@@ -23580,6 +28724,7 @@ class UIManager {
             const dotCol = unknownPos ? '#ef4444' : cDef.color;
             this.hudSoulLabel.innerHTML = `<span style="color:${dotCol}">●</span> ${cDef.name} <small>${wDef.name} ／ 魂：${wDef.soul.name}</small>`;
         }
+        // Passive live status badge
         if (p.characterId === 'unknown') {
             const st = p.unknownState;
             const stateLabel = st === 'SEPARATED'
@@ -23733,6 +28878,47 @@ class UIManager {
             this.hudPassiveBadge.style.borderColor = p.chemInLab ? '#22d3ee' : '#84cc16';
             this.hudPassiveBadge.style.color = p.chemInLab ? '#a5f3fc' : '#bef264';
         }
+        else if (p.characterId === 'mousetrap') {
+            const traps = sim.zones.filter((z) => z.ownerId === p.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house').length;
+            const houseTag = p.mousetrapInHouse ? ' 🏚いたずら屋敷' : '';
+            this.hudPassiveBadge.textContent = `罠:${traps}/${p.imaginationReleased ? 8 : 4} | いたずら成功:${p.mousetrapMindStacks}/4${houseTag}`;
+            this.hudPassiveBadge.classList.toggle('active', p.mousetrapMindStacks > 0 || p.mousetrapInHouse);
+            this.hudPassiveBadge.style.borderColor = p.mousetrapInHouse ? '#a855f7' : '#f59e0b';
+            this.hudPassiveBadge.style.color = p.mousetrapInHouse ? '#e9d5ff' : '#fde047';
+        }
+        else if (p.characterId === 'switch') {
+            const devs = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'switch_device');
+            const linked = devs.filter((z) => z.switchLinked || (z.switchTargets && z.switchTargets.length > 0)).length;
+            const labTag = p.switchInLab ? ` ⚡${p.switchLogicGate}回路` : '';
+            this.hudPassiveBadge.textContent = `装置:${devs.length}/${p.imaginationReleased ? 8 : 6} (接続:${linked})${labTag}`;
+            this.hudPassiveBadge.classList.toggle('active', linked > 0 || p.switchInLab);
+            this.hudPassiveBadge.style.borderColor = p.switchInLab ? '#22d3ee' : '#ef4444';
+            this.hudPassiveBadge.style.color = p.switchInLab ? '#a5f3fc' : '#fca5a5';
+        }
+        else if (p.characterId === 'slime') {
+            const traps = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'slime_trap').length;
+            const poolTag = p.slimeInPool ? ' 🫧スライムプール(15.5m)' : '';
+            this.hudPassiveBadge.textContent = `粘着罠:${traps}/3 | キャッチ:${p.slimeInPool ? '15.5m' : '12m'}${poolTag}`;
+            this.hudPassiveBadge.classList.toggle('active', p.slimeInPool || traps > 0);
+            this.hudPassiveBadge.style.borderColor = p.slimeInPool ? '#f472b6' : '#34d399';
+            this.hudPassiveBadge.style.color = p.slimeInPool ? '#fbcfe8' : '#a7f3d0';
+        }
+        else if (p.characterId === 'card_maker') {
+            const studioTag = p.cardInStudio ? ' ✨開発室(2重効果)' : '';
+            this.hudPassiveBadge.textContent = `制作Pt:${Math.floor(p.cardCraftPoints)}/100 | 所持:${p.cardDeck.length}/5${studioTag}`;
+            this.hudPassiveBadge.classList.toggle('active', p.cardDeck.length > 0 || p.cardInStudio);
+            this.hudPassiveBadge.style.borderColor = p.cardInStudio ? '#f59e0b' : '#6366f1';
+            this.hudPassiveBadge.style.color = p.cardInStudio ? '#fde68a' : '#c7d2fe';
+        }
+        else if (p.characterId === 'duelist') {
+            const mons = sim.summons.filter((s) => s.ownerId === p.id && (s.kind === 'duel_monster' || s.kind === 'duel_legend')).length;
+            const maxM = p.imaginationReleased || p.duelistInField ? 6 : 4;
+            const fieldTag = p.duelistInField ? ' 🃏DUEL FIELD' : '';
+            this.hudPassiveBadge.textContent = `マナ:${Math.floor(p.duelistMana)}/10 | 山札:${p.duelistDeck.length} | 召喚:${mons}/${maxM}${fieldTag}`;
+            this.hudPassiveBadge.classList.toggle('active', p.duelistMana >= 3 || p.duelistInField);
+            this.hudPassiveBadge.style.borderColor = p.duelistInField ? '#38bdf8' : '#eab308';
+            this.hudPassiveBadge.style.color = p.duelistInField ? '#bae6fd' : '#fef08a';
+        }
         else {
             const passiveActive = p.passiveReady || p.passiveBuffTimer > 0;
             this.hudPassiveBadge.textContent = passiveActive
@@ -23742,6 +28928,7 @@ class UIManager {
             this.hudPassiveBadge.style.borderColor = passiveActive ? cDef.color : 'rgba(148,163,184,0.3)';
             this.hudPassiveBadge.style.color = passiveActive ? cDef.color : '#94a3b8';
         }
+        // Compact live indicator for common Imagination Fatigue (<100%) and melee Imagination Deflect (空想弾き)
         const isUnknownPure = p.characterId === 'unknown' && p.unknownPossessedTimer <= 0;
         const extras = [];
         if (!isNull && !isUnknownPure) {
@@ -23756,6 +28943,7 @@ class UIManager {
         if (extras.length > 0) {
             this.hudPassiveBadge.textContent = `${this.hudPassiveBadge.textContent} ｜ ${extras.join(' ・ ')}`;
         }
+        // NULL Imagination Fatigue HUD Strip
         if (isNull) {
             this.hudNullFatigueEl.style.display = 'flex';
             const entries = [
@@ -23775,6 +28963,7 @@ class UIManager {
         else {
             this.hudNullFatigueEl.style.display = 'none';
         }
+        // NORMAL PROGRAMMER CHAOS & QUALITY Dual Gauge
         if (p.characterId === 'programmer') {
             this.hudProgBalanceEl.style.display = 'flex';
             const chaosPct = Math.round(p.progChaos);
@@ -23795,6 +28984,7 @@ class UIManager {
         else {
             this.hudProgBalanceEl.style.display = 'none';
         }
+        // EDITOR Likes / Comments / Pitch Speed / Glasses Status Strip
         if (p.characterId === 'editor') {
             this.hudEditorStatsEl.style.display = 'flex';
             const pitchMult = (0, simulation_1.getEditorPitchMultiplier)(p.editorPitchStep);
@@ -23813,6 +29003,7 @@ class UIManager {
             this.hudEditorStatsEl.style.display = 'none';
             this.hudHyperBadgeEl.style.display = 'none';
         }
+        // CREATIVE WORLD STRIP: ANIMATION 作画枚数 / MUSICIAN JUST BEAT Rhythm Bar / CONSTRUCTION Block & Titan Status
         if (p.characterId === 'animation') {
             this.hudCreativeStripEl.style.display = 'flex';
             const tier = (0, simulation_1.getAnimFrameTier)(p.animFrameGauge);
@@ -23830,7 +29021,9 @@ class UIManager {
         }
         else if (p.characterId === 'musician') {
             this.hudCreativeStripEl.style.display = 'flex';
+            // Synced to simulation elapsed time so players can time PERFECT beats even with audio muted!
             const phase = (0, simulation_1.getMusicBeatPhase)(sim.elapsed, p.musicBpm);
+            // Map beat phase so 0.0 (exact beat) sits at center (50%)
             const shifted = (phase + 0.5) % 1.0;
             const cursorPct = Math.round(shifted * 100);
             const sweetWidth = p.musicInLiveStage ? 40 : 24;
@@ -24085,10 +29278,246 @@ class UIManager {
         `;
             }
         }
+        else if (p.characterId === 'mousetrap') {
+            this.lastPlayerRef = p;
+            this.hudCreativeStripEl.style.display = 'flex';
+            const ownTraps = sim.zones.filter((z) => z.ownerId === p.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house');
+            const linkedCnt = ownTraps.filter((z) => z.trapLinked).length;
+            const maxTraps = p.imaginationReleased ? 8 : 4;
+            const sig = `mt|${p.mousetrapSelectedTrap}|${ownTraps.length}|${maxTraps}|${linkedCnt}|${p.mousetrapMindStacks}|${p.imaginationReleased ? 1 : 0}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.style.borderColor = p.imaginationReleased ? 'rgba(168, 85, 247, 0.92)' : 'rgba(245, 158, 11, 0.85)';
+                const trapBtns = [
+                    ['snare', '[1]🪤ネズミ捕り', '#f59e0b'],
+                    ['spring', '[2]🌀バネ床', '#a855f7'],
+                    ['bomb_box', '[3]💣爆発箱', '#ef4444'],
+                    ['pitfall', '[4]🕳落とし穴', '#94a3b8'],
+                ];
+                if (p.imaginationReleased) {
+                    trapBtns.push(['fake_heal', '[5]🎁偽回復', '#22c55e']);
+                }
+                const btnHtml = trapBtns
+                    .map(([k, lbl, col]) => `<button type="button" class="click-app-btn" data-mt-trap="${k}" style="border-color:${col};${p.mousetrapSelectedTrap === k ? 'background:rgba(255,255,255,0.22);font-weight:700;' : ''}">${lbl}</button>`)
+                    .join('');
+                const chainBadge = linkedCnt > 0 ? `🔗連鎖接続:${linkedCnt}` : '未接続 ([R]連鎖トラップ)';
+                this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#fde047">🪤 罠:${ownTraps.length}/${maxTraps} ${p.imaginationReleased ? '🏚屋敷展開中' : ''}</span>
+            <span style="color:#e9d5ff">${chainBadge}</span>
+          </div>
+          <div class="click-taskbar-row">${btnHtml}</div>
+        `;
+            }
+        }
+        else if (p.characterId === 'switch') {
+            this.lastPlayerRef = p;
+            this.hudCreativeStripEl.style.display = 'flex';
+            const devs = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'switch_device');
+            const wireCount = devs.reduce((acc, d) => acc + (d.switchTargets?.length ?? 0), 0);
+            const maxDevs = p.imaginationReleased ? 8 : 6;
+            const devSig = devs.map((d) => `${d.id}:${d.switchNodeNum ?? 0}:${d.switchTargets?.length ?? 0}`).join(',');
+            const sig = `sw|${p.switchSelectedDevice}|${p.switchLogicGate}|${devSig}|${this.switchCircuitOpen ? 1 : 0}|${this.switchWireSourceId ?? ''}|${p.imaginationReleased ? 1 : 0}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.style.borderColor = p.imaginationReleased ? 'rgba(34, 211, 238, 0.92)' : 'rgba(239, 68, 68, 0.85)';
+                const devBtns = [
+                    ['bomb', '💣爆発', '#ef4444'],
+                    ['spring', '🌀バネ', '#f59e0b'],
+                    ['laser', '⚡レーザー', '#22d3ee'],
+                    ['emp', '🧲拘束', '#a855f7'],
+                    ['sensor', '📡センサー', '#10b981'],
+                    ['timer', '⏱タイマー', '#3b82f6'],
+                    ['button', '🔴ボタン', '#f43f5e'],
+                ];
+                const devShortIcon = {
+                    bomb: '💣',
+                    spring: '🌀',
+                    laser: '⚡',
+                    emp: '🧲',
+                    sensor: '📡',
+                    timer: '⏱',
+                    button: '🔴',
+                };
+                const devHtml = devBtns
+                    .map(([k, lbl, col]) => `<button type="button" class="click-app-btn" data-sw-dev="${k}" style="border-color:${col};${p.switchSelectedDevice === k ? 'background:rgba(255,255,255,0.24);font-weight:700;' : ''}">${lbl}</button>`)
+                    .join('');
+                const gates = ['OR', 'AND', 'NOT', 'DELAY'];
+                const nextGate = gates[(gates.indexOf(p.switchLogicGate) + 1) % gates.length];
+                const gateHtml = p.imaginationReleased
+                    ? `<button type="button" class="click-app-btn" data-sw-gate="${nextGate}" style="border-color:#22d3ee;color:#a5f3fc;font-weight:700">論理:${p.switchLogicGate}</button>`
+                    : '';
+                let circuitHtml = '';
+                if (this.switchCircuitOpen) {
+                    const chips = devs.length > 0
+                        ? devs
+                            .map((d) => {
+                            const dk = d.switchDeviceKind ?? 'bomb';
+                            const isSrc = this.switchWireSourceId === d.id;
+                            const targets = (d.switchTargets ?? [])
+                                .map((tid) => {
+                                const td = devs.find((x) => x.id === tid);
+                                return td ? `#${td.switchNodeNum ?? '?'}` : '';
+                            })
+                                .filter(Boolean)
+                                .join(',');
+                            return `<button type="button" class="click-app-btn" data-sw-node="${d.id}" style="border-color:${isSrc ? '#fde047' : '#22d3ee'};${isSrc ? 'background:rgba(250,204,21,0.28);font-weight:700;' : ''}">#${d.switchNodeNum ?? '?'}${devShortIcon[dk]}${targets ? `→${targets}` : ''}</button>`;
+                        })
+                            .join('')
+                        : '<span style="color:#94a3b8;font-size:11px">[Q]で装置を設置してからタップ接続！</span>';
+                    circuitHtml = `
+            <div class="pv-inline-drawer">
+              <div class="pv-drawer-hint">${this.switchWireSourceId ? '🎯 接続先の装置をタップ！（同じ組で解除・循環禁止）' : '🔌 接続元の装置をタップ → 接続先をタップ（移動しながら操作OK）'}</div>
+              <div class="click-taskbar-row">${chips}</div>
+            </div>
+          `;
+                }
+                this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#fca5a5">🔴 装置:${devs.length}/${maxDevs} (配線:${wireCount})</span>
+            <div style="display:flex;gap:5px;align-items:center">
+              ${gateHtml}
+              <button type="button" class="click-app-btn" data-sw-editor-toggle="1" style="border-color:#22d3ee;color:#a5f3fc">${this.switchCircuitOpen ? '▲ 回路を畳む' : '🔌 回路エディター'}</button>
+            </div>
+          </div>
+          <div class="click-taskbar-row">${devHtml}</div>
+          ${circuitHtml}
+        `;
+            }
+        }
+        else if (p.characterId === 'slime') {
+            this.lastPlayerRef = p;
+            this.hudCreativeStripEl.style.display = 'flex';
+            const traps = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'slime_trap').length;
+            let maxEnemySticky = 0;
+            for (const ft of sim.fighters) {
+                if (ft.alive && ft.id !== p.id && ft.team !== p.team && ft.slimeStickyStacks > maxEnemySticky) {
+                    maxEnemySticky = ft.slimeStickyStacks;
+                }
+            }
+            const sig = `sl|${traps}|${maxEnemySticky}|${p.slimeInPool ? 1 : 0}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.style.borderColor = p.slimeInPool ? 'rgba(244, 114, 182, 0.92)' : 'rgba(52, 211, 153, 0.85)';
+                const dots = [0, 1, 2].map((i) => (i < maxEnemySticky ? '🟢' : '⚪')).join('');
+                this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#a7f3d0">🫧 べたべたトラップ: <b>${traps}/3</b> ${p.slimeInPool ? '✦強化中' : ''}</span>
+            <span style="color:#fbcfe8">敵の粘着ゲージ: ${dots} (${maxEnemySticky}/3)</span>
+          </div>
+          <div class="creative-strip-row" style="font-size:11px;color:#cbd5e1">
+            <span>[E]罠設置 → [Q]粘着キャッチ(${p.slimeInPool ? '15.5m' : '12m'})で罠へ引き寄せ！</span>
+            <span>${maxEnemySticky >= 3 ? '🔥 粘着MAX！キャッチで追加ダメ！' : ''}</span>
+          </div>
+        `;
+            }
+        }
+        else if (p.characterId === 'card_maker') {
+            this.lastPlayerRef = p;
+            this.hudCreativeStripEl.style.display = 'flex';
+            const studio = p.imaginationReleased || p.cardInStudio;
+            const deckSig = p.cardDeck.map((c) => `${c.id}:${c.name}`).join(',');
+            const sig = `cm|${Math.floor(p.cardCraftPoints)}|${p.cardDraftMethod}|${p.cardDraftElement}|${p.cardDraftEffect}|${p.cardDraftSecondaryEffect ?? ''}|${p.cardDraftTrigger}|${deckSig}|${p.cardActiveIdx}|${studio ? 1 : 0}|${this.cardCreatorOpen ? 1 : 0}|${this.save.savedCards.length}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.style.borderColor = studio ? 'rgba(245, 158, 11, 0.92)' : 'rgba(99, 102, 241, 0.88)';
+                const bal = (0, cardAndDeckSystem_1.calculateCardBalance)(p.cardDraftMethod, p.cardDraftElement, p.cardDraftEffect, p.cardDraftTrigger, studio ? p.cardDraftSecondaryEffect : null, p.cardCraftPoints, studio);
+                const deckHtml = p.cardDeck.length > 0
+                    ? `<div class="click-taskbar-row">${p.cardDeck
+                        .map((c, idx) => `<button type="button" class="click-app-btn" data-cm-slot="${idx}" style="border-color:${idx === p.cardActiveIdx ? '#f59e0b' : cardAndDeckSystem_1.CARD_ELEMENT_CSS[c.element]};${idx === p.cardActiveIdx ? 'background:rgba(245,158,11,0.24);font-weight:700;' : ''}">[${idx + 1}] ${c.name}(${c.cost})</button>`)
+                        .join('')}</div>`
+                    : '<div style="font-size:11px;color:#94a3b8">手札なし — [Q]または「カード制作」でオリジナルカードを作成！</div>';
+                let drawerHtml = '';
+                if (this.cardCreatorOpen) {
+                    const secBtn = studio
+                        ? `<button type="button" class="click-app-btn" data-cm-cycle="secondaryEffect" style="border-color:#f59e0b;color:#fde68a">効果2:${p.cardDraftSecondaryEffect ? cardAndDeckSystem_1.CARD_EFFECT_LABELS[p.cardDraftSecondaryEffect] : 'なし'}</button>`
+                        : '';
+                    const savedQuick = this.save.savedCards.length > 0
+                        ? `<div class="click-taskbar-row" style="margin-top:4px"><span style="font-size:10px;color:#cbd5e1">保存庫から読込:</span>${this.save.savedCards
+                            .slice(0, 4)
+                            .map((sc) => `<button type="button" class="click-app-btn" data-cm-load-saved="${sc.id}" style="border-color:${cardAndDeckSystem_1.CARD_ELEMENT_CSS[sc.element]}">📥${sc.name}</button>`)
+                            .join('')}</div>`
+                        : '';
+                    drawerHtml = `
+            <div class="pv-inline-drawer">
+              <div class="click-taskbar-row" style="align-items:center">
+                <input type="text" class="pv-hud-name-input" data-cm-name-input="1" maxlength="18" placeholder="カード名（空欄で自動命名）" value="${p.cardDraftName.replace(/"/g, '&quot;')}" />
+                <span style="font-size:11px;color:#fde68a">威力${bal.power} / コスト${bal.cost} / 必要Pt:${bal.craftPoints}</span>
+              </div>
+              <div class="click-taskbar-row">
+                <button type="button" class="click-app-btn" data-cm-cycle="method">方法:${cardAndDeckSystem_1.CARD_METHOD_LABELS[p.cardDraftMethod]}</button>
+                <button type="button" class="click-app-btn" data-cm-cycle="element">属性:${cardAndDeckSystem_1.CARD_ELEMENT_LABELS[p.cardDraftElement]}</button>
+                <button type="button" class="click-app-btn" data-cm-cycle="effect">効果:${cardAndDeckSystem_1.CARD_EFFECT_LABELS[p.cardDraftEffect]}</button>
+                ${secBtn}
+                <button type="button" class="click-app-btn" data-cm-cycle="trigger">条件:${cardAndDeckSystem_1.CARD_TRIGGER_LABELS[p.cardDraftTrigger]}</button>
+              </div>
+              <div class="click-taskbar-row">
+                <button type="button" class="click-app-btn" data-cm-craft-now="1" style="border-color:#34d399;color:#a7f3d0;font-weight:700">✨ 制作して手札へ</button>
+                <button type="button" class="click-app-btn" data-cm-save-cur="1" style="border-color:#f59e0b;color:#fde68a">💾 選択中カードを保存庫へ</button>
+              </div>
+              ${savedQuick}
+            </div>
+          `;
+                }
+                this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#c7d2fe">🃏 制作Pt:${Math.floor(p.cardCraftPoints)}/100 | 所持:${p.cardDeck.length}/5 ${studio ? '✦開発室(効果2解放)' : ''}</span>
+            <button type="button" class="click-app-btn" data-cm-editor-toggle="1" style="border-color:#818cf8;color:#e0e7ff">${this.cardCreatorOpen ? '▲ エディターを畳む' : '🛠 カード制作'}</button>
+          </div>
+          ${deckHtml}
+          ${drawerHtml}
+        `;
+            }
+        }
+        else if (p.characterId === 'duelist') {
+            this.lastPlayerRef = p;
+            this.hudCreativeStripEl.style.display = 'flex';
+            const manaInt = Math.floor(p.duelistMana * 2);
+            const mons = sim.summons.filter((s) => s.ownerId === p.id && (s.kind === 'duel_monster' || s.kind === 'duel_legend'));
+            const maxMons = p.imaginationReleased || p.duelistInField ? 6 : 4;
+            const fusionAvail = p.imaginationReleased || p.duelistInField ? sim.findAvailableDuelistFusion(p) : null;
+            const canEvolve = (p.imaginationReleased || p.duelistInField) &&
+                p.duelistMana >= 2 &&
+                mons.some((s) => s.kind === 'duel_monster' && !s.duelEvolved && !s.duelFusionKind);
+            const handSig = p.duelistHand.map((e) => (e.kind === 'monster' ? e.monster : `s:${e.cardId}`)).join(',');
+            const sig = `duel|${manaInt}|${handSig}|${p.duelistSelectedHandIdx}|${p.duelistDeck.length}|${mons.length}|${maxMons}|${fusionAvail?.recipe.kind ?? ''}|${canEvolve ? 1 : 0}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.style.borderColor = p.imaginationReleased || p.duelistInField ? 'rgba(56, 189, 248, 0.92)' : 'rgba(234, 179, 8, 0.85)';
+                const handHtml = p.duelistHand.length > 0
+                    ? p.duelistHand
+                        .map((entry, idx) => {
+                        const nm = (0, cardAndDeckSystem_1.getDeckEntryName)(entry);
+                        const cost = (0, cardAndDeckSystem_1.getDeckEntryCost)(entry);
+                        const ok = p.duelistMana >= cost;
+                        const sel = idx === p.duelistSelectedHandIdx;
+                        const icon = entry.kind === 'monster' ? cardAndDeckSystem_1.DUELIST_MONSTER_META[entry.monster].icon : '✦';
+                        const badgeCol = entry.kind === 'spell' ? '#a855f7' : ok ? '#38bdf8' : '#64748b';
+                        return `<button type="button" class="click-app-btn" data-duel-hand="${idx}" style="border-color:${sel ? '#eab308' : badgeCol};opacity:${ok ? 1 : 0.58};${sel ? 'background:rgba(234,179,8,0.24);font-weight:700;' : ''}">[${idx + 1}]${icon}${nm}(${cost})</button>`;
+                    })
+                        .join('')
+                    : '<span style="color:#94a3b8;font-size:11px">手札なし — [Q]ドローで補充</span>';
+                const specialRow = fusionAvail || canEvolve
+                    ? `<div class="click-taskbar-row">
+                ${fusionAvail ? `<button type="button" class="click-app-btn" data-duel-fuse="1" style="border-color:#38bdf8;background:rgba(56,189,248,0.22);color:#e0f2fe;font-weight:700">✨ 融合召喚：${fusionAvail.recipe.name}</button>` : ''}
+                ${canEvolve ? `<button type="button" class="click-app-btn" data-duel-evolve="1" style="border-color:#eab308;color:#fef08a">⬆ 進化召喚(マナ2)</button>` : ''}
+              </div>`
+                    : '';
+                this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#fef08a">💎 マナ:${p.duelistMana.toFixed(1)}/10 | 召喚:${mons.length}/${maxMons} ${p.imaginationReleased || p.duelistInField ? '✦DUEL FIELD' : ''}</span>
+            <span style="color:#7dd3fc">手札:${p.duelistHand.length}/5 山札:${p.duelistDeck.length}/16</span>
+          </div>
+          <div class="click-taskbar-row">${handHtml}</div>
+          ${specialRow}
+        `;
+            }
+        }
         else {
             this.hudCreativeStripEl.style.display = 'none';
             this.lastClickStripSig = '';
         }
+        // Special Resonance Gauge & Live Status Strip (supports all Special Resonances!)
         const hasPartner = sim.hasResonancePartner(p);
         const activeRes = sim.getActiveResonanceForTeam(p.team);
         const activeSpecial = p.resonanceBuffTimer > 0 && p.resonanceKind !== null;
@@ -24135,6 +29564,7 @@ class UIManager {
         else {
             this.hudResonanceStripEl.style.display = 'none';
         }
+        // CLICK non-pausing Right-Click Context Menu overlay (enemy / self / terrain context-sensitive!)
         if (p.characterId === 'click' && p.clickMenuTimer > 0 && p.alive) {
             this.hudClickMenuEl.style.display = 'block';
             this.hudClickMenuTimer.textContent = `${p.clickMenuContext.toUpperCase()} ${p.clickMenuTimer.toFixed(1)}s`;
@@ -24168,6 +29598,7 @@ class UIManager {
             this.hudClickMenuEl.style.display = 'none';
             this.lastClickMenuCtx = '';
         }
+        // CLICK non-pausing TASK MANAGER Ultimate overlay (PC [1]-[4]/[X] & iPad tap!)
         if (p.characterId === 'click' && p.clickTaskTimer > 0 && p.alive) {
             this.hudClickTaskEl.style.display = 'block';
             this.hudClickTaskTimer.textContent = `${p.clickTaskTimer.toFixed(1)}s`;
@@ -24175,6 +29606,7 @@ class UIManager {
         else {
             this.hudClickTaskEl.style.display = 'none';
         }
+        // CONSTRUCTION non-pausing Build Selector Menu overlay (PC [1][2][3] & iPad tap!)
         if (p.characterId === 'construction' && p.constMenuTimer > 0 && p.alive && p.constTitanTimer <= 0) {
             const blocks = sim.getConstBlockCount(p.id);
             const cost = (0, simulation_1.getEffectiveImagCost)(p, weapons_1.WEAPONS.blocks.combat.skill2Imagination);
@@ -24188,6 +29620,7 @@ class UIManager {
         else {
             this.hudConstMenuEl.style.display = 'none';
         }
+        // Weapon slots
         if (p.weapons.length > 1) {
             this.hudWeaponsPanel.style.display = 'flex';
             for (let i = 0; i < this.hudSlots.length; i++) {
@@ -24207,6 +29640,7 @@ class UIManager {
         else {
             this.hudWeaponsPanel.style.display = 'none';
         }
+        // Skill cooldowns & labels
         const inTitan = p.characterId === 'construction' && p.constTitanTimer > 0;
         this.hudQName.textContent = unknownPos ? '強化・空想上書き' : inTitan ? '地面衝撃波' : wDef.combat.skill1Name;
         this.hudEName.textContent = unknownPos ? '破壊衝動突進' : inTitan ? 'ブロックの盾' : wDef.combat.skill2Name;
@@ -24221,6 +29655,7 @@ class UIManager {
                 : 'READY';
         this.hudCdParry.parentElement.classList.toggle('on-cd', !parryActive && p.universalParryCooldown > 0);
         this.hudCdParry.parentElement.classList.toggle('parry-active', parryActive);
+        // Imagination Release HUD chip (or NULL 空想転換)
         const relChip = this.hudCdRelease.parentElement;
         if (isNull) {
             this.hudReleaseName.textContent = '空想転換';
@@ -24254,10 +29689,30 @@ class UIManager {
                                                         ? '✦ 巨大解体工場'
                                                         : p.characterId === 'chemist'
                                                             ? '✦ 空想研究室'
-                                                            : '✦ 空想解放';
+                                                            : p.characterId === 'mousetrap'
+                                                                ? '✦ いたずら屋敷'
+                                                                : p.characterId === 'switch'
+                                                                    ? '✦ からくり実験室'
+                                                                    : p.characterId === 'slime'
+                                                                        ? '✦ スライムプール'
+                                                                        : p.characterId === 'card_maker'
+                                                                            ? '✦ カード開発室'
+                                                                            : p.characterId === 'duelist'
+                                                                                ? '✦ DUEL FIELD'
+                                                                                : '✦ 空想解放';
             const relActive = p.imaginationReleased;
             const relLocked = unknownSep || editorNoGlasses;
-            const minRelCost = p.characterId === 'bowler' || p.characterId === 'chronos' || p.characterId === 'crusher' || p.characterId === 'chemist' ? 15 : 30;
+            const minRelCost = p.characterId === 'bowler' ||
+                p.characterId === 'chronos' ||
+                p.characterId === 'crusher' ||
+                p.characterId === 'chemist' ||
+                p.characterId === 'mousetrap' ||
+                p.characterId === 'switch' ||
+                p.characterId === 'slime' ||
+                p.characterId === 'card_maker' ||
+                p.characterId === 'duelist'
+                ? 15
+                : 30;
             const relReady = !relLocked && !relActive && p.releaseCooldown <= 0 && p.imagination >= minRelCost;
             this.hudCdRelease.textContent = editorNoGlasses
                 ? 'メガネ紛失'
@@ -24342,6 +29797,7 @@ class UIManager {
         rChip.classList.toggle('skill-active', rActive);
         rChip.classList.toggle('on-cd', !rActive && !rReady);
         rChip.classList.toggle('ult-ready', rReady);
+        // Respawn overlay
         if (!p.alive) {
             this.hudRespawnEl.style.display = 'flex';
             this.hudRespawnNum.textContent = `${Math.ceil(p.respawnTimer)}`;
@@ -24349,6 +29805,7 @@ class UIManager {
         else {
             this.hudRespawnEl.style.display = 'none';
         }
+        // SANDBOX Control Panel (visible only in SANDBOX mode)
         const isSandbox = sim.mode === 'sandbox';
         this.hudSandboxPanel.style.display = isSandbox ? 'block' : 'none';
         if (isSandbox) {
@@ -24450,6 +29907,8 @@ class UIManager {
               </div>
               <div class="inspector-info" id="inspector-info"></div>
               <div class="char-select-actions">
+                <button type="button" id="btn-open-card-studio" class="btn-secondary pv-studio-btn">🛠 カード工房・共有</button>
+                <button type="button" id="btn-open-deck-builder" class="btn-secondary pv-deck-btn">🃏 デッキ構築</button>
                 <button id="btn-try-sandbox" class="btn-secondary btn-sandbox-try">自由実験場（SANDBOX）で試す</button>
                 <button id="btn-deploy-char" class="btn-primary btn-deploy">このキャラクターで出撃</button>
               </div>
@@ -24718,6 +30177,7 @@ class UIManager {
         </div>
       </div>
     `;
+        // Cache HUD refs
         this.hudTimerEl = this.root.querySelector('#hud-timer');
         this.hudModeEl = this.root.querySelector('#hud-mode');
         this.hudRankEl = this.root.querySelector('#hud-ranks');
@@ -24781,6 +30241,7 @@ class UIManager {
         this.refreshSettingsUI();
     }
     bindEvents() {
+        // Prevent clicks/taps inside the SANDBOX control panel from triggering canvas attacks
         this.hudSandboxPanel.addEventListener('pointerdown', (e) => e.stopPropagation());
         this.hudSandboxPanel.addEventListener('mousedown', (e) => e.stopPropagation());
         const collapseBtn = this.root.querySelector('#sb-btn-collapse');
@@ -24822,6 +30283,7 @@ class UIManager {
         this.sbAutoRespawnInput.addEventListener('change', () => {
             this.cb.onUpdateSandboxSettings({ autoRespawnCpu: this.sbAutoRespawnInput.checked });
         });
+        // CLICK right-click context menu buttons (delegated, works with PC click & iPad touch tap without pausing!)
         this.hudClickMenuListEl.addEventListener('pointerdown', (e) => {
             const btn = e.target?.closest('.click-menu-btn');
             if (!btn)
@@ -24832,6 +30294,7 @@ class UIManager {
             if (choice)
                 this.cb.onSelectClickMenu(choice);
         });
+        // CLICK TASK MANAGER Ultimate buttons (PC click & iPad touch tap without pausing!)
         this.root.querySelectorAll('#hud-click-task .click-task-btn').forEach((btn) => {
             btn.addEventListener('pointerdown', (e) => {
                 e.preventDefault();
@@ -24841,6 +30304,7 @@ class UIManager {
                     this.cb.onSelectClickTask(task);
             });
         });
+        // CLICK Clipboard slot switcher & DESKTOP WORLD 2.0 Taskbar App buttons (delegated inside hudCreativeStripEl)
         this.hudCreativeStripEl.addEventListener('pointerdown', (e) => {
             const clipBtn = e.target?.closest('.click-clip-slot');
             if (clipBtn) {
@@ -24868,9 +30332,121 @@ class UIManager {
                 const reagent = appBtn.dataset.chemReagent;
                 if (reagent) {
                     this.cb.onSelectChemReagent(reagent);
+                    return;
+                }
+                const mtTrap = appBtn.dataset.mtTrap;
+                if (mtTrap) {
+                    this.cb.onSelectMousetrapTrap(mtTrap);
+                    return;
+                }
+                const mtGimmick = appBtn.dataset.mtGimmick;
+                if (mtGimmick) {
+                    this.cb.onSelectMousetrapGimmick(mtGimmick);
+                    return;
+                }
+                const swDev = appBtn.dataset.swDev;
+                if (swDev) {
+                    this.cb.onSelectSwitchDevice(swDev);
+                    return;
+                }
+                const swGate = appBtn.dataset.swGate;
+                if (swGate) {
+                    this.cb.onSelectSwitchLogicGate(swGate);
+                    return;
+                }
+                if (appBtn.dataset.swEditorToggle) {
+                    this.switchCircuitOpen = !this.switchCircuitOpen;
+                    if (!this.switchCircuitOpen)
+                        this.switchWireSourceId = null;
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                const swNode = appBtn.dataset.swNode;
+                if (swNode) {
+                    if (!this.switchWireSourceId) {
+                        this.switchWireSourceId = swNode;
+                    }
+                    else if (this.switchWireSourceId === swNode) {
+                        this.switchWireSourceId = null;
+                    }
+                    else {
+                        this.cb.onWireSwitchDevices(this.switchWireSourceId, swNode);
+                        this.switchWireSourceId = null;
+                    }
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                if (appBtn.dataset.cmEditorToggle) {
+                    this.cardCreatorOpen = !this.cardCreatorOpen;
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                const cmCycle = appBtn.dataset.cmCycle;
+                if (cmCycle) {
+                    this.cb.onCycleCardField(cmCycle);
+                    return;
+                }
+                if (appBtn.dataset.cmCraftNow) {
+                    this.cb.onCraftCardNow();
+                    return;
+                }
+                if (appBtn.dataset.cmSaveCur) {
+                    const p = this.lastPlayerRef;
+                    if (p) {
+                        const curCard = p.cardDeck[p.cardActiveIdx];
+                        const toSave = curCard
+                            ? (0, cardAndDeckSystem_1.validateAndNormalizeCard)(curCard)
+                            : (0, cardAndDeckSystem_1.validateAndNormalizeCard)({
+                                name: p.cardDraftName,
+                                author: p.name,
+                                method: p.cardDraftMethod,
+                                element: p.cardDraftElement,
+                                effect: p.cardDraftEffect,
+                                secondaryEffect: p.imaginationReleased || p.cardInStudio ? (p.cardDraftSecondaryEffect ?? undefined) : undefined,
+                                trigger: p.cardDraftTrigger,
+                                isStudioSpecial: p.imaginationReleased || p.cardInStudio,
+                            }, p.cardCraftPoints);
+                        this.cb.onSaveCraftedCard(toSave);
+                    }
+                    return;
+                }
+                const cmLoadId = appBtn.dataset.cmLoadSaved;
+                if (cmLoadId) {
+                    const found = this.save.savedCards.find((c) => c.id === cmLoadId);
+                    if (found)
+                        this.cb.onLoadSavedCard(found);
+                    return;
+                }
+                if (appBtn.dataset.cmSlot !== undefined) {
+                    const idx = Number(appBtn.dataset.cmSlot);
+                    if (!Number.isNaN(idx))
+                        this.cb.onSelectCardSlot(idx);
+                    return;
+                }
+                if (appBtn.dataset.duelHand !== undefined) {
+                    const idx = Number(appBtn.dataset.duelHand);
+                    if (!Number.isNaN(idx))
+                        this.cb.onSelectDuelistHand(idx);
+                    return;
+                }
+                if (appBtn.dataset.duelFuse) {
+                    this.cb.onDuelistFuse();
+                    return;
+                }
+                if (appBtn.dataset.duelEvolve) {
+                    this.cb.onDuelistEvolve();
+                    return;
                 }
             }
         });
+        // Allow typing custom card name inside in-match Card Creator without blocking movement when unfocused
+        this.hudCreativeStripEl.addEventListener('input', (e) => {
+            const inp = e.target;
+            if (inp && inp.dataset.cmNameInput) {
+                this.cb.onPatchCardDraft({ name: inp.value });
+            }
+        });
+        // CONSTRUCTION build menu buttons (PC click & iPad touch tap without pausing!)
         this.root.querySelectorAll('#hud-const-menu .const-menu-btn').forEach((btn) => {
             btn.addEventListener('pointerdown', (e) => {
                 e.preventDefault();
@@ -24882,6 +30458,7 @@ class UIManager {
                     this.cb.onSelectConstBuild(choice);
             });
         });
+        // Title Mode buttons
         this.root.querySelectorAll('#title-modes .mode-pill').forEach((btn) => {
             btn.addEventListener('click', () => {
                 this.save.mode = btn.dataset.mode;
@@ -24896,12 +30473,21 @@ class UIManager {
         });
         this.root.querySelector('#btn-settings').addEventListener('click', () => this.toggleSettings(true));
         this.root.querySelector('#btn-loadout-back').addEventListener('click', () => this.cb.onCloseCharacterSelect());
+        // Pre-match Card Studio & Duelist Deck Builder modals
+        this.root.querySelector('#btn-open-card-studio').addEventListener('click', () => {
+            this.cardDeckModals.openCardStudio();
+        });
+        this.root.querySelector('#btn-open-deck-builder').addEventListener('click', () => {
+            this.cardDeckModals.openDeckBuilder();
+        });
+        // Character Select direct launch buttons
         this.root.querySelector('#btn-try-sandbox').addEventListener('click', () => {
             this.cb.onStartMatch('sandbox');
         });
         this.root.querySelector('#btn-deploy-char').addEventListener('click', () => {
             this.cb.onStartMatch(this.save.mode);
         });
+        // HUD buttons
         const hudAutoAimBtn = this.root.querySelector('#btn-hud-autoaim');
         hudAutoAimBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
         hudAutoAimBtn.addEventListener('mousedown', (e) => e.stopPropagation());
@@ -24918,14 +30504,17 @@ class UIManager {
         this.hudSlots.forEach((btn) => {
             btn.addEventListener('click', () => this.cb.onSwitchWeaponSlot(Number(btn.dataset.slot)));
         });
+        // Pause modal
         this.root.querySelector('#btn-resume').addEventListener('click', () => this.cb.onPauseToggle());
         this.root.querySelector('#btn-pause-settings').addEventListener('click', () => this.toggleSettings(true));
         this.root.querySelector('#btn-pause-title').addEventListener('click', () => {
             this.setPaused(false);
             this.cb.onReturnToTitle();
         });
+        // Result screen
         this.root.querySelector('#btn-rematch').addEventListener('click', () => this.cb.onStartMatch(this.save.mode));
         this.root.querySelector('#btn-result-title').addEventListener('click', () => this.cb.onReturnToTitle());
+        // Settings modal
         this.root.querySelector('#btn-settings-close').addEventListener('click', () => this.toggleSettings(false));
         const presetSel = this.root.querySelector('#set-preset');
         const fps30Input = this.root.querySelector('#set-fps30');
@@ -25028,6 +30617,7 @@ class UIManager {
         const w = weapons_1.WEAPONS[c.weapons[0]];
         const banter = c.banter.lobby[this.lobbyBanterIdx % c.banter.lobby.length];
         const isNull = c.id === 'null';
+        // Portrait showcase
         const portraitBox = this.root.querySelector('#char-portrait-box');
         portraitBox.innerHTML = `
       <div class="portrait-card" style="border-color:${c.color}">
@@ -25038,6 +30628,7 @@ class UIManager {
         </div>
       </div>
     `;
+        // Inspector details
         const insp = this.root.querySelector('#inspector-info');
         insp.innerHTML = `
       <div class="insp-header-row">
@@ -25116,6 +30707,10 @@ exports.UIManager = UIManager;
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.renderCharacterPortraitSVG = renderCharacterPortraitSVG;
+/**
+ * Stylish anime-cel SVG bust portraits for each of the 5 DREAMER characters,
+ * pairing their signature headwear, outfit accents, palette, and floating Clone Soul.
+ */
 function renderCharacterPortraitSVG(charId, compact = false) {
     const sizeClass = compact ? 'portrait-svg portrait-svg-compact' : 'portrait-svg portrait-svg-full';
     switch (charId) {
@@ -26154,8 +31749,688 @@ function renderCharacterPortraitSVG(charId, compact = false) {
           </g>
         </svg>
       `;
+        case 'mousetrap':
+            return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="MOUSETRAP portrait">
+          <defs>
+            <linearGradient id="bg-mousetrap" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#141118"/>
+              <stop offset="55%" stop-color="#261a14"/>
+              <stop offset="100%" stop-color="#2e1338"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-mousetrap)"/>
+          <!-- Caution stripes & mischievous spring coils -->
+          <g fill="#f59e0b" fill-opacity="0.16">
+            <polygon points="0,165 28,165 8,200 -20,200"/>
+            <polygon points="50,165 78,165 58,200 30,200"/>
+            <polygon points="100,165 128,165 108,200 80,200"/>
+            <polygon points="150,165 178,165 158,200 130,200"/>
+          </g>
+          <path d="M18 42 Q28 32 38 42 Q48 52 58 42" fill="none" stroke="#a855f7" stroke-width="2.2" stroke-opacity="0.5"/>
+          <!-- Dark charcoal prankster hoodie with amber & neon orange trim -->
+          <path d="M22 200 C28 144, 52 130, 90 130 C128 130, 152 144, 158 200 Z" fill="#1c1917" stroke="#f59e0b" stroke-width="2.5"/>
+          <path d="M56 134 L90 174 L124 134 L114 122 L66 122 Z" fill="#f97316" stroke="#fde047" stroke-width="2"/>
+          <circle cx="90" cy="176" r="6" fill="#a855f7" stroke="#fde047" stroke-width="1.5"/>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="19" rx="7" fill="#f6d8c5"/>
+          <ellipse cx="90" cy="86" rx="31" ry="34" fill="#fde5d4" stroke="#1c1917" stroke-width="2"/>
+          <!-- Messy dark hair under backwards amber cap -->
+          <path d="M52 94 C48 52, 66 36, 90 36 C114 36, 132 52, 128 94 L118 72 L104 62 L90 74 L76 62 L62 72 Z" fill="#292524" stroke="#0c0a09" stroke-width="2"/>
+          <!-- Sideways prankster cap with spring antenna -->
+          <path d="M50 62 C56 34, 124 34, 130 62 Z" fill="#f59e0b" stroke="#1c1917" stroke-width="2"/>
+          <path d="M118 58 L146 66 L142 74 L114 66 Z" fill="#1c1917" stroke="#f97316" stroke-width="1.6"/>
+          <path d="M90 36 Q96 26 86 22 Q94 16 90 12" fill="none" stroke="#a855f7" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="90" cy="11" r="4" fill="#f97316"/>
+          <!-- Mischievous amber eyes & wide cheeky grin -->
+          <path d="M66 84 L82 88" stroke="#1c1917" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="75" cy="90" r="3.4" fill="#f59e0b"/>
+          <path d="M114 84 L98 88" stroke="#1c1917" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="105" cy="90" r="3.4" fill="#a855f7"/>
+          <path d="M78 103 Q90 114 102 103" fill="none" stroke="#7c5a4a" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Trick (sly glowing amber-purple spirit with mouse-ear silhouette) -->
+          <g transform="translate(144, 46)">
+            <circle cx="0" cy="0" r="18" fill="#a855f7" fill-opacity="0.32"/>
+            <circle cx="-10" cy="-11" r="6" fill="#f59e0b" stroke="#1c1917" stroke-width="1.4"/>
+            <circle cx="10" cy="-11" r="6" fill="#f59e0b" stroke="#1c1917" stroke-width="1.4"/>
+            <circle cx="0" cy="0" r="11.5" fill="#fde047" stroke="#f97316" stroke-width="1.8"/>
+            <path d="M-6 -2 L-2 0 L-6 2" fill="none" stroke="#1c1917" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M6 -2 L2 0 L6 2" fill="none" stroke="#1c1917" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M-4 5 Q0 8 4 5" fill="none" stroke="#7e22ce" stroke-width="1.5" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+        case 'switch':
+            return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="SWITCH portrait">
+          <defs>
+            <linearGradient id="bg-switch" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#19090d"/>
+              <stop offset="55%" stop-color="#2b1218"/>
+              <stop offset="100%" stop-color="#0f2330"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-switch)"/>
+          <!-- Glowing cyan & amber circuit traces -->
+          <g fill="none" stroke="#22d3ee" stroke-opacity="0.3" stroke-width="2">
+            <polyline points="12,38 38,38 52,54"/>
+            <polyline points="168,148 138,148 122,166"/>
+            <circle cx="12" cy="38" r="3" fill="#22d3ee"/>
+            <circle cx="168" cy="148" r="3" fill="#f59e0b"/>
+          </g>
+          <!-- White & crimson gadget vest with metallic silver shoulder plates -->
+          <path d="M20 200 C26 142, 50 128, 90 128 C130 128, 154 142, 160 200 Z" fill="#f8fafc" stroke="#ef4444" stroke-width="2.6"/>
+          <path d="M56 134 L90 176 L124 134 L114 122 L66 122 Z" fill="#ef4444" stroke="#cbd5e1" stroke-width="2"/>
+          <!-- Giant red push-button chest emblem -->
+          <circle cx="90" cy="166" r="12" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>
+          <circle cx="90" cy="166" r="8" fill="#ef4444" stroke="#fca5a5" stroke-width="1.5"/>
+          <!-- Metallic silver shoulder pads -->
+          <rect x="24" y="140" width="22" height="12" rx="4" fill="#cbd5e1" stroke="#22d3ee" stroke-width="1.5"/>
+          <rect x="134" y="140" width="22" height="12" rx="4" fill="#cbd5e1" stroke="#f59e0b" stroke-width="1.5"/>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="19" rx="7" fill="#f7dac6"/>
+          <ellipse cx="90" cy="85" rx="31" ry="35" fill="#fde7d7" stroke="#1e293b" stroke-width="2"/>
+          <!-- Spiky silver-dark hair with crimson streak -->
+          <path d="M50 92 C48 46, 66 30, 90 30 C114 30, 134 46, 130 92 L118 68 L104 58 L90 73 L76 58 L62 68 Z" fill="#334155" stroke="#0f172a" stroke-width="2"/>
+          <path d="M68 42 Q90 32 112 44" fill="none" stroke="#ef4444" stroke-width="3.2" stroke-linecap="round"/>
+          <!-- Metallic headband with glowing cyan LED -->
+          <rect x="54" y="56" width="72" height="9" rx="4" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
+          <circle cx="90" cy="60.5" r="3.5" fill="#22d3ee"/>
+          <!-- Excited eager button-pusher eyes & grin -->
+          <circle cx="75" cy="87" r="4" fill="#1e293b"/>
+          <circle cx="76.5" cy="85.2" r="1.5" fill="#ef4444"/>
+          <circle cx="105" cy="87" r="4" fill="#1e293b"/>
+          <circle cx="106.5" cy="85.2" r="1.5" fill="#22d3ee"/>
+          <path d="M80 102 Q90 112 100 102" fill="none" stroke="#8c5a4c" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Relay (exasperated clockwork engineer spirit with gear halo) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#22d3ee" fill-opacity="0.28"/>
+            <circle cx="0" cy="0" r="15" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-dasharray="4 3"/>
+            <circle cx="0" cy="0" r="11" fill="#e2e8f0" stroke="#ef4444" stroke-width="1.8"/>
+            <line x1="-6" y1="-3" x2="-1" y2="-1" stroke="#0f172a" stroke-width="1.8"/>
+            <line x1="6" y1="-3" x2="1" y2="-1" stroke="#0f172a" stroke-width="1.8"/>
+            <path d="M-4 5 Q0 2 4 5" fill="none" stroke="#ef4444" stroke-width="1.6" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+        case 'slime':
+            return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="SLIME portrait">
+          <defs>
+            <linearGradient id="bg-slime" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#08241d"/>
+              <stop offset="55%" stop-color="#0f3d33"/>
+              <stop offset="100%" stop-color="#2c1934"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-slime)"/>
+          <!-- Translucent mint & pastel pink slime bubbles -->
+          <circle cx="26" cy="40" r="13" fill="#34d399" fill-opacity="0.28" stroke="#67e8f9" stroke-width="1.2"/>
+          <circle cx="152" cy="146" r="16" fill="#f472b6" fill-opacity="0.25" stroke="#fbcfe8" stroke-width="1.2"/>
+          <circle cx="34" cy="158" r="9" fill="#67e8f9" fill-opacity="0.3"/>
+          <!-- Oversized mint-white slime parka with pastel pink ribbon -->
+          <path d="M20 200 C26 144, 52 130, 90 130 C128 130, 154 144, 160 200 Z" fill="#ecfdf5" stroke="#34d399" stroke-width="2.6"/>
+          <path d="M56 136 L90 174 L124 136 L114 124 L66 124 Z" fill="#34d399" stroke="#67e8f9" stroke-width="2"/>
+          <!-- Pastel pink bow -->
+          <path d="M76 146 L90 156 L104 146 L98 160 L90 155 L82 160 Z" fill="#f472b6" stroke="#fbcfe8" stroke-width="1.4"/>
+          <!-- Neck & Head -->
+          <rect x="80" y="114" width="20" height="19" rx="7" fill="#fbe2d0"/>
+          <ellipse cx="90" cy="86" rx="31" ry="34" fill="#feeadd" stroke="#0f172a" stroke-width="2"/>
+          <!-- Glossy mint-cyan bob hair with bouncy slime-drop clip -->
+          <path d="M50 112 C46 56, 64 34, 90 34 C116 34, 134 56, 130 112 L118 98 C120 70, 110 58, 96 62 L88 73 L80 60 C68 62, 60 72, 62 98 Z" fill="#34d399" stroke="#065f46" stroke-width="2"/>
+          <ellipse cx="64" cy="54" rx="8" ry="6" fill="#f472b6" stroke="#ffffff" stroke-width="1.5"/>
+          <!-- Bright gentle eyes & sweet smile -->
+          <ellipse cx="75" cy="87" rx="5" ry="5.8" fill="#065f46"/>
+          <circle cx="76.5" cy="85" r="2" fill="#67e8f9"/>
+          <ellipse cx="105" cy="87" rx="5" ry="5.8" fill="#065f46"/>
+          <circle cx="106.5" cy="85" r="2" fill="#f472b6"/>
+          <path d="M83 103 Q90 109 97 103" fill="none" stroke="#8c5a4c" stroke-width="2" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Melt (squishy translucent mint-pink slime spirit!) -->
+          <g transform="translate(144, 46)">
+            <circle cx="0" cy="2" r="18" fill="#34d399" fill-opacity="0.32"/>
+            <path d="M-13 6 C-15 -6, -6 -15, 0 -15 C6 -15, 15 -6, 13 6 C11 12, -11 12, -13 6 Z" fill="#6ee7b7" fill-opacity="0.88" stroke="#ffffff" stroke-width="1.6"/>
+            <circle cx="-4" cy="-1" r="1.8" fill="#065f46"/>
+            <circle cx="4" cy="-1" r="1.8" fill="#065f46"/>
+            <circle cx="-7" cy="2" r="2.2" fill="#f472b6" fill-opacity="0.65"/>
+            <circle cx="7" cy="2" r="2.2" fill="#f472b6" fill-opacity="0.65"/>
+            <path d="M-3 3 Q0 6 3 3" fill="none" stroke="#065f46" stroke-width="1.4" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+        case 'card_maker':
+            return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="CARD MAKER portrait">
+          <defs>
+            <linearGradient id="bg-cardmaker" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#0f102c"/>
+              <stop offset="55%" stop-color="#1e1b4b"/>
+              <stop offset="100%" stop-color="#312e81"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-cardmaker)"/>
+          <!-- Floating blank cards in backdrop -->
+          <rect x="14" y="28" width="26" height="36" rx="3" fill="#fef9c3" fill-opacity="0.22" stroke="#6366f1" stroke-width="1.5" transform="rotate(-12 27 46)"/>
+          <rect x="140" y="132" width="26" height="36" rx="3" fill="#fef9c3" fill-opacity="0.22" stroke="#f59e0b" stroke-width="1.5" transform="rotate(14 153 150)"/>
+          <!-- Indigo designer jacket with gold ink trim -->
+          <path d="M22 200 C28 144, 52 130, 90 130 C128 130, 152 144, 158 200 Z" fill="#312e81" stroke="#6366f1" stroke-width="2.6"/>
+          <path d="M56 134 L90 176 L124 134 L114 122 L66 122 Z" fill="#fef9c3" stroke="#f59e0b" stroke-width="2"/>
+          <line x1="120" y1="150" x2="132" y2="184" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="19" rx="7" fill="#f7dac6"/>
+          <ellipse cx="90" cy="85" rx="31" ry="35" fill="#fde7d7" stroke="#0f172a" stroke-width="2"/>
+          <!-- Stylish dark-indigo hair with golden hairpin -->
+          <path d="M52 96 C48 48, 66 32, 90 32 C114 32, 132 48, 128 96 L118 72 L104 60 L90 74 L76 60 L62 72 Z" fill="#1e1b4b" stroke="#090a1a" stroke-width="2"/>
+          <rect x="102" y="54" width="16" height="5" rx="2" fill="#f59e0b" transform="rotate(-18 110 56)"/>
+          <!-- Creative bright eyes & enthusiastic grin -->
+          <circle cx="75" cy="87" r="4" fill="#1e1b4b"/>
+          <circle cx="76.5" cy="85.2" r="1.5" fill="#22d3ee"/>
+          <circle cx="105" cy="87" r="4" fill="#1e1b4b"/>
+          <circle cx="106.5" cy="85.2" r="1.5" fill="#f59e0b"/>
+          <path d="M80 102 Q90 112 100 102" fill="none" stroke="#8c5a4c" stroke-width="2.3" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Rule (game designer spirit with red correction pen & card frame) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#6366f1" fill-opacity="0.32"/>
+            <rect x="-13" y="-17" width="26" height="34" rx="3" fill="#fef9c3" fill-opacity="0.24" stroke="#f59e0b" stroke-width="1.5"/>
+            <circle cx="0" cy="0" r="11" fill="#e0e7ff" stroke="#6366f1" stroke-width="1.8"/>
+            <rect x="-8" y="-3.5" width="6.5" height="4.5" rx="1" fill="none" stroke="#1e1b4b" stroke-width="1.4"/>
+            <rect x="1.5" y="-3.5" width="6.5" height="4.5" rx="1" fill="none" stroke="#1e1b4b" stroke-width="1.4"/>
+            <line x1="-3" y1="5" x2="3" y2="5" stroke="#1e1b4b" stroke-width="1.5"/>
+          </g>
+        </svg>
+      `;
+        case 'duelist':
+            return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="DUELIST portrait">
+          <defs>
+            <linearGradient id="bg-duelist" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#0b0d24"/>
+              <stop offset="55%" stop-color="#1e1b4b"/>
+              <stop offset="100%" stop-color="#451018"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-duelist)"/>
+          <!-- Glowing Duel Field grid & mana crystals -->
+          <g stroke="#eab308" stroke-opacity="0.24" stroke-width="1.4">
+            <line x1="0" y1="162" x2="180" y2="132"/>
+            <line x1="0" y1="184" x2="180" y2="154"/>
+          </g>
+          <polygon points="24,42 32,28 40,42 32,56" fill="#38bdf8" fill-opacity="0.35" stroke="#7dd3fc" stroke-width="1.2"/>
+          <!-- High-collar navy & royal gold Duelist coat with crimson lining -->
+          <path d="M18 200 C24 140, 48 126, 90 126 C132 126, 156 140, 162 200 Z" fill="#1e1b4b" stroke="#eab308" stroke-width="2.8"/>
+          <path d="M52 126 L90 180 L128 126 L116 116 L64 116 Z" fill="#dc2626" stroke="#eab308" stroke-width="2.2"/>
+          <polygon points="90,148 98,162 90,176 82,162" fill="#38bdf8" stroke="#fef08a" stroke-width="1.6"/>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="19" rx="7" fill="#f5d4be"/>
+          <ellipse cx="90" cy="85" rx="31" ry="35" fill="#fbe1ce" stroke="#0f172a" stroke-width="2"/>
+          <!-- Dramatic spiky duelist hair with golden highlight -->
+          <path d="M46 92 L54 44 L72 30 L90 42 L108 28 L126 46 L134 92 L118 70 L102 60 L90 74 L76 60 L60 70 Z" fill="#0f172a" stroke="#eab308" stroke-width="1.6"/>
+          <!-- Fierce confident eyes & bold smile -->
+          <path d="M66 83 L82 86" stroke="#0f172a" stroke-width="2.8" stroke-linecap="round"/>
+          <circle cx="75" cy="89" r="3.4" fill="#eab308"/>
+          <path d="M114 83 L98 86" stroke="#0f172a" stroke-width="2.8" stroke-linecap="round"/>
+          <circle cx="105" cy="89" r="3.4" fill="#dc2626"/>
+          <path d="M81 103 Q90 110 99 102" fill="none" stroke="#7c5a4a" stroke-width="2.3" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Draw (fiery gold & cyan card spirit!) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#eab308" fill-opacity="0.32"/>
+            <polygon points="0,-20 11,-4 0,12 -11,-4" fill="#38bdf8" fill-opacity="0.35" stroke="#eab308" stroke-width="1.5"/>
+            <circle cx="0" cy="0" r="11" fill="#fef08a" stroke="#dc2626" stroke-width="1.8"/>
+            <circle cx="-3.5" cy="-1" r="1.6" fill="#0f172a"/>
+            <circle cx="3.5" cy="-1" r="1.6" fill="#0f172a"/>
+            <path d="M-4 4 Q0 8 4 4" fill="none" stroke="#dc2626" stroke-width="1.6" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
     }
 }
+
+},
+"src/ui/cardDeckModals.ts":function(module,exports,require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.CardDeckModals = void 0;
+const cardAndDeckSystem_1 = require("src/data/cardAndDeckSystem.ts");
+/**
+ * Pre-match Card Studio (Save & Share via Card Code) and Duelist 16-Card Deck Builder modals.
+ * All data is structured and passed through balance validation (no dynamic code execution).
+ */
+class CardDeckModals {
+    overlay;
+    save;
+    callbacks;
+    activeModal = 'none';
+    // Card Studio draft state
+    draftName = '';
+    draftAuthor = 'PLAYER';
+    draftMethod = 'line';
+    draftElement = 'fire';
+    draftEffect = 'knockback';
+    draftTrigger = 'instant';
+    statusMsg = '';
+    // Deck Builder working copy
+    editingDeckId = '';
+    constructor(root, save, callbacks) {
+        this.save = save;
+        this.callbacks = callbacks;
+        this.overlay = document.createElement('div');
+        this.overlay.className = 'pv-modal-backdrop';
+        this.overlay.style.display = 'none';
+        this.overlay.addEventListener('click', (e) => {
+            if (e.target === this.overlay)
+                this.close();
+        });
+        root.appendChild(this.overlay);
+    }
+    syncSave(save) {
+        this.save = save;
+        if (this.activeModal !== 'none')
+            this.render();
+    }
+    openCardStudio() {
+        this.activeModal = 'card_studio';
+        this.statusMsg = '';
+        this.overlay.style.display = 'flex';
+        this.render();
+    }
+    openDeckBuilder() {
+        this.activeModal = 'deck_builder';
+        this.statusMsg = '';
+        this.editingDeckId = this.save.activeDuelistDeckId || this.save.duelistDecks[0]?.id || '';
+        this.overlay.style.display = 'flex';
+        this.render();
+    }
+    close() {
+        this.activeModal = 'none';
+        this.overlay.style.display = 'none';
+        this.overlay.innerHTML = '';
+    }
+    render() {
+        if (this.activeModal === 'card_studio') {
+            this.renderCardStudio();
+        }
+        else if (this.activeModal === 'deck_builder') {
+            this.renderDeckBuilder();
+        }
+    }
+    renderCardStudio() {
+        const bal = (0, cardAndDeckSystem_1.calculateCardBalance)(this.draftMethod, this.draftElement, this.draftEffect, this.draftTrigger, null, 40, false);
+        const previewName = this.draftName.trim() || (0, cardAndDeckSystem_1.defaultCardName)(this.draftMethod, this.draftElement, this.draftEffect);
+        const previewIcon = (0, cardAndDeckSystem_1.getCardArtIcon)(this.draftMethod, this.draftElement);
+        const accent = cardAndDeckSystem_1.CARD_ELEMENT_CSS[this.draftElement];
+        const savedListHtml = this.save.savedCards.length > 0
+            ? this.save.savedCards
+                .map((c) => {
+                const col = cardAndDeckSystem_1.CARD_ELEMENT_CSS[c.element];
+                const code = c.cardCode ?? (0, cardAndDeckSystem_1.encodeCardCode)(c);
+                return `
+                <div class="pv-saved-card-item" style="border-color:${col}">
+                  <div class="pv-saved-card-head">
+                    <span class="pv-saved-card-icon">${c.artIcon ?? (0, cardAndDeckSystem_1.getCardArtIcon)(c.method, c.element)}</span>
+                    <strong>${this.esc(c.name)}</strong>
+                    <span class="pv-badge" style="background:${col}33;color:${col}">コスト${c.cost} / 威力${c.power}</span>
+                  </div>
+                  <div class="pv-saved-card-meta">
+                    ${cardAndDeckSystem_1.CARD_METHOD_LABELS[c.method]}・${cardAndDeckSystem_1.CARD_ELEMENT_LABELS[c.element]}・${cardAndDeckSystem_1.CARD_EFFECT_LABELS[c.effect]}${c.secondaryEffect ? `＋${cardAndDeckSystem_1.CARD_EFFECT_LABELS[c.secondaryEffect]}` : ''}・${cardAndDeckSystem_1.CARD_TRIGGER_LABELS[c.trigger]} ／ 制作:${this.esc(c.author ?? 'PLAYER')}
+                  </div>
+                  <div class="pv-saved-card-actions">
+                    <input type="text" readonly class="pv-code-mini" value="${this.esc(code)}" />
+                    <button type="button" class="pv-btn-sm" data-copy-code="${this.esc(code)}">コードコピー</button>
+                    <button type="button" class="pv-btn-sm danger" data-del-card="${this.esc(c.id)}">削除</button>
+                  </div>
+                </div>
+              `;
+            })
+                .join('')
+            : '<div class="pv-empty-note">まだ保存されたカードはありません。上でオリジナルカードを作成して保存しましょう！</div>';
+        this.overlay.innerHTML = `
+      <div class="pv-modal-card pv-studio-modal">
+        <div class="pv-modal-header">
+          <div>
+            <h2>🃏 CARD MAKER — カード工房＆共有</h2>
+            <p class="pv-modal-sub">試合後も保存され、カードコード共有やDUELISTのスペルカード登録に使えます</p>
+          </div>
+          <button type="button" class="pv-close-btn" data-modal-close>✕ 閉じる</button>
+        </div>
+
+        <div class="pv-studio-grid">
+          <div class="pv-studio-form">
+            <div class="pv-field-row">
+              <label>カード名</label>
+              <input type="text" id="pv-card-name" maxlength="18" placeholder="${this.esc(previewName)}" value="${this.esc(this.draftName)}" />
+            </div>
+            <div class="pv-field-row">
+              <label>制作者名</label>
+              <input type="text" id="pv-card-author" maxlength="14" value="${this.esc(this.draftAuthor)}" />
+            </div>
+            <div class="pv-pill-group">
+              <span class="pv-pill-label">攻撃方法</span>
+              <div class="pv-pills">
+                ${cardAndDeckSystem_1.CARD_METHODS.map((m) => `<button type="button" class="pv-pill ${this.draftMethod === m ? 'active' : ''}" data-set-method="${m}">${cardAndDeckSystem_1.CARD_METHOD_LABELS[m]}</button>`).join('')}
+              </div>
+            </div>
+            <div class="pv-pill-group">
+              <span class="pv-pill-label">属性</span>
+              <div class="pv-pills">
+                ${cardAndDeckSystem_1.CARD_ELEMENTS.map((e) => `<button type="button" class="pv-pill ${this.draftElement === e ? 'active' : ''}" style="--pill-col:${cardAndDeckSystem_1.CARD_ELEMENT_CSS[e]}" data-set-elem="${e}">${cardAndDeckSystem_1.CARD_ELEMENT_LABELS[e]}</button>`).join('')}
+              </div>
+            </div>
+            <div class="pv-pill-group">
+              <span class="pv-pill-label">追加効果</span>
+              <div class="pv-pills">
+                ${cardAndDeckSystem_1.CARD_EFFECTS.map((f) => `<button type="button" class="pv-pill ${this.draftEffect === f ? 'active' : ''}" data-set-eff="${f}">${cardAndDeckSystem_1.CARD_EFFECT_LABELS[f]}</button>`).join('')}
+              </div>
+            </div>
+            <div class="pv-pill-group">
+              <span class="pv-pill-label">発動条件</span>
+              <div class="pv-pills">
+                ${cardAndDeckSystem_1.CARD_TRIGGERS.map((t) => `<button type="button" class="pv-pill ${this.draftTrigger === t ? 'active' : ''}" data-set-trig="${t}">${cardAndDeckSystem_1.CARD_TRIGGER_LABELS[t]}</button>`).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="pv-studio-preview" style="border-color:${accent}">
+            <div class="pv-card-art" style="background:radial-gradient(circle, ${accent}44, rgba(15,23,42,0.95))">${previewIcon}</div>
+            <div class="pv-card-title">${this.esc(previewName)}</div>
+            <div class="pv-card-stats">
+              <span>⚡ 威力 <b>${bal.power}</b></span>
+              <span>💎 コスト <b>${bal.cost}</b></span>
+              <span>🛠 制作Pt <b>${bal.craftPoints}</b></span>
+            </div>
+            <div class="pv-card-tags">
+              ${cardAndDeckSystem_1.CARD_METHOD_LABELS[this.draftMethod]} ／ ${cardAndDeckSystem_1.CARD_ELEMENT_LABELS[this.draftElement]} ／ ${cardAndDeckSystem_1.CARD_EFFECT_LABELS[this.draftEffect]} ／ ${cardAndDeckSystem_1.CARD_TRIGGER_LABELS[this.draftTrigger]}
+            </div>
+            <div class="pv-balance-ok">✅ ${bal.note}（即死・無限効果なし）</div>
+            <button type="button" class="pv-primary-btn" id="pv-save-new-card">💾 このカードを保存庫へ追加</button>
+          </div>
+        </div>
+
+        <div class="pv-import-bar">
+          <input type="text" id="pv-import-code-input" placeholder="共有カードコード (PV4-...) を貼り付けてインポート" />
+          <button type="button" class="pv-btn-sm accent" id="pv-import-code-btn">📥 コード読込</button>
+        </div>
+        ${this.statusMsg ? `<div class="pv-status-toast">${this.esc(this.statusMsg)}</div>` : ''}
+
+        <div class="pv-section-title">保存済みカード一覧（${this.save.savedCards.length} / 20）</div>
+        <div class="pv-saved-cards-list">${savedListHtml}</div>
+      </div>
+    `;
+        this.overlay.querySelector('[data-modal-close]')?.addEventListener('click', () => this.close());
+        this.overlay.querySelector('#pv-card-name')?.addEventListener('input', (e) => {
+            this.draftName = e.target.value;
+        });
+        this.overlay.querySelector('#pv-card-author')?.addEventListener('input', (e) => {
+            this.draftAuthor = e.target.value;
+        });
+        this.overlay.querySelectorAll('[data-set-method]').forEach((b) => b.addEventListener('click', () => {
+            this.draftMethod = b.dataset.setMethod;
+            this.render();
+        }));
+        this.overlay.querySelectorAll('[data-set-elem]').forEach((b) => b.addEventListener('click', () => {
+            this.draftElement = b.dataset.setElem;
+            this.render();
+        }));
+        this.overlay.querySelectorAll('[data-set-eff]').forEach((b) => b.addEventListener('click', () => {
+            this.draftEffect = b.dataset.setEff;
+            this.render();
+        }));
+        this.overlay.querySelectorAll('[data-set-trig]').forEach((b) => b.addEventListener('click', () => {
+            this.draftTrigger = b.dataset.setTrig;
+            this.render();
+        }));
+        this.overlay.querySelector('#pv-save-new-card')?.addEventListener('click', () => {
+            if (this.save.savedCards.length >= 20) {
+                this.statusMsg = '保存上限（20枚）に達しています。不要なカードを削除してください。';
+                this.render();
+                return;
+            }
+            const created = (0, cardAndDeckSystem_1.validateAndNormalizeCard)({
+                name: this.draftName,
+                author: this.draftAuthor,
+                method: this.draftMethod,
+                element: this.draftElement,
+                effect: this.draftEffect,
+                trigger: this.draftTrigger,
+            }, 40);
+            this.save.savedCards.unshift(created);
+            this.draftName = '';
+            this.statusMsg = `「${created.name}」を保存しました！（カードコード生成済）`;
+            this.callbacks.onSaveChanged(this.save);
+            this.render();
+        });
+        this.overlay.querySelector('#pv-import-code-btn')?.addEventListener('click', () => {
+            const inp = this.overlay.querySelector('#pv-import-code-input');
+            const decoded = (0, cardAndDeckSystem_1.decodeCardCode)(inp?.value ?? '');
+            if (!decoded) {
+                this.statusMsg = '⚠️ カードコードが無効です。PV4-から始まる正しいコードを入力してください。';
+                this.render();
+                return;
+            }
+            if (this.save.savedCards.length >= 20)
+                this.save.savedCards.pop();
+            this.save.savedCards.unshift(decoded);
+            this.statusMsg = `✅ 「${decoded.name}」をバランス検証のうえインポートしました！`;
+            this.callbacks.onSaveChanged(this.save);
+            this.render();
+        });
+        this.overlay.querySelectorAll('[data-copy-code]').forEach((b) => b.addEventListener('click', () => {
+            const code = b.dataset.copyCode ?? '';
+            void navigator.clipboard?.writeText(code).catch(() => { });
+            this.statusMsg = '📋 カードコードをクリップボードにコピーしました！';
+            this.render();
+        }));
+        this.overlay.querySelectorAll('[data-del-card]').forEach((b) => b.addEventListener('click', () => {
+            const id = b.dataset.delCard;
+            this.save.savedCards = this.save.savedCards.filter((c) => c.id !== id);
+            this.statusMsg = 'カードを削除しました。';
+            this.callbacks.onSaveChanged(this.save);
+            this.render();
+        }));
+    }
+    getCurrentEditingDeck() {
+        let deck = this.save.duelistDecks.find((d) => d.id === this.editingDeckId);
+        if (!deck) {
+            if (this.save.duelistDecks.length === 0) {
+                this.save.duelistDecks.push((0, cardAndDeckSystem_1.createDefaultDuelistDeck)());
+            }
+            deck = this.save.duelistDecks[0];
+            this.editingDeckId = deck.id;
+        }
+        return deck;
+    }
+    renderDeckBuilder() {
+        const deck = this.getCurrentEditingDeck();
+        const counts = new Map();
+        let totalCost = 0;
+        for (const c of deck.cards) {
+            const k = (0, cardAndDeckSystem_1.getDeckEntryKey)(c);
+            counts.set(k, (counts.get(k) ?? 0) + 1);
+            totalCost += (0, cardAndDeckSystem_1.getDeckEntryCost)(c);
+        }
+        const avgCost = deck.cards.length > 0 ? (totalCost / deck.cards.length).toFixed(1) : '0.0';
+        const deckTabsHtml = this.save.duelistDecks
+            .map((d) => `<button type="button" class="pv-pill ${d.id === deck.id ? 'active' : ''}" data-select-deck="${this.esc(d.id)}">${this.esc(d.name)}${d.id === this.save.activeDuelistDeckId ? ' ★使用中' : ''}</button>`)
+            .join('');
+        const legendHtml = cardAndDeckSystem_1.DUELIST_LEGEND_LIST.map((lk) => {
+            const m = cardAndDeckSystem_1.DUELIST_LEGEND_META[lk];
+            return `<button type="button" class="pv-legend-btn ${deck.legend === lk ? 'active' : ''}" style="border-color:${m.cssColor}" data-set-legend="${lk}">
+        <div class="pv-legend-title">${m.icon} ${m.name}</div>
+        <div class="pv-legend-desc">${m.desc}</div>
+      </button>`;
+        }).join('');
+        const monsterPoolHtml = cardAndDeckSystem_1.DUELIST_MONSTER_LIST.map((mk) => {
+            const m = cardAndDeckSystem_1.DUELIST_MONSTER_META[mk];
+            const cnt = counts.get(`m:${mk}`) ?? 0;
+            return `
+        <div class="pv-pool-card" style="border-color:${m.cssColor}">
+          <div class="pv-pool-head">
+            <span>${m.icon} <b>${m.name}</b></span>
+            <span class="pv-badge" style="background:${m.cssColor}33;color:${m.cssColor}">マナ${m.cost}</span>
+          </div>
+          <div class="pv-pool-role">${m.role}</div>
+          <div class="pv-pool-ctrl">
+            <button type="button" class="pv-btn-xs" data-deck-rem="m:${mk}" ${cnt <= 0 ? 'disabled' : ''}>−</button>
+            <span class="pv-cnt">${cnt} / 2</span>
+            <button type="button" class="pv-btn-xs" data-deck-add-mon="${mk}" ${cnt >= 2 || deck.cards.length >= 16 ? 'disabled' : ''}>＋</button>
+          </div>
+        </div>
+      `;
+        }).join('');
+        const spellPoolHtml = this.save.savedCards.length > 0
+            ? this.save.savedCards
+                .map((c) => {
+                const cnt = counts.get(`s:${c.id}`) ?? 0;
+                const col = cardAndDeckSystem_1.CARD_ELEMENT_CSS[c.element];
+                return `
+                <div class="pv-pool-card spell" style="border-color:${col}">
+                  <div class="pv-pool-head">
+                    <span>✦ <b>${this.esc(c.name)}</b></span>
+                    <span class="pv-badge" style="background:${col}33;color:${col}">スペル ${c.cost}</span>
+                  </div>
+                  <div class="pv-pool-role">${cardAndDeckSystem_1.CARD_METHOD_LABELS[c.method]}・${cardAndDeckSystem_1.CARD_ELEMENT_LABELS[c.element]}・${cardAndDeckSystem_1.CARD_EFFECT_LABELS[c.effect]}</div>
+                  <div class="pv-pool-ctrl">
+                    <button type="button" class="pv-btn-xs" data-deck-rem="s:${this.esc(c.id)}" ${cnt <= 0 ? 'disabled' : ''}>−</button>
+                    <span class="pv-cnt">${cnt} / 2</span>
+                    <button type="button" class="pv-btn-xs" data-deck-add-spell="${this.esc(c.id)}" ${cnt >= 2 || deck.cards.length >= 16 ? 'disabled' : ''}>＋</button>
+                  </div>
+                </div>
+              `;
+            })
+                .join('')
+            : '<div class="pv-empty-note">CARD MAKERの「カード工房」でカードを作成・保存すると、ここにスペルカードとして登録できます！</div>';
+        const fusionHintHtml = cardAndDeckSystem_1.DUELIST_FUSION_RECIPES.map((r) => `<span class="pv-fusion-chip">${cardAndDeckSystem_1.DUELIST_MONSTER_META[r.ingredients[0]].name}＋${cardAndDeckSystem_1.DUELIST_MONSTER_META[r.ingredients[1]].name}＝<b>${r.name}</b></span>`).join('');
+        this.overlay.innerHTML = `
+      <div class="pv-modal-card pv-deck-modal">
+        <div class="pv-modal-header">
+          <div>
+            <h2>⚔️ DUELIST — 16枚デッキ構築</h2>
+            <p class="pv-modal-sub">同じカードは最大2枚まで ／ 合計16枚 ／ CARD MAKERの自作カードもスペルカードとして編成可能！</p>
+          </div>
+          <button type="button" class="pv-close-btn" data-modal-close>✕ 閉じる</button>
+        </div>
+
+        <div class="pv-deck-tabs-row">
+          ${deckTabsHtml}
+          ${this.save.duelistDecks.length < 5 ? '<button type="button" class="pv-btn-sm accent" id="pv-new-deck-btn">＋ 新規デッキ</button>' : ''}
+        </div>
+
+        <div class="pv-deck-meta-bar">
+          <input type="text" id="pv-deck-name-input" maxlength="20" value="${this.esc(deck.name)}" />
+          <span class="pv-deck-count ${deck.cards.length === 16 ? 'ok' : 'warn'}">枚数: ${deck.cards.length} / 16（平均マナ ${avgCost}）</span>
+          <button type="button" class="pv-btn-sm accent" id="pv-use-deck-btn">★ このデッキを使用</button>
+          ${this.save.duelistDecks.length > 1 ? '<button type="button" class="pv-btn-sm danger" id="pv-del-deck-btn">削除</button>' : ''}
+        </div>
+
+        ${this.statusMsg ? `<div class="pv-status-toast">${this.esc(this.statusMsg)}</div>` : ''}
+
+        <div class="pv-section-title">必殺技「切り札召喚」伝説級モンスター選択</div>
+        <div class="pv-legend-row">${legendHtml}</div>
+
+        <div class="pv-section-title">モンスターカード（各最大2枚）</div>
+        <div class="pv-pool-grid">${monsterPoolHtml}</div>
+
+        <div class="pv-section-title">CARD MAKER 連携スペルカード（バランス検証済・各最大2枚）</div>
+        <div class="pv-pool-grid">${spellPoolHtml}</div>
+
+        <div class="pv-fusion-guide">
+          <span>✨ DUEL FIELD 融合レシピ：</span>${fusionHintHtml}
+        </div>
+      </div>
+    `;
+        this.overlay.querySelector('[data-modal-close]')?.addEventListener('click', () => {
+            // Auto-pad to 16 cards if incomplete on close so match deck is always valid
+            const cur = this.getCurrentEditingDeck();
+            if (cur.cards.length !== 16) {
+                const clean = (0, cardAndDeckSystem_1.sanitizeDuelistDeck)(cur);
+                cur.cards = clean.cards;
+                this.callbacks.onSaveChanged(this.save);
+            }
+            this.close();
+        });
+        this.overlay.querySelectorAll('[data-select-deck]').forEach((b) => b.addEventListener('click', () => {
+            this.editingDeckId = b.dataset.selectDeck ?? '';
+            this.statusMsg = '';
+            this.render();
+        }));
+        this.overlay.querySelector('#pv-new-deck-btn')?.addEventListener('click', () => {
+            if (this.save.duelistDecks.length >= 5)
+                return;
+            const fresh = (0, cardAndDeckSystem_1.createDefaultDuelistDeck)();
+            fresh.id = `deck_${Date.now().toString(36)}`;
+            fresh.name = `マイデッキ ${this.save.duelistDecks.length + 1}`;
+            this.save.duelistDecks.push(fresh);
+            this.editingDeckId = fresh.id;
+            this.callbacks.onSaveChanged(this.save);
+            this.render();
+        });
+        this.overlay.querySelector('#pv-deck-name-input')?.addEventListener('change', (e) => {
+            deck.name = (e.target.value.trim() || 'マイデッキ').slice(0, 20);
+            this.callbacks.onSaveChanged(this.save);
+            this.render();
+        });
+        this.overlay.querySelector('#pv-use-deck-btn')?.addEventListener('click', () => {
+            if (deck.cards.length !== 16) {
+                this.statusMsg = '⚠️ デッキはちょうど16枚にしてください！';
+                this.render();
+                return;
+            }
+            this.save.activeDuelistDeckId = deck.id;
+            this.statusMsg = `✅ 「${deck.name}」を試合用デッキに設定しました！`;
+            this.callbacks.onSaveChanged(this.save);
+            this.render();
+        });
+        this.overlay.querySelector('#pv-del-deck-btn')?.addEventListener('click', () => {
+            if (this.save.duelistDecks.length <= 1)
+                return;
+            this.save.duelistDecks = this.save.duelistDecks.filter((d) => d.id !== deck.id);
+            if (this.save.activeDuelistDeckId === deck.id) {
+                this.save.activeDuelistDeckId = this.save.duelistDecks[0].id;
+            }
+            this.editingDeckId = this.save.duelistDecks[0].id;
+            this.callbacks.onSaveChanged(this.save);
+            this.render();
+        });
+        this.overlay.querySelectorAll('[data-set-legend]').forEach((b) => b.addEventListener('click', () => {
+            deck.legend = b.dataset.setLegend;
+            this.callbacks.onSaveChanged(this.save);
+            this.render();
+        }));
+        this.overlay.querySelectorAll('[data-deck-add-mon]').forEach((b) => b.addEventListener('click', () => {
+            const mk = b.dataset.deckAddMon;
+            const cnt = deck.cards.filter((c) => c.kind === 'monster' && c.monster === mk).length;
+            if (cnt < 2 && deck.cards.length < 16) {
+                deck.cards.push({ kind: 'monster', monster: mk });
+                this.callbacks.onSaveChanged(this.save);
+                this.render();
+            }
+        }));
+        this.overlay.querySelectorAll('[data-deck-add-spell]').forEach((b) => b.addEventListener('click', () => {
+            const cid = b.dataset.deckAddSpell ?? '';
+            const found = this.save.savedCards.find((c) => c.id === cid);
+            if (!found)
+                return;
+            const cnt = deck.cards.filter((c) => c.kind === 'spell' && c.cardId === cid).length;
+            if (cnt < 2 && deck.cards.length < 16) {
+                const clean = (0, cardAndDeckSystem_1.validateAndNormalizeCard)(found);
+                deck.cards.push({ kind: 'spell', cardId: clean.id, card: clean });
+                this.callbacks.onSaveChanged(this.save);
+                this.render();
+            }
+        }));
+        this.overlay.querySelectorAll('[data-deck-rem]').forEach((b) => b.addEventListener('click', () => {
+            const key = b.dataset.deckRem ?? '';
+            const idx = deck.cards.findIndex((c) => (0, cardAndDeckSystem_1.getDeckEntryKey)(c) === key);
+            if (idx >= 0) {
+                deck.cards.splice(idx, 1);
+                this.callbacks.onSaveChanged(this.save);
+                this.render();
+            }
+        }));
+    }
+    esc(s) {
+        return String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] ?? ch));
+    }
+}
+exports.CardDeckModals = CardDeckModals;
 
 },
 "src/platform.ts":function(module,exports,require){
@@ -26166,6 +32441,7 @@ exports.loadSaveData = loadSaveData;
 exports.persistSaveData = persistSaveData;
 exports.registerAutoSave = registerAutoSave;
 const characters_1 = require("src/data/characters.ts");
+const cardAndDeckSystem_1 = require("src/data/cardAndDeckSystem.ts");
 const STORAGE_KEY = 'phantom_vessel_save_v2';
 const VALID_CHARACTERS = new Set(characters_1.CHARACTER_LIST);
 exports.DEFAULT_SETTINGS = {
@@ -26190,6 +32466,9 @@ exports.DEFAULT_SAVE = {
         totalKOs: 0,
         bestKOs: 0,
     },
+    savedCards: [],
+    duelistDecks: [(0, cardAndDeckSystem_1.createDefaultDuelistDeck)()],
+    activeDuelistDeckId: 'deck_default_balanced',
 };
 const memFallback = new Map();
 function sanitizeSave(raw) {
@@ -26226,6 +32505,21 @@ function sanitizeSave(raw) {
         pcAutoAim: Boolean(rawSettings.pcAutoAim),
     };
     const rawRec = (obj.records && typeof obj.records === 'object' ? obj.records : {});
+    const savedCards = Array.isArray(obj.savedCards)
+        ? obj.savedCards
+            .filter((c) => c && typeof c === 'object')
+            .slice(0, 20)
+            .map((c) => (0, cardAndDeckSystem_1.validateAndNormalizeCard)(c))
+        : [];
+    const duelistDecks = Array.isArray(obj.duelistDecks) && obj.duelistDecks.length > 0
+        ? obj.duelistDecks
+            .filter((d) => d && typeof d === 'object')
+            .slice(0, 5)
+            .map((d) => (0, cardAndDeckSystem_1.sanitizeDuelistDeck)(d))
+        : [(0, cardAndDeckSystem_1.createDefaultDuelistDeck)()];
+    const activeDuelistDeckId = typeof obj.activeDuelistDeckId === 'string' && duelistDecks.some((d) => d.id === obj.activeDuelistDeckId)
+        ? obj.activeDuelistDeckId
+        : duelistDecks[0].id;
     return {
         schemaVersion: 2,
         selectedCharacter,
@@ -26237,6 +32531,9 @@ function sanitizeSave(raw) {
             totalKOs: Number.isFinite(rawRec.totalKOs) ? Number(rawRec.totalKOs) : 0,
             bestKOs: Number.isFinite(rawRec.bestKOs) ? Number(rawRec.bestKOs) : 0,
         },
+        savedCards,
+        duelistDecks,
+        activeDuelistDeckId,
     };
 }
 async function loadSaveData() {
@@ -26257,6 +32554,7 @@ async function loadSaveData() {
         }
     }
     catch {
+        // fallback to default
     }
     return structuredClone(exports.DEFAULT_SAVE);
 }
@@ -26270,6 +32568,7 @@ async function persistSaveData(data) {
         }
     }
     catch {
+        // fallback below
     }
     const serialized = JSON.stringify(clean);
     memFallback.set(STORAGE_KEY, serialized);
@@ -26297,7 +32596,347 @@ function tryLocalStorageSet(key, val) {
         window.localStorage.setItem(key, val);
     }
     catch {
+        // ignore SecurityError in sandboxed iframe
     }
+}
+
+},
+"eventemitter3":function(module,exports,require){
+'use strict';
+
+var has = Object.prototype.hasOwnProperty
+  , prefix = '~';
+
+/**
+ * Constructor to create a storage for our `EE` objects.
+ * An `Events` instance is a plain object whose properties are event names.
+ *
+ * @constructor
+ * @private
+ */
+function Events() {}
+
+//
+// We try to not inherit from `Object.prototype`. In some engines creating an
+// instance in this way is faster than calling `Object.create(null)` directly.
+// If `Object.create(null)` is not supported we prefix the event names with a
+// character to make sure that the built-in object properties are not
+// overridden or used as an attack vector.
+//
+if (Object.create) {
+  Events.prototype = Object.create(null);
+
+  //
+  // This hack is needed because the `__proto__` property is still inherited in
+  // some old browsers like Android 4, iPhone 5.1, Opera 11 and Safari 5.
+  //
+  if (!new Events().__proto__) prefix = false;
+}
+
+/**
+ * Representation of a single event listener.
+ *
+ * @param {Function} fn The listener function.
+ * @param {*} context The context to invoke the listener with.
+ * @param {Boolean} [once=false] Specify if the listener is a one-time listener.
+ * @constructor
+ * @private
+ */
+function EE(fn, context, once) {
+  this.fn = fn;
+  this.context = context;
+  this.once = once || false;
+}
+
+/**
+ * Add a listener for a given event.
+ *
+ * @param {EventEmitter} emitter Reference to the `EventEmitter` instance.
+ * @param {(String|Symbol)} event The event name.
+ * @param {Function} fn The listener function.
+ * @param {*} context The context to invoke the listener with.
+ * @param {Boolean} once Specify if the listener is a one-time listener.
+ * @returns {EventEmitter}
+ * @private
+ */
+function addListener(emitter, event, fn, context, once) {
+  if (typeof fn !== 'function') {
+    throw new TypeError('The listener must be a function');
+  }
+
+  var listener = new EE(fn, context || emitter, once)
+    , evt = prefix ? prefix + event : event;
+
+  if (!emitter._events[evt]) emitter._events[evt] = listener, emitter._eventsCount++;
+  else if (!emitter._events[evt].fn) emitter._events[evt].push(listener);
+  else emitter._events[evt] = [emitter._events[evt], listener];
+
+  return emitter;
+}
+
+/**
+ * Clear event by name.
+ *
+ * @param {EventEmitter} emitter Reference to the `EventEmitter` instance.
+ * @param {(String|Symbol)} evt The Event name.
+ * @private
+ */
+function clearEvent(emitter, evt) {
+  if (--emitter._eventsCount === 0) emitter._events = new Events();
+  else delete emitter._events[evt];
+}
+
+/**
+ * Minimal `EventEmitter` interface that is molded against the Node.js
+ * `EventEmitter` interface.
+ *
+ * @constructor
+ * @public
+ */
+function EventEmitter() {
+  this._events = new Events();
+  this._eventsCount = 0;
+}
+
+/**
+ * Return an array listing the events for which the emitter has registered
+ * listeners.
+ *
+ * @returns {Array}
+ * @public
+ */
+EventEmitter.prototype.eventNames = function eventNames() {
+  var names = []
+    , events
+    , name;
+
+  if (this._eventsCount === 0) return names;
+
+  for (name in (events = this._events)) {
+    if (has.call(events, name)) names.push(prefix ? name.slice(1) : name);
+  }
+
+  if (Object.getOwnPropertySymbols) {
+    return names.concat(Object.getOwnPropertySymbols(events));
+  }
+
+  return names;
+};
+
+/**
+ * Return the listeners registered for a given event.
+ *
+ * @param {(String|Symbol)} event The event name.
+ * @returns {Array} The registered listeners.
+ * @public
+ */
+EventEmitter.prototype.listeners = function listeners(event) {
+  var evt = prefix ? prefix + event : event
+    , handlers = this._events[evt];
+
+  if (!handlers) return [];
+  if (handlers.fn) return [handlers.fn];
+
+  for (var i = 0, l = handlers.length, ee = new Array(l); i < l; i++) {
+    ee[i] = handlers[i].fn;
+  }
+
+  return ee;
+};
+
+/**
+ * Return the number of listeners listening to a given event.
+ *
+ * @param {(String|Symbol)} event The event name.
+ * @returns {Number} The number of listeners.
+ * @public
+ */
+EventEmitter.prototype.listenerCount = function listenerCount(event) {
+  var evt = prefix ? prefix + event : event
+    , listeners = this._events[evt];
+
+  if (!listeners) return 0;
+  if (listeners.fn) return 1;
+  return listeners.length;
+};
+
+/**
+ * Calls each of the listeners registered for a given event.
+ *
+ * @param {(String|Symbol)} event The event name.
+ * @returns {Boolean} `true` if the event had listeners, else `false`.
+ * @public
+ */
+EventEmitter.prototype.emit = function emit(event, a1, a2, a3, a4, a5) {
+  var evt = prefix ? prefix + event : event;
+
+  if (!this._events[evt]) return false;
+
+  var listeners = this._events[evt]
+    , len = arguments.length
+    , args
+    , i;
+
+  if (listeners.fn) {
+    if (listeners.once) this.removeListener(event, listeners.fn, undefined, true);
+
+    switch (len) {
+      case 1: return listeners.fn.call(listeners.context), true;
+      case 2: return listeners.fn.call(listeners.context, a1), true;
+      case 3: return listeners.fn.call(listeners.context, a1, a2), true;
+      case 4: return listeners.fn.call(listeners.context, a1, a2, a3), true;
+      case 5: return listeners.fn.call(listeners.context, a1, a2, a3, a4), true;
+      case 6: return listeners.fn.call(listeners.context, a1, a2, a3, a4, a5), true;
+    }
+
+    for (i = 1, args = new Array(len -1); i < len; i++) {
+      args[i - 1] = arguments[i];
+    }
+
+    listeners.fn.apply(listeners.context, args);
+  } else {
+    var length = listeners.length
+      , j;
+
+    for (i = 0; i < length; i++) {
+      if (listeners[i].once) this.removeListener(event, listeners[i].fn, undefined, true);
+
+      switch (len) {
+        case 1: listeners[i].fn.call(listeners[i].context); break;
+        case 2: listeners[i].fn.call(listeners[i].context, a1); break;
+        case 3: listeners[i].fn.call(listeners[i].context, a1, a2); break;
+        case 4: listeners[i].fn.call(listeners[i].context, a1, a2, a3); break;
+        default:
+          if (!args) for (j = 1, args = new Array(len -1); j < len; j++) {
+            args[j - 1] = arguments[j];
+          }
+
+          listeners[i].fn.apply(listeners[i].context, args);
+      }
+    }
+  }
+
+  return true;
+};
+
+/**
+ * Add a listener for a given event.
+ *
+ * @param {(String|Symbol)} event The event name.
+ * @param {Function} fn The listener function.
+ * @param {*} [context=this] The context to invoke the listener with.
+ * @returns {EventEmitter} `this`.
+ * @public
+ */
+EventEmitter.prototype.on = function on(event, fn, context) {
+  return addListener(this, event, fn, context, false);
+};
+
+/**
+ * Add a one-time listener for a given event.
+ *
+ * @param {(String|Symbol)} event The event name.
+ * @param {Function} fn The listener function.
+ * @param {*} [context=this] The context to invoke the listener with.
+ * @returns {EventEmitter} `this`.
+ * @public
+ */
+EventEmitter.prototype.once = function once(event, fn, context) {
+  return addListener(this, event, fn, context, true);
+};
+
+/**
+ * Remove the listeners of a given event.
+ *
+ * @param {(String|Symbol)} event The event name.
+ * @param {Function} fn Only remove the listeners that match this function.
+ * @param {*} context Only remove the listeners that have this context.
+ * @param {Boolean} once Only remove one-time listeners.
+ * @returns {EventEmitter} `this`.
+ * @public
+ */
+EventEmitter.prototype.removeListener = function removeListener(event, fn, context, once) {
+  var evt = prefix ? prefix + event : event;
+
+  if (!this._events[evt]) return this;
+  if (!fn) {
+    clearEvent(this, evt);
+    return this;
+  }
+
+  var listeners = this._events[evt];
+
+  if (listeners.fn) {
+    if (
+      listeners.fn === fn &&
+      (!once || listeners.once) &&
+      (!context || listeners.context === context)
+    ) {
+      clearEvent(this, evt);
+    }
+  } else {
+    for (var i = 0, events = [], length = listeners.length; i < length; i++) {
+      if (
+        listeners[i].fn !== fn ||
+        (once && !listeners[i].once) ||
+        (context && listeners[i].context !== context)
+      ) {
+        events.push(listeners[i]);
+      }
+    }
+
+    //
+    // Reset the array, or remove it completely if we have no more listeners.
+    //
+    if (events.length) this._events[evt] = events.length === 1 ? events[0] : events;
+    else clearEvent(this, evt);
+  }
+
+  return this;
+};
+
+/**
+ * Remove all listeners, or those of the specified event.
+ *
+ * @param {(String|Symbol)} [event] The event name.
+ * @returns {EventEmitter} `this`.
+ * @public
+ */
+EventEmitter.prototype.removeAllListeners = function removeAllListeners(event) {
+  var evt;
+
+  if (event) {
+    evt = prefix ? prefix + event : event;
+    if (this._events[evt]) clearEvent(this, evt);
+  } else {
+    this._events = new Events();
+    this._eventsCount = 0;
+  }
+
+  return this;
+};
+
+//
+// Alias methods names because people roll like that.
+//
+EventEmitter.prototype.off = EventEmitter.prototype.removeListener;
+EventEmitter.prototype.addListener = EventEmitter.prototype.on;
+
+//
+// Expose the prefix.
+//
+EventEmitter.prefixed = prefix;
+
+//
+// Allow `EventEmitter` to be imported as module namespace.
+//
+EventEmitter.EventEmitter = EventEmitter;
+
+//
+// Expose the module.
+//
+if ('undefined' !== typeof module) {
+  module.exports = EventEmitter;
 }
 
 }

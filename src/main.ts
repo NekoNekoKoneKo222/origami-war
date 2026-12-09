@@ -76,6 +76,47 @@ class PhantomVesselApp {
       onSelectAquariumCreature: (creature) => this.input.triggerAquariumCreature(creature),
       onSelectConstBuild: (choice) => this.input.triggerConstBuildChoice(choice),
       onSelectChemReagent: (reagent) => this.input.triggerChemMixChoice(reagent),
+      onSelectMousetrapTrap: (trap) => this.input.triggerMousetrapTrap(trap),
+      onSelectMousetrapGimmick: (gimmick) => this.input.triggerMousetrapGimmick(gimmick),
+      onSelectSwitchDevice: (device) => this.input.triggerSwitchDevice(device),
+      onSelectSwitchLogicGate: (gate) => this.input.triggerSwitchLogicGate(gate),
+      onWireSwitchDevices: (fromId, toId) => this.input.triggerSwitchWirePair(fromId, toId),
+      onCycleCardField: (field) => this.input.triggerCardCycleField(field),
+      onPatchCardDraft: (patch) => this.input.triggerCardDraftPatch(patch),
+      onCraftCardNow: () => {
+        this.audio.playClick();
+        this.input.triggerCardCraftNow();
+      },
+      onSaveCraftedCard: (card) => {
+        this.audio.playPickup();
+        if (!this.save.savedCards.some((c) => c.id === card.id)) {
+          if (this.save.savedCards.length >= 20) this.save.savedCards.pop();
+          this.save.savedCards.unshift(card);
+          this.syncSimLoadoutConfig();
+          this.ui.syncSave(this.save);
+          void persistSaveData(this.save);
+        }
+      },
+      onLoadSavedCard: (card) => {
+        this.audio.playClick();
+        this.input.triggerCardLoadSaved(card);
+      },
+      onSelectCardSlot: (idx) => this.input.triggerCardSelectIdx(idx),
+      onSelectDuelistHand: (idx) => this.input.triggerDuelistHandSelect(idx),
+      onDuelistFuse: () => {
+        this.audio.playPickup();
+        this.input.triggerDuelistFuse();
+      },
+      onDuelistEvolve: () => {
+        this.audio.playPickup();
+        this.input.triggerDuelistEvolve();
+      },
+      onSaveDataUpdated: (updated) => {
+        this.audio.playClick();
+        this.save = updated;
+        this.syncSimLoadoutConfig();
+        void persistSaveData(this.save);
+      },
       onSpawnSandboxCpu: (behavior, charChoice) => {
         this.audio.playClick();
         this.sim.spawnSandboxCpu(behavior, charChoice);
@@ -103,12 +144,20 @@ class PhantomVesselApp {
       },
     });
 
+    // Prevent iPad/mobile long-press context menu and accidental double-tap zoom inside game view
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    uiRoot.addEventListener('contextmenu', (e) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA') e.preventDefault();
+    });
+
     this.weaponPreview = new WeaponPreview3D(this.ui.previewCanvas);
     this.online = new PVOnline(this);
     this.wireSimEvents();
     this.exposeWindowGame();
 
     // Start live demo background on City Crossing immediately
+    this.syncSimLoadoutConfig();
     this.sim.reset('soul_battle', this.save.selectedCharacter);
 
     // Load 3D GLB assets and persisted save asynchronously without blocking boot
@@ -121,6 +170,7 @@ class PhantomVesselApp {
 
     void loadSaveData().then((loaded) => {
       this.save = loaded;
+      this.syncSimLoadoutConfig();
       this.applySettings(this.save.settings, false);
       this.ui.syncSave(this.save);
       this.weaponPreview.setCharacterGroup(
@@ -131,6 +181,14 @@ class PhantomVesselApp {
 
     this.lastFrameMs = performance.now();
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  private syncSimLoadoutConfig(): void {
+    const activeDeck =
+      this.save.duelistDecks.find((d) => d.id === this.save.activeDuelistDeckId) ?? this.save.duelistDecks[0];
+    if (activeDeck) {
+      this.sim.setPlayerLoadoutConfig(activeDeck, this.save.savedCards);
+    }
   }
 
   private wireSimEvents(): void {
@@ -365,6 +423,7 @@ class PhantomVesselApp {
     this.screen = 'playing';
     this.cpu.difficulty = this.save.settings.difficulty;
     this.cpu.reset();
+    this.syncSimLoadoutConfig();
     this.sim.reset(mode, this.save.selectedCharacter);
     this.renderer3d.resetVisuals();
     this.input.clearState();

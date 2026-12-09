@@ -1061,5 +1061,242 @@ export function renderCharacterPortraitSVG(charId: CharacterId, compact = false)
           </g>
         </svg>
       `;
+
+    case 'mousetrap':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="MOUSETRAP portrait">
+          <defs>
+            <linearGradient id="bg-mousetrap" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#141118"/>
+              <stop offset="55%" stop-color="#261a14"/>
+              <stop offset="100%" stop-color="#2e1338"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-mousetrap)"/>
+          <!-- Caution stripes & mischievous spring coils -->
+          <g fill="#f59e0b" fill-opacity="0.16">
+            <polygon points="0,165 28,165 8,200 -20,200"/>
+            <polygon points="50,165 78,165 58,200 30,200"/>
+            <polygon points="100,165 128,165 108,200 80,200"/>
+            <polygon points="150,165 178,165 158,200 130,200"/>
+          </g>
+          <path d="M18 42 Q28 32 38 42 Q48 52 58 42" fill="none" stroke="#a855f7" stroke-width="2.2" stroke-opacity="0.5"/>
+          <!-- Dark charcoal prankster hoodie with amber & neon orange trim -->
+          <path d="M22 200 C28 144, 52 130, 90 130 C128 130, 152 144, 158 200 Z" fill="#1c1917" stroke="#f59e0b" stroke-width="2.5"/>
+          <path d="M56 134 L90 174 L124 134 L114 122 L66 122 Z" fill="#f97316" stroke="#fde047" stroke-width="2"/>
+          <circle cx="90" cy="176" r="6" fill="#a855f7" stroke="#fde047" stroke-width="1.5"/>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="19" rx="7" fill="#f6d8c5"/>
+          <ellipse cx="90" cy="86" rx="31" ry="34" fill="#fde5d4" stroke="#1c1917" stroke-width="2"/>
+          <!-- Messy dark hair under backwards amber cap -->
+          <path d="M52 94 C48 52, 66 36, 90 36 C114 36, 132 52, 128 94 L118 72 L104 62 L90 74 L76 62 L62 72 Z" fill="#292524" stroke="#0c0a09" stroke-width="2"/>
+          <!-- Sideways prankster cap with spring antenna -->
+          <path d="M50 62 C56 34, 124 34, 130 62 Z" fill="#f59e0b" stroke="#1c1917" stroke-width="2"/>
+          <path d="M118 58 L146 66 L142 74 L114 66 Z" fill="#1c1917" stroke="#f97316" stroke-width="1.6"/>
+          <path d="M90 36 Q96 26 86 22 Q94 16 90 12" fill="none" stroke="#a855f7" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="90" cy="11" r="4" fill="#f97316"/>
+          <!-- Mischievous amber eyes & wide cheeky grin -->
+          <path d="M66 84 L82 88" stroke="#1c1917" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="75" cy="90" r="3.4" fill="#f59e0b"/>
+          <path d="M114 84 L98 88" stroke="#1c1917" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="105" cy="90" r="3.4" fill="#a855f7"/>
+          <path d="M78 103 Q90 114 102 103" fill="none" stroke="#7c5a4a" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Trick (sly glowing amber-purple spirit with mouse-ear silhouette) -->
+          <g transform="translate(144, 46)">
+            <circle cx="0" cy="0" r="18" fill="#a855f7" fill-opacity="0.32"/>
+            <circle cx="-10" cy="-11" r="6" fill="#f59e0b" stroke="#1c1917" stroke-width="1.4"/>
+            <circle cx="10" cy="-11" r="6" fill="#f59e0b" stroke="#1c1917" stroke-width="1.4"/>
+            <circle cx="0" cy="0" r="11.5" fill="#fde047" stroke="#f97316" stroke-width="1.8"/>
+            <path d="M-6 -2 L-2 0 L-6 2" fill="none" stroke="#1c1917" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M6 -2 L2 0 L6 2" fill="none" stroke="#1c1917" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M-4 5 Q0 8 4 5" fill="none" stroke="#7e22ce" stroke-width="1.5" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+
+    case 'switch':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="SWITCH portrait">
+          <defs>
+            <linearGradient id="bg-switch" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#19090d"/>
+              <stop offset="55%" stop-color="#2b1218"/>
+              <stop offset="100%" stop-color="#0f2330"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-switch)"/>
+          <!-- Glowing cyan & amber circuit traces -->
+          <g fill="none" stroke="#22d3ee" stroke-opacity="0.3" stroke-width="2">
+            <polyline points="12,38 38,38 52,54"/>
+            <polyline points="168,148 138,148 122,166"/>
+            <circle cx="12" cy="38" r="3" fill="#22d3ee"/>
+            <circle cx="168" cy="148" r="3" fill="#f59e0b"/>
+          </g>
+          <!-- White & crimson gadget vest with metallic silver shoulder plates -->
+          <path d="M20 200 C26 142, 50 128, 90 128 C130 128, 154 142, 160 200 Z" fill="#f8fafc" stroke="#ef4444" stroke-width="2.6"/>
+          <path d="M56 134 L90 176 L124 134 L114 122 L66 122 Z" fill="#ef4444" stroke="#cbd5e1" stroke-width="2"/>
+          <!-- Giant red push-button chest emblem -->
+          <circle cx="90" cy="166" r="12" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>
+          <circle cx="90" cy="166" r="8" fill="#ef4444" stroke="#fca5a5" stroke-width="1.5"/>
+          <!-- Metallic silver shoulder pads -->
+          <rect x="24" y="140" width="22" height="12" rx="4" fill="#cbd5e1" stroke="#22d3ee" stroke-width="1.5"/>
+          <rect x="134" y="140" width="22" height="12" rx="4" fill="#cbd5e1" stroke="#f59e0b" stroke-width="1.5"/>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="19" rx="7" fill="#f7dac6"/>
+          <ellipse cx="90" cy="85" rx="31" ry="35" fill="#fde7d7" stroke="#1e293b" stroke-width="2"/>
+          <!-- Spiky silver-dark hair with crimson streak -->
+          <path d="M50 92 C48 46, 66 30, 90 30 C114 30, 134 46, 130 92 L118 68 L104 58 L90 73 L76 58 L62 68 Z" fill="#334155" stroke="#0f172a" stroke-width="2"/>
+          <path d="M68 42 Q90 32 112 44" fill="none" stroke="#ef4444" stroke-width="3.2" stroke-linecap="round"/>
+          <!-- Metallic headband with glowing cyan LED -->
+          <rect x="54" y="56" width="72" height="9" rx="4" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
+          <circle cx="90" cy="60.5" r="3.5" fill="#22d3ee"/>
+          <!-- Excited eager button-pusher eyes & grin -->
+          <circle cx="75" cy="87" r="4" fill="#1e293b"/>
+          <circle cx="76.5" cy="85.2" r="1.5" fill="#ef4444"/>
+          <circle cx="105" cy="87" r="4" fill="#1e293b"/>
+          <circle cx="106.5" cy="85.2" r="1.5" fill="#22d3ee"/>
+          <path d="M80 102 Q90 112 100 102" fill="none" stroke="#8c5a4c" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Relay (exasperated clockwork engineer spirit with gear halo) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#22d3ee" fill-opacity="0.28"/>
+            <circle cx="0" cy="0" r="15" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-dasharray="4 3"/>
+            <circle cx="0" cy="0" r="11" fill="#e2e8f0" stroke="#ef4444" stroke-width="1.8"/>
+            <line x1="-6" y1="-3" x2="-1" y2="-1" stroke="#0f172a" stroke-width="1.8"/>
+            <line x1="6" y1="-3" x2="1" y2="-1" stroke="#0f172a" stroke-width="1.8"/>
+            <path d="M-4 5 Q0 2 4 5" fill="none" stroke="#ef4444" stroke-width="1.6" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+
+    case 'slime':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="SLIME portrait">
+          <defs>
+            <linearGradient id="bg-slime" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#08241d"/>
+              <stop offset="55%" stop-color="#0f3d33"/>
+              <stop offset="100%" stop-color="#2c1934"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-slime)"/>
+          <!-- Translucent mint & pastel pink slime bubbles -->
+          <circle cx="26" cy="40" r="13" fill="#34d399" fill-opacity="0.28" stroke="#67e8f9" stroke-width="1.2"/>
+          <circle cx="152" cy="146" r="16" fill="#f472b6" fill-opacity="0.25" stroke="#fbcfe8" stroke-width="1.2"/>
+          <circle cx="34" cy="158" r="9" fill="#67e8f9" fill-opacity="0.3"/>
+          <!-- Oversized mint-white slime parka with pastel pink ribbon -->
+          <path d="M20 200 C26 144, 52 130, 90 130 C128 130, 154 144, 160 200 Z" fill="#ecfdf5" stroke="#34d399" stroke-width="2.6"/>
+          <path d="M56 136 L90 174 L124 136 L114 124 L66 124 Z" fill="#34d399" stroke="#67e8f9" stroke-width="2"/>
+          <!-- Pastel pink bow -->
+          <path d="M76 146 L90 156 L104 146 L98 160 L90 155 L82 160 Z" fill="#f472b6" stroke="#fbcfe8" stroke-width="1.4"/>
+          <!-- Neck & Head -->
+          <rect x="80" y="114" width="20" height="19" rx="7" fill="#fbe2d0"/>
+          <ellipse cx="90" cy="86" rx="31" ry="34" fill="#feeadd" stroke="#0f172a" stroke-width="2"/>
+          <!-- Glossy mint-cyan bob hair with bouncy slime-drop clip -->
+          <path d="M50 112 C46 56, 64 34, 90 34 C116 34, 134 56, 130 112 L118 98 C120 70, 110 58, 96 62 L88 73 L80 60 C68 62, 60 72, 62 98 Z" fill="#34d399" stroke="#065f46" stroke-width="2"/>
+          <ellipse cx="64" cy="54" rx="8" ry="6" fill="#f472b6" stroke="#ffffff" stroke-width="1.5"/>
+          <!-- Bright gentle eyes & sweet smile -->
+          <ellipse cx="75" cy="87" rx="5" ry="5.8" fill="#065f46"/>
+          <circle cx="76.5" cy="85" r="2" fill="#67e8f9"/>
+          <ellipse cx="105" cy="87" rx="5" ry="5.8" fill="#065f46"/>
+          <circle cx="106.5" cy="85" r="2" fill="#f472b6"/>
+          <path d="M83 103 Q90 109 97 103" fill="none" stroke="#8c5a4c" stroke-width="2" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Melt (squishy translucent mint-pink slime spirit!) -->
+          <g transform="translate(144, 46)">
+            <circle cx="0" cy="2" r="18" fill="#34d399" fill-opacity="0.32"/>
+            <path d="M-13 6 C-15 -6, -6 -15, 0 -15 C6 -15, 15 -6, 13 6 C11 12, -11 12, -13 6 Z" fill="#6ee7b7" fill-opacity="0.88" stroke="#ffffff" stroke-width="1.6"/>
+            <circle cx="-4" cy="-1" r="1.8" fill="#065f46"/>
+            <circle cx="4" cy="-1" r="1.8" fill="#065f46"/>
+            <circle cx="-7" cy="2" r="2.2" fill="#f472b6" fill-opacity="0.65"/>
+            <circle cx="7" cy="2" r="2.2" fill="#f472b6" fill-opacity="0.65"/>
+            <path d="M-3 3 Q0 6 3 3" fill="none" stroke="#065f46" stroke-width="1.4" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+
+    case 'card_maker':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="CARD MAKER portrait">
+          <defs>
+            <linearGradient id="bg-cardmaker" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#0f102c"/>
+              <stop offset="55%" stop-color="#1e1b4b"/>
+              <stop offset="100%" stop-color="#312e81"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-cardmaker)"/>
+          <!-- Floating blank cards in backdrop -->
+          <rect x="14" y="28" width="26" height="36" rx="3" fill="#fef9c3" fill-opacity="0.22" stroke="#6366f1" stroke-width="1.5" transform="rotate(-12 27 46)"/>
+          <rect x="140" y="132" width="26" height="36" rx="3" fill="#fef9c3" fill-opacity="0.22" stroke="#f59e0b" stroke-width="1.5" transform="rotate(14 153 150)"/>
+          <!-- Indigo designer jacket with gold ink trim -->
+          <path d="M22 200 C28 144, 52 130, 90 130 C128 130, 152 144, 158 200 Z" fill="#312e81" stroke="#6366f1" stroke-width="2.6"/>
+          <path d="M56 134 L90 176 L124 134 L114 122 L66 122 Z" fill="#fef9c3" stroke="#f59e0b" stroke-width="2"/>
+          <line x1="120" y1="150" x2="132" y2="184" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="19" rx="7" fill="#f7dac6"/>
+          <ellipse cx="90" cy="85" rx="31" ry="35" fill="#fde7d7" stroke="#0f172a" stroke-width="2"/>
+          <!-- Stylish dark-indigo hair with golden hairpin -->
+          <path d="M52 96 C48 48, 66 32, 90 32 C114 32, 132 48, 128 96 L118 72 L104 60 L90 74 L76 60 L62 72 Z" fill="#1e1b4b" stroke="#090a1a" stroke-width="2"/>
+          <rect x="102" y="54" width="16" height="5" rx="2" fill="#f59e0b" transform="rotate(-18 110 56)"/>
+          <!-- Creative bright eyes & enthusiastic grin -->
+          <circle cx="75" cy="87" r="4" fill="#1e1b4b"/>
+          <circle cx="76.5" cy="85.2" r="1.5" fill="#22d3ee"/>
+          <circle cx="105" cy="87" r="4" fill="#1e1b4b"/>
+          <circle cx="106.5" cy="85.2" r="1.5" fill="#f59e0b"/>
+          <path d="M80 102 Q90 112 100 102" fill="none" stroke="#8c5a4c" stroke-width="2.3" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Rule (game designer spirit with red correction pen & card frame) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#6366f1" fill-opacity="0.32"/>
+            <rect x="-13" y="-17" width="26" height="34" rx="3" fill="#fef9c3" fill-opacity="0.24" stroke="#f59e0b" stroke-width="1.5"/>
+            <circle cx="0" cy="0" r="11" fill="#e0e7ff" stroke="#6366f1" stroke-width="1.8"/>
+            <rect x="-8" y="-3.5" width="6.5" height="4.5" rx="1" fill="none" stroke="#1e1b4b" stroke-width="1.4"/>
+            <rect x="1.5" y="-3.5" width="6.5" height="4.5" rx="1" fill="none" stroke="#1e1b4b" stroke-width="1.4"/>
+            <line x1="-3" y1="5" x2="3" y2="5" stroke="#1e1b4b" stroke-width="1.5"/>
+          </g>
+        </svg>
+      `;
+
+    case 'duelist':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="DUELIST portrait">
+          <defs>
+            <linearGradient id="bg-duelist" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#0b0d24"/>
+              <stop offset="55%" stop-color="#1e1b4b"/>
+              <stop offset="100%" stop-color="#451018"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-duelist)"/>
+          <!-- Glowing Duel Field grid & mana crystals -->
+          <g stroke="#eab308" stroke-opacity="0.24" stroke-width="1.4">
+            <line x1="0" y1="162" x2="180" y2="132"/>
+            <line x1="0" y1="184" x2="180" y2="154"/>
+          </g>
+          <polygon points="24,42 32,28 40,42 32,56" fill="#38bdf8" fill-opacity="0.35" stroke="#7dd3fc" stroke-width="1.2"/>
+          <!-- High-collar navy & royal gold Duelist coat with crimson lining -->
+          <path d="M18 200 C24 140, 48 126, 90 126 C132 126, 156 140, 162 200 Z" fill="#1e1b4b" stroke="#eab308" stroke-width="2.8"/>
+          <path d="M52 126 L90 180 L128 126 L116 116 L64 116 Z" fill="#dc2626" stroke="#eab308" stroke-width="2.2"/>
+          <polygon points="90,148 98,162 90,176 82,162" fill="#38bdf8" stroke="#fef08a" stroke-width="1.6"/>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="19" rx="7" fill="#f5d4be"/>
+          <ellipse cx="90" cy="85" rx="31" ry="35" fill="#fbe1ce" stroke="#0f172a" stroke-width="2"/>
+          <!-- Dramatic spiky duelist hair with golden highlight -->
+          <path d="M46 92 L54 44 L72 30 L90 42 L108 28 L126 46 L134 92 L118 70 L102 60 L90 74 L76 60 L60 70 Z" fill="#0f172a" stroke="#eab308" stroke-width="1.6"/>
+          <!-- Fierce confident eyes & bold smile -->
+          <path d="M66 83 L82 86" stroke="#0f172a" stroke-width="2.8" stroke-linecap="round"/>
+          <circle cx="75" cy="89" r="3.4" fill="#eab308"/>
+          <path d="M114 83 L98 86" stroke="#0f172a" stroke-width="2.8" stroke-linecap="round"/>
+          <circle cx="105" cy="89" r="3.4" fill="#dc2626"/>
+          <path d="M81 103 Q90 110 99 102" fill="none" stroke="#7c5a4a" stroke-width="2.3" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Draw (fiery gold & cyan card spirit!) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#eab308" fill-opacity="0.32"/>
+            <polygon points="0,-20 11,-4 0,12 -11,-4" fill="#38bdf8" fill-opacity="0.35" stroke="#eab308" stroke-width="1.5"/>
+            <circle cx="0" cy="0" r="11" fill="#fef08a" stroke="#dc2626" stroke-width="1.8"/>
+            <circle cx="-3.5" cy="-1" r="1.6" fill="#0f172a"/>
+            <circle cx="3.5" cy="-1" r="1.6" fill="#0f172a"/>
+            <path d="M-4 4 Q0 8 4 4" fill="none" stroke="#dc2626" stroke-width="1.6" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
   }
 }
