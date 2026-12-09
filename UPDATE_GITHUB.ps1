@@ -13,6 +13,6 @@ Git-Checked -C $target rm -r --ignore-unmatch .
 if ($LASTEXITCODE -ge 8) { throw 'Copy failed' }
 Git-Checked -C $target add -A
 Git-Checked -C $target status --short
-Git-Checked -C $target commit -m 'Phantom Vessel multiplayer: reconnect and lightweight sync'
+Git-Checked -C $target commit -m 'Phantom Vessel v1.2: ultra low latency, adaptive rendering and reconnect'
 Git-Checked -C $target push origin HEAD:main
 Write-Host "Updated main. Previous version preserved as $backup. Working clone: $target"
