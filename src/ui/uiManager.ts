@@ -1,6 +1,7 @@
 import {
   AquariumCreatureKind,
   CharacterId,
+  ChemReagentKind,
   ClickDesktopAppKind,
   ClickMenuOption,
   ClickTaskOption,
@@ -49,6 +50,7 @@ export interface UICallbacks {
   onLaunchClickApp: (app: ClickDesktopAppKind) => void;
   onSelectAquariumCreature: (creature: AquariumCreatureKind) => void;
   onSelectConstBuild: (choice: ConstBuildOption) => void;
+  onSelectChemReagent: (reagent: ChemReagentKind) => void;
   onSpawnSandboxCpu: (behavior: CpuBehavior, charChoice: CharacterId | 'random') => void;
   onRemoveSandboxCpu: (id: string) => void;
   onClearSandboxCpus: () => void;
@@ -510,6 +512,21 @@ export class UIManager {
       this.hudPassiveBadge.classList.toggle('active', p.chronosClockHours >= 12 || p.chronosInTimeDominion);
       this.hudPassiveBadge.style.borderColor = p.chronosClockHours >= 12 ? '#fef08a' : '#eab308';
       this.hudPassiveBadge.style.color = p.chronosClockHours >= 12 ? '#fef08a' : '#fde047';
+    } else if (p.characterId === 'crusher') {
+      const pct = Math.min(100, p.crusherAnalysisStacks * 25);
+      const pierce = Math.round(p.crusherAnalysisStacks * 12.5);
+      const facTag = p.crusherInFactory ? ' 🏭解体工場' : '';
+      this.hudPassiveBadge.textContent = `構造解析: ${pct}% (装甲無視${pierce}%)${facTag}`;
+      this.hudPassiveBadge.classList.toggle('active', p.crusherAnalysisStacks >= 2 || p.crusherInFactory);
+      this.hudPassiveBadge.style.borderColor = p.crusherAnalysisStacks >= 4 ? '#ef4444' : '#facc15';
+      this.hudPassiveBadge.style.color = p.crusherAnalysisStacks >= 4 ? '#fca5a5' : '#fef08a';
+    } else if (p.characterId === 'chemist') {
+      const traces = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'chem_trace').length;
+      const labTag = p.chemInLab ? ' 🔬研究室' : '';
+      this.hudPassiveBadge.textContent = `薬品痕: ${traces}/8 | 調合:${p.chemFormula.length}/${p.imaginationReleased ? 3 : 2}${labTag}`;
+      this.hudPassiveBadge.classList.toggle('active', p.chemFormula.length >= 2 || p.chemInLab);
+      this.hudPassiveBadge.style.borderColor = p.chemInLab ? '#22d3ee' : '#84cc16';
+      this.hudPassiveBadge.style.color = p.chemInLab ? '#a5f3fc' : '#bef264';
     } else {
       const passiveActive = p.passiveReady || p.passiveBuffTimer > 0;
       this.hudPassiveBadge.textContent = passiveActive
@@ -643,10 +660,23 @@ export class UIManager {
       this.hudCreativeStripEl.style.borderColor = 'rgba(249, 115, 22, 0.55)';
       if (p.constTitanTimer > 0) {
         const tPct = Math.round((p.constTitanHp / Math.max(1, p.constTitanMaxHp)) * 100);
+        const pt = p.constTitanParts;
+        const partChip = (label: string, s: { broken: boolean; hp: number; maxHp: number; repairTimer: number }) =>
+          s.broken
+            ? `<span style="color:#fca5a5;font-weight:700">${label}:破(${s.repairTimer.toFixed(0)}s)</span>`
+            : `<span style="color:#fde68a">${label}:${Math.ceil((s.hp / Math.max(1, s.maxHp)) * 100)}%</span>`;
+        const stopTag = p.crusherMachineStopTimer > 0 ? ` <b style="color:#ef4444">⚠緊急停止 ${p.crusherMachineStopTimer.toFixed(1)}s</b>` : '';
         this.hudCreativeStripEl.innerHTML = `
           <div class="creative-strip-row">
-            <span style="color:#facc15">🤖 BLOCK TITAN 搭乗中 (${p.constTitanTimer.toFixed(1)}s)</span>
-            <span style="color:#fb923c">耐久 ${Math.ceil(p.constTitanHp)} / ${p.constTitanMaxHp}</span>
+            <span style="color:#facc15">🤖 BLOCK TITAN (${p.constTitanTimer.toFixed(1)}s)${stopTag}</span>
+            <span style="color:#fb923c">耐久 ${Math.ceil(p.constTitanHp)}/${p.constTitanMaxHp} | [E]盾&修復</span>
+          </div>
+          <div class="creative-strip-row" style="font-size:11px;gap:6px;flex-wrap:wrap">
+            ${partChip('右腕', pt.rightArm)}
+            ${partChip('左腕', pt.leftArm)}
+            ${partChip('脚部', pt.legs)}
+            ${partChip('装甲', pt.armor)}
+            ${partChip('コア', pt.core)}
           </div>
           <div class="prog-bal-track">
             <div style="height:100%;width:${tPct}%;background:linear-gradient(90deg,#ea580c,#facc15)"></div>
@@ -660,6 +690,21 @@ export class UIManager {
           </div>
         `;
       }
+    } else if (p.characterId === 'crusher') {
+      this.hudCreativeStripEl.style.display = 'flex';
+      const pct = Math.min(100, p.crusherAnalysisStacks * 25);
+      const pierce = Math.round(p.crusherAnalysisStacks * 12.5);
+      const facTag = p.crusherInFactory ? '🏭解体工場(+35%&吸収)' : '対建築・機械2倍';
+      this.hudCreativeStripEl.style.borderColor = p.crusherInFactory ? 'rgba(239, 68, 68, 0.8)' : 'rgba(250, 204, 21, 0.65)';
+      this.hudCreativeStripEl.innerHTML = `
+        <div class="creative-strip-row">
+          <span style="color:#facc15">🔧 解析:${pct}% (無視${pierce}%)</span>
+          <span style="color:${p.crusherInFactory ? '#fca5a5' : '#fde047'}">${facTag}</span>
+        </div>
+        <div class="prog-bal-track">
+          <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#facc15,#ef4444)"></div>
+        </div>
+      `;
     } else if (p.characterId === 'bowler') {
       this.hudCreativeStripEl.style.display = 'flex';
       const pins = sim.getBowlerPinCount(p.id);
@@ -805,6 +850,37 @@ export class UIManager {
           </div>
           <div class="creative-strip-row" style="justify-content:center;gap:4px;letter-spacing:2px">${fishDots}</div>
           ${creatureHtml}
+        `;
+      }
+    } else if (p.characterId === 'chemist') {
+      this.hudCreativeStripEl.style.display = 'flex';
+      const maxMix = p.imaginationReleased ? 3 : 2;
+      const mixing = p.chemMenuTimer > 0;
+      const traces = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'chem_trace').length;
+      const sig = `chem|${maxMix}|${mixing ? 1 : 0}|${p.chemMixBuffer.join(',')}|${p.chemFormula.join(',')}|${traces}|${p.imaginationReleased ? 1 : 0}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = mixing
+          ? 'rgba(236, 72, 153, 0.92)'
+          : p.imaginationReleased
+            ? 'rgba(34, 211, 238, 0.9)'
+            : 'rgba(132, 204, 22, 0.72)';
+        const rIcon = (r: ChemReagentKind) => (r === 'red' ? '🔴赤' : r === 'blue' ? '🔵青' : '🟢緑');
+        const activeList = mixing ? p.chemMixBuffer : p.chemFormula;
+        const slotsText = activeList.length > 0 ? activeList.map(rIcon).join(' + ') : '未調合';
+        const mixButtonsHtml = mixing
+          ? `<div class="click-taskbar-row">
+              <button type="button" class="click-app-btn" data-chem-reagent="red" style="border-color:#ef4444;color:#fca5a5">[1] 🔴赤(燃焼/爆発)</button>
+              <button type="button" class="click-app-btn" data-chem-reagent="blue" style="border-color:#22d3ee;color:#a5f3fc">[2] 🔵青(冷却/スロー)</button>
+              <button type="button" class="click-app-btn" data-chem-reagent="green" style="border-color:#84cc16;color:#bef264">[3] 🟢緑(回復/再生)</button>
+            </div>`
+          : '';
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#bef264">🧪 ${mixing ? `調合中 (${p.chemMixBuffer.length}/${maxMix})` : `調合済 (${p.chemFormula.length}/${maxMix})`}: ${slotsText}</span>
+            <span style="color:#22d3ee">薬品痕:${traces}/8 ${mixing ? '【選択中・移動可】' : '[Q]調合 / [E]化学反応'}</span>
+          </div>
+          ${mixButtonsHtml}
         `;
       }
     } else {
@@ -984,10 +1060,14 @@ export class UIManager {
                         ? '✦ 時の支配'
                         : p.characterId === 'aquarium'
                           ? '✦ 空中水族館'
-                          : '✦ 空想解放';
+                          : p.characterId === 'crusher'
+                            ? '✦ 巨大解体工場'
+                            : p.characterId === 'chemist'
+                              ? '✦ 空想研究室'
+                              : '✦ 空想解放';
       const relActive = p.imaginationReleased;
       const relLocked = unknownSep || editorNoGlasses;
-      const minRelCost = p.characterId === 'bowler' || p.characterId === 'chronos' ? 15 : 30;
+      const minRelCost = p.characterId === 'bowler' || p.characterId === 'chronos' || p.characterId === 'crusher' || p.characterId === 'chemist' ? 15 : 30;
       const relReady = !relLocked && !relActive && p.releaseCooldown <= 0 && p.imagination >= minRelCost;
       this.hudCdRelease.textContent = editorNoGlasses
         ? 'メガネ紛失'
@@ -1612,6 +1692,11 @@ export class UIManager {
         const creature = appBtn.dataset.aquaCreature as AquariumCreatureKind | undefined;
         if (creature) {
           this.cb.onSelectAquariumCreature(creature);
+          return;
+        }
+        const reagent = appBtn.dataset.chemReagent as ChemReagentKind | undefined;
+        if (reagent) {
+          this.cb.onSelectChemReagent(reagent);
         }
       }
     });

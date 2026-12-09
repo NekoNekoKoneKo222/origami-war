@@ -3,7 +3,7 @@ const crypto=require('node:crypto');
 const {BattleSimulation,CpuController,FIXED_DT,CHARACTERS,CITY_CROSSING_SPAWNS}=require('./engine.cjs');
 const KEYS=['fighters','projectiles','walls','summons','itemBoxes','jumpPads','tracks','zones','killFeed'];
 const EDGES=['dashPressed','skill1Pressed','skill2Pressed','ultPressed','releaseTogglePressed','parryPressed'];
-const CHOICES={clickMenuChoice:['drag','copy_enemy','cut','undo','protect','refresh','copy_terrain','move_terrain','paste_terrain','cancel'],clickTaskChoice:['attack','skill','dash','summon','cancel'],clickDesktopApp:['firewall','error','terminal','recovery','portal','recycle'],aquariumCreatureChoice:['goldfish','jellyfish','octopus','shark','dolphin','ray'],constBuildChoice:['turret','jumppad','shelter']};
+const CHOICES={chemMixChoice:['red','blue','green'],clickMenuChoice:['drag','copy_enemy','cut','undo','protect','refresh','copy_terrain','move_terrain','paste_terrain','cancel'],clickTaskChoice:['attack','skill','dash','summon','cancel'],clickDesktopApp:['firewall','error','terminal','recovery','portal','recycle'],aquariumCreatureChoice:['goldfish','jellyfish','octopus','shark','dolphin','ray'],constBuildChoice:['turret','jumppad','shelter']};
 const GRACE=180000, rooms=new Map(), sessions=new Map();
 const token=()=>crypto.randomBytes(24).toString('hex');
 const clamp=(n,lo,hi)=>typeof n==='number'&&Number.isFinite(n)?Math.max(lo,Math.min(hi,n)):0;

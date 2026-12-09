@@ -331,7 +331,28 @@ export class AudioManager {
         this.tone(420, 780, 0.14, 'sine', 0.18);
         this.tone(620, 1080, 0.12, 'sine', 0.14);
         break;
+      case 'toolbox':
+        this.playDemolitionSmash();
+        break;
+      case 'chemkit':
+        this.playChemBubble();
+        break;
     }
+  }
+
+  public playChemBubble(): void {
+    this.tone(360, 880, 0.14, 'sine', 0.2);
+    this.tone(540, 1240, 0.12, 'triangle', 0.16);
+  }
+
+  public playDemolitionSmash(): void {
+    this.tone(160, 52, 0.24, 'sawtooth', 0.3);
+    this.tone(280, 95, 0.16, 'square', 0.2);
+  }
+
+  public playScrapGain(): void {
+    this.tone(460, 740, 0.08, 'triangle', 0.16);
+    this.tone(720, 1020, 0.07, 'sine', 0.12);
   }
 
   public playBowlingRoll(): void {

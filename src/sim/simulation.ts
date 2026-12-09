@@ -5,6 +5,7 @@ import {
   AquariumCreatureKind,
   AutoAimTarget,
   CharacterId,
+  ChemReagentKind,
   ClickClipboardItem,
   ClickDesktopAppKind,
   ClickMenuContext,
@@ -30,6 +31,8 @@ import {
   SoulQuoteEvent,
   SpecialResonanceKind,
   SummonEntity,
+  TitanPartKey,
+  TitanPartState,
   TrackEntity,
   WallEntity,
   WeaponId,
@@ -191,6 +194,16 @@ export function evaluateMusicBeat(elapsed: number, bpm: MusicBpm, widened: boole
   return { rating: 'NORMAL', mult: 1.0 };
 }
 
+export function createFreshTitanParts(): Record<TitanPartKey, TitanPartState> {
+  return {
+    rightArm: { hp: 50, maxHp: 50, broken: false, repairTimer: 0 },
+    leftArm: { hp: 50, maxHp: 50, broken: false, repairTimer: 0 },
+    legs: { hp: 50, maxHp: 50, broken: false, repairTimer: 0 },
+    armor: { hp: 55, maxHp: 55, broken: false, repairTimer: 0 },
+    core: { hp: 65, maxHp: 65, broken: false, repairTimer: 0 },
+  };
+}
+
 export function isMeleeArchetype(charId: CharacterId): boolean {
   return (
     charId === 'shigure' ||
@@ -200,7 +213,8 @@ export function isMeleeArchetype(charId: CharacterId): boolean {
     charId === 'cattia' ||
     charId === 'animation' ||
     charId === 'construction' ||
-    charId === 'chronos'
+    charId === 'chronos' ||
+    charId === 'crusher'
   );
 }
 
@@ -215,7 +229,8 @@ export function isRangedNormalAttack(f: FighterState): boolean {
     f.characterId === 'programmer' ||
     f.characterId === 'musician' ||
     f.characterId === 'bowler' ||
-    f.characterId === 'aquarium'
+    f.characterId === 'aquarium' ||
+    f.characterId === 'chemist'
   );
 }
 
@@ -232,6 +247,7 @@ export function getFighterCombatArchetype(f: FighterState): CombatArchetype {
       return 'normal_melee';
     case 'signal':
     case 'construction':
+    case 'crusher':
       return 'heavy_melee';
     case 'null':
       return f.nullForm === 'blade' ? 'normal_melee' : f.nullForm === 'fist' ? 'heavy_melee' : 'ranged';
@@ -241,6 +257,7 @@ export function getFighterCombatArchetype(f: FighterState): CombatArchetype {
     case 'musician':
     case 'bowler':
     case 'aquarium':
+    case 'chemist':
       return 'mid_range';
     case 'rail':
     case 'mirror':
@@ -272,6 +289,12 @@ export function computeNormalAttackInterval(f: FighterState, postComboBonus = 0)
     const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
     const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
     return Math.max(0.28, (0.40 + postComboBonus) / (optMult * domSlow));
+  }
+  // CHEMIST: 0.55s mid-range colored reagent flask interval
+  if (f.characterId === 'chemist') {
+    const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
+    const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+    return Math.max(0.36, (0.55 + postComboBonus) / (optMult * domSlow));
   }
 
   // BOWLER strict minimum attack interval: 1.2s shared across ranged roll & melee swing (no rapid switch!)
@@ -526,10 +549,22 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
     }
 
-    // Opening player & clone soul banter
+    // Opening player & clone soul banter (or CONSTRUCTION × CRUSHER rival banter if both are present)
     const player = this.getPlayer();
     if (player) {
-      this.emitBanter(player, 'start', true);
+      const rival =
+        player.characterId === 'crusher'
+          ? this.fighters.find((ft) => ft.characterId === 'construction')
+          : player.characterId === 'construction'
+            ? this.fighters.find((ft) => ft.characterId === 'crusher')
+            : null;
+      if (rival) {
+        const crusherF = player.characterId === 'crusher' ? player : rival;
+        const builderF = player.characterId === 'construction' ? player : rival;
+        this.emitCrusherRivalBanter(crusherF, builderF, 'titan');
+      } else {
+        this.emitBanter(player, 'start', true);
+      }
     }
   }
 
@@ -878,6 +913,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       constTitanHp: 0,
       constTitanMaxHp: 180,
       constTitanShieldTimer: 0,
+      constTitanParts: createFreshTitanParts(),
       bowlerFrameThrow: 0,
       bowlerPinsKnockedThisFrame: 0,
       bowlerStrikeStreak: 0,
@@ -910,6 +946,19 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       aquariumSkyTickTimer: 0,
       aquariumCreature: 'goldfish',
       aquariumInSky: false,
+      crusherAnalysisTargetId: null,
+      crusherAnalysisStacks: 0,
+      crusherInFactory: false,
+      crusherDefDownTimer: 0,
+      crusherMachineStopTimer: 0,
+      crusherRivalBanterCd: 0,
+      chemMenuTimer: 0,
+      chemMixBuffer: [],
+      chemFormula: [],
+      chemInLab: false,
+      chemLastColorIdx: 0,
+      chemChainQueue: [],
+      chemChainTimer: 0,
       resonanceKind: null,
       resonanceBuffTimer: 0,
       resonanceProcCd: 0,
@@ -1191,7 +1240,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.characterId === 'musician' ||
       f.characterId === 'construction' ||
       f.characterId === 'bowler' ||
-      f.characterId === 'chronos'
+      f.characterId === 'chronos' ||
+      f.characterId === 'crusher' ||
+      f.characterId === 'chemist'
         ? 25.0
         : RELEASE_COOLDOWN;
 
@@ -1233,6 +1284,16 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.aquariumFishStacks = Math.min(5, f.aquariumFishStacks);
       f.aquariumInSky = false;
       f.aquariumSkyTickTimer = 0;
+    } else if (f.characterId === 'crusher') {
+      // 巨大解体工場 ends: 25s CT & remove factory domain
+      f.releaseCooldown = 25.0;
+      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'crusher_factory'));
+      f.crusherInFactory = false;
+    } else if (f.characterId === 'chemist') {
+      // 空想研究室 ends: 25s CT & remove lab domain
+      f.releaseCooldown = 25.0;
+      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chem_lab'));
+      f.chemInLab = false;
     }
 
     const w = WEAPONS[f.weaponId];
@@ -1652,7 +1713,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.passiveReady = f.musicLastRating === 'PERFECT' || f.musicInLiveStage || f.musicClimaxTimer > 0;
     }
 
-    // CONSTRUCTION timers, build menu, and BLOCK TITAN durability
+    // Global CRUSHER debuffs on any fighter (防御力低下 / 緊急停止 / ライバル掛け合いCD)
+    f.crusherDefDownTimer = Math.max(0, f.crusherDefDownTimer - dt);
+    f.crusherMachineStopTimer = Math.max(0, f.crusherMachineStopTimer - dt);
+    f.crusherRivalBanterCd = Math.max(0, f.crusherRivalBanterCd - dt);
+
+    // CONSTRUCTION timers, build menu, and BLOCK TITAN durability + 5-part auto-repair
     if (f.characterId === 'construction') {
       if (f.constMenuTimer > 0) {
         f.constMenuTimer = Math.max(0, f.constMenuTimer - dt);
@@ -1663,10 +1729,22 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.constTitanShieldTimer = Math.max(0, f.constTitanShieldTimer - dt);
       if (f.constTitanTimer > 0) {
         f.constTitanTimer = Math.max(0, f.constTitanTimer - dt);
+        // Auto-repair broken parts after 6s so part destruction is never permanent
+        for (const key of ['rightArm', 'leftArm', 'legs', 'armor', 'core'] as TitanPartKey[]) {
+          const part = f.constTitanParts[key];
+          if (part.broken) {
+            part.repairTimer = Math.max(0, part.repairTimer - dt);
+            if (part.repairTimer <= 0) {
+              part.broken = false;
+              part.hp = Math.round(part.maxHp * 0.6);
+            }
+          }
+        }
         if (f.constTitanTimer <= 0 || f.constTitanHp <= 0) {
           f.constTitanTimer = 0;
           f.constTitanHp = 0;
           f.constTitanShieldTimer = 0;
+          f.constTitanParts = createFreshTitanParts();
           this.emit('slash', {
             x: f.x,
             z: f.z,
@@ -1680,6 +1758,47 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         }
       }
       f.passiveReady = this.getConstBlockCount(f.id) >= 2 || f.constTitanTimer > 0;
+    }
+
+    // CRUSHER timers & 巨大解体工場 domain membership
+    if (f.characterId === 'crusher') {
+      f.crusherInFactory = false;
+      for (const z of this.zones) {
+        if (z.ownerId === f.id && z.kind === 'crusher_factory' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+          f.crusherInFactory = true;
+          break;
+        }
+      }
+      f.passiveReady = f.crusherAnalysisStacks >= 2 || f.crusherInFactory;
+    }
+
+    // CHEMIST non-pausing reagent mixing menu, Chain Reaction queue, and 空想研究室 domain membership
+    if (f.characterId === 'chemist') {
+      if (f.chemMenuTimer > 0) {
+        f.chemMenuTimer = Math.max(0, f.chemMenuTimer - dt);
+        if (rawInp.chemMixChoice) {
+          this.handleChemMixChoice(f, rawInp.chemMixChoice);
+        }
+        if (f.chemMenuTimer <= 0) {
+          f.chemMixBuffer = [];
+        }
+      }
+      if (f.chemChainQueue.length > 0) {
+        f.chemChainTimer -= dt;
+        if (f.chemChainTimer <= 0) {
+          const next = f.chemChainQueue.shift()!;
+          f.chemChainTimer = 0.18;
+          this.detonateChemTrace(f, next.x, next.z, next.kind);
+        }
+      }
+      f.chemInLab = false;
+      for (const z of this.zones) {
+        if (z.ownerId === f.id && z.kind === 'chem_lab' && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+          f.chemInLab = true;
+          break;
+        }
+      }
+      f.passiveReady = f.chemFormula.length >= 2 || f.chemInLab;
     }
 
     // General Special Resonance buff decay & CAT TOWER periodic cat leap
@@ -2009,10 +2128,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         this.deactivateRelease(f, true);
       } else if (
         f.releaseCooldown <= 0 &&
-        f.imagination >= (f.characterId === 'bowler' || f.characterId === 'chronos' ? 15 : RELEASE_MIN_IMAG)
+        f.imagination >= (f.characterId === 'bowler' || f.characterId === 'chronos' || f.characterId === 'crusher' || f.characterId === 'chemist' ? 15 : RELEASE_MIN_IMAG)
       ) {
         if (!(this.sandboxInfinite && f.isPlayer)) {
-          const actCost = f.characterId === 'bowler' || f.characterId === 'chronos' ? 15 : RELEASE_ACTIVATION_COST;
+          const actCost = f.characterId === 'bowler' || f.characterId === 'chronos' || f.characterId === 'crusher' || f.characterId === 'chemist' ? 15 : RELEASE_ACTIVATION_COST;
           f.imagination = Math.max(0, f.imagination - actCost);
         }
         f.imaginationReleased = true;
@@ -2214,6 +2333,44 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             color: 0x38bdf8,
           });
           f.aquariumInSky = true;
+        } else if (f.characterId === 'crusher') {
+          // 巨大解体工場 (radius 6.5m, max 12s, 25s CT after): +35% dmg vs structures/robots & absorb destroyed parts for HP/Imagination heal
+          this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'crusher_factory'));
+          this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: 'crusher_factory',
+            x: f.x,
+            z: f.z,
+            dirX: f.facingX,
+            dirZ: f.facingZ,
+            radius: 6.5,
+            life: RELEASE_MAX_DURATION,
+            maxLife: RELEASE_MAX_DURATION,
+            tickTimer: 0,
+            phase: 0,
+            color: 0xfacc15,
+          });
+          f.crusherInFactory = true;
+        } else if (f.characterId === 'chemist') {
+          // 空想研究室 — DREAM LAB (radius 6.5m, max 12s, 25s CT after): enables 3-reagent simultaneous mixing & +20% flask power
+          this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chem_lab'));
+          this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: 'chem_lab',
+            x: f.x,
+            z: f.z,
+            dirX: f.facingX,
+            dirZ: f.facingZ,
+            radius: 6.5,
+            life: RELEASE_MAX_DURATION,
+            maxLife: RELEASE_MAX_DURATION,
+            tickTimer: 0,
+            phase: 0,
+            color: 0x84cc16,
+          });
+          f.chemInLab = true;
         }
 
         this.emit('release', {
@@ -2602,6 +2759,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         if (f.animOverdriveTimer > 0) buffMult *= 1.15;
       }
       if (f.characterId === 'musician' && f.musicBpm === 180) buffMult *= 1.15;
+      // BLOCK TITAN broken legs: -40% movement speed until repaired
+      if (f.characterId === 'construction' && f.constTitanTimer > 0 && f.constTitanParts.legs.broken) {
+        buffMult *= 0.6;
+      }
       // Ally inside MUSICIAN LIVE STAGE gains +10% move speed; AQUARIUM Water Stream gives +30% to self/allies & gentle push to enemies
       let streamPushX = 0;
       let streamPushZ = 0;
@@ -3459,11 +3620,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'blocks': {
-        // CONSTRUCTION Normal Attack: 「BLOCK HAMMER」 (or Giant Block Fist in BLOCK TITAN)
+        // CONSTRUCTION Normal Attack: 「BLOCK HAMMER」 (or Giant Block Fist in BLOCK TITAN; -50% dmg if rightArm broken)
         const inTitan = f.constTitanTimer > 0;
         const range = inTitan ? 5.4 : 4.2;
         const arc = inTitan ? 2.2 : 1.9;
-        const baseDmg = inTitan ? 32 : w.combat.normalDamage;
+        const baseDmg = inTitan ? (f.constTitanParts.rightArm.broken ? 16 : 32) : w.combat.normalDamage;
         const dmg = Math.max(6, Math.round(baseDmg * fatigueMult));
         const kb = inTitan ? 14.0 : 10.5;
         this.applySafeForwardLunge(f, inTitan ? 0.45 : 0.3);
@@ -3616,6 +3777,55 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         );
         break;
       }
+      case 'toolbox': {
+        // CRUSHER Normal Attack: 「巨大スパナ」 — heavy melee fan (0.95s), 2x dmg vs buildings/machines (walls, turrets, windows, BLOCK TITAN)
+        const dmg = Math.max(6, Math.round(w.combat.normalDamage * fatigueMult));
+        this.applySafeForwardLunge(f, 0.35);
+        this.performMeleeArc(
+          f,
+          4.3,
+          1.95,
+          dmg,
+          11.0,
+          0xfacc15,
+          true,
+          attackId,
+          'heavy',
+          0,
+          false,
+          true
+        );
+        // Also damage enemy jumpPads and CONSTRUCTION shelters in melee fan!
+        this.damageCrusherDeployablesInArc(f, 4.3, 1.95, Math.round(dmg * 2.0 * (f.imaginationReleased ? 1.35 : 1.0)));
+        break;
+      }
+      case 'chemkit': {
+        // CHEMIST Normal Attack: 「カラーフラスコ」 — colored mid-range reagent flask leaving a chem_trace puddle on impact!
+        const palette: ChemReagentKind[] = ['red', 'blue', 'green'];
+        const chemKind = f.chemFormula[0] ?? palette[f.chemLastColorIdx % 3];
+        f.chemLastColorIdx = (f.chemLastColorIdx + 1) % 3;
+        const col = this.getChemColor(chemKind);
+        const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult * (f.chemInLab ? 1.2 : 1.0)));
+        this.spawnProjectile(
+          f,
+          'chem_flask',
+          f.facingX,
+          f.facingZ,
+          21.5 * rangedSpdMult,
+          0.44,
+          dmg,
+          4.5,
+          0.56 * rangedRangeMult,
+          false,
+          true,
+          col,
+          attackId,
+          false,
+          0,
+          { deflectable: true, applyOptimalRange: true, chemKind }
+        );
+        break;
+      }
     }
   }
 
@@ -3640,6 +3850,56 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     const baseAngle = Math.atan2(f.facingZ, f.facingX);
 
     switch (f.weaponId) {
+      case 'chemkit': {
+        // CHEMIST Charge Attack: 「濃縮試薬」 — concentrated reagent orb bursting in 2.6m AoE + larger chem_trace
+        const palette: ChemReagentKind[] = ['red', 'blue', 'green'];
+        const chemKind = f.chemFormula[0] ?? palette[f.chemLastColorIdx % 3];
+        f.chemLastColorIdx = (f.chemLastColorIdx + 1) % 3;
+        const col = this.getChemColor(chemKind);
+        this.spawnProjectile(
+          f,
+          'chem_heavy',
+          f.facingX,
+          f.facingZ,
+          18.5,
+          0.56,
+          Math.round(w.combat.chargeDamage * (f.chemInLab ? 1.2 : 1.0)),
+          9.0,
+          0.58,
+          false,
+          true,
+          col,
+          attackId,
+          false,
+          0,
+          { deflectable: true, chemKind }
+        );
+        break;
+      }
+      case 'toolbox': {
+        // CRUSHER Charge Attack: 「装甲破壊」 — giant drill thrust ignoring 50% enemy DR, 2x vs buildings/machines, high TITAN part dmg
+        const structMult = f.imaginationReleased ? 2.7 : 2.0;
+        this.spawnProjectile(
+          f,
+          'crusher_drill',
+          f.facingX,
+          f.facingZ,
+          22.0,
+          0.92,
+          w.combat.chargeDamage,
+          13.5,
+          0.34,
+          true,
+          false,
+          0xef4444,
+          attackId,
+          false,
+          0,
+          { structDmgMult: structMult, armorPiercePct: 0.5, titanPartDmgMult: 1.8 }
+        );
+        this.cameraShake = Math.max(this.cameraShake, 0.26);
+        break;
+      }
       case 'fishbowl': {
         // AQUARIUM Charge Attack: 「アクアバースト」 — 23 dmg water sphere bursting in 2.2m AoE (does NOT consume fish stacks)
         this.spawnProjectile(
@@ -3998,6 +4258,17 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
     if (f.weaponId === 'mouse') {
       this.openClickContextMenu(f);
+      return;
+    }
+    if (f.weaponId === 'chemkit') {
+      // CHEMIST Skill 1 「調合」: opens non-pausing reagent picker (2 reagents, or 3 in Dream Lab); CD & imagination consumed on completion!
+      if (f.chemMenuTimer > 0) {
+        f.chemMenuTimer = 0;
+        f.chemMixBuffer = [];
+      } else {
+        f.chemMenuTimer = 5.5;
+        f.chemMixBuffer = [];
+      }
       return;
     }
     const w = WEAPONS[f.weaponId];
@@ -4430,7 +4701,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'blocks': {
         if (f.constTitanTimer > 0) {
-          // BLOCK TITAN Skill 1: Ground Slam Shockwave (radius 6.2m, 28 dmg + knockback + brief slow)
+          // BLOCK TITAN Skill 1: Ground Slam Shockwave (radius 6.2m, 28 dmg — halved to 14 if leftArm broken)
+          const slamDmg = f.constTitanParts.leftArm.broken ? 14 : 28;
           this.emit('slash', {
             x: f.x,
             z: f.z,
@@ -4448,7 +4720,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             const d = Math.hypot(dx, dz);
             if (d <= 6.2 + other.radius) {
               const len = d || 1;
-              this.applyDamage(other, f, 28, (dx / len) * 14.5, (dz / len) * 14.5, 0xf97316, true, {
+              this.applyDamage(other, f, slamDmg, (dx / len) * 14.5, (dz / len) * 14.5, 0xf97316, true, {
                 attackId,
                 hitStopTier: 'heavy',
               });
@@ -4749,6 +5021,80 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             });
           }
         }
+        break;
+      }
+      case 'toolbox': {
+        // CRUSHER Skill 1: 「分解」 (CD 12s, Imag 25)
+        // Dismantles robot joints/armor (massive BLOCK TITAN part dmg), applies 防御力低下 (+25% dmg taken, 5s) to non-robot enemies, destroys structures
+        const dist = this.resolveCastDist(f, 5.6, 1.5, 8.5);
+        const tx = this.clampArena(f.x + f.facingX * dist);
+        const tz = this.clampArena(f.z + f.facingZ * dist);
+        const rad = 2.8;
+        const facMult = f.imaginationReleased ? 1.35 : 1.0;
+
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: 'crusher_disassemble',
+          x: tx,
+          z: tz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: rad,
+          life: 0.65,
+          maxLife: 0.65,
+          tickTimer: 0,
+          phase: 0,
+          color: 0xfacc15,
+        });
+
+        for (const other of this.fighters) {
+          if (!other.alive || other.id === f.id || other.team === f.team) continue;
+          const dx = other.x - tx;
+          const dz = other.z - tz;
+          const d = Math.hypot(dx, dz);
+          if (d <= rad + other.radius) {
+            const len = d || 1;
+            const isTitan = other.characterId === 'construction' && other.constTitanTimer > 0;
+            const dmg = isTitan ? Math.round(30 * facMult) : 26;
+            const landed = this.applyDamage(other, f, dmg, (dx / len) * 7.5, (dz / len) * 7.5, 0xfacc15, true, {
+              attackId,
+              hitStopTier: 'heavy',
+              titanPartDmgMult: 2.2,
+            });
+            if (landed) {
+              if (isTitan) {
+                // Direct targeted joint/armor disassembly for high part break contribution!
+                this.damageTitanPart(other, f, Math.round(38 * facMult));
+              } else {
+                // Non-robot enemies receive 防御力低下 (+25% damage taken for 5s)
+                other.crusherDefDownTimer = Math.max(other.crusherDefDownTimer, 5.0);
+              }
+            }
+          }
+        }
+
+        // Dismantle enemy walls, summons, jumpPads, and shelters in radius!
+        const structDmg = Math.round(90 * facMult);
+        for (const w of this.walls) {
+          if (w.ownerId === f.id || w.hp <= 0) continue;
+          const wOwner = this.fighters.find((ft) => ft.id === w.ownerId);
+          if (wOwner && wOwner.team === f.team) continue;
+          if (Math.hypot(w.x - tx, w.z - tz) <= rad + w.width * 0.45) {
+            this.damageWallByAttacker(w, f, structDmg);
+          }
+        }
+        for (let si = this.summons.length - 1; si >= 0; si--) {
+          const s = this.summons[si];
+          if (!s || s.ownerId === f.id) continue;
+          const sOwner = this.fighters.find((ft) => ft.id === s.ownerId);
+          if (sOwner && sOwner.team === f.team) continue;
+          if (Math.hypot(s.x - tx, s.z - tz) <= rad + s.radius) {
+            this.damageSummon(s, f, structDmg, 0xfacc15, true);
+          }
+        }
+        this.damageCrusherDeployablesAt(f, tx, tz, rad, structDmg);
+        this.cameraShake = Math.max(this.cameraShake, 0.28);
         break;
       }
     }
@@ -5088,9 +5434,24 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'blocks': {
-        // BLOCK TITAN Skill 2: deploy 3s Block Shield
+        // BLOCK TITAN Skill 2: deploy 3s Block Shield + repair 1 broken part (or heal damaged parts) so breaks are never permanent!
         if (f.constTitanTimer > 0) {
           f.constTitanShieldTimer = 3.0;
+          const brokenKeys = (['core', 'armor', 'legs', 'rightArm', 'leftArm'] as TitanPartKey[]).filter(
+            (k) => f.constTitanParts[k].broken
+          );
+          if (brokenKeys.length > 0) {
+            const fixKey = brokenKeys[0];
+            const pt = f.constTitanParts[fixKey];
+            pt.broken = false;
+            pt.hp = pt.maxHp;
+            pt.repairTimer = 0;
+          } else {
+            for (const k of ['rightArm', 'leftArm', 'legs', 'armor', 'core'] as TitanPartKey[]) {
+              const pt = f.constTitanParts[k];
+              pt.hp = Math.min(pt.maxHp, pt.hp + 25);
+            }
+          }
           this.emit('creative_sfx', { kind: 'block_build', isPlayer: f.isPlayer });
         }
         break;
@@ -5151,6 +5512,34 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           phase: 0,
           color: 0x38bdf8,
         });
+        break;
+      }
+      case 'toolbox': {
+        // CRUSHER Skill 2: 「緊急停止」 (CD 14s, Imag 25)
+        // Attaches an imaginary emergency-stop device: halts machine special attacks (BLOCK TITAN / turrets / windows) for 2s, or slows normal enemies
+        this.spawnProjectile(
+          f,
+          'crusher_stop_plug',
+          f.facingX,
+          f.facingZ,
+          24.0,
+          0.55,
+          20,
+          6.5,
+          0.64,
+          false,
+          true,
+          0xef4444,
+          attackId,
+          false,
+          0,
+          { slowDuration: 2.5, slowFactor: 0.6, structDmgMult: 2.0 }
+        );
+        break;
+      }
+      case 'chemkit': {
+        // CHEMIST Skill 2: 「化学反応」 (CD 12s, Imag 25) — detonates formula-specific chemical reaction at aimed point!
+        this.executeChemReaction(f, attackId);
         break;
       }
     }
@@ -5560,12 +5949,13 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'blocks': {
-        // CONSTRUCTION Ult: 「巨大建築 — BLOCK TITAN」 (20s rideable giant block robot, independent HP 180, NO full heal!)
+        // CONSTRUCTION Ult: 「巨大建築 — BLOCK TITAN」 (20s rideable giant block robot, independent HP 180, 5 destructible/repairable parts)
         f.constMenuTimer = 0;
         f.constTitanTimer = 20.0;
         f.constTitanMaxHp = 180;
         f.constTitanHp = 180;
         f.constTitanShieldTimer = 0;
+        f.constTitanParts = createFreshTitanParts();
         this.emit('slash', {
           x: f.x,
           z: f.z,
@@ -5578,6 +5968,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         });
         this.emit('creative_sfx', { kind: 'block_build', isPlayer: f.isPlayer });
         this.tryTriggerSpecialResonance(f);
+        // Trigger rival banter if CRUSHER is in the match!
+        const rivalCrusher = this.fighters.find((ft) => ft.alive && ft.characterId === 'crusher');
+        if (rivalCrusher) {
+          this.emitCrusherRivalBanter(rivalCrusher, f, 'titan');
+        }
         break;
       }
       case 'bowling': {
@@ -5646,6 +6041,57 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           originX: f.x,
           originZ: f.z,
         });
+        break;
+      }
+      case 'toolbox': {
+        // CRUSHER Ultimate: 「完全解体 — FULL DISMANTLE」 (0.55s telegraph -> giant demolition claw arm dealing 35% max durability to robots, 52 AoE to general enemies)
+        const cx = this.clampArena(f.x + f.facingX * 6.5);
+        const cz = this.clampArena(f.z + f.facingZ * 6.5);
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: 'crusher_ult_telegraph',
+          x: cx,
+          z: cz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: 6.8,
+          width: 4.4,
+          depth: 13.5,
+          life: 0.55,
+          maxLife: 0.55,
+          tickTimer: 0,
+          phase: 0,
+          color: 0xef4444,
+          originX: f.x,
+          originZ: f.z,
+        });
+        break;
+      }
+      case 'chemkit': {
+        // CHEMIST Ultimate: 「連鎖反応 — CHAIN REACTION」 (CD 35s) — sequentially detonates all own chem_trace zones across the arena!
+        const ownTraces = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'chem_trace');
+        this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chem_trace'));
+        if (ownTraces.length > 0) {
+          f.chemChainQueue = ownTraces.slice(0, 8).map((z) => ({
+            x: z.x,
+            z: z.z,
+            kind: z.chemKind ?? 'red',
+          }));
+        } else {
+          // If no traces on field yet, spawn 3 instant chain nodes ahead of CHEMIST!
+          const kinds: ChemReagentKind[] = ['red', 'blue', 'green'];
+          f.chemChainQueue = [0, 1, 2].map((idx) => {
+            const ang = Math.atan2(f.facingZ, f.facingX) + (idx - 1) * 0.55;
+            const d = 4.2 + idx * 1.4;
+            return {
+              x: this.clampArena(f.x + Math.cos(ang) * d),
+              z: this.clampArena(f.z + Math.sin(ang) * d),
+              kind: kinds[idx],
+            };
+          });
+        }
+        f.chemChainTimer = 0.05;
         break;
       }
     }
@@ -5767,20 +6213,21 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
     }
 
-    // Also damage painted walls & desktop windows
+    // Also damage painted walls & desktop windows (CRUSHER deals 2x dmg to buildings/machines, +35% in Factory)
+    const crusherStructMult = attacker.characterId === 'crusher' ? 2.0 * (attacker.imaginationReleased ? 1.35 : 1.0) : 1.0;
     for (const wall of this.walls) {
       if (wall.ownerId === attacker.id) continue;
       if (Math.hypot(wall.x - attacker.x, wall.z - attacker.z) < range + wall.width * 0.4) {
-        wall.hp -= damage;
+        this.damageWallByAttacker(wall, attacker, Math.round(damage * crusherStructMult));
       }
     }
 
-    // Also damage enemy mirror clones, paint creatures, and UNKNOWN separated souls
+    // Also damage enemy mirror clones, paint creatures, turrets, and UNKNOWN separated souls
     for (let i = this.summons.length - 1; i >= 0; i--) {
       const s = this.summons[i];
       if (!s || s.ownerId === attacker.id) continue;
       if (Math.hypot(s.x - attacker.x, s.z - attacker.z) <= range + s.radius) {
-        this.damageSummon(s, attacker, damage, color, isHeavy);
+        this.damageSummon(s, attacker, Math.round(damage * crusherStructMult), color, isHeavy);
       }
     }
     return hitsLanded;
@@ -5802,7 +6249,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     attackId = `proj_${this.nextAttackId++}`,
     unparryable = false,
     backOffset = 0,
-    extra?: Partial<Pick<ProjectileEntity, 'slowDuration' | 'slowFactor' | 'bouncesLeft' | 'reflectedCloneIds' | 'cracked' | 'isMimic' | 'isSplitChild' | 'noUltCharge' | 'homing' | 'maxPierceHits' | 'deflectable' | 'applyOptimalRange' | 'beatRating' | 'curveAccel' | 'pierceDmgDecay' | 'perEnemyHitCooldown' | 'isBowlerFrameThrow' | 'isBowlerTurkey' | 'isBowlerUltBall' | 'spinAngle' | 'wallBounceable' | 'maxTravelDist' | 'lingerStopped' | 'isCopiedAttack'>>,
+    extra?: Partial<Pick<ProjectileEntity, 'slowDuration' | 'slowFactor' | 'bouncesLeft' | 'reflectedCloneIds' | 'cracked' | 'isMimic' | 'isSplitChild' | 'noUltCharge' | 'homing' | 'maxPierceHits' | 'deflectable' | 'applyOptimalRange' | 'beatRating' | 'curveAccel' | 'pierceDmgDecay' | 'perEnemyHitCooldown' | 'isBowlerFrameThrow' | 'isBowlerTurkey' | 'isBowlerUltBall' | 'spinAngle' | 'wallBounceable' | 'maxTravelDist' | 'lingerStopped' | 'isCopiedAttack' | 'structDmgMult' | 'armorPiercePct' | 'titanPartDmgMult' | 'chemKind'>>,
     originOverride?: { x: number; z: number }
   ): void {
     const startOffset = owner.radius + radius + 0.15 - backOffset;
@@ -5910,6 +6357,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
       p.life -= dt;
       if (p.life <= 0) {
+        if (p.kind === 'chem_flask' || p.kind === 'chem_heavy') {
+          const chemOwner = this.fighters.find((ft) => ft.id === p.ownerId);
+          if (chemOwner && chemOwner.alive) {
+            this.spawnChemTrace(chemOwner, p.x, p.z, p.chemKind ?? 'red', p.kind === 'chem_heavy' ? 2.2 : 1.65);
+          }
+        }
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -6065,7 +6518,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             this.emit('reflect', { x: p.x, z: p.z, color: 0xf97316 });
             break;
           }
-          wall.hp -= p.damage;
+          const pOwnerWall = this.fighters.find((ft) => ft.id === p.ownerId) ?? null;
+          const wallDmg = Math.round(p.damage * (p.structDmgMult ?? 1.0));
+          if (p.kind === 'crusher_stop_plug' && wall.isDesktopWindow) {
+            wall.machineStopTimer = Math.max(wall.machineStopTimer ?? 0, 2.0);
+          }
+          this.damageWallByAttacker(wall, pOwnerWall, wallDmg);
           if (!p.pierce) {
             destroyed = true;
             break;
@@ -6084,7 +6542,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         if (!s) continue;
         const sd = Math.hypot(s.x - p.x, s.z - p.z);
         if (sd <= s.radius + p.radius + 0.18) {
-          if (s.kind === 'aquarium_ray' && s.ownerId !== p.ownerId && !p.unparryable && p.kind !== 'giant_train' && p.kind !== 'aqua_whale' && !p.isBowlerUltBall) {
+          if (s.kind === 'aquarium_ray' && s.ownerId !== p.ownerId && !p.unparryable && p.kind !== 'giant_train' && p.kind !== 'aqua_whale' && p.kind !== 'crusher_demo_arm' && !p.isBowlerUltBall) {
             const sOwner = this.fighters.find((ft) => ft.id === s.ownerId);
             if (!projOwner || !sOwner || projOwner.team !== sOwner.team) {
               s.rayBlocksLeft = (s.rayBlocksLeft ?? 3) - 1;
@@ -6140,8 +6598,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             break;
           } else if (s.ownerId !== p.ownerId && !p.hitIds.has(s.id)) {
             p.hitIds.add(s.id);
-            const isHeavyProj = p.kind === 'car' || p.kind === 'giant_train' || p.kind === 'train_express' || p.kind === 'unknown_beam' || isBowlingBall;
-            this.damageSummon(s, projOwner, p.damage, p.color, isHeavyProj);
+            const isHeavyProj = p.kind === 'car' || p.kind === 'giant_train' || p.kind === 'train_express' || p.kind === 'unknown_beam' || p.kind === 'crusher_drill' || p.kind === 'crusher_demo_arm' || isBowlingBall;
+            if (p.kind === 'crusher_stop_plug' && s.kind === 'const_turret') {
+              s.machineStopTimer = Math.max(s.machineStopTimer ?? 0, 2.0);
+            }
+            const sumDmg = Math.round(p.damage * (p.structDmgMult ?? 1.0));
+            this.damageSummon(s, projOwner, sumDmg, p.color, isHeavyProj);
             if (!p.pierce) {
               destroyed = true;
               break;
@@ -6236,9 +6698,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             p.kind === 'unknown_beam' ||
             p.kind === 'cut_rock' ||
             p.kind === 'bowling_giant' ||
-            p.kind === 'bowling_curve';
+            p.kind === 'bowling_curve' ||
+            p.kind === 'crusher_drill' ||
+            p.kind === 'crusher_demo_arm';
           const hitStopTier: keyof typeof HIT_STOP_DURATIONS =
-            p.kind === 'giant_train' || p.isBowlerUltBall
+            p.kind === 'giant_train' || p.kind === 'crusher_demo_arm' || p.isBowlerUltBall
               ? 'ult'
               : isHeavy
               ? 'heavy'
@@ -6253,6 +6717,13 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
           // Optimal range damage falloff for ranged normal attacks (0-2m: 80%, 2-4m: 80->100%, 4m+: 100%)
           let projDmg = p.damage;
+          const targetIsTitan = f.characterId === 'construction' && f.constTitanTimer > 0;
+          if (p.kind === 'crusher_demo_arm' && targetIsTitan) {
+            // 「完全解体」: deals 35% of robot's max durability to BLOCK TITAN!
+            projDmg = Math.round(f.constTitanMaxHp * 0.35);
+          } else if (p.kind === 'crusher_drill' && targetIsTitan && p.structDmgMult) {
+            projDmg = Math.round(projDmg * p.structDmgMult);
+          }
           if (p.applyOptimalRange && p.spawnX !== undefined && p.spawnZ !== undefined) {
             const travelDist = Math.hypot(f.x - p.spawnX, f.z - p.spawnZ);
             projDmg = Math.max(1, Math.round(projDmg * getOptimalRangeMultiplier(travelDist)));
@@ -6272,8 +6743,17 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             unparryable: p.unparryable,
             isMelee: false,
             noUltCharge: p.noUltCharge,
+            armorPiercePct: p.armorPiercePct,
+            titanPartDmgMult: p.titanPartDmgMult,
           });
           if (landed) {
+            if (p.kind === 'crusher_stop_plug' && targetIsTitan) {
+              // 「緊急停止」: halts BLOCK TITAN special attacks for 2.0s!
+              f.crusherMachineStopTimer = Math.max(f.crusherMachineStopTimer, 2.0);
+            }
+            if (p.kind === 'crusher_demo_arm' && targetIsTitan && owner) {
+              this.damageTitanPart(f, owner, 45);
+            }
             if (p.perEnemyHitCooldown) {
               p.perEnemyHitCooldown[f.id] = 0.55;
             }
@@ -6360,6 +6840,34 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
                   attackId: `${p.attackId}_aoe`,
                   hitStopTier: 'normal',
                 });
+              }
+            }
+          }
+          // CHEMIST Normal/Charge: leave colorful reagent trace on hit + 2.6m splash on Charge
+          if (owner && (p.kind === 'chem_flask' || p.kind === 'chem_heavy')) {
+            const cKind = p.chemKind ?? 'red';
+            this.spawnChemTrace(owner, p.x, p.z, cKind, p.kind === 'chem_heavy' ? 2.2 : 1.65);
+            if (p.kind === 'chem_heavy') {
+              this.emit('slash', {
+                x: p.x,
+                z: p.z,
+                angle: 0,
+                radius: 2.6,
+                arc: Math.PI * 2,
+                color: p.color,
+                weaponId: 'chemkit',
+                isHeavy: true,
+              });
+              for (const near of this.fighters) {
+                if (!near.alive || near.id === p.ownerId || near.id === f.id || near.team === owner.team) continue;
+                const nd = Math.hypot(near.x - p.x, near.z - p.z);
+                if (nd <= 2.6 + near.radius) {
+                  const nl = nd || 1;
+                  this.applyDamage(near, owner, Math.round(p.damage * 0.75), ((near.x - p.x) / nl) * 8.0, ((near.z - p.z) / nl) * 8.0, p.color, true, {
+                    attackId: `${p.attackId}_chem_aoe`,
+                    hitStopTier: 'normal',
+                  });
+                }
               }
             }
           }
@@ -6620,6 +7128,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
       if (s.kind === 'const_turret') {
         // CONSTRUCTION Skill 2 「砲台」: stationary block turret firing at nearest enemy within 13.5m
+        if (s.machineStopTimer && s.machineStopTimer > 0) {
+          s.machineStopTimer = Math.max(0, s.machineStopTimer - dt);
+          continue;
+        }
         let nearest: FighterState | null = null;
         let bestDist = 13.5;
         for (const f of this.fighters) {
@@ -7024,6 +7536,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           this.walls.splice(i, 1);
           continue;
         }
+        if (w.machineStopTimer && w.machineStopTimer > 0) {
+          w.machineStopTimer = Math.max(0, w.machineStopTimer - dt);
+          continue;
+        }
         w.appTickTimer = Math.max(0, (w.appTickTimer ?? 0) - dt);
         if (w.desktopAppKind === 'terminal' && w.appTickTimer <= 0) {
           // TERMINAL: fires cursor shots at nearest enemy within 12m
@@ -7263,6 +7779,44 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           this.zones.splice(i, 1);
           continue;
         }
+        if (z.kind === 'crusher_ult_telegraph') {
+          // CRUSHER Ultimate 「完全解体」: 0.55s telegraph complete -> unleash Giant Demolition Claw Arm!
+          const cOwner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
+          if (cOwner && cOwner.alive) {
+            const startX = (z.originX ?? cOwner.x) + z.dirX * 0.8;
+            const startZ = (z.originZ ?? cOwner.z) + z.dirZ * 0.8;
+            this.projectiles.push({
+              id: `proj_${this.nextEntityId++}`,
+              attackId: `cdemo_${this.nextAttackId++}`,
+              ownerId: cOwner.id,
+              weaponId: 'toolbox',
+              kind: 'crusher_demo_arm',
+              x: startX,
+              y: 1.4,
+              z: startZ,
+              vx: z.dirX * 22.0,
+              vz: z.dirZ * 22.0,
+              radius: 2.25,
+              damage: 52,
+              knockback: 16.5,
+              life: 0.62,
+              maxLife: 0.62,
+              pierce: true,
+              reflectable: false,
+              unparryable: true,
+              color: 0xef4444,
+              hitIds: new Set<string>(),
+              noUltCharge: true,
+              structDmgMult: 4.0,
+              armorPiercePct: 0.5,
+              titanPartDmgMult: 2.0,
+            });
+            this.damageCrusherDeployablesAt(cOwner, z.x, z.z, 6.8, 220);
+            this.cameraShake = Math.max(this.cameraShake, 0.6);
+          }
+          this.zones.splice(i, 1);
+          continue;
+        }
         this.zones.splice(i, 1);
         continue;
       }
@@ -7278,7 +7832,54 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         z.z = owner.z;
         z.life = owner.releaseTimer;
         continue;
-      } else if (z.kind === 'aquarium_stream' || z.kind === 'aquarium_whale_telegraph') {
+      } else if (z.kind === 'crusher_factory') {
+        if (!owner || !owner.alive || !owner.imaginationReleased) {
+          this.zones.splice(i, 1);
+          continue;
+        }
+        z.life = owner.releaseTimer;
+        continue;
+      } else if (z.kind === 'chem_lab') {
+        if (!owner || !owner.alive || !owner.imaginationReleased) {
+          this.zones.splice(i, 1);
+          continue;
+        }
+        z.life = owner.releaseTimer;
+        continue;
+      } else if (z.kind === 'chem_trace') {
+        z.tickTimer += dt;
+        if (z.tickTimer >= 1.0 && owner) {
+          z.tickTimer = 0;
+          const kind = z.chemKind ?? 'red';
+          for (const ft of this.fighters) {
+            if (!ft.alive) continue;
+            if (Math.hypot(ft.x - z.x, ft.z - z.z) > z.radius + ft.radius * 0.5) continue;
+            if (kind === 'green') {
+              if (ft.team === owner.team) {
+                ft.hp = Math.min(ft.maxHp, ft.hp + 4);
+              }
+            } else if (ft.id !== owner.id && ft.team !== owner.team) {
+              if (kind === 'red') {
+                this.applyDamage(ft, owner, 4, 0, 0, z.color, false, {
+                  attackId: `ctrace_${z.id}_${Math.floor(this.elapsed)}`,
+                  hitStopTier: 'light',
+                  noUltCharge: true,
+                });
+              } else {
+                ft.slowTimer = Math.max(ft.slowTimer, 1.1);
+                ft.slowFactor = Math.min(ft.slowFactor, 0.78);
+              }
+            }
+          }
+        }
+        continue;
+      } else if (
+        z.kind === 'aquarium_stream' ||
+        z.kind === 'aquarium_whale_telegraph' ||
+        z.kind === 'crusher_disassemble' ||
+        z.kind === 'crusher_ult_telegraph' ||
+        z.kind === 'chem_reaction'
+      ) {
         continue;
       }
 
@@ -8176,6 +8777,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       isMelee?: boolean;
       isPurePhysical?: boolean;
       noUltCharge?: boolean;
+      armorPiercePct?: number;
+      titanPartDmgMult?: number;
     }
   ): boolean {
     if (!target.alive) return false;
@@ -8327,35 +8930,67 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       return false;
     }
 
-    // Damage modifiers: SIGNAL passive (-20%), CATTIA PURR TIME (-15%/7.5%), MUSICIAN 90 BPM (-10%), CONSTRUCTION Shelter (-25%), UNKNOWN POSSESSED (+15%), DREAM LEAK (+20%), BUG HITBOX (+15%)
-    let dmgMult = 1.0;
-    if (target.characterId === 'signal' && target.passiveBuffTimer > 0) dmgMult *= 0.8;
-    if (target.cattiaPurrBuffTimer > 0) dmgMult *= target.cattiaPurrDrMult;
-    if (target.characterId === 'musician' && target.musicBpm === 90) dmgMult *= 0.9;
+    // Damage modifiers split into Damage Reduction (drMult <= 1) and Vulnerability (vulnMult >= 1)
+    let drMult = 1.0;
+    if (target.characterId === 'signal' && target.passiveBuffTimer > 0) drMult *= 0.8;
+    if (target.cattiaPurrBuffTimer > 0) drMult *= target.cattiaPurrDrMult;
+    if (target.characterId === 'musician' && target.musicBpm === 90) drMult *= 0.9;
     // Check if target is inside an ally CONSTRUCTION Defense Shelter
     for (const sz of this.zones) {
       if (sz.kind === 'const_shelter') {
         const sOwner = this.fighters.find((ft) => ft.id === sz.ownerId);
         if ((!sOwner || sOwner.team === target.team) && Math.hypot(target.x - sz.x, target.z - sz.z) <= sz.radius) {
-          dmgMult *= 0.75;
+          drMult *= 0.75;
           break;
         }
       }
     }
-    if (target.characterId === 'unknown' && target.unknownPossessedTimer > 0) dmgMult *= 1.15;
-    if (target.inDreamLeakZone) dmgMult *= 1.2;
-    if (target.bugHitboxTimer > 0) dmgMult *= target.bugHitboxMult;
-    if (target.chronosTimeStopTimer > 0) dmgMult *= 0.5;
-    const finalDamage = Math.max(1, Math.round(damage * dmgMult));
+    if (target.chronosTimeStopTimer > 0) drMult *= 0.5;
+    // BLOCK TITAN innate armor plating (15% DR while armor part is intact)
+    const targetIsTitan = target.characterId === 'construction' && target.constTitanTimer > 0 && target.constTitanHp > 0;
+    if (targetIsTitan && !target.constTitanParts.armor.broken) {
+      drMult *= 0.85;
+    }
+
+    // CRUSHER Passive 「構造解析」: attacking same target advances analysis (up to 4 stacks = 50% armor/DR ignore!)
+    let analysisPierce = 0;
+    let crusherBonusMult = 1.0;
+    if (attacker && attacker.characterId === 'crusher') {
+      analysisPierce = this.advanceCrusherAnalysis(attacker, target.id);
+      if (targetIsTitan) {
+        // CRUSHER melee (巨大スパナ) deals 2x dmg to BLOCK TITAN; 巨大解体工場 adds +35% vs robots
+        if (opts?.isMelee) crusherBonusMult *= 2.0;
+        if (attacker.imaginationReleased) crusherBonusMult *= 1.35;
+      }
+    }
+
+    const totalArmorPierce = Math.min(0.85, analysisPierce + (opts?.armorPiercePct ?? 0));
+    const effectiveDr = 1.0 - (1.0 - drMult) * (1.0 - totalArmorPierce);
+
+    let vulnMult = 1.0;
+    if (target.characterId === 'unknown' && target.unknownPossessedTimer > 0) vulnMult *= 1.15;
+    if (target.inDreamLeakZone) vulnMult *= 1.2;
+    if (target.bugHitboxTimer > 0) vulnMult *= target.bugHitboxMult;
+    if (target.crusherDefDownTimer > 0) vulnMult *= 1.25;
+    if (targetIsTitan && target.constTitanParts.armor.broken) vulnMult *= 1.25;
+
+    const finalDamage = Math.max(1, Math.round(damage * effectiveDr * vulnMult * crusherBonusMult));
 
     target.recentHitAttackIds.set(attackId, this.elapsed);
 
     // BLOCK TITAN independent robot durability absorbs damage before pilot HP (no full heal on transform!)
-    if (target.characterId === 'construction' && target.constTitanTimer > 0 && target.constTitanHp > 0) {
+    if (targetIsTitan) {
       target.constTitanHp = Math.max(0, target.constTitanHp - finalDamage);
+      // Apply part damage to BLOCK TITAN's 5 destructible & repairable parts!
+      const partDmg = Math.max(4, Math.round(finalDamage * (opts?.titanPartDmgMult ?? 0.65)));
+      this.damageTitanPart(target, attacker, partDmg);
       if (target.constTitanHp <= 0) {
         target.constTitanTimer = 0;
         target.constTitanShieldTimer = 0;
+        target.constTitanParts = createFreshTitanParts();
+        if (attacker && attacker.characterId === 'crusher') {
+          this.onCrusherPartDestroyed(attacker, 20, 25);
+        }
         this.emit('slash', {
           x: target.x,
           z: target.z,
@@ -8570,6 +9205,18 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     victim.aquariumFishStacks = 0;
     victim.aquariumFishGainCd = 0;
     victim.aquariumInSky = false;
+    victim.crusherAnalysisTargetId = null;
+    victim.crusherAnalysisStacks = 0;
+    victim.crusherInFactory = false;
+    victim.crusherDefDownTimer = 0;
+    victim.crusherMachineStopTimer = 0;
+    victim.constTitanParts = createFreshTitanParts();
+    victim.chemMenuTimer = 0;
+    victim.chemMixBuffer = [];
+    victim.chemFormula = [];
+    victim.chemInLab = false;
+    victim.chemChainQueue = [];
+    victim.chemChainTimer = 0;
     this.projectiles = this.projectiles.filter((pr) => !(pr.ownerId === victim.id && pr.kind === 'cat_feint'));
     if (victim.characterId === 'cattia') {
       // Cat Clone Soul NEVER vanishes on KO — it snuggles beside CATTIA!
@@ -8788,6 +9435,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     isHeavy = false
   ): void {
     if (s.hp <= 0) return;
+    if (attacker && attacker.characterId === 'crusher') {
+      this.advanceCrusherAnalysis(attacker, s.id);
+    }
     s.hp = Math.max(0, s.hp - damage);
     this.emit('hit', {
       x: s.x,
@@ -8799,6 +9449,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       targetId: s.id,
       attackerId: attacker?.id ?? '',
     });
+    if (s.hp <= 0 && attacker && attacker.characterId === 'crusher') {
+      this.onCrusherPartDestroyed(attacker, 12, 16);
+    }
     if (s.kind === 'unknown_soul' && s.hp <= 0) {
       const owner = this.fighters.find((f) => f.id === s.ownerId);
       if (owner && owner.alive && owner.unknownSeparatedTimer > 0) {
@@ -10524,9 +11177,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (this.canRecastCattiaFeint(f)) return true;
     // CLICK Skill 1 Context Menu can be toggled/closed while open
     if (f.weaponId === 'mouse' && f.clickMenuTimer > 0) return true;
+    if (f.weaponId === 'chemkit' && f.chemMenuTimer > 0) return true;
     if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0) return false;
     if (f.characterId === 'unknown' && f.unknownSeparatedTimer > 0) return false;
     if (f.characterId === 'editor' && f.editorGlassesLostTimer > 0) return false;
+    if (f.characterId === 'construction' && f.constTitanTimer > 0 && f.crusherMachineStopTimer > 0) return false;
     const cost = getEffectiveImagCost(f, WEAPONS[f.weaponId].combat.skill1Imagination);
     return f.imagination >= cost;
   }
@@ -10537,6 +11192,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0) return false;
     if (f.characterId === 'unknown' && f.unknownSeparatedTimer > 0) return false;
     if (f.characterId === 'editor' && f.editorGlassesLostTimer > 0) return false;
+    if (f.characterId === 'construction' && f.constTitanTimer > 0 && f.crusherMachineStopTimer > 0) return false;
     if (f.characterId === 'mirror' && this.findBestMirrorClone(f) === null) return false;
     // CONSTRUCTION can always open/close the build menu when off CD
     if (f.characterId === 'construction' && f.constTitanTimer <= 0) return true;
@@ -10581,6 +11237,403 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
     }
     return null;
+  }
+
+  private advanceCrusherAnalysis(crusher: FighterState, targetId: string): number {
+    if (crusher.crusherAnalysisTargetId === targetId) {
+      crusher.crusherAnalysisStacks = Math.min(4, crusher.crusherAnalysisStacks + 1);
+    } else {
+      crusher.crusherAnalysisTargetId = targetId;
+      crusher.crusherAnalysisStacks = 1;
+    }
+    return crusher.crusherAnalysisStacks * 0.125; // max 4 * 0.125 = 0.50 (50% armor/DR ignore)
+  }
+
+  private onCrusherPartDestroyed(crusher: FighterState, healHp: number, healImag: number): void {
+    if (crusher.characterId !== 'crusher' || !crusher.alive) return;
+    if (!crusher.imaginationReleased) return;
+    // 「巨大解体工場」: absorb destroyed parts to heal HP & Imagination
+    crusher.hp = Math.min(crusher.maxHp, crusher.hp + healHp);
+    crusher.imagination = Math.min(crusher.maxImagination, crusher.imagination + healImag);
+    this.emit('pickup', { x: crusher.x, z: crusher.z, effect: 'heal' });
+  }
+
+  private damageWallByAttacker(wall: WallEntity, attacker: FighterState | null, dmg: number): void {
+    if (wall.hp <= 0) return;
+    if (attacker && attacker.characterId === 'crusher') {
+      this.advanceCrusherAnalysis(attacker, wall.id);
+    }
+    wall.hp -= dmg;
+    if (wall.hp <= 0 && attacker && attacker.characterId === 'crusher') {
+      this.onCrusherPartDestroyed(attacker, wall.isDesktopWindow ? 14 : 10, wall.isDesktopWindow ? 18 : 14);
+    }
+  }
+
+  private damageTitanPart(titan: FighterState, attacker: FighterState | null, partDmg: number): void {
+    if (titan.characterId !== 'construction' || titan.constTitanTimer <= 0 || partDmg <= 0) return;
+    const order: TitanPartKey[] = ['armor', 'rightArm', 'leftArm', 'legs', 'core'];
+    const unbroken = order.filter((k) => !titan.constTitanParts[k].broken);
+    if (unbroken.length === 0) return;
+    // Target the lowest-HP unbroken part (simulates targeting weakened joints/armor)
+    unbroken.sort((a, b) => titan.constTitanParts[a].hp - titan.constTitanParts[b].hp);
+    const key = unbroken[0];
+    const part = titan.constTitanParts[key];
+    part.hp = Math.max(0, part.hp - partDmg);
+    if (part.hp <= 0 && !part.broken) {
+      part.broken = true;
+      part.repairTimer = 6.0; // auto-repairs after 6s (or immediately via Skill 2) so never permanent!
+      if (key === 'core') {
+        // Core destroyed: reduces remaining robot duration by 5 seconds!
+        titan.constTitanTimer = Math.max(0.1, titan.constTitanTimer - 5.0);
+      }
+      this.emit('hit', {
+        x: titan.x,
+        y: 1.8,
+        z: titan.z,
+        damage: partDmg,
+        color: 0xef4444,
+        isHeavy: true,
+        targetId: titan.id,
+        attackerId: attacker?.id ?? '',
+      });
+      if (attacker && attacker.characterId === 'crusher') {
+        this.onCrusherPartDestroyed(attacker, 16, 20);
+        this.emitCrusherRivalBanter(attacker, titan, 'break');
+      }
+    }
+  }
+
+  private damageCrusherDeployablesInArc(attacker: FighterState, range: number, arcRad: number, dmg: number): void {
+    const faceAngle = Math.atan2(attacker.facingZ, attacker.facingX);
+    for (let i = this.jumpPads.length - 1; i >= 0; i--) {
+      const jp = this.jumpPads[i];
+      if (jp.ownerId === attacker.id) continue;
+      const jpOwner = this.fighters.find((ft) => ft.id === jp.ownerId);
+      if (jpOwner && jpOwner.team === attacker.team) continue;
+      const dx = jp.x - attacker.x;
+      const dz = jp.z - attacker.z;
+      const d = Math.hypot(dx, dz);
+      if (d <= range + jp.radius) {
+        let diff = Math.atan2(dz, dx) - faceAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) <= arcRad * 0.5) {
+          this.jumpPads.splice(i, 1);
+          this.onCrusherPartDestroyed(attacker, 10, 14);
+        }
+      }
+    }
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const z = this.zones[i];
+      if (z.kind !== 'const_shelter' || z.ownerId === attacker.id) continue;
+      const zOwner = this.fighters.find((ft) => ft.id === z.ownerId);
+      if (zOwner && zOwner.team === attacker.team) continue;
+      if (Math.hypot(z.x - attacker.x, z.z - attacker.z) <= range + z.radius * 0.7) {
+        z.life -= Math.max(2.0, dmg * 0.06);
+        if (z.life <= 0) {
+          this.zones.splice(i, 1);
+          this.onCrusherPartDestroyed(attacker, 14, 18);
+        }
+      }
+    }
+  }
+
+  private damageCrusherDeployablesAt(attacker: FighterState, x: number, z: number, rad: number, dmg: number): void {
+    for (let i = this.jumpPads.length - 1; i >= 0; i--) {
+      const jp = this.jumpPads[i];
+      if (jp.ownerId === attacker.id) continue;
+      const jpOwner = this.fighters.find((ft) => ft.id === jp.ownerId);
+      if (jpOwner && jpOwner.team === attacker.team) continue;
+      if (Math.hypot(jp.x - x, jp.z - z) <= rad + jp.radius) {
+        this.jumpPads.splice(i, 1);
+        this.onCrusherPartDestroyed(attacker, 10, 14);
+      }
+    }
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const zn = this.zones[i];
+      if (zn.kind !== 'const_shelter' || zn.ownerId === attacker.id) continue;
+      const zOwner = this.fighters.find((ft) => ft.id === zn.ownerId);
+      if (zOwner && zOwner.team === attacker.team) continue;
+      if (Math.hypot(zn.x - x, zn.z - z) <= rad + zn.radius * 0.7) {
+        zn.life -= Math.max(3.5, dmg * 0.08);
+        if (zn.life <= 0) {
+          this.zones.splice(i, 1);
+          this.onCrusherPartDestroyed(attacker, 14, 18);
+        }
+      }
+    }
+  }
+
+  private emitCrusherRivalBanter(crusher: FighterState, builder: FighterState, phase: 'titan' | 'break'): void {
+    if (!crusher.isPlayer && !builder.isPlayer) return;
+    if (crusher.crusherRivalBanterCd > 0) return;
+    crusher.crusherRivalBanterCd = 14.0;
+    this.quoteCooldown = 4.2;
+    if (phase === 'titan') {
+      this.emit('quote', {
+        fighterId: crusher.id,
+        dreamerName: 'CONSTRUCTION × CRUSHER',
+        dreamerLine: '「今度のロボットは絶対に壊れないぞ！」 ／ 「じゃあ分解して確かめよう！」',
+        soulName: '魂・タテル × 魂・カイ',
+        soulLine: '「やめろおおお！！」 ／ 「まずは関節の構造から調べるか。」',
+        text: '「じゃあ分解して確かめよう！」',
+        color: '#facc15',
+      });
+    } else {
+      this.emit('quote', {
+        fighterId: crusher.id,
+        dreamerName: 'CRUSHER',
+        dreamerLine: '「関節パーツ分解完了！ 組み立て直せるかな？」',
+        soulName: '魂・タテル × 魂・カイ',
+        soulLine: '「やめろおおお！！」 ／ 「まずは関節の構造から調べるか。」',
+        text: '「まずは関節の構造から調べるか。」',
+        color: '#facc15',
+      });
+    }
+  }
+
+  private getChemColor(kind: ChemReagentKind): number {
+    return kind === 'red' ? 0xef4444 : kind === 'blue' ? 0x22d3ee : 0x84cc16;
+  }
+
+  private spawnChemTrace(owner: FighterState, x: number, z: number, kind: ChemReagentKind, baseRad = 1.65): void {
+    const ownTraces = this.zones.filter((zn) => zn.ownerId === owner.id && zn.kind === 'chem_trace');
+    if (ownTraces.length >= 8) {
+      const oldest = ownTraces[0];
+      const idx = this.zones.indexOf(oldest);
+      if (idx >= 0) this.zones.splice(idx, 1);
+    }
+    const rad = owner.chemInLab ? baseRad * 1.2 : baseRad;
+    this.zones.push({
+      id: `zone_${this.nextEntityId++}`,
+      ownerId: owner.id,
+      kind: 'chem_trace',
+      chemKind: kind,
+      x: this.clampArena(x),
+      z: this.clampArena(z),
+      dirX: 0,
+      dirZ: 1,
+      radius: rad,
+      life: 12.0,
+      maxLife: 12.0,
+      tickTimer: 0,
+      phase: 0,
+      color: this.getChemColor(kind),
+    });
+  }
+
+  private handleChemMixChoice(f: FighterState, reagent: ChemReagentKind): void {
+    const need = f.imaginationReleased ? 3 : 2;
+    f.chemMixBuffer.push(reagent);
+    f.chemMenuTimer = 4.5;
+    if (f.chemMixBuffer.length >= need) {
+      const w = WEAPONS.chemkit;
+      f.chemFormula = [...f.chemMixBuffer.slice(0, need)];
+      f.chemMixBuffer = [];
+      f.chemMenuTimer = 0;
+      f.imagination = Math.max(0, f.imagination - getEffectiveImagCost(f, w.combat.skill1Imagination));
+      f.skill1Cooldown = Math.max(MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
+      f.skillGlowTimer = 0.75;
+      this.emit('skill', {
+        fighterId: f.id,
+        weaponId: 'chemkit',
+        slot: 1,
+        x: f.x,
+        z: f.z,
+        color: this.getChemColor(reagent),
+      });
+      if (f.isPlayer) this.emitBanter(f, 'skill', false, 0);
+    }
+  }
+
+  private executeChemReaction(f: FighterState, attackId: string): void {
+    const formula: ChemReagentKind[] = f.chemFormula.length > 0 ? [...f.chemFormula] : ['red'];
+    f.chemFormula = [];
+
+    const countR = formula.filter((r) => r === 'red').length;
+    const countB = formula.filter((r) => r === 'blue').length;
+    const countG = formula.filter((r) => r === 'green').length;
+    const isTriple = formula.length >= 3;
+    const tripleMult = isTriple ? 1.35 : 1.0;
+
+    const dist = this.resolveCastDist(f, 6.2, 1.5, 9.5);
+    const tx = this.clampArena(f.x + f.facingX * dist);
+    const tz = this.clampArena(f.z + f.facingZ * dist);
+    const rad = isTriple ? 5.0 : 4.1;
+
+    const col =
+      countR > 0 && countB > 0 && countG > 0
+        ? 0xec4899
+        : countR > 0 && countB > 0
+          ? 0xc084fc
+          : countR >= countB && countR >= countG
+            ? 0xef4444
+            : countB >= countG
+              ? 0x22d3ee
+              : 0x84cc16;
+
+    this.zones.push({
+      id: `zone_${this.nextEntityId++}`,
+      ownerId: f.id,
+      kind: 'chem_reaction',
+      chemKind: countR >= countB && countR >= countG ? 'red' : countB >= countG ? 'blue' : 'green',
+      x: tx,
+      z: tz,
+      dirX: f.facingX,
+      dirZ: f.facingZ,
+      radius: rad,
+      life: 0.75,
+      maxLife: 0.75,
+      tickTimer: 0,
+      phase: 0,
+      color: col,
+    });
+
+    // Leave a residual trace of the dominant reagent for Chain Reaction!
+    const domKind: ChemReagentKind = countR >= countB && countR >= countG ? 'red' : countB >= countG ? 'blue' : 'green';
+    this.spawnChemTrace(f, tx, tz, domKind, isTriple ? 2.4 : 1.9);
+
+    // Damage & debuff enemies in reaction radius
+    let dmg = 0;
+    let kb = 8.0;
+    let slowDur = 0;
+    let slowFac = 0.7;
+    let stunDur = 0;
+    let healHp = 0;
+    let healImag = 0;
+    let speedBuff = 0;
+
+    if (countR >= 2 && countB === 0 && countG === 0) {
+      // 大爆発 (Red x2 or x3)
+      dmg = Math.round(44 * tripleMult);
+      kb = 15.0;
+    } else if (countB >= 2 && countR === 0 && countG === 0) {
+      // 絶対零度 (Blue x2 or x3)
+      dmg = Math.round(26 * tripleMult);
+      kb = 6.0;
+      slowDur = 3.5;
+      slowFac = 0.45;
+      stunDur = isTriple ? 0.9 : 0.6;
+    } else if (countG >= 2 && countR === 0 && countB === 0) {
+      // 超再生 (Green x2 or x3)
+      healHp = Math.round(38 * tripleMult);
+      healImag = Math.round(15 * tripleMult);
+      dmg = isTriple ? 18 : 0;
+    } else if (countR > 0 && countB > 0 && countG > 0) {
+      // トリニティ合成 (Red + Blue + Green!)
+      dmg = 46;
+      kb = 14.5;
+      slowDur = 3.0;
+      slowFac = 0.6;
+      healHp = 32;
+      healImag = 18;
+      speedBuff = 3.0;
+    } else if (countR > 0 && countB > 0) {
+      // 蒸気爆発 (Red + Blue)
+      dmg = Math.round(34 * tripleMult);
+      kb = 12.5;
+      slowDur = 2.5;
+      slowFac = 0.65;
+    } else if (countR > 0 && countG > 0) {
+      // 活性燃焼 (Red + Green)
+      dmg = Math.round(32 * tripleMult);
+      kb = 10.0;
+      healHp = Math.round(18 * tripleMult);
+      speedBuff = 3.0;
+    } else if (countB > 0 && countG > 0) {
+      // 冷却再生 (Blue + Green)
+      dmg = Math.round(22 * tripleMult);
+      kb = 7.0;
+      slowDur = 2.5;
+      slowFac = 0.65;
+      healHp = Math.round(22 * tripleMult);
+    } else {
+      // Unmixed fallback (single red reaction)
+      dmg = 22;
+      kb = 8.5;
+    }
+
+    for (const other of this.fighters) {
+      if (!other.alive) continue;
+      const dx = other.x - tx;
+      const dz = other.z - tz;
+      const d = Math.hypot(dx, dz);
+      const inRange = d <= rad + other.radius;
+      if (other.team === f.team) {
+        if ((other.id === f.id || inRange) && healHp > 0) {
+          other.hp = Math.min(other.maxHp, other.hp + healHp);
+          if (healImag > 0 && other.id === f.id) {
+            other.imagination = Math.min(other.maxImagination, other.imagination + healImag);
+          }
+          if (speedBuff > 0) {
+            other.speedBuffTimer = Math.max(other.speedBuffTimer, speedBuff);
+          }
+        }
+      } else if (inRange && dmg > 0) {
+        const len = d || 1;
+        const landed = this.applyDamage(other, f, dmg, (dx / len) * kb, (dz / len) * kb, col, true, {
+          attackId,
+          hitStopTier: isTriple ? 'ult' : 'heavy',
+        });
+        if (landed) {
+          if (slowDur > 0) {
+            other.slowTimer = Math.max(other.slowTimer, slowDur);
+            other.slowFactor = Math.min(other.slowFactor, slowFac);
+          }
+          if (stunDur > 0 && other.stunImmunityTimer <= 0) {
+            other.stunTimer = Math.max(other.stunTimer, stunDur);
+            other.stunImmunityTimer = 2.5;
+          }
+        }
+      }
+    }
+    this.cameraShake = Math.max(this.cameraShake, isTriple ? 0.42 : 0.25);
+  }
+
+  private detonateChemTrace(owner: FighterState, x: number, z: number, kind: ChemReagentKind): void {
+    const col = this.getChemColor(kind);
+    const rad = 4.2;
+    const atkId = `cchain_${this.nextAttackId++}`;
+    this.zones.push({
+      id: `zone_${this.nextEntityId++}`,
+      ownerId: owner.id,
+      kind: 'chem_reaction',
+      chemKind: kind,
+      x,
+      z,
+      dirX: 0,
+      dirZ: 1,
+      radius: rad,
+      life: 0.55,
+      maxLife: 0.55,
+      tickTimer: 0,
+      phase: 0,
+      color: col,
+    });
+    for (const ft of this.fighters) {
+      if (!ft.alive) continue;
+      const dx = ft.x - x;
+      const dz = ft.z - z;
+      const d = Math.hypot(dx, dz);
+      if (d > rad + ft.radius) continue;
+      if (ft.team === owner.team) {
+        if (kind === 'green') {
+          ft.hp = Math.min(ft.maxHp, ft.hp + 18);
+        }
+      } else {
+        const len = d || 1;
+        const landed = this.applyDamage(ft, owner, 36, (dx / len) * 13.0, (dz / len) * 13.0, col, true, {
+          attackId: atkId,
+          hitStopTier: 'heavy',
+          noUltCharge: true,
+        });
+        if (landed && kind === 'blue') {
+          ft.slowTimer = Math.max(ft.slowTimer, 2.5);
+          ft.slowFactor = Math.min(ft.slowFactor, 0.6);
+        }
+      }
+    }
+    this.cameraShake = Math.max(this.cameraShake, 0.28);
   }
 
   private clampArena(v: number): number {

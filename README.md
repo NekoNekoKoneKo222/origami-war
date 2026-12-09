@@ -1,6 +1,6 @@
-# PHANTOM VESSEL — ULTRA LOW LATENCY / v1.2
+# PHANTOM VESSEL — ULTRA LOW LATENCY / v1.3
 
-元のPillowfort版にオンライン対戦を追加。CLICKリワーク、AQUARIUMを含む18キャラクターの既存シミュレーションを使用します。
+元のPillowfort版にオンライン対戦を追加。CLICKリワーク、AQUARIUM、CRUSHER、CHEMISTを含む20キャラクターの既存シミュレーションを使用します。
 
 ## 起動
 Node.js 22推奨（サーバー実行は18以上）。ZIPを解凍し `START_HOST.bat` を起動、または次のコマンドを実行。
@@ -41,3 +41,16 @@ Node.js 22で `npm run test:online`。2 WebSocketクライアントでルーム�
 - iPadの描画負荷に応じた解像度調整、消滅した投射物のGPU資源解放、タッチHUD更新を10Hzに制限。
 - 一時切断から180秒以内は同じタブで自動復帰。試合時間は進行します。
 - 既存のprebuiltを対象に修正しているためフル再ビルドおよび実機iPad・Renderでの負荷測定は未実施です。
+
+## v1.3 の更新
+- 新しいPillowfort ZIPからCRUSHER・CHEMISTのキャラクター、武器、3Dモデル、UI、CPU、シミュレーションを統合。
+- CHEMISTの薬品選択(red/blue/green)をWebSocketの入力検証・同期対象に追加。
+- v1.2およびGitHubの再接続最適化を維持。
+- ブラウザ・NodeのバンドルをTypeScriptから再生成（オフライン用CommonJSモジュールラッパー、EventEmitter3 4.0.7）。通常のnpm/esbuildによる再ビルドと完全な型チェックは未実施。
+- Node.js 22のWebSocketテスト: 旧キャラ2人、新キャラ2人、CPU補充8体、CHEMIST薬品選択、同時切断復帰に成功。
+- 新キャラの全攻撃・実機iPad・Render本番での動作は未検証。
+
+新キャラのテスト（PowerShell）:
+```powershell
+$env:PV_CHAR_A='crusher'; $env:PV_CHAR_B='chemist'; npm run test:online
+```

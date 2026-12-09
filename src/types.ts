@@ -1,6 +1,14 @@
-export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl';
-export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium';
+export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit';
+export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist';
 export type AquariumCreatureKind = 'goldfish' | 'jellyfish' | 'octopus' | 'shark' | 'dolphin' | 'ray';
+export type ChemReagentKind = 'red' | 'blue' | 'green';
+export type TitanPartKey = 'rightArm' | 'leftArm' | 'legs' | 'armor' | 'core';
+export interface TitanPartState {
+  hp: number;
+  maxHp: number;
+  broken: boolean;
+  repairTimer: number; // auto-repair countdown when broken so part breaks are never permanent
+}
 export type ProgBalanceMode = 'CHAOS' | 'BALANCED' | 'QUALITY';
 export type CattiaMood = 'idle' | 'happy' | 'alert' | 'purr' | 'fierce' | 'snuggle';
 export type AnimFrameTier = 12 | 24 | 60;
@@ -57,7 +65,7 @@ export interface CharacterAppearance {
   scaleX: number;
   scaleY: number;
   scaleZ: number;
-  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress';
+  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat';
 }
 
 export interface CharacterDef {
@@ -216,6 +224,7 @@ export interface FighterInput {
   clickDesktopApp?: ClickDesktopAppKind | null;
   aquariumCreatureChoice?: AquariumCreatureKind | null;
   constBuildChoice?: ConstBuildOption | null;
+  chemMixChoice?: ChemReagentKind | null;
   curveSpin?: number; // -1..1 for BOWLER Curve Shot left/right curve control
   aimTargetDist?: number;
   autoAimUsed?: boolean;
@@ -473,6 +482,7 @@ export interface FighterState {
   constTitanHp: number;                // independent robot durability (no full heal on transform)
   constTitanMaxHp: number;
   constTitanShieldTimer: number;       // 3s Block Titan Skill 2 shield
+  constTitanParts: Record<TitanPartKey, TitanPartState>; // 5 destructible & repairable parts
 
   // BOWLER-specific state (ローリングボール / カーブショット / ピンセッティング / PERFECT GAME 300 / MY LANE / STRIKE & SPARE)
   bowlerFrameThrow: number;            // 0..2 throws used in current pin frame (max 2)
@@ -511,6 +521,23 @@ export interface FighterState {
   aquariumSkyTickTimer: number;        // +1 fish every 2.0s inside SKY AQUARIUM
   aquariumCreature: AquariumCreatureKind; // selected creature during SKY AQUARIUM
   aquariumInSky: boolean;              // true while inside own 8m SKY AQUARIUM domain
+
+  // CRUSHER-specific state (構造解析 / 巨大スパナ / 装甲破壊 / 分解 / 緊急停止 / 完全解体 / 巨大解体工場)
+  crusherAnalysisTargetId: string | null; // currently analyzed target (fighter/wall/summon)
+  crusherAnalysisStacks: number;          // 0..4 (each stack ignores 12.5% armor/DR, max 50%)
+  crusherInFactory: boolean;              // true while inside own 6.5m 巨大解体工場 domain
+  crusherDefDownTimer: number;            // debuff on non-robot enemies hit by Skill 1 分解 (+25% dmg taken)
+  crusherMachineStopTimer: number;        // debuff on robot (BLOCK TITAN) hit by Skill 2 緊急停止 (2s special attack lock)
+  crusherRivalBanterCd: number;           // throttle rival banter with CONSTRUCTION
+
+  // CHEMIST-specific state (薬品痕 / 調合 / 化学反応 / 連鎖反応 / 空想研究室)
+  chemMenuTimer: number;                  // >0 while non-pausing reagent mixing menu is open
+  chemMixBuffer: ChemReagentKind[];       // reagents selected during current mixing session
+  chemFormula: ChemReagentKind[];         // completed formula ready for Skill 2 (2 reagents, or 3 in Dream Lab)
+  chemInLab: boolean;                     // true while inside own 6.5m 空想研究室 domain
+  chemLastColorIdx: number;               // cycles normal attack reagent colors (0=red, 1=blue, 2=green)
+  chemChainQueue: Array<{ x: number; z: number; kind: ChemReagentKind }>; // queued chain reaction detonations
+  chemChainTimer: number;                 // cadence timer between chain reaction detonations
 
   // General Special Resonance active buff timers (capped, non-stacking)
   resonanceKind: SpecialResonanceKind | null;
@@ -571,7 +598,7 @@ export interface ProjectileEntity {
   attackId: string;
   ownerId: string;
   weaponId: WeaponId;
-  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly' | 'aqua_shot' | 'aqua_burst' | 'aqua_shark' | 'aqua_whale';
+  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly' | 'aqua_shot' | 'aqua_burst' | 'aqua_shark' | 'aqua_whale' | 'crusher_drill' | 'crusher_stop_plug' | 'crusher_demo_arm' | 'chem_flask' | 'chem_heavy';
   x: number;
   y: number;
   z: number;
@@ -616,6 +643,10 @@ export interface ProjectileEntity {
   maxTravelDist?: number;
   lingerStopped?: boolean;
   isCopiedAttack?: boolean;
+  structDmgMult?: number;
+  armorPiercePct?: number;
+  titanPartDmgMult?: number;
+  chemKind?: ChemReagentKind;
 }
 
 export interface WallEntity {
@@ -636,6 +667,7 @@ export interface WallEntity {
   desktopAppKind?: ClickDesktopAppKind;
   portalPairId?: string;
   appTickTimer?: number;
+  machineStopTimer?: number;
   isMovingPlatform?: boolean;
   isConstBlock?: boolean;
   createdAt?: number;
@@ -667,6 +699,7 @@ export interface SummonEntity {
   color: number;
   attackCooldown: number;
   telegraphTimer: number;
+  machineStopTimer?: number;
   isUltClone?: boolean;
   mimicQueue?: Array<{ delay: number; dirX: number; dirZ: number; damage: number }>;
   sourceZoneId?: string;
@@ -732,7 +765,8 @@ export interface TrackEntity {
 export interface ZoneEntity {
   id: string;
   ownerId: string;
-  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph';
+  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph' | 'crusher_factory' | 'crusher_disassemble' | 'crusher_ult_telegraph' | 'chem_trace' | 'chem_reaction' | 'chem_lab';
+  chemKind?: ChemReagentKind;
   x: number;
   z: number;
   dirX: number;
@@ -921,6 +955,12 @@ export interface GameHandle {
       cattiaComboStep: number;
       aquariumFishStacks: number;
       aquariumCreature: AquariumCreatureKind;
+      crusherAnalysisPct: number;
+      crusherInFactory: boolean;
+      constTitanBrokenParts: number;
+      chemFormula: ChemReagentKind[];
+      chemMenuTimer: number;
+      chemInLab: boolean;
       team: number;
       resonanceGauge: number;
       resonanceActive: boolean;

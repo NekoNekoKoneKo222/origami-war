@@ -1,6 +1,6 @@
 import { CharacterDef, CharacterId, WeaponId } from '../types';
 
-export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium'];
+export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist'];
 
 export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   phone: 'rei',
@@ -21,6 +21,8 @@ export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   bowling: 'bowler',
   pocketwatch: 'chronos',
   fishbowl: 'aquarium',
+  toolbox: 'crusher',
+  chemkit: 'chemist',
 };
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
@@ -1455,6 +1457,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
           dreamerLine: '「腰のポーチ、ブロック満タン！ どんどん組み立てようぜ！」',
           soulLine: '「よし、安全確認ヨシ！ 現場へ出動だ！」',
         },
+        {
+          dreamerLine: '「今度のロボットは絶対に壊れないぞ！（CRUSHER：『じゃあ分解して確かめよう！』）」',
+          soulLine: '「やめろおおお！！（カイ：『まずは関節の構造から調べるか。』）」',
+        },
       ],
       start: [
         {
@@ -1797,6 +1803,204 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
         {
           dreamerLine: '「お水入れ替え完了！ また一から泳ごうね、フィン。」',
           soulLine: '「ぷくぷく！（げんきいっぱい！）」',
+        },
+      ],
+    },
+  },
+
+  crusher: {
+    id: 'crusher',
+    name: 'CRUSHER',
+    jpName: 'クラッシャー',
+    codename: 'DREAMER-19',
+    role: '近接・重量級・対建築物＆ロボット解体',
+    summary: 'ブロックで建物を作るよりも完成した建物やロボットを分解することが大好きな少年と、元重機整備士のクローン魂「カイ」のペア。構造解析で装甲を無効化し、巨大スパナ・ドリル・緊急停止・巨大解体アームで敵機構を完全に解体する。',
+    personality: '頑丈な建物やロボットを見ると思わず分解して確かめたくなる元気な少年。元重機整備士のカイに「組み立て直せるんだろうな？」とツッコまれながら、CONSTRUCTIONと建築vs解体のライバル対決を繰り広げる。',
+    affinityNote: 'おもちゃの工具箱を携えた工事・整備モチーフのイエロー＆ブラック＆レッド装備。CONSTRUCTIONのBLOCK TITANに対して5部位破壊（右腕・左腕・脚部・装甲・コア）を最も効率よく狙える天敵。',
+    color: '#facc15',
+    colorHex: 0xfacc15,
+    accentHex: 0xef4444,
+    weapons: ['toolbox'],
+    passive: {
+      name: '構造解析',
+      shortTag: '装甲無視 最大50%',
+      desc: '同じ建築物・ロボット・敵を攻撃するたびに解析が進行（4段階で100%）。解析度に応じて最大50%の装甲（ダメージ軽減効果）を無視する。',
+    },
+    normalDesc: '【巨大スパナ】空想の巨大スパナで前方を扇形攻撃（間隔0.95秒）。建築物や機械（BLOCK TITAN・砲台・ウィンドウ等）に対して2倍ダメージ！',
+    chargeDesc: '【装甲破壊】巨大なドリルで前方を貫通攻撃し、敵のダメージ軽減効果を50%無視（建築物・機械には2倍ダメージ＆部位大損傷）。',
+    releaseDesc: '【巨大解体工場】周囲（半径6.5m）を解体工場に変化（初回15・毎秒5・最大12秒・解除後CD25秒）。敵の建築物・ロボットへの攻撃+35%強化＆破壊した部品を吸収してHPと空想力を回復！',
+    appearance: {
+      coatColor: 0x18181b,
+      accentColor: 0xfacc15,
+      secondaryColor: 0xef4444,
+      hairColor: 0x18181b,
+      scaleX: 1.07,
+      scaleY: 1.02,
+      scaleZ: 1.07,
+      outfitStyle: 'demolition_gear',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「CONSTRUCTION：『今度のロボットは絶対に壊れないぞ！』 → じゃあ分解して確かめよう！」',
+          soulLine: '「タテル：『やめろおおお！！』 → まずは関節の構造から調べるか。」',
+        },
+        {
+          dreamerLine: '「ねえカイ、あのロボットのネジ全部外したらどうなるかな！？」',
+          soulLine: '「おい、組み立て直せるんだろうな？ ……まずは構造解析からだ。」',
+        },
+        {
+          dreamerLine: '「おもちゃの工具箱、フル装備完了！ スパナもドリルもバッチリだぜ！」',
+          soulLine: '「重機整備の腕が鳴るな。装甲も関節も綺麗に分解してやるぞ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「よーし、分解スタート！ どんな頑丈なメカもバラバラにしてやるぜ！」',
+          soulLine: '「まずは関節の構造から調べるか。……組み立て直せるんだろうな？」',
+        },
+        {
+          dreamerLine: '「壊れないなら、分解して確かめよう！」',
+          soulLine: '「工具ヨシ、安全確認ヨシ！ 効率よく解体するぞ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「ここの関節ボルト、外しちゃおっと！」',
+          soulLine: '「ピンポイント分解ヨシ！ 組み立て直せるんだろうな？」',
+        },
+        {
+          dreamerLine: '「はいストップ！ 緊急停止スイッチ、ポチッとな！」',
+          soulLine: '「制御回路を2秒間シャットダウンしたぞ！ 今がチャンスだ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「ここ一帯、俺たちの巨大解体工場にしちゃうぜ！！」',
+          soulLine: '「工場ライン稼働！ 破壊した部品を吸収してHPと空想力を回復するぞ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「特大の解体アームで一気にバラすよ！ 完全解体！！」',
+          soulLine: '「重機アーム最大出力！ ロボットの耐久ごと丸裸にしてやる！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「やったー！ 綺麗に分解できたね、カイ！」',
+          soulLine: '「見事な分解作業だ……で、組み立て直せるんだろうな？」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うわーっ、工具箱ひっくり返っちゃった……！」',
+          soulLine: '「無理にこじ開けるからだ！ 5秒で工具を拾い直すぞ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「工具チェック完了！ 次はもっと綺麗に分解するぜ！」',
+          soulLine: '「よし、まずは構造解析から仕切り直しだ！」',
+        },
+      ],
+    },
+  },
+
+  chemist: {
+    id: 'chemist',
+    name: 'CHEMIST',
+    jpName: 'ケミスト',
+    codename: 'DREAMER-20',
+    role: '中距離・調合・設置/範囲反応',
+    summary: '科学実験が大好きな少女と、慎重すぎる元研究者のクローン魂「ラボ」のペア。色とりどりの薬品弾で薬品痕を残し、赤・青・緑の調合による多彩な化学反応と広範囲の連鎖反応で戦場を実験場に変える。',
+    personality: '「混ぜたらどうなるんだろう？」と目を輝かせて試したがる好奇心旺盛な少女。安全マニュアルを離さない慎重派のラボと賑やかに掛け合いながら戦う。',
+    affinityNote: '白衣風カジュアルにゴーグルとカラフルな試験管を携えたスタイル。薬品痕を戦場に散らしてから必殺技「連鎖反応」で一気に起爆する戦術が強力。',
+    color: '#84cc16',
+    colorHex: 0x84cc16,
+    accentHex: 0x22d3ee,
+    weapons: ['chemkit'],
+    passive: {
+      name: '薬品痕 — REAGENT TRACE',
+      shortTag: '設置＆連鎖起爆',
+      desc: '通常攻撃・チャージ攻撃の着弾地点に色付きの薬品痕（最大8個・12秒持続）を残す。薬品痕は色に応じた微効果を与え、必殺技「連鎖反応」の起爆点になる。',
+    },
+    normalDesc: '【カラーフラスコ】色のついた空想薬品を中距離へ投擲（間隔0.55秒・13ダメ）。着弾時に飛沫と小さな薬品痕を残す。',
+    chargeDesc: '【濃縮試薬】着弾時に半径2.6mへ破裂し大きめの薬品痕を残す高濃度薬品球（24ダメ）。',
+    releaseDesc: '【空想研究室 — DREAM LAB】周囲6.5mを空想研究室へ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。3種類の薬品を同時に調合可能になり、より強力な3種複合反応と通常攻撃強化を発動！',
+    appearance: {
+      coatColor: 0xf8fafc,
+      accentColor: 0x84cc16,
+      secondaryColor: 0x22d3ee,
+      hairColor: 0x1e293b,
+      scaleX: 0.95,
+      scaleY: 0.96,
+      scaleZ: 0.95,
+      outfitStyle: 'lab_coat',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「ねえラボ、赤と青と緑を全部いっぺんに混ぜたらどうなると思う！？」',
+          soulLine: '「混ぜる前に説明書を読め！ まずは2種類ずつ安全に試すんだ！」',
+        },
+        {
+          dreamerLine: '「実験キットの試験管、ぜんぶキラキラしててきれいだよ〜！」',
+          soulLine: '「きれいだからって振るなよ！ ちゃんと蓋が閉まってるか確認しろ！」',
+        },
+        {
+          dreamerLine: '「今日の戦場は広いね！ 薬品痕をいっぱい並べて大実験しよう！」',
+          soulLine: '「はぁ……保護メガネだけは絶対にかけてくれよな。」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「実験開始ーっ！ まずはカラフルな試薬から投げてみよっと！」',
+          soulLine: '「混ぜる前に説明書を読め！ 慎重にデータを取るぞ！」',
+        },
+        {
+          dreamerLine: '「どんな化学反応が起きるか、わくわくするね！」',
+          soulLine: '「頼むから安全手順を守って戦ってくれ……！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「これとこれを混ぜて……っと！ わあ、泡立ってきたよ！」',
+          soulLine: '「混ぜる前に説明書を読め！ ……おっ、意外と安定してるな？」',
+        },
+        {
+          dreamerLine: '「特製ブレンド、いくよー！ 化学反応、ドカンッ！」',
+          soulLine: '「反応熱が想定以上だ！ すぐ距離を取れ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「3種類ぜんぶ混ぜちゃうよ！ 空想研究室、オープン！！」',
+          soulLine: '「3種同時調合だと！？ せめて分量を測ってからにしてくれ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「並べた薬品痕、いっせいに起爆ーっ！ 連鎖反応！！」',
+          soulLine: '「ちょっ、全部まとめて反応させる気か！？ 伏せろおおお！！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「やったー！ 大実験、大成功だねラボ♪」',
+          soulLine: '「結果は完璧だが……頼むから次は説明書を読んでくれ。」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「あわわっ、フラスコ落としちゃった……！」',
+          soulLine: '「だから慎重に扱えと言っただろ！ 5秒後に仕切り直しだ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「新しい試験管セット完了！ 第2実験スタートだよ！」',
+          soulLine: '「今度こそマニュアル通りに進めるぞ！」',
         },
       ],
     },

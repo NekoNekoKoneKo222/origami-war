@@ -935,5 +935,131 @@ export function renderCharacterPortraitSVG(charId: CharacterId, compact = false)
           </g>
         </svg>
       `;
+
+    case 'crusher':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="CRUSHER portrait">
+          <defs>
+            <linearGradient id="bg-crusher" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#141418"/>
+              <stop offset="55%" stop-color="#272011"/>
+              <stop offset="100%" stop-color="#3b1212"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-crusher)"/>
+          <!-- Caution hazard stripes & demolition cracks in backdrop -->
+          <g fill="#facc15" fill-opacity="0.18">
+            <polygon points="0,166 28,166 8,200 -20,200"/>
+            <polygon points="48,166 76,166 56,200 28,200"/>
+            <polygon points="96,166 124,166 104,200 76,200"/>
+            <polygon points="144,166 172,166 152,200 124,200"/>
+          </g>
+          <path d="M14 48 L36 62 L24 78 L42 96" fill="none" stroke="#ef4444" stroke-opacity="0.35" stroke-width="2.5"/>
+          <!-- Black & Yellow demolition work jacket with red safety harness -->
+          <path d="M18 200 C24 142, 48 128, 90 128 C132 128, 156 142, 162 200 Z" fill="#18181b" stroke="#facc15" stroke-width="2.6"/>
+          <path d="M54 134 L90 174 L126 134 L116 122 L64 122 Z" fill="#facc15" stroke="#18181b" stroke-width="2"/>
+          <!-- Red & Yellow safety harness X-straps -->
+          <path d="M54 138 L122 198 M126 138 L58 198" stroke="#ef4444" stroke-width="7.5" stroke-opacity="0.92"/>
+          <path d="M54 138 L122 198 M126 138 L58 198" stroke="#facc15" stroke-width="2" stroke-dasharray="6 6"/>
+          <!-- Toy Demolition Hammer head resting by shoulder -->
+          <g transform="translate(30, 152) rotate(-22)">
+            <rect x="-5" y="4" width="10" height="44" rx="3" fill="#18181b" stroke="#ef4444" stroke-width="1.5"/>
+            <rect x="-22" y="-14" width="44" height="22" rx="4" fill="#facc15" stroke="#18181b" stroke-width="2"/>
+            <rect x="-25" y="-16" width="8" height="26" rx="2" fill="#ef4444" stroke="#18181b" stroke-width="1.5"/>
+            <rect x="17" y="-16" width="8" height="26" rx="2" fill="#ef4444" stroke="#18181b" stroke-width="1.5"/>
+          </g>
+          <!-- Neck & Head -->
+          <rect x="78" y="114" width="24" height="20" rx="7" fill="#f5d1b8"/>
+          <ellipse cx="90" cy="86" rx="32" ry="35" fill="#fde0cb" stroke="#0f172a" stroke-width="2.2"/>
+          <!-- Energetic spiky dark hair -->
+          <path d="M52 92 C48 52, 68 38, 92 38 C116 38, 134 52, 128 92 L118 70 L62 70 Z" fill="#18181b"/>
+          <!-- Yellow & Black Demolition Hard Hat with red warning emblem -->
+          <path d="M46 64 C50 32, 130 32, 134 64 Z" fill="#facc15" stroke="#18181b" stroke-width="2.4"/>
+          <rect x="42" y="59" width="96" height="9" rx="3.5" fill="#18181b" stroke="#facc15" stroke-width="1.6"/>
+          <rect x="82" y="42" width="16" height="14" rx="2" fill="#ef4444" stroke="#18181b" stroke-width="1.4"/>
+          <path d="M87 46 L93 52 M93 46 L87 52" stroke="#fef08a" stroke-width="2" stroke-linecap="round"/>
+          <!-- Mischievous fired-up eyes & wide grin -->
+          <circle cx="75" cy="88" r="4" fill="#18181b"/>
+          <circle cx="76.5" cy="86.2" r="1.6" fill="#ef4444"/>
+          <circle cx="105" cy="88" r="4" fill="#18181b"/>
+          <circle cx="106.5" cy="86.2" r="1.6" fill="#facc15"/>
+          <path d="M79 102 Q90 114 101 102" fill="none" stroke="#7c5a4a" stroke-width="2.6" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Kai (veteran demolition spirit with black-yellow helmet & red beacon) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#facc15" fill-opacity="0.32"/>
+            <circle cx="0" cy="2" r="11.5" fill="#fde047" fill-opacity="0.9" stroke="#18181b" stroke-width="1.6"/>
+            <path d="M-12 -5 C-10 -16, 10 -16, 12 -5 Z" fill="#18181b" stroke="#facc15" stroke-width="1.4"/>
+            <circle cx="0" cy="-16" r="3.2" fill="#ef4444" stroke="#fef08a" stroke-width="1"/>
+            <line x1="-6" y1="0" x2="-2" y2="1" stroke="#18181b" stroke-width="1.8"/>
+            <line x1="6" y1="0" x2="2" y2="1" stroke="#18181b" stroke-width="1.8"/>
+            <path d="M-4 6 Q0 8 4 6" fill="none" stroke="#18181b" stroke-width="1.6" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+
+    case 'chemist':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="CHEMIST portrait">
+          <defs>
+            <linearGradient id="bg-chemist" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#081a1c"/>
+              <stop offset="55%" stop-color="#0f2924"/>
+              <stop offset="100%" stop-color="#2a0f2c"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-chemist)"/>
+          <!-- Glowing molecular hexagons & reagent bubbles -->
+          <g fill="none" stroke="#84cc16" stroke-opacity="0.28" stroke-width="1.6">
+            <polygon points="28,36 42,28 56,36 56,52 42,60 28,52"/>
+            <polygon points="124,132 138,124 152,132 152,148 138,156 124,148"/>
+          </g>
+          <circle cx="24" cy="144" r="6" fill="#ec4899" fill-opacity="0.35"/>
+          <circle cx="38" cy="130" r="4" fill="#22d3ee" fill-opacity="0.4"/>
+          <circle cx="154" cy="112" r="5" fill="#84cc16" fill-opacity="0.4"/>
+          <!-- White lab coat over casual cyan/magenta inner shirt -->
+          <path d="M20 200 C26 142, 50 128, 90 128 C130 128, 154 142, 160 200 Z" fill="#f8fafc" stroke="#84cc16" stroke-width="2.5"/>
+          <path d="M62 132 L90 182 L118 132 L110 122 L70 122 Z" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+          <!-- Colorful test tubes tucked in lab coat pocket -->
+          <rect x="116" y="156" width="26" height="28" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.4"/>
+          <rect x="120" y="146" width="5" height="16" rx="2" fill="#ec4899"/>
+          <rect x="127" y="144" width="5" height="18" rx="2" fill="#22d3ee"/>
+          <rect x="134" y="147" width="5" height="15" rx="2" fill="#84cc16"/>
+          <!-- Bubbling flask near shoulder -->
+          <g transform="translate(36, 162)">
+            <polygon points="0,-14 -14,14 14,14" fill="#84cc16" fill-opacity="0.78" stroke="#f8fafc" stroke-width="2"/>
+            <rect x="-4" y="-22" width="8" height="10" fill="#e0f2fe" stroke="#f8fafc" stroke-width="1.5"/>
+            <circle cx="-2" cy="-27" r="2.8" fill="#22d3ee"/>
+            <circle cx="4" cy="-32" r="2" fill="#ec4899"/>
+          </g>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="19" rx="7" fill="#fbe0cc"/>
+          <ellipse cx="90" cy="85" rx="31" ry="34" fill="#fee9da" stroke="#0f172a" stroke-width="2"/>
+          <!-- Playful lime-tinted bob hair with twin buns -->
+          <circle cx="52" cy="58" r="13" fill="#1e293b" stroke="#84cc16" stroke-width="1.8"/>
+          <circle cx="128" cy="58" r="13" fill="#1e293b" stroke="#22d3ee" stroke-width="1.8"/>
+          <path d="M52 100 C48 50, 66 34, 90 34 C114 34, 132 50, 128 100 L118 72 L104 60 L90 73 L76 60 L62 72 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+          <!-- Safety goggles perched on forehead -->
+          <rect x="58" y="48" width="28" height="14" rx="5" fill="#22d3ee" fill-opacity="0.65" stroke="#f8fafc" stroke-width="2.2"/>
+          <rect x="94" y="48" width="28" height="14" rx="5" fill="#ec4899" fill-opacity="0.65" stroke="#f8fafc" stroke-width="2.2"/>
+          <line x1="86" y1="55" x2="94" y2="55" stroke="#f8fafc" stroke-width="2.5"/>
+          <!-- Sparkling curious eyes & excited grin -->
+          <circle cx="75" cy="87" r="4" fill="#0f172a"/>
+          <circle cx="76.5" cy="85.2" r="1.6" fill="#84cc16"/>
+          <circle cx="105" cy="87" r="4" fill="#0f172a"/>
+          <circle cx="106.5" cy="85.2" r="1.6" fill="#ec4899"/>
+          <path d="M81 102 Q90 112 99 102" fill="none" stroke="#8c5a4c" stroke-width="2.3" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Labo (cautious researcher spirit with round glasses & instruction manual) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#22d3ee" fill-opacity="0.32"/>
+            <circle cx="0" cy="0" r="11.5" fill="#e0f2fe" fill-opacity="0.92" stroke="#84cc16" stroke-width="1.6"/>
+            <circle cx="-4" cy="-1" r="3.4" fill="none" stroke="#0f172a" stroke-width="1.5"/>
+            <circle cx="4" cy="-1" r="3.4" fill="none" stroke="#0f172a" stroke-width="1.5"/>
+            <line x1="-0.6" y1="-1" x2="0.6" y2="-1" stroke="#0f172a" stroke-width="1.4"/>
+            <path d="M-3 5 Q0 3 3 5" fill="none" stroke="#0f172a" stroke-width="1.4" stroke-linecap="round"/>
+            <!-- Tiny manual book floating above -->
+            <rect x="-16" y="-20" width="14" height="10" rx="1.5" fill="#f8fafc" stroke="#22d3ee" stroke-width="1.2"/>
+          </g>
+        </svg>
+      `;
   }
 }

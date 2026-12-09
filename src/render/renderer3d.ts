@@ -238,12 +238,15 @@ export class BattleRenderer3D {
       blocks,
       bowling,
       pocketwatch,
+      toolbox,
+      chemkit,
       vending,
       trafficLight,
       planter,
       utilityPole,
       car,
       trainGiant,
+      demoArm,
     ] = await Promise.all([
       loadModel('assets/models/fighter.glb', true),
       loadModel(WEAPONS.phone.modelPath, false),
@@ -258,12 +261,15 @@ export class BattleRenderer3D {
       loadModel(WEAPONS.blocks.modelPath, false),
       loadModel(WEAPONS.bowling.modelPath, false),
       loadModel(WEAPONS.pocketwatch.modelPath, false),
+      loadModel(WEAPONS.toolbox.modelPath, false),
+      loadModel(WEAPONS.chemkit.modelPath, false),
       loadModel('assets/models/prop_vending.glb', false),
       loadModel('assets/models/prop_traffic_light.glb', false),
       loadModel('assets/models/prop_planter.glb', false),
       loadModel('assets/models/prop_utility_pole.glb', false),
       loadModel('assets/models/prop_car.glb', true),
       loadModel('assets/models/prop_train_giant.glb', false),
+      loadModel('assets/models/prop_demo_arm.glb', false),
     ]);
 
     if (fighter) {
@@ -285,6 +291,8 @@ export class BattleRenderer3D {
       ['blocks', blocks],
       ['bowling', bowling],
       ['pocketwatch', pocketwatch],
+      ['toolbox', toolbox],
+      ['chemkit', chemkit],
     ];
     for (const [id, obj] of wMap) {
       if (obj) this.weaponTemplates[id] = obj;
@@ -296,6 +304,7 @@ export class BattleRenderer3D {
     if (utilityPole) this.propTemplates.utility_pole = utilityPole;
     if (car) this.propTemplates.car = car;
     if (trainGiant) this.propTemplates.train_giant = trainGiant;
+    if (demoArm) this.propTemplates.demo_arm = demoArm;
 
     // Populate upgraded GLB urban props into City Crossing
     this.rebuildCityProps();
@@ -2457,6 +2466,61 @@ export class BattleRenderer3D {
       skirtHem.position.set(0, -0.04, 0);
       torsoGrp.add(collar, ribbon, skirtHem);
       torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'demolition_gear') {
+      // CRUSHER: Yellow/black/red demolition hard hat + safety harness X-straps + waist toolbox belt
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.29, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), toon(0xfacc15));
+      helmet.position.set(0, 0.24, 0);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.045, 14), toon(0x18181b));
+      brim.position.set(0, 0.23, 0.04);
+      const emblem = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 0.05), toon(0xef4444, 0xef4444, 0.4));
+      emblem.position.set(0, 0.34, 0.24);
+      headGrp.add(helmet, brim, emblem);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.48, 0.40), toon(0xef4444));
+      strapL.position.set(-0.13, 0.22, 0);
+      strapL.rotation.z = 0.26;
+      const strapR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.48, 0.40), toon(0xef4444));
+      strapR.position.set(0.13, 0.22, 0);
+      strapR.rotation.z = -0.26;
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.29, 0.11, 12), toon(0xfacc15));
+      belt.position.set(0, 0.0, 0);
+      const toolboxHip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.16), toon(0xef4444));
+      toolboxHip.position.set(-0.29, 0.02, 0.12);
+      torsoGrp.add(strapL, strapR, belt, toolboxHip);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'lab_coat') {
+      // CHEMIST: White lab-coat collar, forehead cyan/magenta safety goggles, and colorful test-tube belt
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const goggleL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.08), toon(0x22d3ee, 0x22d3ee, 0.45));
+      goggleL.position.set(-0.10, 0.25, 0.22);
+      const goggleR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.08), toon(0xec4899, 0xec4899, 0.45));
+      goggleR.position.set(0.10, 0.25, 0.22);
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.025, 6, 14), toon(0xf8fafc));
+      strap.rotation.x = Math.PI / 2;
+      strap.position.set(0, 0.25, 0);
+      headGrp.add(goggleL, goggleR, strap);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 0.16, 12), toon(0xf8fafc));
+      collar.position.set(0, 0.36, 0);
+      const coatHem = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.38, 0.24, 14), toon(0xf8fafc));
+      coatHem.position.set(0, -0.05, 0);
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.28, 0.07, 12), toon(0x84cc16));
+      belt.position.set(0, 0.05, 0);
+      const tRed = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.16, 8), toon(0xec4899, 0xec4899, 0.4));
+      tRed.position.set(0.24, 0.06, 0.14);
+      const tBlue = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.16, 8), toon(0x22d3ee, 0x22d3ee, 0.4));
+      tBlue.position.set(0.16, 0.06, 0.20);
+      torsoGrp.add(collar, coatHem, belt, tRed, tBlue);
+      torsoParent.add(torsoGrp);
     }
   }
 
@@ -2887,6 +2951,49 @@ export class BattleRenderer3D {
       );
       bub2.position.set(-0.14, 0.3, -0.05);
       grp.add(body, tail, bub1, bub2);
+    } else if (wid === 'toolbox') {
+      // CRUSHER Clone Soul (カイ): Black-yellow mechanic hard hat, red beacon, and orbiting gear
+      const helm = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        new THREE.MeshBasicMaterial({ color: 0x18181b })
+      );
+      helm.position.set(0, 0.22, 0);
+      const brim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.28, 0.035, 12),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      brim.position.set(0, 0.22, 0.04);
+      const beacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.065, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      beacon.position.set(0, 0.44, 0);
+      const gear = new THREE.Mesh(
+        new THREE.TorusGeometry(0.14, 0.035, 6, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      gear.position.set(0.34, 0.12, 0);
+      grp.add(helm, brim, beacon, gear);
+    } else if (wid === 'chemkit') {
+      // CHEMIST Clone Soul (ラボ): Cautious researcher spirit with round glasses & orbiting molecular ring
+      const glassL = new THREE.Mesh(
+        new THREE.TorusGeometry(0.085, 0.018, 6, 12),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a })
+      );
+      glassL.position.set(-0.10, 0.04, 0.22);
+      const glassR = glassL.clone();
+      glassR.position.x = 0.10;
+      const orbRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.32, 0.025, 6, 18),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85 })
+      );
+      orbRing.rotation.x = Math.PI / 3;
+      const manual = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.14, 0.04),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+      );
+      manual.position.set(0.32, 0.18, 0);
+      grp.add(glassL, glassR, orbRing, manual);
     }
     return grp;
   }
@@ -4054,6 +4161,100 @@ export class BattleRenderer3D {
       grp.add(body, belly, fluke, finL, finR);
       return grp;
     }
+    if (kind === 'crusher_drill') {
+      // CRUSHER Charge Attack 「装甲破壊」: Giant spinning yellow/steel demolition drill cone
+      const grp = new THREE.Group();
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(radius * 0.85, radius * 2.6, 8),
+        new THREE.MeshToonMaterial({ color: 0xfacc15, emissive: 0xef4444, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient })
+      );
+      cone.rotation.x = Math.PI / 2;
+      const spiral = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * 0.62, 0.11, 6, 12),
+        new THREE.MeshBasicMaterial({ color: 0x18181b })
+      );
+      spiral.position.z = -radius * 0.35;
+      const tipGlow = new THREE.Mesh(
+        new THREE.SphereGeometry(radius * 0.32, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      tipGlow.position.z = radius * 1.1;
+      grp.add(cone, spiral, tipGlow);
+      return grp;
+    }
+    if (kind === 'crusher_stop_plug') {
+      // CRUSHER Skill 2 「緊急停止」: Red-black emergency stop button device with flashing beacon
+      const grp = new THREE.Group();
+      const housing = new THREE.Mesh(
+        new THREE.BoxGeometry(radius * 1.5, radius * 1.1, radius * 1.5),
+        new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: this.tex.toonGradient })
+      );
+      const btn = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.52, radius * 0.58, radius * 0.48, 12),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      btn.position.y = radius * 0.65;
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * 0.95, 0.06, 6, 14),
+        new THREE.MeshBasicMaterial({ color: 0x18181b })
+      );
+      ring.rotation.x = Math.PI / 2;
+      grp.add(housing, btn, ring);
+      return grp;
+    }
+    if (kind === 'crusher_demo_arm') {
+      // CRUSHER Ultimate 「完全解体」: Giant cel-shaded hydraulic demolition claw arm
+      const grp = new THREE.Group();
+      if (this.propTemplates.demo_arm) {
+        const clone = this.propTemplates.demo_arm.clone(true);
+        clone.scale.setScalar(1.05);
+        clone.position.y = -0.7;
+        grp.add(clone);
+      } else {
+        const boom = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, 1.0, 3.6),
+          new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: this.tex.toonGradient })
+        );
+        const clawL = new THREE.Mesh(
+          new THREE.BoxGeometry(0.45, 0.7, 2.1),
+          new THREE.MeshToonMaterial({ color: 0xef4444, gradientMap: this.tex.toonGradient })
+        );
+        clawL.position.set(-0.75, 0, 2.2);
+        clawL.rotation.y = 0.25;
+        const clawR = clawL.clone();
+        clawR.position.x = 0.75;
+        clawR.rotation.y = -0.25;
+        grp.add(boom, clawL, clawR);
+      }
+      return grp;
+    }
+    if (kind === 'chem_flask' || kind === 'chem_heavy') {
+      // CHEMIST Normal/Charge: Glowing colorful reagent flask / sphere with bubble halo
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.SphereGeometry(radius * (kind === 'chem_heavy' ? 1.1 : 0.92), 12, 10),
+        new THREE.MeshToonMaterial({
+          color,
+          emissive: color,
+          emissiveIntensity: kind === 'chem_heavy' ? 0.8 : 0.55,
+          transparent: true,
+          opacity: 0.9,
+          gradientMap: this.tex.toonGradient,
+        })
+      );
+      const neck = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.35, radius * 0.42, radius * 0.7, 8),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.78 })
+      );
+      neck.position.y = radius * 0.85;
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * 1.12, 0.055, 6, 14),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.65 })
+      );
+      halo.rotation.x = Math.PI / 2;
+      grp.add(body, neck, halo);
+      return grp;
+    }
     if (kind === 'bowling_ball' || kind === 'bowling_curve' || kind === 'bowling_giant') {
       const grp = new THREE.Group();
       const sphere = new THREE.Mesh(
@@ -4411,6 +4612,156 @@ export class BattleRenderer3D {
       );
       edges.position.y = 0.06;
       grp.add(lane, edges);
+      return grp;
+    }
+    if (kind === 'crusher_factory') {
+      // CRUSHER Release 「巨大解体工場」: 6.5m demolition factory floor with hazard ring, safety cones, barricades & flashing beacons
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(z.radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0x18181b, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius - 0.35, z.radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.04;
+      const innerRing = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius * 0.55 - 0.14, z.radius * 0.55, 24),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+      );
+      innerRing.rotation.x = -Math.PI / 2;
+      innerRing.position.y = 0.05;
+      grp.add(floor, ring, innerRing);
+      // 6 perimeter safety cones & 3 yellow-black factory barricades with red beacons
+      const coneMat = new THREE.MeshToonMaterial({ color: 0xef4444, gradientMap: this.tex.toonGradient });
+      const barMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: this.tex.toonGradient });
+      const postMat = new THREE.MeshBasicMaterial({ color: 0x18181b });
+      const beaconMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const cx = Math.cos(a) * (z.radius - 0.45);
+        const cz = Math.sin(a) * (z.radius - 0.45);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.62, 8), coneMat);
+        cone.position.set(cx, 0.31, cz);
+        grp.add(cone);
+        if (i % 2 === 0) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 0.18), barMat);
+          bar.position.set(Math.cos(a + 0.52) * (z.radius - 0.35), 0.45, Math.sin(a + 0.52) * (z.radius - 0.35));
+          bar.rotation.y = -(a + 0.52) + Math.PI / 2;
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.05, 8), postMat);
+          post.position.set(bar.position.x, 0.52, bar.position.z);
+          const light = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), beaconMat);
+          light.position.set(bar.position.x, 1.12, bar.position.z);
+          grp.add(bar, post, light);
+        }
+      }
+      return grp;
+    }
+    if (kind === 'crusher_disassemble') {
+      // CRUSHER Skill 1 「分解」: Glowing yellow-red disassembly target ring & wrench burst
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius - 0.25, z.radius, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.06;
+      const cross1 = new THREE.Mesh(
+        new THREE.BoxGeometry(z.radius * 1.4, 0.08, 0.2),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85 })
+      );
+      cross1.position.y = 0.09;
+      cross1.rotation.y = Math.PI / 4;
+      const cross2 = cross1.clone();
+      cross2.rotation.y = -Math.PI / 4;
+      grp.add(ring, cross1, cross2);
+      return grp;
+    }
+    if (kind === 'crusher_ult_telegraph') {
+      // CRUSHER Ultimate 「完全解体」 telegraph: wide red-yellow hazard corridor
+      const w = z.width ?? 4.4;
+      const d = z.depth ?? 13.5;
+      const lane = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, d),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })
+      );
+      lane.rotation.x = -Math.PI / 2;
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.12, d)),
+        new THREE.LineBasicMaterial({ color: 0xfacc15 })
+      );
+      edges.position.y = 0.06;
+      grp.add(lane, edges);
+      return grp;
+    }
+    if (kind === 'chem_trace') {
+      // CHEMIST Passive: Glowing colorful reagent puddle trace on the ground (chain reaction anchor!)
+      const puddle = new THREE.Mesh(
+        new THREE.CircleGeometry(z.radius, 20),
+        new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })
+      );
+      puddle.rotation.x = -Math.PI / 2;
+      puddle.position.y = 0.04;
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius - 0.14, z.radius, 20),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+      );
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.05;
+      const bub = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 8, 8),
+        new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.8 })
+      );
+      bub.position.set(0.25, 0.25, -0.15);
+      grp.add(puddle, rim, bub);
+      return grp;
+    }
+    if (kind === 'chem_reaction') {
+      // CHEMIST Skill 2 / Ult detonation burst ring & glowing dome
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(z.radius * 0.72, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
+      );
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius - 0.35, z.radius, 28),
+        new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.06;
+      grp.add(dome, ring);
+      return grp;
+    }
+    if (kind === 'chem_lab') {
+      // CHEMIST Release 「空想研究室」: 6.5m futuristic holographic lab floor with molecular orbital rings & glowing test-tube pillars
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(z.radius, 6),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(z.radius - 0.32, z.radius, 6),
+        new THREE.MeshBasicMaterial({ color: 0x84cc16, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(z.radius * 0.62, 0.06, 8, 24),
+        new THREE.MeshBasicMaterial({ color: 0xec4899, transparent: true, opacity: 0.55 })
+      );
+      halo.rotation.x = Math.PI / 2;
+      halo.position.y = 2.2;
+      grp.add(floor, ring, halo);
+      const cols = [0xef4444, 0x22d3ee, 0x84cc16];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const tube = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.18, 1.5, 10),
+          new THREE.MeshBasicMaterial({ color: cols[i % 3], transparent: true, opacity: 0.68 })
+        );
+        tube.position.set(Math.cos(a) * (z.radius - 0.5), 0.78, Math.sin(a) * (z.radius - 0.5));
+        grp.add(tube);
+      }
       return grp;
     }
     if (kind === 'anim_world') {

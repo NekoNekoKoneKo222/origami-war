@@ -1,7 +1,7 @@
 // Online presentation only; the authoritative battle runs on the Node server.
 const PV_ARRAYS=['fighters','projectiles','walls','summons','itemBoxes','jumpPads','tracks','zones','killFeed'];
 const PV_EDGES=['dashPressed','skill1Pressed','skill2Pressed','ultPressed','releaseTogglePressed','parryPressed'];
-const PV_OPTIONS=['clickMenuChoice','clickTaskChoice','clickDesktopApp','aquariumCreatureChoice','constBuildChoice','switchSlot','clickClipboardSelect'];
+const PV_OPTIONS=['chemMixChoice','clickMenuChoice','clickTaskChoice','clickDesktopApp','aquariumCreatureChoice','constBuildChoice','switchSlot','clickClipboardSelect'];
 export class PVOnline {
   active=false; starting=false; lite=false; private socket:WebSocket|null=null; private id=''; private token=''; private seq=0; private inputSeq=0; private wire:any=null; private pending:any=null; private retry:any; private wants=false; private room=false; private lastState=0; private lastRecv=0; private lastSent=0; private lastInput:any=null; private queued:any={}; private input:any=null; private positions=new Map<string,any>(); private local:any=null; private rtt=0; private panel:HTMLElement; private hud:HTMLElement; private lastHUD=0; private hudFrames=0; private priorQuality=false; private lastAck=0; private lastResync=0; private lastReceiveGap=83; private netSamples=0; private frameSum=0; private slowFrames=0; private scale=0.8; private lastQualityAt=0; private localErrorX=0; private localErrorZ=0; private history:{seq:number,t:number,i:any}[]=[]; private lastServerAck=0;
   constructor(private app:any){

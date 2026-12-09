@@ -148,6 +148,8 @@ export class AssetTextureBank {
       bowling: this.vfxSpark,
       pocketwatch: this.vfxSpark,
       fishbowl: this.loadVfx('assets/vfx/vfx_shard_umbrella.png'),
+      toolbox: this.vfxSpark,
+      chemkit: this.vfxInkSplash,
     };
 
     // Clone Soul emotion faces

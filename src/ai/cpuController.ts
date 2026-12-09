@@ -610,6 +610,86 @@ export class CpuController {
           out.skill1Pressed = true;
           return out;
         }
+      } else if (f.characterId === 'crusher') {
+        // CRUSHER AI: prioritize BLOCK TITAN & enemy structures (blocks, turrets, windows), use 分解(S1), 緊急停止(S2), 装甲破壊(Charge), 完全解体(Ult)
+        const titanEnemy = sim.fighters.find(
+          (ft) => ft.alive && ft.id !== f.id && ft.team !== f.team && ft.characterId === 'construction' && ft.constTitanTimer > 0
+        );
+        const enemyStruct =
+          sim.walls.find((w) => {
+            if (w.ownerId === f.id || w.hp <= 0) return false;
+            const wOwner = sim.fighters.find((ft) => ft.id === w.ownerId);
+            return (!wOwner || wOwner.team !== f.team) && Math.hypot(w.x - f.x, w.z - f.z) <= 8.5;
+          }) ??
+          sim.summons.find((s) => {
+            if (s.ownerId === f.id || s.hp <= 0) return false;
+            const sOwner = sim.fighters.find((ft) => ft.id === s.ownerId);
+            return (!sOwner || sOwner.team !== f.team) && (s.kind === 'const_turret' || s.kind === 'bowling_pin') && Math.hypot(s.x - f.x, s.z - f.z) <= 8.5;
+          });
+
+        if (titanEnemy && Math.hypot(titanEnemy.x - f.x, titanEnemy.z - f.z) <= 13.5) {
+          const tdx = titanEnemy.x - f.x;
+          const tdz = titanEnemy.z - f.z;
+          const td = Math.hypot(tdx, tdz) || 1;
+          out.aimX = tdx / td;
+          out.aimZ = tdz / td;
+          out.aimTargetDist = td;
+          if (sim.canUseSkill2(f) && td <= 13.5 && Math.random() < cfg.skillRate * 0.85) {
+            out.skill2Pressed = true;
+            return out;
+          }
+          if (sim.canUseSkill1(f) && td <= 8.5 && Math.random() < cfg.skillRate * 0.85) {
+            out.skill1Pressed = true;
+            return out;
+          }
+        } else if (enemyStruct) {
+          const sdx = enemyStruct.x - f.x;
+          const sdz = enemyStruct.z - f.z;
+          const sd = Math.hypot(sdx, sdz) || 1;
+          out.aimX = sdx / sd;
+          out.aimZ = sdz / sd;
+          out.aimTargetDist = sd;
+          if (sim.canUseSkill1(f) && sd <= 8.2 && Math.random() < cfg.skillRate * 0.72) {
+            out.skill1Pressed = true;
+            return out;
+          }
+          if (sd <= 4.3) {
+            out.attackHeld = true;
+          }
+        }
+        if (sim.canUseSkill1(f) && dist <= 8.2 && Math.random() < cfg.skillRate * 0.68) {
+          out.skill1Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill2(f) && dist <= 13.5 && Math.random() < cfg.skillRate * 0.58) {
+          out.skill2Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'chemist') {
+        // CHEMIST AI: mix 2 (or 3 in Dream Lab) reagents via Skill 1, cast Chemical Reaction (S2), scatter traces with normal/charge
+        if (f.chemMenuTimer > 0) {
+          const step = f.chemMixBuffer.length;
+          if (f.imaginationReleased) {
+            // In 空想研究室: mix Red + Blue + Green Trinity synthesis!
+            out.chemMixChoice = step === 0 ? 'red' : step === 1 ? 'blue' : 'green';
+          } else if (lowHp) {
+            out.chemMixChoice = step === 0 ? 'green' : 'blue';
+          } else if (dist < 6.0) {
+            out.chemMixChoice = step === 0 ? 'red' : 'blue';
+          } else {
+            out.chemMixChoice = 'red';
+          }
+          return out;
+        }
+        const needCount = f.imaginationReleased ? 3 : 2;
+        if (f.chemFormula.length >= 2 && sim.canUseSkill2(f) && (lowHp || dist <= 10.5) && Math.random() < cfg.skillRate * 0.78) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        if (f.chemFormula.length < needCount && sim.canUseSkill1(f) && Math.random() < cfg.skillRate * 0.72) {
+          out.skill1Pressed = true;
+          return out;
+        }
       } else if (f.imagination >= 30 && Math.random() < cfg.skillRate * 0.45) {
         if (f.skill1Cooldown <= 0 && dist < pref + 3.5) {
           out.skill1Pressed = true;

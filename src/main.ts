@@ -75,6 +75,7 @@ class PhantomVesselApp {
       onLaunchClickApp: (app) => this.input.triggerClickDesktopApp(app),
       onSelectAquariumCreature: (creature) => this.input.triggerAquariumCreature(creature),
       onSelectConstBuild: (choice) => this.input.triggerConstBuildChoice(choice),
+      onSelectChemReagent: (reagent) => this.input.triggerChemMixChoice(reagent),
       onSpawnSandboxCpu: (behavior, charChoice) => {
         this.audio.playClick();
         this.sim.spawnSandboxCpu(behavior, charChoice);
@@ -557,6 +558,12 @@ class PhantomVesselApp {
           cattiaComboStep: 0,
           aquariumFishStacks: 0,
           aquariumCreature: 'goldfish' as const,
+          crusherAnalysisPct: 0,
+          crusherInFactory: false,
+          constTitanBrokenParts: 0,
+          chemFormula: [] as ('red' | 'blue' | 'green')[],
+          chemMenuTimer: 0,
+          chemInLab: false,
           team: 0,
           resonanceGauge: 0,
           resonanceActive: false,
@@ -733,6 +740,12 @@ class PhantomVesselApp {
     h.state.player.cattiaComboStep = p.cattiaComboStep;
     h.state.player.aquariumFishStacks = p.aquariumFishStacks;
     h.state.player.aquariumCreature = p.aquariumCreature;
+    h.state.player.crusherAnalysisPct = Math.min(100, p.crusherAnalysisStacks * 25);
+    h.state.player.crusherInFactory = p.crusherInFactory;
+    h.state.player.constTitanBrokenParts = Object.values(p.constTitanParts).filter((pt) => pt.broken).length;
+    h.state.player.chemFormula = [...p.chemFormula];
+    h.state.player.chemMenuTimer = Math.round(p.chemMenuTimer * 10) / 10;
+    h.state.player.chemInLab = p.chemInLab;
     h.state.player.team = p.team;
     h.state.player.resonanceGauge = Math.round(p.resonanceGauge);
     const resZone = this.sim.getActiveResonanceForTeam(p.team);

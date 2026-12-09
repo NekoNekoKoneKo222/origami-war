@@ -820,6 +820,55 @@ export class PredictiveAimReticle {
         }
         break;
       }
+
+      case 'toolbox': {
+        // CRUSHER: Giant Wrench fan (normal), Armor-Piercing Drill line (charge), Disassemble circle (S1), Emergency Stop plug line (S2), Giant Dismantle Arm corridor (Ult)
+        if (action === 'normal') {
+          this.showArc(p.x, p.z, aimYaw, 4.3, 1.95, colorHex, opacity);
+        } else if (action === 'charge') {
+          this.showLane(0, sim, p, dirX, dirZ, 7.2, 1.75, 0.85, false, true, 0xef4444, opacity, elapsed);
+        } else if (action === 'skill1') {
+          const castDist = p.autoAimTargetDist !== null ? Math.max(2.0, Math.min(8.5, p.autoAimTargetDist)) : 5.6;
+          const tx = this.clampArena(p.x + dirX * castDist);
+          const tz = this.clampArena(p.z + dirZ * castDist);
+          this.showCircle(tx, tz, 2.8, 0xfacc15, opacity, elapsed, true);
+        } else if (action === 'skill2') {
+          this.showLane(0, sim, p, dirX, dirZ, 15.0, 1.15, 0.52, false, false, 0xef4444, opacity, elapsed);
+        } else {
+          this.showLane(0, sim, p, dirX, dirZ, 13.5, 4.4, 2.2, true, true, 0xef4444, opacity, elapsed);
+        }
+        break;
+      }
+
+      case 'chemkit': {
+        // CHEMIST: Reagent flask lane (normal), Heavy flask + 2.6m splash circle (charge), Mix aura (S1), Reaction AoE circle colored by formula (S2), Chain Reaction ring (Ult)
+        if (action === 'normal') {
+          this.showLane(0, sim, p, dirX, dirZ, 13.0, 0.95, 0.42, false, false, colorHex, opacity, elapsed);
+        } else if (action === 'charge') {
+          this.showLane(0, sim, p, dirX, dirZ, 12.0, 1.2, 0.56, false, false, 0x22d3ee, opacity * 0.85, elapsed);
+          const bx = this.clampArena(p.x + dirX * 9.5);
+          const bz = this.clampArena(p.z + dirZ * 9.5);
+          this.showCircle(bx, bz, 2.6, 0xec4899, opacity, elapsed, false);
+        } else if (action === 'skill1') {
+          this.showCircle(p.x, p.z, 2.2, 0x84cc16, opacity, elapsed, false);
+        } else if (action === 'skill2') {
+          const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(9.5, p.autoAimTargetDist)) : 6.2;
+          const tx = this.clampArena(p.x + dirX * castDist);
+          const tz = this.clampArena(p.z + dirZ * castDist);
+          const isTriple = p.chemFormula.length >= 3;
+          const col = p.chemFormula.includes('red') && p.chemFormula.includes('blue')
+            ? 0xec4899
+            : p.chemFormula.includes('red')
+              ? 0xef4444
+              : p.chemFormula.includes('blue')
+                ? 0x22d3ee
+                : 0x84cc16;
+          this.showCircle(tx, tz, isTriple ? 5.0 : 4.1, col, opacity, elapsed, true);
+        } else {
+          this.showCircle(p.x, p.z, 14.0, 0xec4899, opacity * 0.85, elapsed, false);
+        }
+        break;
+      }
     }
   }
 

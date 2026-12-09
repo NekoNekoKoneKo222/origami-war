@@ -1,4 +1,4 @@
-import { AimActionKind, AimPreviewState, AquariumCreatureKind, AutoAimTarget, ClickDesktopAppKind, ClickMenuOption, ClickTaskOption, ConstBuildOption, FighterInput, FighterState } from '../types';
+import { AimActionKind, AimPreviewState, AquariumCreatureKind, AutoAimTarget, ChemReagentKind, ClickDesktopAppKind, ClickMenuOption, ClickTaskOption, ConstBuildOption, FighterInput, FighterState } from '../types';
 import { WEAPONS } from '../data/weapons';
 import type { BattleSimulation } from '../sim/simulation';
 
@@ -40,6 +40,7 @@ export class InputManager {
   private clickDesktopAppQueued: ClickDesktopAppKind | null = null;
   private aquariumCreatureQueued: AquariumCreatureKind | null = null;
   private constBuildChoiceQueued: ConstBuildOption | null = null;
+  private chemMixQueued: ChemReagentKind | null = null;
   private curveSpin = 0.5;
   private prevPadButtons: boolean[] = [];
 
@@ -562,6 +563,14 @@ export class InputManager {
       }
     }
 
+    let resolvedChemMix = this.chemMixQueued;
+    if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'chemist' && player.chemMenuTimer > 0 && !resolvedChemMix) {
+      const reagents: ChemReagentKind[] = ['red', 'blue', 'green'];
+      if (this.clickMenuDigitQueued < reagents.length) {
+        resolvedChemMix = reagents[this.clickMenuDigitQueued];
+      }
+    }
+
     const input: FighterInput = {
       moveX,
       moveZ,
@@ -581,6 +590,7 @@ export class InputManager {
       clickDesktopApp: this.clickDesktopAppQueued,
       aquariumCreatureChoice: resolvedAquariumCreature,
       constBuildChoice: this.constBuildChoiceQueued,
+      chemMixChoice: resolvedChemMix,
       curveSpin: this.curveSpin,
       aimTargetDist,
       autoAimUsed,
@@ -600,6 +610,7 @@ export class InputManager {
     this.clickDesktopAppQueued = null;
     this.aquariumCreatureQueued = null;
     this.constBuildChoiceQueued = null;
+    this.chemMixQueued = null;
 
     return input;
   }
@@ -647,6 +658,7 @@ export class InputManager {
     this.clickDesktopAppQueued = null;
     this.aquariumCreatureQueued = null;
     this.constBuildChoiceQueued = null;
+    this.chemMixQueued = null;
     this.prevPadButtons = [];
   }
 
@@ -684,6 +696,10 @@ export class InputManager {
 
   public triggerConstBuildChoice(choice: ConstBuildOption): void {
     this.constBuildChoiceQueued = choice;
+  }
+
+  public triggerChemMixChoice(reagent: ChemReagentKind): void {
+    this.chemMixQueued = reagent;
   }
 
   private bindKeyboardAndMouse(): void {
