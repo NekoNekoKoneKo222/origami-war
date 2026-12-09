@@ -195,7 +195,7 @@ var import_index = __toESM(require_eventemitter3(), 1);
 var eventemitter3_default = import_index.default;
 
 // src/data/weapons.ts
-var WEAPON_LIST = ["phone", "umbrella", "stopsign", "paintbrush", "railway", "enigma", "eraser", "handmirror", "mouse", "laptop", "glasses", "catheadband", "flipbook", "headphones", "blocks", "bowling", "pocketwatch"];
+var WEAPON_LIST = ["phone", "umbrella", "stopsign", "paintbrush", "railway", "enigma", "eraser", "handmirror", "mouse", "laptop", "glasses", "catheadband", "flipbook", "headphones", "blocks", "bowling", "pocketwatch", "fishbowl"];
 var WEAPONS = {
   phone: {
     id: "phone",
@@ -637,26 +637,27 @@ var WEAPONS = {
         revert: ["\u300C\u30A6\u30A3\u30F3\u30C9\u30A6\u5168\u90E8\u9589\u3058\u305F\u305E\u3002\u300D"]
       }
     },
-    stats: { range: 4, power: 2, mobility: 4, control: 5 },
+    stats: { range: 4, power: 3, mobility: 4, control: 5 },
     combat: {
       preferredRange: 8.5,
       moveSpeedMult: 1.05,
-      normalCooldown: 0.36,
-      normalDamage: 11,
+      normalCooldown: 0.32,
+      normalDamage: 13,
       normalImagination: 3,
-      chargeTime: 0.54,
-      chargeDamage: 17,
+      chargeTime: 0.45,
+      chargeDamage: 22,
       chargeImagination: 12,
-      skill1Name: "\u30C9\u30E9\u30C3\u30B0",
-      skill1Desc: "\u6307\u5B9A\u3057\u305F\u6575\u3092\u30AB\u30FC\u30BD\u30EB\u3067\u9078\u629E\u3057\u6700\u59273m\u5F15\u3063\u5F35\u308B\uFF08\u4F4E\u706B\u529B\uFF09\u3002\u30C7\u30B9\u30AF\u30C8\u30C3\u30D7\u5C55\u958B\u4E2D\u306F\u30A6\u30A3\u30F3\u30C9\u30A6\u306E\u4F4D\u7F6E\u5909\u66F4\u3082\u53EF\u80FD\u3002",
-      skill1Cooldown: 16.5,
+      skill1Name: "\u53F3\u30AF\u30EA\u30C3\u30AF",
+      skill1Desc: "\u79FB\u52D5\u3092\u59A8\u3052\u306A\u3044\u30B3\u30F3\u30C6\u30AD\u30B9\u30C8\u30E1\u30CB\u30E5\u30FC\u30923\u79D2\u9593\u8868\u793A\uFF08\u30AD\u30E3\u30F3\u30BB\u30EB\u6642\u306FCT\u30FB\u7A7A\u60F3\u672A\u6D88\u8CBB\uFF09\u3002\u6575: DRAG/COPY/CUT\u3001\u81EA\u5206: UNDO/PROTECT/REFRESH\u3001\u5730\u5F62: COPY/MOVE/PASTE\u3002CD10\u79D2\u30FB\u7A7A\u60F320\u3002",
+      skill1Cooldown: 10,
       skill1Imagination: 20,
-      skill2Name: "\u53F3\u30AF\u30EA\u30C3\u30AF",
-      skill2Desc: "\u79FB\u52D5\u3092\u59A8\u3052\u306A\u3044\u30B3\u30F3\u30C6\u30AD\u30B9\u30C8\u30E1\u30CB\u30E5\u30FC\u3092\u8868\u793A\u30022\u79D2\u4EE5\u5185\u306BMOVE(\u77AC\u79FB)\uFF0FPROTECT(\u76FE)\uFF0FATTACK(\u5468\u56F2\u653B\u6483)\u3092\u9078\u629E\u3002",
-      skill2Cooldown: 18,
-      skill2Imagination: 18,
-      ultName: "\u7BC4\u56F2\u9078\u629E \u2014 SELECT ALL",
-      ultDesc: "\u5DE8\u5927\u306A\u9577\u65B9\u5F62\u9078\u629E\u7BC4\u56F2\u3092\u4E88\u5146\u8868\u793A\u3057\u3001\u7BC4\u56F2\u5185\u306E\u6575\u3092\u6700\u59273\u4F53\u9078\u629E\u3057\u3066\u6307\u5B9A\u65B9\u5411\u3078\u77ED\u8DDD\u96E2\u79FB\u52D5\u3055\u305B\u308B\u3002"
+      skill2Name: "Ctrl+V \u2014 PASTE",
+      skill2Desc: "\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9\u306E\u9078\u629E\u30B9\u30ED\u30C3\u30C8\u3092\u6D88\u8CBB\u3057\u3066\u30DA\u30FC\u30B9\u30C8\uFF01\u30B3\u30D4\u30FC\u653B\u6483(60%\u5A01\u529B)\u30FB\u969C\u5BB3\u7269(8\u79D2)\u30FB\u30A6\u30A3\u30F3\u30C9\u30A6\u3092\u518D\u73FE\uFF08\u7A7A\u306A\u3089\u5DE8\u5927\u30AB\u30FC\u30BD\u30EB\u5F3E\uFF09\u3002\u6700\u5927\u540C\u6642\u8A2D\u7F6E3\u500B\u3002CD7\u79D2\u30FB\u7A7A\u60F315\u3002",
+      skill2Cooldown: 7,
+      skill2Imagination: 15,
+      ultName: "TASK MANAGER \u2014 \u30BF\u30B9\u30AF\u7D42\u4E86",
+      ultDesc: "\u6307\u5B9A\u7BC4\u56F2(\u6700\u59273\u4F53)\u3078\u30BF\u30B9\u30AF\u30DE\u30CD\u30FC\u30B8\u30E3\u30FC\u3092\u8D77\u52D5(\u6700\u59273\u79D2)\u3002ATTACK.exe / SKILL.exe / DASH.exe(\u54042\u79D2\u5C01\u5370) \u307E\u305F\u306F SUMMON.exe(\u901A\u5E38\u53EC\u559A\u6700\u59272\u4F53\u6D88\u53BB)\u3092\u5B9F\u884C\uFF01CD35\u79D2\u3002",
+      ultCooldown: 35
     }
   },
   laptop: {
@@ -803,7 +804,7 @@ var WEAPONS = {
       chargeDamage: 22,
       chargeImagination: 12,
       skill1Name: "\u3057\u3063\u307D\u30D5\u30A7\u30A4\u30F3\u30C8",
-      skill1Desc: "\u6307\u5B9A\u65B9\u5411\u3078\u732B\u306E\u5E7B\u5F71\u3092\u8D70\u3089\u305B\u308B\uFF08\u5C04\u7A0B8m\u30FB\u6700\u59272\u4F53\u8CAB\u901A\uFF09\u3002\u547D\u4E2D\u6575\u306E\u5468\u56F2\u306B\u507D\u6B8B\u50CF\u30921.5\u79D2\u51FA\u73FE\u3055\u305B\u3001\u81EA\u52D5\u7167\u6E96\u3092\u77ED\u6642\u9593\u59A8\u5BB3\u3002CD12\u79D2\u30FB\u7A7A\u60F320\u3002",
+      skill1Desc: "\u6307\u5B9A\u65B9\u5411\u3078\u732B\u306E\u5E7B\u5F71\u3092\u8D70\u3089\u305B\u308B\uFF08\u5C04\u7A0B12m\u30FB\u547D\u4E2D15\u30C0\u30E1\uFF0B\u507D\u6B8B\u50CF1.5\u79D2\uFF09\u3002\u767A\u52D5\u5F8C2\u79D2\u4EE5\u5185\u306B\u518D\u4F7F\u7528\u3067\u5E7B\u5F71\u306E\u4F4D\u7F6E\u3078\u98DB\u3073\u3064\u304D\u3001\u76F4\u5F8C\u306E\u901A\u5E38\u653B\u6483\u304C3\u9023\u6483\u76EE\u304B\u3089\u59CB\u307E\u308B\uFF08\u63A5\u8FD1\u30FB\u9003\u8D70\u4E21\u7528\uFF09\u3002CD12\u79D2\u30FB\u7A7A\u60F320\u3002",
       skill1Cooldown: 12,
       skill1Imagination: 20,
       skill2Name: "\u3054\u308D\u3054\u308D\u30BF\u30A4\u30E0",
@@ -1074,11 +1075,63 @@ var WEAPONS = {
       ultDesc: "12\u79D2\u9593\u3001\u534A\u5F846m\u306E\u5DE8\u5927\u6642\u8A08\u76E4\u3092\u5177\u73FE\u5316\uFF01\u56DE\u8EE2\u3059\u308B\u6642\u91DD(\u9AD8\u5A01\u529B)\u30FB\u5206\u91DD(\u30CE\u30C3\u30AF\u30D0\u30C3\u30AF)\u30FB\u79D2\u91DD(\u9AD8\u901F\u9023\u6483)\u304C\u305D\u308C\u305E\u308C\u72EC\u7ACB\u5224\u5B9A\u3067\u6575\u3092\u8599\u304E\u6255\u3046\u3002\u7D42\u4E86\u5F8CCD40\u79D2\u3002",
       ultCooldown: 40
     }
+  },
+  fishbowl: {
+    id: "fishbowl",
+    name: "\u5C0F\u3055\u306A\u91D1\u9B5A\u9262",
+    enName: "LITTLE FISHBOWL",
+    role: "\u4E2D\u8DDD\u96E2\u30FB\u6C34\u6D41\u64CD\u4F5C\u30FB\u9B5A\u7FA4\u53EC\u559A",
+    summary: "\u900F\u660E\u306A\u91D1\u9B5A\u9262\u306B\u7A7A\u60F3\u306E\u9B5A\u3092\u6E9C\u3081\u3066\u9B5A\u7FA4\u3068\u3057\u3066\u653E\u3061\u3001\u6C34\u6D41\u3067\u5473\u65B9\u3092\u52A0\u901F\uFF06\u6575\u3092\u62BC\u3057\u6D41\u3059\u3002\u7A7A\u4E2D\u6C34\u65CF\u9928\u3067\u306F6\u7A2E\u306E\u6D77\u306E\u751F\u304D\u7269\u3092\u81EA\u5728\u306B\u53EC\u559A\u3002",
+    color: "#38bdf8",
+    colorHex: 3718648,
+    accentHex: 16486972,
+    modelPath: "",
+    soul: {
+      id: "soul_018",
+      code: "CLONE-018",
+      name: "\u30D5\u30A3\u30F3",
+      personality: "\u597D\u5947\u5FC3\u65FA\u76DB\u3067\u4EBA\u61D0\u3063\u3053\u3044\u3001\u5B99\u3092\u6CF3\u3050\u5C0F\u3055\u306A\u534A\u900F\u660E\u306E\u91D1\u9B5A\u306E\u30AF\u30ED\u30FC\u30F3\u9B42\u3002\u6CE1\u3068\u97F3\u3067\u611F\u60C5\u3092\u8868\u73FE\u3059\u308B",
+      hobby: "\u6CE1\u30EA\u30F3\u30B0\u4F5C\u308A\u3068\u6C34\u6D41\u30B5\u30FC\u30D5\u30A3\u30F3",
+      favorite: "\u304D\u3089\u304D\u3089\u3057\u305F\u6C34\u3057\u3076\u304D\u3068\u305F\u304F\u3055\u3093\u306E\u4EF2\u9593\u9B5A",
+      dislike: "\u4E7E\u3044\u305F\u5730\u9762\u3068\u6025\u306A\u6C34\u3057\u3076\u304D\u5207\u308C",
+      catchphrase: "\u300C\u3077\u304F\u3077\u304F\uFF01\uFF08\u3044\u3063\u3057\u3087\u306B\u304A\u3088\u3054\u3046\uFF01\uFF09\u300D",
+      quotes: {
+        start: ["\u300C\u3077\u304F\u3077\u304F\uFF01\uFF08\u3057\u3085\u3063\u3071\u3064\uFF01\uFF09\u300D", "\u300C\u3077\u304F\u3063\u266A\uFF08\u304A\u3088\u3050\u3088\uFF01\uFF09\u300D"],
+        skill: ["\u300C\u3077\u304F\u3077\u304F\u3063\uFF01\uFF08\u304E\u3087\u3050\u3093\uFF01\uFF09\u300D", "\u300C\u3077\u304F\u301C\u266A\uFF08\u3059\u3044\u308A\u3085\u3046\uFF01\uFF09\u300D"],
+        ult: ["\u300C\u3077\u304F\u3045\u3045\u3063\uFF01\uFF01\uFF08\u30AF\u30B8\u30E9\u3055\u3093\uFF01\uFF09\u300D"],
+        ko: ["\u300C\u3077\u304F\u3077\u304F\u266A\uFF08\u3084\u3063\u305F\u306D\uFF01\uFF09\u300D", "\u300C\u3077\u304F\u3063\u266A\uFF08\u304D\u3089\u304D\u3089\uFF01\uFF09\u300D"],
+        defeated: ["\u300C\u3077\u304F\u2026\u2026\uFF08\u3059\u3050\u3082\u3069\u308B\u3088\uFF09\u300D"],
+        release: ["\u300C\u3077\u304F\u3077\u304F\u3077\u304F\u3063\uFF01\uFF08\u7A7A\u4E2D\u6C34\u65CF\u9928\uFF01\uFF09\u300D"],
+        revert: ["\u300C\u3077\u304F\u301C\uFF08\u3072\u3068\u3084\u3059\u307F\uFF09\u300D"]
+      }
+    },
+    stats: { range: 4, power: 3, mobility: 4, control: 5 },
+    combat: {
+      preferredRange: 8.5,
+      moveSpeedMult: 1.03,
+      normalCooldown: 0.4,
+      normalDamage: 11,
+      normalImagination: 3,
+      chargeTime: 0.55,
+      chargeDamage: 23,
+      chargeImagination: 13,
+      skill1Name: "\u9B5A\u7FA4 \u2014 FISH SCHOOL",
+      skill1Desc: "\u6E9C\u3081\u305F\u7A7A\u60F3\u9B5A\u3092\u653E\u3061\u6575\u3092\u7DE9\u3084\u304B\u306B\u8FFD\u5C3E\u653B\u6483\uFF081\u53397\u30C0\u30E1\u30FB\u6700\u59274\u79D2/12m\u30FB\u8FCE\u6483\u53EF\uFF09\u30020\u5339\u306A\u3089\u5C0F\u578B\u6C34\u5F3E\u3002\u7A7A\u4E2D\u6C34\u65CF\u9928\u4E2D\u306F\u9078\u629E\u3057\u305F6\u7A2E\u306E\u751F\u304D\u7269\u3092\u53EC\u559A\uFF01CD10\u79D2\u30FB\u7A7A\u60F320\u3002",
+      skill1Cooldown: 10,
+      skill1Imagination: 20,
+      skill2Name: "\u6C34\u6D41 \u2014 WATER STREAM",
+      skill2Desc: "6\u79D2\u9593\u300112m\xD73m\u306E\u6C34\u6D41\u3092\u751F\u6210\u3002\u81EA\u5206\u30FB\u5473\u65B9\u306F\u79FB\u52D5+30%\u3001\u7A7A\u60F3\u9B5A\u306F+40%\u52A0\u901F\u3001\u6575\u306F\u6C34\u6D41\u65B9\u5411\u3078\u7DE9\u3084\u304B\u306B\u62BC\u3057\u6D41\u3055\u308C\u308B\uFF08\u76F4\u30C0\u30E1\u306A\u3057\u30FB\u58C1\u629C\u3051\u4E0D\u53EF\uFF09\u3002CD13\u79D2\u30FB\u7A7A\u60F325\u3002",
+      skill2Cooldown: 13,
+      skill2Imagination: 25,
+      ultName: "\u6DF1\u6D77\u304B\u3089\u306E\u8A2A\u554F\u8005 \u2014 OCEAN GIANT",
+      ultDesc: "0.8\u79D2\u306E\u9032\u8DEF\u4E88\u5146\u306E\u5F8C\u3001\u5DE8\u5927\u306A\u534A\u900F\u660E\u30AF\u30B8\u30E9\u304C25m(\u5E455m)\u3092\u6A2A\u65AD\u305765\u30C0\u30E1\uFF06\u5927\u30CE\u30C3\u30AF\u30D0\u30C3\u30AF\uFF08\u65751\u4F53\u306B\u3064\u304D\u6700\u59271\u30D2\u30C3\u30C8\uFF09\uFF01\u901A\u904E\u5F8C\u306B8\u79D2\u9593\u306E\u6C34\u6D41\u3092\u6B8B\u3059\u3002CD35\u79D2\u3002",
+      ultCooldown: 35
+    }
   }
 };
 
 // src/data/characters.ts
-var CHARACTER_LIST = ["rei", "shigure", "signal", "iroha", "rail", "unknown", "null", "mirror", "click", "programmer", "editor", "cattia", "animation", "musician", "construction", "bowler", "chronos"];
+var CHARACTER_LIST = ["rei", "shigure", "signal", "iroha", "rail", "unknown", "null", "mirror", "click", "programmer", "editor", "cattia", "animation", "musician", "construction", "bowler", "chronos", "aquarium"];
 var WEAPON_TO_CHARACTER = {
   phone: "rei",
   umbrella: "shigure",
@@ -1096,7 +1149,8 @@ var WEAPON_TO_CHARACTER = {
   headphones: "musician",
   blocks: "construction",
   bowling: "bowler",
-  pocketwatch: "chronos"
+  pocketwatch: "chronos",
+  fishbowl: "aquarium"
 };
 var CHARACTERS = {
   rei: {
@@ -1888,8 +1942,8 @@ var CHARACTERS = {
     name: "CLICK",
     jpName: "\u30AF\u30EA\u30C3\u30AF",
     codename: "DREAMER-09",
-    role: "\u4F4D\u7F6E\u64CD\u4F5C\u30FB\u6226\u5834\u5236\u5FA1\u30C6\u30AF\u30CB\u30B7\u30E3\u30F3",
-    summary: "\u9ED2\u30B8\u30E3\u30B1\u30C3\u30C8\u306B\u30B7\u30A2\u30F3\uFF06\u9EC4\u7DD1\u306E\u96FB\u5B50\u88C5\u98FE\u3092\u7E8F\u3044\u3001\u30EF\u30A4\u30E4\u30EC\u30B9\u30DE\u30A6\u30B9\u3067\u6226\u5834\u305D\u306E\u3082\u306E\u3092UI\u306E\u3088\u3046\u306B\u64CD\u4F5C\u3059\u308B\u30C6\u30AF\u30CB\u30AB\u30EB\u578B\u3002\u30C9\u30E9\u30C3\u30B0\u5F15\u304D\u5BC4\u305B\u30FB\u53F3\u30AF\u30EA\u30C3\u30AF\u30E1\u30CB\u30E5\u30FC\u30FB\u30A6\u30A3\u30F3\u30C9\u30A6\u914D\u7F6E\u3067\u76E4\u9762\u3092\u5236\u5727\u3059\u308B\u3002",
+    role: "\u4E2D\u8DDD\u96E2\u30FB\u30B3\u30D4\u30FC\u30FB\u4F4D\u7F6E\u64CD\u4F5C\u30FB\u6226\u5834\u5236\u5FA1",
+    summary: "\u30EF\u30A4\u30E4\u30EC\u30B9\u30DE\u30A6\u30B9\u3067\u6226\u5834\u305D\u306E\u3082\u306E\u3092UI\u306E\u3088\u3046\u306B\u64CD\u308B\u30C6\u30AF\u30CB\u30B7\u30E3\u30F3\u3002\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9\u306B\u3088\u308B\u653B\u6483\u30FB\u969C\u5BB3\u7269\u30B3\u30D4\u30FC\uFF06\u30DA\u30FC\u30B9\u30C8\u3001\u53F3\u30AF\u30EA\u30C3\u30AF\u30E1\u30CB\u30E5\u30FC\u3001\u30C7\u30B9\u30AF\u30C8\u30C3\u30D7\u4E16\u754C2.0\u3001\u30BF\u30B9\u30AF\u30DE\u30CD\u30FC\u30B8\u30E3\u30FC\u3067\u76E4\u9762\u3092\u5B8C\u5168\u5236\u5727\u3059\u308B\u3002",
     personality: "\u624B\u5148\u304C\u5668\u7528\u3067\u5408\u7406\u7684\u306A\u64CD\u4F5C\u30AA\u30BF\u30AF\u3002\u9B42\u304C\u52DD\u624B\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u52D5\u304B\u3059\u305F\u3073\u306B\u8A00\u3044\u5408\u3044\u306B\u306A\u308B\u3002",
     affinityNote: "\u30EF\u30A4\u30E4\u30EC\u30B9\u30DE\u30A6\u30B9\u306B\u5BBF\u308B\u9B42\u300C\u30DD\u30A4\u30F3\u30BF\u300D\u3068\u306F\u64CD\u4F5C\u6A29\u3092\u5DE1\u3063\u3066\u3044\u3064\u3082\u53E3\u55A7\u5629\u3002\u3068\u306F\u3044\u3048\u76E4\u9762\u5236\u5FA1\u306E\u30B3\u30F3\u30D3\u30CD\u30FC\u30B7\u30E7\u30F3\u306F\u629C\u7FA4\u3002",
     color: "#22d3ee",
@@ -1897,13 +1951,13 @@ var CHARACTERS = {
     accentHex: 10741301,
     weapons: ["mouse"],
     passive: {
-      name: "\u30DD\u30A4\u30F3\u30BF\u30FC",
-      shortTag: "\u76E4\u9762\u64CD\u4F5C",
-      desc: "\u7167\u6E96\u6642\u306B\u30AB\u30FC\u30BD\u30EB\u3068\u6307\u5B9A\u7BC4\u56F2\u3092\u660E\u78BA\u306B\u8868\u793A\u3002\u6575\u306E\u4F4D\u7F6E\u64CD\u4F5C\u30FB\u7BC4\u56F2\u5236\u5FA1\u30FB\u30A6\u30A3\u30F3\u30C9\u30A6\u969C\u5BB3\u7269\u914D\u7F6E\u3067\u6226\u3046\u30C6\u30AF\u30CB\u30AB\u30EB\u578B\uFF08\u76F4\u63A5\u706B\u529B\u306F\u63A7\u3048\u3081\uFF09\u3002"
+      name: "CLIPBOARD \uFF06 DOUBLE CLICK",
+      shortTag: "\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9",
+      desc: "\u3010CLIPBOARD\u3011\u30B3\u30D4\u30FC\u3057\u305F\u901A\u5E38\u653B\u6483(60%\u5A01\u529B)\u3084\u969C\u5BB3\u7269\u3092\u6700\u59273\u67A0\uFF08\u89E3\u653E\u4E2D5\u67A0\uFF09\u4FDD\u5B58\u3057Ctrl+V\u3067\u518D\u73FE\u3002\u3010DOUBLE CLICK\u30110.8\u79D2\u4EE5\u5185\u306B\u540C\u6575\u30782\u56DE\u547D\u4E2D\u3067+6\u30C0\u30E1\uFF0630%\u30B9\u30ED\u30FC(0.5\u79D2\u30FB\u5BFE\u8C61\u5225CD3\u79D2)\u3002"
     },
-    normalDesc: "\u3010\u30AF\u30EA\u30C3\u30AF\u3011\u6307\u5B9A\u4F4D\u7F6E\u306B\u5DE8\u5927\u30AB\u30FC\u30BD\u30EB\u3092\u51FA\u73FE\u3055\u305B\u3001\u77ED\u3044\u5186\u5F62\u4E88\u5146\u306E\u5F8C\u306B\u5C0F\u885D\u6483\u3067\u30C0\u30E1\u30FC\u30B8\u3002",
-    chargeDesc: "\u3010\u30ED\u30F3\u30B0\u30AF\u30EA\u30C3\u30AF\u3011\u6307\u5B9A\u4F4D\u7F6E\u3078\u5E83\u3081\u306E\u30AF\u30EA\u30C3\u30AF\u885D\u6483\u6CE2\u3092\u767A\u751F\u3055\u305B\u308B\u3002",
-    releaseDesc: "\u3010\u30C7\u30B9\u30AF\u30C8\u30C3\u30D7 \u2014 DESKTOP WORLD\u3011\u5468\u56F2\u3092\u30C7\u30B9\u30AF\u30C8\u30C3\u30D7\u5316\u3057\u3001\u72EC\u7ACB\u8010\u4E45\u529B\u306E\u30A6\u30A3\u30F3\u30C9\u30A6\u578B\u969C\u5BB3\u7269\u3092\u6700\u59273\u679A\u751F\u6210\uFF08\u30C9\u30E9\u30C3\u30B0\u3067\u79FB\u52D5\u53EF\u30FB\u7D42\u4E86\u6642\u6D88\u53BB\uFF09\u3002",
+    normalDesc: "\u3010LEFT CLICK\u3011\u5C04\u7A0B8.5m\u30FB13\u30C0\u30E1\u30FB0.32\u79D2\u9593\u9694\u306E\u30AF\u30EA\u30C3\u30AF\u885D\u6483\u6CE2\u30020.8\u79D2\u4EE5\u5185\u306B\u9023\u7D9A\u547D\u4E2D\u3067DOUBLE CLICK\u767A\u52D5\uFF01",
+    chargeDesc: "\u3010SELECT AREA\u30110.45\u79D2\u30C1\u30E3\u30FC\u30B8\u3067\u6700\u59276m\xD76m\u306E\u9078\u629E\u7BC4\u56F2\u3092\u5C55\u958B\u305722\u30C0\u30E1\uFF0B\u6700\u59273\u4F53\u30925\u79D2\u9593\u300C\u9078\u629E\u4E2D\u300D\u306B\u3059\u308B\u3002",
+    releaseDesc: "\u3010DESKTOP WORLD 2.0\u301115\u79D2\u9593\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C95\u67A0\u62E1\u5F35\u30FB\u6700\u59274\u679A\u306E\u30A6\u30A3\u30F3\u30C9\u30A6\uFF06\u30BF\u30B9\u30AF\u30D0\u30FC6\u7A2E\u30A2\u30D7\u30EA\uFF08FIREWALL/ERROR.EXE/TERMINAL/RECOVERY/PORTAL/RECYCLE BIN\uFF09\u3092\u5C55\u958B\uFF01",
     appearance: {
       coatColor: 988970,
       accentColor: 2282478,
@@ -2191,9 +2245,9 @@ var CHARACTERS = {
     accentHex: 16708551,
     weapons: ["catheadband"],
     passive: {
-      name: "\u306D\u3053\u306F\u304D\u307E\u3050\u308C \u2014 CAT INSTINCT",
-      shortTag: "\u6C17\u307E\u3050\u308C\u672C\u80FD",
-      desc: "\u3058\u3083\u308C\u308B\uFF083\u9023\u30B3\u30F3\u30DC\u6210\u529F\u3067\u5C0F\u8FFD\u6483\uFF09\u30FB\u8B66\u6212\uFF08\u80CC\u5F8C\u63A5\u8FD1\u3067HUD\u8B66\u544A\uFF09\u30FB\u7518\u3048\u308B\uFF08\u975E\u6226\u95D8\u6642\u306B\u7A7A\u60F3\u529B\u56DE\u5FA9\uFF09\u30FB\u98DB\u3073\u3064\u304F\uFF08\u30C0\u30C3\u30B7\u30E5\u5F8C\u521D\u6483\u88DC\u52A9\uFF09\u3002\u5404\u5185\u90E8CD\u3042\u308A\u3002"
+      name: "\u732B\u3068\u306E\u7D46 \uFF06 \u306D\u3053\u306F\u304D\u307E\u3050\u308C",
+      shortTag: "\u7D46\u30B2\u30FC\u30B8",
+      desc: "\u3010\u732B\u3068\u306E\u7D46\u30113\u9023\u6483\u6210\u529F\u30FB\u56DE\u907F\u6210\u529F\u30FB\u30B9\u30AD\u30EB\u547D\u4E2D\u3067\u30EB\u30CA\u3068\u306E\u7D46\u30B2\u30FC\u30B8\u304C\u4E0A\u6607\u3002100%\u5230\u9054\u5F8C\u306E\u6B21\u306E3\u9023\u6483\u76EE\u3067\u30EB\u30CA\u304C\u5408\u6D41\u3059\u308B\u5F37\u529B\u306A\u9023\u643A\u653B\u6483\u3092\u767A\u52D5\uFF01\u3010\u6C17\u307E\u3050\u308C\u3011\u80CC\u5F8C\u8B66\u6212\u30FB\u975E\u6226\u95D8\u6642\u7A7A\u60F3\u56DE\u5FA9\u30FB\u30C0\u30C3\u30B7\u30E5\u5F8C\u98DB\u3073\u3064\u304D\u88DC\u52A9\u3082\u5065\u5728\u3002"
     },
     normalDesc: "\u300C\u30AD\u30E3\u30C3\u30C8\u30E9\u30C3\u30B7\u30E5\u300D\u7A7A\u60F3\u306E\u732B\u722A\u30673\u9023\u7D9A\u3072\u3063\u304B\u304D\uFF08\u53F3\u2192\u5DE6\u2192\u98DB\u3073\u304B\u304B\u308A\uFF0B\u8EFD\u30CE\u30C3\u30AF\u30D0\u30C3\u30AF\uFF09\u3002\u30B3\u30F3\u30DC\u9014\u4E2D\u3067\u3082\u56DE\u907F\u53EF\u3002",
     chargeDesc: "\u5927\u304D\u304F\u8E0F\u307F\u8FBC\u3093\u3067\u4E21\u624B\u306E\u732B\u722A\u3067\u4EA4\u5DEE\u65AC\u308A\u3057\u3001\u6DE1\u3044\u9752\u3044\u732B\u722A\u6CE2\u3092\u98DB\u3070\u3059\u3002",
@@ -2760,6 +2814,104 @@ var CHARACTERS = {
         }
       ]
     }
+  },
+  aquarium: {
+    id: "aquarium",
+    name: "AQUARIUM",
+    jpName: "\u30A2\u30AF\u30A2\u30EA\u30A6\u30E0",
+    codename: "DREAMER-18",
+    role: "\u4E2D\u8DDD\u96E2\u30FB\u6C34\u6D41\u64CD\u4F5C\u30FB\u9B5A\u7FA4\u53EC\u559A",
+    summary: "\u5C0F\u3055\u306A\u91D1\u9B5A\u9262\u3092\u62B1\u3048\u305F\u6C34\u8272\u3068\u767D\u306E\u5C11\u5973\u3068\u3001\u5B99\u3092\u6CF3\u3050\u534A\u900F\u660E\u306E\u91D1\u9B5A\u9B42\u300C\u30D5\u30A3\u30F3\u300D\u3002\u91D1\u9B5A\u9262\u306B\u6E9C\u3081\u305F\u7A7A\u60F3\u9B5A\u3092\u9B5A\u7FA4\u3068\u3057\u3066\u653E\u3061\u3001\u6C34\u6D41\u5236\u5FA1\u3068\u7A7A\u4E2D\u6C34\u65CF\u9928\u30FB\u5DE8\u5927\u30AF\u30B8\u30E9\u53EC\u559A\u3067\u6226\u5834\u3092\u6D77\u306E\u5E95\u3078\u5909\u3048\u308B\u3002",
+    personality: "\u7A4F\u3084\u304B\u3067\u6F84\u3093\u3060\u5FC3\u306E\u6301\u3061\u4E3B\u3002\u9B5A\u305F\u3061\u3068\u6CF3\u3050\u6642\u9593\u304C\u5927\u597D\u304D\u3067\u3001\u6226\u5834\u3067\u3082\u6C34\u306E\u6D41\u308C\u306E\u3088\u3046\u306B\u3057\u306A\u3084\u304B\u306B\u7ACB\u3061\u56DE\u308B\u3002",
+    affinityNote: "\u534A\u900F\u660E\u306E\u5C0F\u3055\u306A\u91D1\u9B5A\u9B42\u300C\u30D5\u30A3\u30F3\u300D\u306F\u6CE1\u3068\u300C\u3077\u304F\u3077\u304F\uFF01\u300D\u306E\u97F3\u3067\u6C17\u6301\u3061\u3092\u8868\u73FE\u3059\u308B\u76F8\u68D2\u3002\u91D1\u9B5A\u9262\u306E\u9B5A\u304C\u5897\u3048\u308B\u305F\u3073\u306B\u5B09\u3057\u305D\u3046\u306B\u8DF3\u306D\u308B\u3002",
+    color: "#38bdf8",
+    colorHex: 3718648,
+    accentHex: 16486972,
+    weapons: ["fishbowl"],
+    passive: {
+      name: "\u5C0F\u3055\u306A\u6C34\u65CF\u9928 \u2014 LITTLE AQUARIUM",
+      shortTag: "\u7A7A\u60F3\u9B5A\u30B9\u30BF\u30C3\u30AF",
+      desc: "\u901A\u5E38\u653B\u6483\u30FB\u30C1\u30E3\u30FC\u30B8\u30FB\u30B9\u30AD\u30EB\u547D\u4E2D\u3067\u91D1\u9B5A\u9262\u306B\u7A7A\u60F3\u9B5A\u3092+1\u8FFD\u52A0\uFF08\u6700\u59275\u5339\u30FB\u7A7A\u4E2D\u6C34\u65CF\u9928\u4E2D\u306F8\u5339\u30FB\u7372\u5F97CD1\u79D2\u30FB\u53EC\u559A\u9B5A\u306E\u653B\u6483\u3067\u306F\u5897\u52A0\u3057\u306A\u3044\u30FBKO\u3067\u30EA\u30BB\u30C3\u30C8\uFF09\u3002"
+    },
+    normalDesc: "\u300C\u30A2\u30AF\u30A2\u30B7\u30E7\u30C3\u30C8\u300D\u4E2D\u8DDD\u96E2\u306E\u6C34\u5F3E\u3092\u767A\u5C04\uFF0811\u30C0\u30E1\u30FB0.40\u79D2\u9593\u9694\uFF09\u3002\u547D\u4E2D\u3067\u6C34\u3057\u3076\u304D\uFF06\u7A7A\u60F3\u9B5A+1\u3002",
+    chargeDesc: "\u300C\u30A2\u30AF\u30A2\u30D0\u30FC\u30B9\u30C8\u300D0.55\u79D2\u30C1\u30E3\u30FC\u30B8\u3067\u7740\u5F3E\u6642\u306B\u534A\u5F842.2m\u3078\u7834\u88C2\u3059\u308B\u6C34\u7403\u3092\u767A\u5C04\uFF0823\u30C0\u30E1\u30FB\u9B5A\u30B9\u30BF\u30C3\u30AF\u672A\u6D88\u8CBB\uFF09\u3002",
+    releaseDesc: "\u300C\u7A7A\u4E2D\u6C34\u65CF\u9928 \u2014 SKY AQUARIUM\u300D15\u79D2\u9593\u30FB\u534A\u5F848m\u306E\u7A7A\u4E2D\u6C34\u69FD\u3092\u5C55\u958B\uFF01\u9B5A\u4E0A\u9650\u304C8\u5339\u306B\u306A\u308A2\u79D2\u3054\u3068\u306B+1\u5339\u5897\u52A0\u30026\u7A2E\u306E\u6D77\u306E\u751F\u304D\u7269\uFF08\u91D1\u9B5A/\u30AF\u30E9\u30B2/\u30BF\u30B3/\u30B5\u30E1/\u30A4\u30EB\u30AB/\u30A8\u30A4\uFF09\u3092\u9078\u3093\u3067\u53EC\u559A\u53EF\u80FD\uFF01\u7D42\u4E86\u5F8CCD25\u79D2\u3002",
+    appearance: {
+      coatColor: 14742270,
+      accentColor: 3718648,
+      secondaryColor: 16486972,
+      hairColor: 3718648,
+      scaleX: 0.94,
+      scaleY: 0.96,
+      scaleZ: 0.94,
+      outfitStyle: "aquarium_dress"
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: "\u300C\u30D5\u30A3\u30F3\u3001\u4ECA\u65E5\u3082\u304A\u6C34\u304D\u308C\u3044\u3060\u3088\u3002\u3044\u3063\u3071\u3044\u6CF3\u3054\u3046\u306D\u3002\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\uFF01\uFF08\u308F\u30FC\u3044\uFF01\uFF09\u300D"
+        },
+        {
+          dreamerLine: "\u300C\u91D1\u9B5A\u9262\u306E\u4E2D\u3001\u307E\u3060\u4F59\u88D5\u304C\u3042\u308B\u306D\u3002\u307F\u3093\u306A\u3067\u9B5A\u7FA4\u3092\u3064\u304F\u308D\u3046\u3002\u300D",
+          soulLine: "\u300C\u3077\u304F\u3063\u266A\uFF08\u3044\u3063\u3057\u3087\u306B\u3044\u304F\u3088\uFF01\uFF09\u300D"
+        },
+        {
+          dreamerLine: "\u300C\u6C34\u306E\u6D41\u308C\u306B\u4E57\u308C\u3070\u3001\u3069\u3093\u306A\u5834\u6240\u3067\u3082\u79C1\u305F\u3061\u306E\u6C34\u65CF\u9928\u306B\u306A\u308B\u3088\u3002\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\u301C\u266A\uFF08\u304D\u3089\u304D\u3089\uFF01\uFF09\u300D"
+        }
+      ],
+      start: [
+        {
+          dreamerLine: "\u300C\u3055\u3042\u3001\u5C0F\u3055\u306A\u6C34\u65CF\u9928\u306E\u958B\u9928\u3060\u3088\u3002\u884C\u304F\u3088\u3001\u30D5\u30A3\u30F3\uFF01\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\uFF01\uFF08\u3057\u3085\u3063\u3071\u3064\uFF01\uFF09\u300D"
+        },
+        {
+          dreamerLine: "\u300C\u512A\u3057\u3044\u6C34\u6D41\u304B\u3089\u59CB\u3081\u308B\u306D\u3002\u9B5A\u305F\u3061\u3082\u6E96\u5099\u30AA\u30C3\u30B1\u30FC\u3060\u3088\u3002\u300D",
+          soulLine: "\u300C\u3077\u304F\u3063\uFF01\uFF08\u307E\u304B\u305B\u3066\uFF01\uFF09\u300D"
+        }
+      ],
+      skill: [
+        {
+          dreamerLine: "\u300C\u307F\u3093\u306A\u3001\u3044\u3063\u3066\u3089\u3063\u3057\u3083\u3044\uFF01 \u9B5A\u7FA4\u767A\u9032\uFF01\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\u3063\uFF01\uFF08\u3059\u3059\u3081\u30FC\uFF01\uFF09\u300D"
+        },
+        {
+          dreamerLine: "\u300C\u3053\u3053\u306B\u7DBA\u9E97\u306A\u6C34\u6D41\u3092\u6577\u304F\u306D\u3002\u300D",
+          soulLine: "\u300C\u3077\u304F\u301C\u266A\uFF08\u306F\u3084\u3044\u3088\uFF01\uFF09\u300D"
+        }
+      ],
+      release: [
+        {
+          dreamerLine: "\u300C\u7A7A\u3092\u6D77\u306B\u5909\u3048\u308B\u3088\u2014\u2014\u7A7A\u4E2D\u6C34\u65CF\u9928\u3001\u30AA\u30FC\u30D7\u30F3\uFF01\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\u3077\u304F\u3063\uFF01\uFF01\uFF08\u304A\u304A\u304D\u306A\u6C34\u69FD\u3060\u30FC\uFF01\uFF09\u300D"
+        }
+      ],
+      ult: [
+        {
+          dreamerLine: "\u300C\u6DF1\u6D77\u304B\u3089\u306E\u8A2A\u554F\u8005\u2014\u2014\u304A\u9858\u3044\u3001\u30AF\u30B8\u30E9\u3055\u3093\uFF01\u300D",
+          soulLine: "\u300C\u3077\u304F\u3045\u3045\u3063\uFF01\uFF01\uFF08\u304A\u304A\u304D\u3044\u306E\u304D\u305F\u30FC\uFF01\uFF01\uFF09\u300D"
+        }
+      ],
+      ko: [
+        {
+          dreamerLine: "\u300C\u304D\u308C\u3044\u306B\u6CF3\u304E\u5207\u308C\u305F\u306D\u3001\u30D5\u30A3\u30F3\u266A\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\u266A\uFF08\u3084\u3063\u305F\u306D\uFF01\uFF09\u300D"
+        }
+      ],
+      defeated: [
+        {
+          dreamerLine: "\u300C\u3042\u308F\u308F\u3063\u3001\u91D1\u9B5A\u9262\u306E\u304A\u6C34\u304C\u3053\u307C\u308C\u3061\u3083\u3063\u305F\u2026\u2026\uFF01\u300D",
+          soulLine: "\u300C\u3077\u304F\u2026\u2026\uFF08\u3060\u3044\u3058\u3087\u3046\u3076\u30015\u3073\u3087\u3046\u3067\u304F\u307F\u306A\u304A\u305D\u3046\uFF09\u300D"
+        }
+      ],
+      respawn: [
+        {
+          dreamerLine: "\u300C\u304A\u6C34\u5165\u308C\u66FF\u3048\u5B8C\u4E86\uFF01 \u307E\u305F\u4E00\u304B\u3089\u6CF3\u3054\u3046\u306D\u3001\u30D5\u30A3\u30F3\u3002\u300D",
+          soulLine: "\u300C\u3077\u304F\u3077\u304F\uFF01\uFF08\u3052\u3093\u304D\u3044\u3063\u3071\u3044\uFF01\uFF09\u300D"
+        }
+      ]
+    }
   }
 };
 
@@ -2876,11 +3028,11 @@ var MIN_SLOW_SPEED_MULT = 0.5;
 var COMMON_FATIGUE_MULT = [1, 1, 0.9, 0.8, 0.7];
 var COMMON_FATIGUE_RECOVERY_DELAY = 2;
 var COMMON_FATIGUE_RECOVERY_RATE = 1.25;
-var RANGED_NORMAL_DMG_MULT = 0.85;
-var RANGED_NORMAL_SPEED_MULT = 0.9;
-var RANGED_NORMAL_RANGE_MULT = 0.9;
-var RANGED_ATTACK_SLOW_MULT = 0.7;
-var RANGED_POST_ATTACK_SLOW_SEC = 0.3;
+var RANGED_NORMAL_DMG_MULT = 1;
+var RANGED_NORMAL_SPEED_MULT = 1;
+var RANGED_NORMAL_RANGE_MULT = 1;
+var RANGED_ATTACK_SLOW_MULT = 0.85;
+var RANGED_POST_ATTACK_SLOW_SEC = 0.15;
 var MELEE_HP_MULT = 1.15;
 var MELEE_SPEED_MULT = 1.1;
 var MELEE_DASH_MULT = 1.2;
@@ -2925,7 +3077,7 @@ function isMeleeArchetype(charId) {
 }
 function isRangedNormalAttack(f) {
   if (f.characterId === "null") return f.nullForm === "shot";
-  return f.characterId === "rei" || f.characterId === "iroha" || f.characterId === "rail" || f.characterId === "mirror" || f.characterId === "click" || f.characterId === "programmer" || f.characterId === "musician" || f.characterId === "bowler";
+  return f.characterId === "rei" || f.characterId === "iroha" || f.characterId === "rail" || f.characterId === "mirror" || f.characterId === "click" || f.characterId === "programmer" || f.characterId === "musician" || f.characterId === "bowler" || f.characterId === "aquarium";
 }
 function getFighterCombatArchetype(f) {
   switch (f.characterId) {
@@ -2948,6 +3100,7 @@ function getFighterCombatArchetype(f) {
     case "click":
     case "musician":
     case "bowler":
+    case "aquarium":
       return "mid_range";
     case "rail":
     case "mirror":
@@ -2960,11 +3113,21 @@ function getCommonFatigueMultiplier(stacks) {
   return COMMON_FATIGUE_MULT[idx];
 }
 function getOptimalRangeMultiplier(travelDist) {
-  if (travelDist <= 2) return 0.8;
+  if (travelDist <= 2) return 0.88;
   if (travelDist >= 4) return 1;
-  return 0.8 + (travelDist - 2) / 2 * 0.2;
+  return 0.88 + (travelDist - 2) / 2 * 0.12;
 }
 function computeNormalAttackInterval(f, postComboBonus = 0) {
+  if (f.characterId === "click") {
+    const optMult2 = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1;
+    const domSlow2 = f.chronosSlowedByDominion ? 0.85 : 1;
+    return Math.max(0.24, (0.32 + postComboBonus) / (optMult2 * domSlow2));
+  }
+  if (f.characterId === "aquarium") {
+    const optMult2 = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1;
+    const domSlow2 = f.chronosSlowedByDominion ? 0.85 : 1;
+    return Math.max(0.28, (0.4 + postComboBonus) / (optMult2 * domSlow2));
+  }
   if (f.characterId === "bowler") {
     const dominionSlow = f.chronosSlowedByDominion ? 0.85 : 1;
     return Math.max(1.2, (1.2 + postComboBonus) / dominionSlow);
@@ -3364,8 +3527,29 @@ var BattleSimulation = class extends eventemitter3_default {
       nullManifestTimer: 0,
       nullManifestKind: "none",
       clickMenuTimer: 0,
+      clickMenuContext: "self",
+      clickMenuTargetId: null,
+      clickMenuTargetX: x,
+      clickMenuTargetZ: z,
       clickShieldTimer: 0,
       clickShieldHp: 0,
+      clickClipboard: [],
+      clickActiveSlot: 0,
+      clickDoubleClickHits: {},
+      clickDoubleClickCd: {},
+      clickUndoHistory: [{ t: 0, x, z }],
+      clickUndoSampleTimer: 0,
+      clickTaskTimer: 0,
+      clickTaskCenterX: x,
+      clickTaskCenterZ: z,
+      clickDesktopAppCd: 0,
+      clickSelectedTimer: 0,
+      sealAttackTimer: 0,
+      sealSkillTimer: 0,
+      sealDashTimer: 0,
+      sealImmunityTimer: 0,
+      portalTeleportCd: 0,
+      lastNormalAttack: null,
       progChaos: 50,
       progOptimizeTimer: 0,
       progAllyOptimizeTimer: 0,
@@ -3418,6 +3602,10 @@ var BattleSimulation = class extends eventemitter3_default {
       cattiaMood: "idle",
       cattiaSoulWord: characterId === "cattia" ? "\u307E\u3060\u3042\u305D\u3076" : "",
       cattiaSoulWordTimer: characterId === "cattia" ? 3 : 0,
+      cattiaFeintRecastTimer: 0,
+      cattiaFeintProjId: null,
+      cattiaBondGauge: 0,
+      cattiaBondDodgeCd: 0,
       animComboStep: 0,
       animComboResetTimer: 0,
       animFrameGauge: 45,
@@ -3471,6 +3659,11 @@ var BattleSimulation = class extends eventemitter3_default {
       chronosAfterimageTimer: 0,
       chronosAfterimageX: 0,
       chronosAfterimageZ: 0,
+      aquariumFishStacks: 0,
+      aquariumFishGainCd: 0,
+      aquariumSkyTickTimer: 0,
+      aquariumCreature: "goldfish",
+      aquariumInSky: false,
       resonanceKind: null,
       resonanceBuffTimer: 0,
       resonanceProcCd: 0,
@@ -3708,8 +3901,12 @@ var BattleSimulation = class extends eventemitter3_default {
     if (f.characterId === "unknown") {
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "dream_leak"));
     } else if (f.characterId === "click") {
-      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "desktop_world"));
+      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && (z.kind === "desktop_world" || z.kind === "click_error_exe")));
       this.walls = this.walls.filter((w2) => !(w2.ownerId === f.id && w2.isDesktopWindow));
+      if (f.clickClipboard.length > 3) {
+        f.clickClipboard.length = 3;
+      }
+      f.clickActiveSlot = Math.min(f.clickActiveSlot, 2);
     } else if (f.characterId === "editor") {
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "editor_studio"));
       f.editorInStudio = false;
@@ -3729,6 +3926,13 @@ var BattleSimulation = class extends eventemitter3_default {
     } else if (f.characterId === "chronos") {
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "chronos_time_dominion"));
       f.chronosInTimeDominion = false;
+    } else if (f.characterId === "aquarium") {
+      f.releaseCooldown = 25;
+      this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "aquarium_sky"));
+      this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.isReleaseSummon));
+      f.aquariumFishStacks = Math.min(5, f.aquariumFishStacks);
+      f.aquariumInSky = false;
+      f.aquariumSkyTickTimer = 0;
     }
     const w = WEAPONS[f.weaponId];
     this.emit("release", {
@@ -3871,6 +4075,12 @@ var BattleSimulation = class extends eventemitter3_default {
     f.deflectCooldown = Math.max(0, f.deflectCooldown - dt);
     f.stunImmunityTimer = Math.max(0, f.stunImmunityTimer - dt);
     f.positionControlImmunityTimer = Math.max(0, f.positionControlImmunityTimer - dt);
+    f.clickSelectedTimer = Math.max(0, f.clickSelectedTimer - dt);
+    f.sealAttackTimer = Math.max(0, f.sealAttackTimer - dt);
+    f.sealSkillTimer = Math.max(0, f.sealSkillTimer - dt);
+    f.sealDashTimer = Math.max(0, f.sealDashTimer - dt);
+    f.sealImmunityTimer = Math.max(0, f.sealImmunityTimer - dt);
+    f.portalTeleportCd = Math.max(0, f.portalTeleportCd - dt);
     if (f.kbDiminishTimer > 0) {
       f.kbDiminishTimer = Math.max(0, f.kbDiminishTimer - dt);
       if (f.kbDiminishTimer <= 0) f.kbRecentHits = 0;
@@ -3952,6 +4162,13 @@ var BattleSimulation = class extends eventemitter3_default {
       f.cattiaWaveCd = Math.max(0, f.cattiaWaveCd - dt);
       f.cattiaPounceReadyTimer = Math.max(0, f.cattiaPounceReadyTimer - dt);
       f.cattiaPounceCd = Math.max(0, f.cattiaPounceCd - dt);
+      f.cattiaBondDodgeCd = Math.max(0, f.cattiaBondDodgeCd - dt);
+      if (f.cattiaFeintRecastTimer > 0) {
+        f.cattiaFeintRecastTimer = Math.max(0, f.cattiaFeintRecastTimer - dt);
+        if (f.cattiaFeintRecastTimer <= 0) {
+          f.cattiaFeintProjId = null;
+        }
+      }
       f.cattiaSoulWordTimer = Math.max(0, f.cattiaSoulWordTimer - dt);
       if (f.cattiaSoulWordTimer <= 0) f.cattiaSoulWord = "";
       f.cattiaInSecondCat = false;
@@ -4221,17 +4438,71 @@ var BattleSimulation = class extends eventemitter3_default {
         f.clickShieldTimer = Math.max(0, f.clickShieldTimer - dt);
         if (f.clickShieldTimer <= 0) f.clickShieldHp = 0;
       }
+      f.clickDesktopAppCd = Math.max(0, f.clickDesktopAppCd - dt);
+      for (const k of Object.keys(f.clickDoubleClickCd)) {
+        f.clickDoubleClickCd[k] -= dt;
+        if (f.clickDoubleClickCd[k] <= 0) delete f.clickDoubleClickCd[k];
+      }
+      f.clickUndoSampleTimer += dt;
+      if (f.clickUndoSampleTimer >= 0.15) {
+        f.clickUndoSampleTimer = 0;
+        f.clickUndoHistory.push({ t: this.elapsed, x: f.x, z: f.z });
+        while (f.clickUndoHistory.length > 20 && this.elapsed - f.clickUndoHistory[0].t > 2.8) {
+          f.clickUndoHistory.shift();
+        }
+      }
+      const maxSlots = f.imaginationReleased ? 5 : 3;
+      if (rawInp.clickClipboardSelect !== void 0 && rawInp.clickClipboardSelect >= 0 && rawInp.clickClipboardSelect < maxSlots) {
+        f.clickActiveSlot = rawInp.clickClipboardSelect;
+      }
+      if (rawInp.clickDesktopApp && f.imaginationReleased && f.clickDesktopAppCd <= 0) {
+        this.launchClickDesktopApp(f, rawInp.clickDesktopApp);
+      }
       if (f.clickMenuTimer > 0) {
         if (rawInp.clickMenuChoice) {
-          this.executeClickMenuChoice(f, rawInp.clickMenuChoice);
+          const choice = rawInp.clickMenuChoice;
           f.clickMenuTimer = 0;
-          f.skill2Cooldown = WEAPONS.mouse.combat.skill2Cooldown;
+          if (choice !== "cancel") {
+            this.executeClickMenuChoice(f, choice);
+          }
         } else {
           f.clickMenuTimer = Math.max(0, f.clickMenuTimer - dt);
-          if (f.clickMenuTimer <= 0) {
-            f.skill2Cooldown = 1.5;
+        }
+      }
+      if (f.clickTaskTimer > 0) {
+        if (rawInp.clickTaskChoice) {
+          const tChoice = rawInp.clickTaskChoice;
+          f.clickTaskTimer = 0;
+          if (tChoice !== "cancel") {
+            this.executeClickTaskChoice(f, tChoice);
+          }
+        } else {
+          f.clickTaskTimer = Math.max(0, f.clickTaskTimer - dt);
+        }
+      }
+    }
+    if (f.characterId === "aquarium") {
+      f.aquariumFishGainCd = Math.max(0, f.aquariumFishGainCd - dt);
+      if (rawInp.aquariumCreatureChoice && f.imaginationReleased) {
+        f.aquariumCreature = rawInp.aquariumCreatureChoice;
+      }
+      f.aquariumInSky = false;
+      for (const z of this.zones) {
+        if (z.ownerId === f.id && z.kind === "aquarium_sky" && Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
+          f.aquariumInSky = true;
+          break;
+        }
+      }
+      if (f.imaginationReleased && f.aquariumInSky) {
+        f.aquariumSkyTickTimer += dt;
+        if (f.aquariumSkyTickTimer >= 2) {
+          f.aquariumSkyTickTimer = 0;
+          if (f.aquariumFishStacks < 8) {
+            f.aquariumFishStacks = Math.min(8, f.aquariumFishStacks + 1);
           }
         }
+      } else {
+        f.aquariumSkyTickTimer = 0;
       }
     }
     if (f.hitStopTimer > 0) {
@@ -4370,6 +4641,7 @@ var BattleSimulation = class extends eventemitter3_default {
             color: 10033947
           });
         } else if (f.characterId === "click") {
+          f.releaseTimer = 15;
           this.zones.push({
             id: `zone_${this.nextEntityId++}`,
             ownerId: f.id,
@@ -4378,9 +4650,9 @@ var BattleSimulation = class extends eventemitter3_default {
             z: f.z,
             dirX: 0,
             dirZ: 1,
-            radius: 9.5,
-            life: RELEASE_MAX_DURATION,
-            maxLife: RELEASE_MAX_DURATION,
+            radius: 10,
+            life: 15,
+            maxLife: 15,
             tickTimer: 0,
             phase: 0,
             color: 2282478
@@ -4516,6 +4788,26 @@ var BattleSimulation = class extends eventemitter3_default {
           });
           f.chronosInTimeDominion = true;
           this.tryTriggerSpecialResonance(f);
+        } else if (f.characterId === "aquarium") {
+          f.releaseTimer = 15;
+          f.aquariumSkyTickTimer = 0;
+          this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "aquarium_sky"));
+          this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: "aquarium_sky",
+            x: f.x,
+            z: f.z,
+            dirX: f.facingX,
+            dirZ: f.facingZ,
+            radius: 8,
+            life: 15,
+            maxLife: 15,
+            tickTimer: 0,
+            phase: 0,
+            color: 3718648
+          });
+          f.aquariumInSky = true;
         }
         this.emit("release", {
           fighterId: f.id,
@@ -4561,7 +4853,7 @@ var BattleSimulation = class extends eventemitter3_default {
     } else if (f.characterId === "editor") {
       f.passiveReady = f.editorGlassesLostTimer > 0 || f.editorInStudio;
     } else if (f.characterId === "cattia") {
-      f.passiveReady = f.cattiaBehindAlertTimer > 0 || f.cattiaPounceReadyTimer > 0 || f.cattiaAffectionTimer >= 4 || f.cattiaInSecondCat;
+      f.passiveReady = f.cattiaBondGauge >= 100 || f.cattiaBehindAlertTimer > 0 || f.cattiaPounceReadyTimer > 0 || f.cattiaAffectionTimer >= 4 || f.cattiaInSecondCat;
     } else {
       f.passiveReady = f.passiveBuffTimer > 0;
     }
@@ -4893,12 +5185,29 @@ var BattleSimulation = class extends eventemitter3_default {
         if (f.animOverdriveTimer > 0) buffMult *= 1.15;
       }
       if (f.characterId === "musician" && f.musicBpm === 180) buffMult *= 1.15;
+      let streamPushX = 0;
+      let streamPushZ = 0;
       for (const lz of this.zones) {
         if (lz.kind === "music_stage") {
           const zOwner = this.fighters.find((ft) => ft.id === lz.ownerId);
           if ((!zOwner || zOwner.team === f.team) && Math.hypot(f.x - lz.x, f.z - lz.z) <= lz.radius) {
             buffMult *= 1.1;
-            break;
+          }
+        } else if (lz.kind === "aquarium_stream") {
+          const hw = (lz.width ?? 3) * 0.5 + f.radius * 0.5;
+          const hd = (lz.depth ?? 12) * 0.5 + f.radius * 0.5;
+          const relX = f.x - lz.x;
+          const relZ = f.z - lz.z;
+          const along = relX * lz.dirX + relZ * lz.dirZ;
+          const across = -lz.dirZ * relX + lz.dirX * relZ;
+          if (Math.abs(along) <= hd && Math.abs(across) <= hw) {
+            const zOwner = this.fighters.find((ft) => ft.id === lz.ownerId);
+            if (!zOwner || zOwner.id === f.id || zOwner.team === f.team) {
+              buffMult *= 1.3;
+            } else {
+              streamPushX += lz.dirX * 3.6;
+              streamPushZ += lz.dirZ * 3.6;
+            }
           }
         }
       }
@@ -4931,8 +5240,8 @@ var BattleSimulation = class extends eventemitter3_default {
       }
       slowMult = Math.max(MIN_SLOW_SPEED_MULT, slowMult);
       const speed = baseSpeed * buffMult * slowMult;
-      const targetVx = mx * speed;
-      const targetVz = mz * speed;
+      const targetVx = mx * speed + streamPushX;
+      const targetVz = mz * speed + streamPushZ;
       const accel = 16;
       f.vx += (targetVx - f.vx) * Math.min(1, accel * dt);
       f.vz += (targetVz - f.vz) * Math.min(1, accel * dt);
@@ -4944,7 +5253,7 @@ var BattleSimulation = class extends eventemitter3_default {
         f.universalParryTriggered = false;
         f.isCharging = false;
         f.chargeTimer = 0;
-      } else if (!lockedByParryRecovery && inp.dashPressed && f.dashCooldown <= 0) {
+      } else if (!lockedByParryRecovery && f.sealDashTimer <= 0 && inp.dashPressed && f.dashCooldown <= 0) {
         const dx = mLen > 0.1 ? mx / mLen : f.facingX;
         const dz = mLen > 0.1 ? mz / mLen : f.facingZ;
         f.dashDirX = dx;
@@ -4957,10 +5266,13 @@ var BattleSimulation = class extends eventemitter3_default {
         if (f.characterId === "rail") {
           f.passiveBuffTimer = 2.2;
           f.passiveReady = true;
-        } else if (f.characterId === "cattia" && f.cattiaPounceCd <= 0) {
-          f.cattiaPounceReadyTimer = 1.25;
-          f.cattiaSoulWord = "\u3068\u3073\u3064\u304F\uFF01";
-          f.cattiaSoulWordTimer = 1;
+        } else if (f.characterId === "cattia") {
+          this.addCattiaBond(f, 15);
+          if (f.cattiaPounceCd <= 0) {
+            f.cattiaPounceReadyTimer = 1.25;
+            f.cattiaSoulWord = "\u3068\u3073\u3064\u304F\uFF01";
+            f.cattiaSoulWordTimer = 1;
+          }
         }
         const dashCol = unknownPossessed ? 10033947 : wDef.colorHex;
         this.emit("dash", { fighterId: f.id, x: f.x, z: f.z, dirX: dx, dirZ: dz, color: dashCol });
@@ -4970,7 +5282,7 @@ var BattleSimulation = class extends eventemitter3_default {
         this.executeSkill1(f);
       } else if (inp.skill2Pressed && this.canUseSkill2(f)) {
         this.executeSkill2(f);
-      } else if (!lockedByParryRecovery && f.universalParryTimer <= 0) {
+      } else if (!lockedByParryRecovery && f.universalParryTimer <= 0 && f.sealAttackTimer <= 0) {
         this.handleNormalAndChargeAttack(f, inp.attackHeld, dt);
       }
     }
@@ -5051,6 +5363,28 @@ var BattleSimulation = class extends eventemitter3_default {
     f.combatLockTimer = Math.max(f.combatLockTimer, 2.2);
     const attackId = `atk_${this.nextAttackId++}`;
     const baseAngle = Math.atan2(f.facingZ, f.facingX);
+    const projKindMap = {
+      phone: "digital",
+      paintbrush: "ink",
+      railway: "train_mini",
+      eraser: "null_shot",
+      handmirror: "prism_beam",
+      mouse: "click_dart",
+      laptop: "code_shot",
+      headphones: "music_note",
+      bowling: "bowling_ball",
+      fishbowl: "aqua_shot"
+    };
+    const recKind = isRanged ? projKindMap[f.weaponId] ?? "digital" : "melee_arc";
+    f.lastNormalAttack = {
+      weaponId: f.weaponId,
+      charId: f.characterId,
+      damage: w.combat.normalDamage,
+      speed: isRanged ? 24 : 0,
+      range: isRanged ? 15 : 4,
+      kind: recKind,
+      color: w.colorHex
+    };
     switch (f.weaponId) {
       case "phone": {
         if (rel) {
@@ -5356,11 +5690,11 @@ var BattleSimulation = class extends eventemitter3_default {
         break;
       }
       case "mouse": {
-        const maxCastRange = 6.5 * rangedRangeMult;
+        const maxCastRange = 8.5 * rangedRangeMult;
         const castRange = this.resolveCastDist(f, maxCastRange, 1.2, maxCastRange);
         const tx = this.clampArena(f.x + f.facingX * castRange);
         const tz = this.clampArena(f.z + f.facingZ * castRange);
-        const dmg = Math.max(3, Math.round(w.combat.normalDamage * totalDmgMult));
+        const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult));
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
@@ -5369,9 +5703,9 @@ var BattleSimulation = class extends eventemitter3_default {
           z: tz,
           dirX: f.facingX,
           dirZ: f.facingZ,
-          radius: 1.75,
-          life: 0.24,
-          maxLife: 0.24,
+          radius: 1.65,
+          life: 0.18,
+          maxLife: 0.18,
           tickTimer: dmg,
           phase: 0,
           color: 2282478,
@@ -5471,12 +5805,16 @@ var BattleSimulation = class extends eventemitter3_default {
           f.cattiaPounceReadyTimer = 0;
           f.cattiaPounceCd = 4;
         }
+        const bondCoop = step === 2 && f.cattiaBondGauge >= 100;
+        if (bondCoop) {
+          f.cattiaBondGauge = 0;
+        }
         const inDomain = f.cattiaInSecondCat;
-        const range = (step === 2 ? 4 : 3.5) + (inDomain ? 0.5 : 0) + (pounceActive ? 0.65 : 0);
-        const arc = step === 2 ? 2 : 1.7;
+        const range = (step === 2 ? 4 : 3.5) + (inDomain ? 0.5 : 0) + (pounceActive ? 0.65 : 0) + (bondCoop ? 0.8 : 0);
+        const arc = bondCoop ? 2.25 : step === 2 ? 2 : 1.7;
         const dmg = Math.max(4, Math.round(((step === 2 ? 17 : step === 1 ? 13 : 12) + (pounceActive ? 6 : 0)) * fatigueMult));
-        const kb = step === 2 ? 9 : 4.2;
-        const clawCol = step === 2 ? 16708551 : 9684477;
+        const kb = bondCoop ? 11.5 : step === 2 ? 9 : 4.2;
+        const clawCol = bondCoop ? 16707722 : step === 2 ? 16708551 : 9684477;
         this.applySafeForwardLunge(f, step === 2 || pounceActive ? 0.5 : 0.38);
         const hitsLanded = this.performMeleeArc(
           f,
@@ -5487,13 +5825,53 @@ var BattleSimulation = class extends eventemitter3_default {
           clawCol,
           step === 2,
           attackId,
-          step === 2 ? "normal" : "light",
+          bondCoop ? "heavy" : step === 2 ? "normal" : "light",
           0,
           false,
           true
         );
         this.emit("cattia_sfx", { kind: "scratch", step, isPlayer: f.isPlayer });
-        if (step === 2 && hitsLanded > 0 && f.cattiaPlayfulCd <= 0) {
+        if (bondCoop) {
+          f.cattiaMood = "fierce";
+          f.cattiaSoulWord = "\u3044\u3063\u3057\u3087\u306B\u306B\u3083\u3042\u3063\uFF01\uFF01";
+          f.cattiaSoulWordTimer = 2.2;
+          f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.75);
+          if (f.isPlayer) this.cameraShake = Math.max(this.cameraShake, 0.18);
+          this.performMeleeArc(
+            f,
+            range + 0.7,
+            2.4,
+            Math.max(12, Math.round(24 * fatigueMult)),
+            12.5,
+            16707722,
+            true,
+            `${attackId}_bond`,
+            "heavy",
+            0,
+            false,
+            false
+          );
+          this.spawnProjectile(
+            f,
+            "cat_claw_wave",
+            f.facingX,
+            f.facingZ,
+            25,
+            0.55,
+            Math.max(8, Math.round(14 * fatigueMult)),
+            7,
+            0.48,
+            true,
+            true,
+            16707722,
+            `${attackId}_bondwave`,
+            false
+          );
+          this.emit("cattia_sfx", { kind: "meow", pitch: 1.15, isPlayer: f.isPlayer });
+        } else if (step === 2 && hitsLanded > 0) {
+          this.addCattiaBond(f, 25);
+        }
+        if (!bondCoop && step === 2 && hitsLanded > 0 && f.cattiaPlayfulCd <= 0) {
           f.cattiaPlayfulCd = 4;
           f.cattiaSoulWord = "\u3058\u3083\u308C\u3061\u3083\u3046\u266A";
           f.cattiaSoulWordTimer = 1.4;
@@ -5793,6 +6171,28 @@ var BattleSimulation = class extends eventemitter3_default {
         f.chronosHandStep = (step + 1) % 3;
         break;
       }
+      case "fishbowl": {
+        const dmg = Math.max(3, Math.round(w.combat.normalDamage * totalDmgMult));
+        this.spawnProjectile(
+          f,
+          "aqua_shot",
+          f.facingX,
+          f.facingZ,
+          22 * rangedSpdMult,
+          0.42,
+          dmg,
+          5,
+          0.48 * rangedRangeMult,
+          false,
+          true,
+          3718648,
+          attackId,
+          false,
+          0,
+          { deflectable: true, applyOptimalRange: true }
+        );
+        break;
+      }
     }
   }
   executeChargeAttack(f) {
@@ -5814,6 +6214,27 @@ var BattleSimulation = class extends eventemitter3_default {
     const attackId = `chg_${this.nextAttackId++}`;
     const baseAngle = Math.atan2(f.facingZ, f.facingX);
     switch (f.weaponId) {
+      case "fishbowl": {
+        this.spawnProjectile(
+          f,
+          "aqua_burst",
+          f.facingX,
+          f.facingZ,
+          18.5,
+          0.58,
+          w.combat.chargeDamage,
+          9.5,
+          0.56,
+          false,
+          true,
+          3718648,
+          attackId,
+          false,
+          0,
+          { deflectable: true }
+        );
+        break;
+      }
       case "phone": {
         const offsets = rel ? [-0.32, -0.16, 0, 0.16, 0.32] : [-0.22, 0, 0.22];
         for (const offset of offsets) {
@@ -5980,23 +6401,25 @@ var BattleSimulation = class extends eventemitter3_default {
         break;
       }
       case "mouse": {
-        const castDist = this.resolveCastDist(f, 7.2, 1.2, 7.5);
+        const castDist = this.resolveCastDist(f, 5.2, 1.5, 7.5);
         const tx = this.clampArena(f.x + f.facingX * castDist);
         const tz = this.clampArena(f.z + f.facingZ * castDist);
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
-          kind: "click_strike",
+          kind: "click_select",
           x: tx,
           z: tz,
           dirX: f.facingX,
           dirZ: f.facingZ,
-          radius: 2.35,
-          life: 0.28,
-          maxLife: 0.28,
+          radius: 4.2,
+          width: 6,
+          depth: 6,
+          life: 0.22,
+          maxLife: 0.22,
           tickTimer: w.combat.chargeDamage,
           phase: 1,
-          color: 10741301
+          color: 2282478
         });
         break;
       }
@@ -6216,10 +6639,21 @@ var BattleSimulation = class extends eventemitter3_default {
   }
   executeSkill1(f) {
     if (!this.canUseSkill1(f)) return;
+    if (f.weaponId === "catheadband") {
+      const feintProj = this.getCattiaFeintProjectile(f);
+      if (feintProj) {
+        this.executeCattiaFeintLeap(f, feintProj);
+        return;
+      }
+    }
+    if (f.weaponId === "mouse") {
+      this.openClickContextMenu(f);
+      return;
+    }
     const w = WEAPONS[f.weaponId];
     const rel = f.imaginationReleased;
     f.imagination = Math.max(0, f.imagination - getEffectiveImagCost(f, w.combat.skill1Imagination));
-    const isDurationS1 = f.weaponId === "umbrella" || f.weaponId === "enigma" || f.weaponId === "eraser";
+    const isDurationS1 = f.weaponId === "umbrella" || f.weaponId === "enigma" || f.weaponId === "eraser" || f.weaponId === "catheadband";
     if (isDurationS1) {
       f.skill1PendingCd = true;
       f.skill1Cooldown = 0;
@@ -6397,52 +6831,6 @@ var BattleSimulation = class extends eventemitter3_default {
         });
         break;
       }
-      case "mouse": {
-        const target = this.findDragTarget(f, f.facingX, f.facingZ);
-        if (target) {
-          const immune = target.invulnTimer > 0 || target.rideTimer > 0 || target.nullWingTimer > 0 || target.clickShieldTimer > 0 || target.positionControlImmunityTimer > 0;
-          if (!immune) {
-            target.positionControlImmunityTimer = 2.5;
-            const dx = f.x - target.x;
-            const dz = f.z - target.z;
-            const dist = Math.hypot(dx, dz) || 1;
-            const pullDist = Math.min(3, Math.max(0.6, dist - 1.6));
-            const dest = this.findSafePoint(
-              target.x + dx / dist * pullDist,
-              target.z + dz / dist * pullDist,
-              target.radius
-            );
-            target.x = dest.x;
-            target.z = dest.z;
-            this.applyDamage(target, f, 10, dx / dist * 5, dz / dist * 5, 2282478, false, {
-              attackId,
-              hitStopTier: "light"
-            });
-            this.emit("slash", {
-              x: dest.x,
-              z: dest.z,
-              angle: Math.atan2(dz, dx),
-              radius: 2,
-              arc: Math.PI * 2,
-              color: 10741301,
-              weaponId: "mouse",
-              isHeavy: false
-            });
-          }
-        } else if (f.imaginationReleased) {
-          const myWin = this.walls.find((wl) => wl.ownerId === f.id && wl.isDesktopWindow);
-          const wx = this.clampArena(f.x + f.facingX * 5.2);
-          const wz = this.clampArena(f.z + f.facingZ * 5.2);
-          if (myWin && this.isSafeDesktopWindowSpot(wx, wz, 3.4, f.id)) {
-            myWin.x = wx;
-            myWin.z = wz;
-            myWin.angle = Math.atan2(f.facingX, f.facingZ);
-          } else {
-            this.spawnClickDesktopWindows(f, 1);
-          }
-        }
-        break;
-      }
       case "laptop": {
         f.progChaos = Math.min(100, f.progChaos + 20);
         const mode = getProgBalanceMode(f.progChaos);
@@ -6561,6 +6949,7 @@ var BattleSimulation = class extends eventemitter3_default {
         break;
       }
       case "catheadband": {
+        this.projectiles = this.projectiles.filter((pr) => !(pr.ownerId === f.id && pr.kind === "cat_feint"));
         this.spawnProjectile(
           f,
           "cat_feint",
@@ -6568,19 +6957,22 @@ var BattleSimulation = class extends eventemitter3_default {
           f.facingZ,
           20,
           0.65,
-          18,
+          15,
           6.5,
-          0.4,
+          2.05,
           true,
           true,
           9684477,
           attackId,
           false,
           0,
-          { maxPierceHits: 2 }
+          { maxPierceHits: 2, maxTravelDist: 12 }
         );
+        const spawnedFeint = this.projectiles[this.projectiles.length - 1];
+        f.cattiaFeintProjId = spawnedFeint ? spawnedFeint.id : null;
+        f.cattiaFeintRecastTimer = spawnedFeint ? 2 : 0;
         f.cattiaSoulWord = "\u3053\u3063\u3061\u3060\u3088\u266A";
-        f.cattiaSoulWordTimer = 1.6;
+        f.cattiaSoulWordTimer = 1.8;
         this.emit("cattia_sfx", { kind: "meow", pitch: 1.25, isPlayer: f.isPlayer });
         break;
       }
@@ -6767,6 +7159,214 @@ var BattleSimulation = class extends eventemitter3_default {
         this.tryTriggerSpecialResonance(f);
         break;
       }
+      case "fishbowl": {
+        const baseAng = Math.atan2(f.facingZ, f.facingX);
+        if (f.imaginationReleased) {
+          const costs = {
+            goldfish: 1,
+            jellyfish: 2,
+            octopus: 3,
+            shark: 4,
+            dolphin: 2,
+            ray: 3
+          };
+          const creature = f.aquariumCreature;
+          const cost = costs[creature];
+          if (f.aquariumFishStacks >= cost) {
+            f.aquariumFishStacks -= cost;
+            if (creature === "goldfish") {
+              for (const off of [-0.18, 0.18]) {
+                const a = baseAng + off;
+                const sx = this.clampArena(f.x + Math.cos(a) * 1.4);
+                const sz = this.clampArena(f.z + Math.sin(a) * 1.4);
+                this.summons.push({
+                  id: `sum_${this.nextEntityId++}`,
+                  ownerId: f.id,
+                  kind: "aquarium_fish",
+                  x: sx,
+                  z: sz,
+                  vx: Math.cos(a) * 12.5,
+                  vz: Math.sin(a) * 12.5,
+                  facingX: Math.cos(a),
+                  facingZ: Math.sin(a),
+                  radius: 0.45,
+                  hp: 20,
+                  maxHp: 20,
+                  life: 4,
+                  maxLife: 4,
+                  color: 16486972,
+                  attackCooldown: 0,
+                  telegraphTimer: 0,
+                  spawnX: sx,
+                  spawnZ: sz,
+                  isReleaseSummon: true
+                });
+              }
+            } else if (creature === "jellyfish") {
+              const dist = this.resolveCastDist(f, 6.2, 1.5, 9);
+              const pt = this.findSafePoint(f.x + f.facingX * dist, f.z + f.facingZ * dist, 0.7);
+              this.summons.push({
+                id: `sum_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: "aquarium_jellyfish",
+                x: pt.x,
+                z: pt.z,
+                vx: 0,
+                vz: 0,
+                facingX: f.facingX,
+                facingZ: f.facingZ,
+                radius: 0.72,
+                hp: 45,
+                maxHp: 45,
+                life: 6,
+                maxLife: 6,
+                color: 8246268,
+                attackCooldown: 0.25,
+                telegraphTimer: 0,
+                isReleaseSummon: true
+              });
+            } else if (creature === "octopus") {
+              const dist = this.resolveCastDist(f, 5.8, 1.5, 8.5);
+              const pt = this.findSafePoint(f.x + f.facingX * dist, f.z + f.facingZ * dist, 0.75);
+              this.summons.push({
+                id: `sum_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: "aquarium_octopus",
+                x: pt.x,
+                z: pt.z,
+                vx: 0,
+                vz: 0,
+                facingX: f.facingX,
+                facingZ: f.facingZ,
+                radius: 0.75,
+                hp: 50,
+                maxHp: 50,
+                life: 2.5,
+                maxLife: 2.5,
+                color: 16486972,
+                attackCooldown: 0.15,
+                telegraphTimer: 0,
+                isReleaseSummon: true
+              });
+            } else if (creature === "shark") {
+              this.spawnProjectile(
+                f,
+                "aqua_shark",
+                f.facingX,
+                f.facingZ,
+                27,
+                0.85,
+                34,
+                14.5,
+                0.55,
+                true,
+                false,
+                165063,
+                attackId,
+                false
+              );
+            } else if (creature === "dolphin") {
+              const sx = this.clampArena(f.x + f.facingX * 5);
+              const sz = this.clampArena(f.z + f.facingZ * 5);
+              this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: "aquarium_stream",
+                x: sx,
+                z: sz,
+                dirX: f.facingX,
+                dirZ: f.facingZ,
+                radius: 5.5,
+                width: 3.2,
+                depth: 10,
+                life: 5,
+                maxLife: 5,
+                tickTimer: 0,
+                phase: 0,
+                color: 3718648
+              });
+              f.speedBuffTimer = Math.max(f.speedBuffTimer, 3);
+            } else if (creature === "ray") {
+              const rx = this.clampArena(f.x + f.facingX * 2.1);
+              const rz = this.clampArena(f.z + f.facingZ * 2.1);
+              this.summons.push({
+                id: `sum_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: "aquarium_ray",
+                x: rx,
+                z: rz,
+                vx: 0,
+                vz: 0,
+                facingX: f.facingX,
+                facingZ: f.facingZ,
+                radius: 1.25,
+                hp: 65,
+                maxHp: 65,
+                life: 6,
+                maxLife: 6,
+                color: 3718648,
+                attackCooldown: 0,
+                telegraphTimer: 0,
+                rayBlocksLeft: 3,
+                isReleaseSummon: true
+              });
+            }
+            break;
+          }
+        }
+        const stacks = f.aquariumFishStacks;
+        if (stacks <= 0) {
+          this.spawnProjectile(
+            f,
+            "aqua_shot",
+            f.facingX,
+            f.facingZ,
+            23,
+            0.46,
+            12,
+            6,
+            0.52,
+            false,
+            true,
+            3718648,
+            attackId,
+            false,
+            0,
+            { deflectable: true }
+          );
+        } else {
+          f.aquariumFishStacks = 0;
+          for (let fi = 0; fi < stacks; fi++) {
+            const spread = stacks >= 5 ? (fi - (stacks - 1) * 0.5) / Math.max(1, stacks - 1) * 1.45 : stacks >= 3 ? (fi - (stacks - 1) * 0.5) / Math.max(1, stacks - 1) * 0.72 : (fi - (stacks - 1) * 0.5) * 0.28;
+            const a = baseAng + spread;
+            const fwd = stacks >= 5 ? 1.5 + fi % 2 * 0.65 : 1.3 + fi * 0.35;
+            const sx = this.clampArena(f.x + Math.cos(a) * fwd);
+            const sz = this.clampArena(f.z + Math.sin(a) * fwd);
+            this.summons.push({
+              id: `sum_${this.nextEntityId++}`,
+              ownerId: f.id,
+              kind: "aquarium_fish",
+              x: sx,
+              z: sz,
+              vx: Math.cos(a) * 12,
+              vz: Math.sin(a) * 12,
+              facingX: Math.cos(a),
+              facingZ: Math.sin(a),
+              radius: 0.45,
+              hp: 20,
+              maxHp: 20,
+              life: 4,
+              maxLife: 4,
+              color: 16486972,
+              attackCooldown: 0,
+              telegraphTimer: 0,
+              spawnX: sx,
+              spawnZ: sz
+            });
+          }
+        }
+        break;
+      }
     }
   }
   executeSkill2(f) {
@@ -6780,13 +7380,13 @@ var BattleSimulation = class extends eventemitter3_default {
     const isUnknownPos = f.characterId === "unknown" && f.unknownPossessedTimer > 0;
     const s2Cost = isUnknownPos ? 20 : getEffectiveImagCost(f, w.combat.skill2Imagination);
     f.imagination = Math.max(0, f.imagination - s2Cost);
-    const isDurationS2 = f.weaponId === "railway" || f.weaponId === "enigma" || f.weaponId === "eraser" || f.weaponId === "mouse" || f.weaponId === "laptop" || f.weaponId === "glasses" || f.weaponId === "catheadband" || f.weaponId === "headphones" || f.weaponId === "blocks" && f.constTitanTimer > 0;
+    const isDurationS2 = f.weaponId === "railway" || f.weaponId === "enigma" || f.weaponId === "eraser" || f.weaponId === "laptop" || f.weaponId === "glasses" || f.weaponId === "catheadband" || f.weaponId === "headphones" || f.weaponId === "blocks" && f.constTitanTimer > 0;
     if (isDurationS2) {
       f.skill2PendingCd = true;
       f.skill2Cooldown = 0;
     } else {
       f.skill2PendingCd = false;
-      f.skill2Cooldown = Math.max(MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
+      f.skill2Cooldown = f.weaponId === "mouse" ? w.combat.skill2Cooldown : Math.max(MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
     }
     f.skillGlowTimer = 0.85;
     f.attackAnimTimer = 0.3;
@@ -6959,7 +7559,7 @@ var BattleSimulation = class extends eventemitter3_default {
         break;
       }
       case "mouse": {
-        f.clickMenuTimer = 2;
+        this.executeClickPaste(f, attackId);
         break;
       }
       case "laptop": {
@@ -7101,10 +7701,36 @@ var BattleSimulation = class extends eventemitter3_default {
         this.emit("time_strike_sfx", { kind: "rewind", isPlayer: f.isPlayer });
         break;
       }
+      case "fishbowl": {
+        const sx = this.clampArena(f.x + f.facingX * 6);
+        const sz = this.clampArena(f.z + f.facingZ * 6);
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: "aquarium_stream",
+          x: sx,
+          z: sz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: 6.5,
+          width: 3,
+          depth: 12,
+          life: 6,
+          maxLife: 6,
+          tickTimer: 0,
+          phase: 0,
+          color: 3718648
+        });
+        break;
+      }
     }
   }
   executeUltimate(f) {
     if (!this.canUseUlt(f)) return;
+    if (f.weaponId === "mouse") {
+      this.openClickTaskManager(f);
+      return;
+    }
     const w = WEAPONS[f.weaponId];
     f.ultGauge = 0;
     const isDurationUlt = f.weaponId === "enigma" || f.weaponId === "eraser" || f.weaponId === "laptop" || f.weaponId === "glasses" || f.weaponId === "catheadband" || f.weaponId === "flipbook" || f.weaponId === "headphones" || f.weaponId === "blocks" || f.weaponId === "bowling" || f.weaponId === "pocketwatch";
@@ -7364,28 +7990,6 @@ var BattleSimulation = class extends eventemitter3_default {
         }
         break;
       }
-      case "mouse": {
-        const cx = this.clampArena(f.x + f.facingX * 5.2);
-        const cz = this.clampArena(f.z + f.facingZ * 5.2);
-        this.zones.push({
-          id: `zone_${this.nextEntityId++}`,
-          ownerId: f.id,
-          kind: "click_select",
-          x: cx,
-          z: cz,
-          dirX: f.facingX,
-          dirZ: f.facingZ,
-          radius: 5.5,
-          width: 9,
-          depth: 7,
-          life: 0.75,
-          maxLife: 0.75,
-          tickTimer: 0,
-          phase: 0,
-          color: 2282478
-        });
-        break;
-      }
       case "laptop": {
         for (const oldZ of this.zones.filter((z) => z.ownerId === f.id && z.kind === "prog_game_world")) {
           this.cleanupProgGameWorld(oldZ.id, f, false);
@@ -7557,6 +8161,30 @@ var BattleSimulation = class extends eventemitter3_default {
         });
         this.emit("time_strike_sfx", { kind: "midnight_bell", isPlayer: f.isPlayer });
         this.tryTriggerSpecialResonance(f);
+        break;
+      }
+      case "fishbowl": {
+        const cx = this.clampArena(f.x + f.facingX * 11);
+        const cz = this.clampArena(f.z + f.facingZ * 11);
+        this.zones.push({
+          id: `zone_${this.nextEntityId++}`,
+          ownerId: f.id,
+          kind: "aquarium_whale_telegraph",
+          x: cx,
+          z: cz,
+          dirX: f.facingX,
+          dirZ: f.facingZ,
+          radius: 12.5,
+          width: 5,
+          depth: 25,
+          life: 0.8,
+          maxLife: 0.8,
+          tickTimer: 0,
+          phase: 0,
+          color: 165063,
+          originX: f.x,
+          originZ: f.z
+        });
         break;
       }
     }
@@ -7797,10 +8425,27 @@ var BattleSimulation = class extends eventemitter3_default {
           p.vz = Math.sin(newA) * spd;
         }
       }
+      if (p.lingerStopped) {
+        continue;
+      }
       const prevX = p.x;
       const prevZ = p.z;
       p.x += p.vx * dt;
       p.z += p.vz * dt;
+      if (p.kind === "cat_feint" && p.maxTravelDist !== void 0 && p.spawnX !== void 0 && p.spawnZ !== void 0) {
+        const dx = p.x - p.spawnX;
+        const dz = p.z - p.spawnZ;
+        const traveled = Math.hypot(dx, dz);
+        if (traveled >= p.maxTravelDist) {
+          const scale = p.maxTravelDist / (traveled || 1);
+          p.x = this.clampArena(p.spawnX + dx * scale);
+          p.z = this.clampArena(p.spawnZ + dz * scale);
+          p.vx = 0;
+          p.vz = 0;
+          p.lingerStopped = true;
+          continue;
+        }
+      }
       const isBowlingBall = p.kind === "bowling_ball" || p.kind === "bowling_curve" || p.kind === "bowling_giant";
       if (isBowlingBall && (p.bouncesLeft ?? 0) > 0) {
         for (const z of this.zones) {
@@ -7825,12 +8470,28 @@ var BattleSimulation = class extends eventemitter3_default {
           }
         }
       }
-      if (p.kind !== "giant_train" && (Math.abs(p.x) > ARENA_HALF_SIZE + 1 || Math.abs(p.z) > ARENA_HALF_SIZE + 1)) {
+      if (p.kind === "cat_feint" && (Math.abs(p.x) > ARENA_HALF_SIZE - 0.85 || Math.abs(p.z) > ARENA_HALF_SIZE - 0.85)) {
+        p.x = this.clampArena(prevX);
+        p.z = this.clampArena(prevZ);
+        p.vx = 0;
+        p.vz = 0;
+        p.lingerStopped = true;
+        continue;
+      }
+      if (p.kind !== "giant_train" && p.kind !== "aqua_whale" && (Math.abs(p.x) > ARENA_HALF_SIZE + 1 || Math.abs(p.z) > ARENA_HALF_SIZE + 1)) {
         this.projectiles.splice(i, 1);
         continue;
       }
-      if (p.kind !== "giant_train" && p.kind !== "car" && p.kind !== "cut_rock" && !p.isBowlerUltBall) {
+      if (p.kind !== "giant_train" && p.kind !== "aqua_whale" && p.kind !== "car" && p.kind !== "cut_rock" && !p.isBowlerUltBall) {
         if (!this.isPointInEditorCut(p.x, p.z) && this.pointHitsStaticObstacle(p.x, p.z, p.radius * 0.6)) {
+          if (p.kind === "cat_feint") {
+            p.x = prevX;
+            p.z = prevZ;
+            p.vx = 0;
+            p.vz = 0;
+            p.lingerStopped = true;
+            continue;
+          }
           if (p.wallBounceable && (p.bouncesLeft ?? 0) > 0) {
             p.bouncesLeft = (p.bouncesLeft ?? 1) - 1;
             const hitX = this.pointHitsStaticObstacle(p.x, prevZ, p.radius * 0.6);
@@ -7877,6 +8538,18 @@ var BattleSimulation = class extends eventemitter3_default {
         if (!s) continue;
         const sd = Math.hypot(s.x - p.x, s.z - p.z);
         if (sd <= s.radius + p.radius + 0.18) {
+          if (s.kind === "aquarium_ray" && s.ownerId !== p.ownerId && !p.unparryable && p.kind !== "giant_train" && p.kind !== "aqua_whale" && !p.isBowlerUltBall) {
+            const sOwner = this.fighters.find((ft) => ft.id === s.ownerId);
+            if (!projOwner || !sOwner || projOwner.team !== sOwner.team) {
+              s.rayBlocksLeft = (s.rayBlocksLeft ?? 3) - 1;
+              this.emit("reflect", { x: p.x, z: p.z, color: 3718648 });
+              if (s.rayBlocksLeft <= 0) {
+                this.summons.splice(si, 1);
+              }
+              destroyed = true;
+              break;
+            }
+          }
           if (isBowlingBall && s.kind === "bowling_pin" && s.ownerId === p.ownerId && projOwner) {
             this.triggerBowlerPinChain(projOwner, s, p);
             continue;
@@ -8058,6 +8731,49 @@ var BattleSimulation = class extends eventemitter3_default {
           }
           if (landed && p.kind === "cat_feint") {
             f.cattiaDecoyTimer = Math.max(f.cattiaDecoyTimer, 1.5);
+            this.emit("slash", {
+              x: f.x,
+              z: f.z,
+              angle: Math.atan2(p.vz, p.vx),
+              radius: 2.1,
+              arc: 1.9,
+              color: 9684477,
+              weaponId: "catheadband",
+              isHeavy: false
+            });
+            if (owner) {
+              this.emit("cattia_sfx", { kind: "scratch", step: 1, isPlayer: owner.isPlayer });
+              this.addCattiaBond(owner, 20);
+            }
+          }
+          if (landed && p.kind === "cat_claw_wave" && owner && owner.characterId === "cattia" && !p.attackId.endsWith("_bondwave")) {
+            this.addCattiaBond(owner, 10);
+          }
+          if (landed && owner && owner.characterId === "aquarium" && (p.kind === "aqua_shot" || p.kind === "aqua_burst" || p.kind === "aqua_shark")) {
+            this.addAquariumFish(owner, 1);
+          }
+          if (p.kind === "aqua_burst") {
+            this.emit("slash", {
+              x: p.x,
+              z: p.z,
+              angle: 0,
+              radius: 2.2,
+              arc: Math.PI * 2,
+              color: 3718648,
+              weaponId: "fishbowl",
+              isHeavy: true
+            });
+            for (const near of this.fighters) {
+              if (!near.alive || near.id === p.ownerId || near.id === f.id || owner && near.team === owner.team) continue;
+              const nd = Math.hypot(near.x - p.x, near.z - p.z);
+              if (nd <= 2.2 + near.radius) {
+                const nl = nd || 1;
+                this.applyDamage(near, owner, p.damage, (near.x - p.x) / nl * 8.5, (near.z - p.z) / nl * 8.5, 3718648, true, {
+                  attackId: `${p.attackId}_aoe`,
+                  hitStopTier: "normal"
+                });
+              }
+            }
           }
           if (landed && owner && owner.characterId === "programmer" && owner.imaginationReleased && !p.isSplitChild && (p.kind === "code_shot" || p.kind === "code_pierce") && this.projectiles.length < 48) {
             const baseAng = Math.atan2(p.vz, p.vx);
@@ -8091,6 +8807,12 @@ var BattleSimulation = class extends eventemitter3_default {
           }
           p.hitIds.add(f.id);
           if (!p.pierce || p.maxPierceHits !== void 0 && p.hitIds.size >= p.maxPierceHits) {
+            if (p.kind === "cat_feint") {
+              p.vx = 0;
+              p.vz = 0;
+              p.lingerStopped = true;
+              break;
+            }
             destroyed = true;
             break;
           }
@@ -8121,6 +8843,111 @@ var BattleSimulation = class extends eventemitter3_default {
         continue;
       }
       if (s.kind === "bowling_pin") {
+        continue;
+      }
+      if (s.kind === "aquarium_fish") {
+        if (s.spawnX !== void 0 && s.spawnZ !== void 0 && Math.hypot(s.x - s.spawnX, s.z - s.spawnZ) > 12) {
+          this.summons.splice(i, 1);
+          continue;
+        }
+        let nearest2 = null;
+        let bestDist2 = 12;
+        for (const f of this.fighters) {
+          if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+          const d = Math.hypot(f.x - s.x, f.z - s.z);
+          if (d < bestDist2) {
+            bestDist2 = d;
+            nearest2 = f;
+          }
+        }
+        let spd = 12.2;
+        for (const z of this.zones) {
+          if (z.kind !== "aquarium_stream") continue;
+          const relX = s.x - z.x;
+          const relZ = s.z - z.z;
+          const along = relX * z.dirX + relZ * z.dirZ;
+          const across = -z.dirZ * relX + z.dirX * relZ;
+          if (Math.abs(along) <= (z.depth ?? 12) * 0.5 && Math.abs(across) <= (z.width ?? 3) * 0.5) {
+            spd *= 1.4;
+            break;
+          }
+        }
+        if (nearest2) {
+          const curA = Math.atan2(s.facingZ, s.facingX);
+          const desA = Math.atan2(nearest2.z - s.z, nearest2.x - s.x);
+          let diff = desA - curA;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const maxTurn = 3.2 * dt;
+          const newA = curA + Math.max(-maxTurn, Math.min(maxTurn, diff));
+          s.facingX = Math.cos(newA);
+          s.facingZ = Math.sin(newA);
+        }
+        s.vx = s.facingX * spd;
+        s.vz = s.facingZ * spd;
+        s.x += s.vx * dt;
+        s.z += s.vz * dt;
+        if (Math.abs(s.x) > ARENA_HALF_SIZE - 0.5 || Math.abs(s.z) > ARENA_HALF_SIZE - 0.5 || !this.isPointInEditorCut(s.x, s.z) && this.pointHitsStaticObstacle(s.x, s.z, s.radius * 0.6) || this.pointHitsAnyEnemyWall(s.x, s.z, s.radius * 0.6, owner.id)) {
+          this.summons.splice(i, 1);
+          continue;
+        }
+        let hitEnemy = false;
+        for (const f of this.fighters) {
+          if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+          if (Math.hypot(f.x - s.x, f.z - s.z) <= f.radius + s.radius + 0.12) {
+            this.applyDamage(f, owner, 7, s.facingX * 3.5, s.facingZ * 3.5, 16486972, false, {
+              attackId: `afish_${s.id}`,
+              hitStopTier: "light",
+              noUltCharge: false
+            });
+            hitEnemy = true;
+            break;
+          }
+        }
+        if (hitEnemy) {
+          this.summons.splice(i, 1);
+        }
+        continue;
+      }
+      if (s.kind === "aquarium_jellyfish") {
+        for (const f of this.fighters) {
+          if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+          if (Math.hypot(f.x - s.x, f.z - s.z) <= 3.5 + f.radius) {
+            f.slowTimer = Math.max(f.slowTimer, 0.45);
+            f.slowFactor = Math.min(f.slowFactor, 0.7);
+          }
+        }
+        continue;
+      }
+      if (s.kind === "aquarium_octopus") {
+        if (s.attackCooldown <= 0) {
+          s.attackCooldown = 9;
+          for (const f of this.fighters) {
+            if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
+            const dx = s.x - f.x;
+            const dz = s.z - f.z;
+            const d = Math.hypot(dx, dz);
+            if (d <= 4.5 + f.radius && d > 0.2) {
+              const pull = Math.min(2.5, d - 0.6);
+              const safe = this.findSafePoint(f.x + dx / d * pull, f.z + dz / d * pull, f.radius);
+              f.x = safe.x;
+              f.z = safe.z;
+              this.resolveFighterCollisions(f, false);
+              this.applyDamage(f, owner, 12, dx / d * 4.5, dz / d * 4.5, 16486972, false, {
+                attackId: `aoct_${s.id}`,
+                hitStopTier: "normal"
+              });
+            }
+          }
+          this.emit("slash", { x: s.x, z: s.z, angle: 0, radius: 4.4, arc: Math.PI * 2, color: 16486972, weaponId: "fishbowl", isHeavy: false });
+        }
+        continue;
+      }
+      if (s.kind === "aquarium_ray") {
+        s.x = this.clampArena(owner.x + owner.facingX * 2.1);
+        s.z = this.clampArena(owner.z + owner.facingZ * 2.1);
+        s.facingX = owner.facingX;
+        s.facingZ = owner.facingZ;
         continue;
       }
       if (s.kind === "anim_afterimage") {
@@ -8420,12 +9247,15 @@ var BattleSimulation = class extends eventemitter3_default {
             if ((s.dashCooldowns[target.id] ?? 0) > 0) continue;
             if (Math.hypot(target.x - s.x, target.z - s.z) <= s.radius + target.radius + 0.55) {
               s.dashCooldowns[target.id] = 1.1;
-              this.applyDamage(target, owner, 22, dx * 10.5, dz * 10.5, 9684477, true, {
+              const landed = this.applyDamage(target, owner, 22, dx * 10.5, dz * 10.5, 9684477, true, {
                 attackId: `gcat_${s.id}_${s.dashesLeft ?? 0}_${target.id}`,
                 hitStopTier: "normal",
                 isMelee: true,
                 noUltCharge: true
               });
+              if (landed) {
+                this.addCattiaBond(owner, 15);
+              }
             }
           }
           continue;
@@ -8539,6 +9369,82 @@ var BattleSimulation = class extends eventemitter3_default {
         w.x = this.clampArena(w.moveBaseX + (w.moveAxisX ?? 1) * offset);
         w.z = this.clampArena(w.moveBaseZ + (w.moveAxisZ ?? 0) * offset);
       }
+      if (w.isDesktopWindow && w.desktopAppKind) {
+        const owner = this.fighters.find((ft) => ft.id === w.ownerId) ?? null;
+        if (!owner || !owner.alive || !owner.imaginationReleased) {
+          this.walls.splice(i, 1);
+          continue;
+        }
+        w.appTickTimer = Math.max(0, (w.appTickTimer ?? 0) - dt);
+        if (w.desktopAppKind === "terminal" && w.appTickTimer <= 0) {
+          let bestT = null;
+          let bestD = 12;
+          for (const cand of this.fighters) {
+            if (!cand.alive || cand.id === owner.id || cand.team === owner.team) continue;
+            const d = Math.hypot(cand.x - w.x, cand.z - w.z);
+            if (d < bestD) {
+              bestD = d;
+              bestT = cand;
+            }
+          }
+          if (bestT) {
+            w.appTickTimer = 0.9;
+            const dx = (bestT.x - w.x) / (bestD || 1);
+            const dz = (bestT.z - w.z) / (bestD || 1);
+            this.spawnProjectile(
+              owner,
+              "click_dart",
+              dx,
+              dz,
+              24,
+              0.38,
+              10,
+              4,
+              0.7,
+              false,
+              true,
+              10741301,
+              `term_${this.nextAttackId++}`,
+              false,
+              0,
+              { isCopiedAttack: true, noUltCharge: true },
+              { x: w.x, z: w.z }
+            );
+          }
+        } else if (w.desktopAppKind === "recovery") {
+          for (const ally of this.fighters) {
+            if (!ally.alive || ally.team !== owner.team) continue;
+            if (Math.hypot(ally.x - w.x, ally.z - w.z) <= 4.5) {
+              ally.imagination = Math.min(ally.maxImagination, ally.imagination + 6 * dt);
+            }
+          }
+        } else if (w.desktopAppKind === "portal" && w.portalPairId) {
+          const partner = this.walls.find((pw) => pw.id === w.portalPairId && pw.hp > 0 && pw.life > 0);
+          if (partner) {
+            for (const ally of this.fighters) {
+              if (!ally.alive || ally.team !== owner.team || ally.portalTeleportCd > 0) continue;
+              if (Math.hypot(ally.x - w.x, ally.z - w.z) <= 1.55) {
+                const dest = this.findSafePoint(partner.x + ally.facingX * 1.35, partner.z + ally.facingZ * 1.35, ally.radius);
+                ally.x = dest.x;
+                ally.z = dest.z;
+                ally.portalTeleportCd = 1.5;
+                this.emit("dash", { fighterId: ally.id, x: dest.x, z: dest.z, dirX: ally.facingX, dirZ: ally.facingZ, color: 3718648 });
+              }
+            }
+          }
+        } else if (w.desktopAppKind === "recycle") {
+          for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
+            const pr = this.projectiles[pi];
+            if (pr.ownerId === owner.id || pr.unparryable || pr.kind === "giant_train" || pr.isBowlerUltBall) continue;
+            const pOwner = this.fighters.find((ft) => ft.id === pr.ownerId);
+            if (pOwner && pOwner.team === owner.team) continue;
+            if (Math.hypot(pr.x - w.x, pr.z - w.z) <= 2.8 + pr.radius) {
+              this.emit("reflect", { x: pr.x, z: pr.z, color: 2282478 });
+              this.projectiles.splice(pi, 1);
+            }
+          }
+        }
+      }
     }
   }
   updateItemBoxes(dt) {
@@ -8648,10 +9554,72 @@ var BattleSimulation = class extends eventemitter3_default {
           this.zones.splice(i, 1);
           continue;
         }
+        if (z.kind === "aquarium_whale_telegraph") {
+          const wOwner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
+          if (wOwner && wOwner.alive) {
+            const startX = (z.originX ?? wOwner.x) - z.dirX * 1.5;
+            const startZ = (z.originZ ?? wOwner.z) - z.dirZ * 1.5;
+            this.projectiles.push({
+              id: `proj_${this.nextEntityId++}`,
+              attackId: `awhale_${this.nextAttackId++}`,
+              ownerId: wOwner.id,
+              weaponId: "fishbowl",
+              kind: "aqua_whale",
+              x: startX,
+              y: 1.5,
+              z: startZ,
+              vx: z.dirX * 25,
+              vz: z.dirZ * 25,
+              radius: 2.5,
+              damage: 65,
+              knockback: 19,
+              life: 1.05,
+              maxLife: 1.05,
+              pierce: true,
+              reflectable: false,
+              unparryable: true,
+              color: 3718648,
+              hitIds: /* @__PURE__ */ new Set(),
+              noUltCharge: true
+            });
+            this.zones.push({
+              id: `zone_${this.nextEntityId++}`,
+              ownerId: wOwner.id,
+              kind: "aquarium_stream",
+              x: z.x,
+              z: z.z,
+              dirX: z.dirX,
+              dirZ: z.dirZ,
+              radius: 11.5,
+              width: 4.2,
+              depth: 22,
+              life: 8,
+              maxLife: 8,
+              tickTimer: 0,
+              phase: 0,
+              color: 3718648
+            });
+            this.cameraShake = Math.max(this.cameraShake, 0.55);
+          }
+          this.zones.splice(i, 1);
+          continue;
+        }
         this.zones.splice(i, 1);
         continue;
       }
       const owner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
+      if (z.kind === "aquarium_sky") {
+        if (!owner || !owner.alive || !owner.imaginationReleased) {
+          this.zones.splice(i, 1);
+          continue;
+        }
+        z.x = owner.x;
+        z.z = owner.z;
+        z.life = owner.releaseTimer;
+        continue;
+      } else if (z.kind === "aquarium_stream" || z.kind === "aquarium_whale_telegraph") {
+        continue;
+      }
       if (z.kind === "bowler_my_lane") {
         if (!owner || !owner.alive || !owner.imaginationReleased) {
           this.zones.splice(i, 1);
@@ -8816,10 +9784,36 @@ var BattleSimulation = class extends eventemitter3_default {
                 const castDist = Math.hypot(f.x - z.originX, f.z - z.originZ);
                 finalStrikeDmg = Math.max(2, Math.round(dmg * getOptimalRangeMultiplier(castDist)));
               }
-              this.applyDamage(f, owner, finalStrikeDmg, dx / len * 6.5, dz / len * 6.5, z.color, z.phase > 0, {
-                attackId: strikeId,
-                hitStopTier: z.phase > 0 ? "normal" : "light"
-              });
+              let doubleClickProcced = false;
+              if (owner && owner.characterId === "click" && z.phase === 0) {
+                const prevTs = owner.clickDoubleClickHits[f.id];
+                const onCd = (owner.clickDoubleClickCd[f.id] ?? 0) > 0;
+                if (prevTs !== void 0 && this.elapsed - prevTs <= 0.8 && !onCd) {
+                  finalStrikeDmg += 6;
+                  doubleClickProcced = true;
+                  owner.clickDoubleClickCd[f.id] = 3;
+                  delete owner.clickDoubleClickHits[f.id];
+                } else {
+                  owner.clickDoubleClickHits[f.id] = this.elapsed;
+                }
+              }
+              const landed = this.applyDamage(
+                f,
+                owner,
+                finalStrikeDmg,
+                dx / len * 6.5,
+                dz / len * 6.5,
+                doubleClickProcced ? 10741301 : z.color,
+                doubleClickProcced || z.phase > 0,
+                {
+                  attackId: strikeId,
+                  hitStopTier: doubleClickProcced || z.phase > 0 ? "normal" : "light"
+                }
+              );
+              if (landed && doubleClickProcced) {
+                f.slowTimer = Math.max(f.slowTimer, 0.5);
+                f.slowFactor = Math.min(f.slowFactor, 0.7);
+              }
             }
           }
           for (let si = this.summons.length - 1; si >= 0; si--) {
@@ -8834,14 +9828,14 @@ var BattleSimulation = class extends eventemitter3_default {
         continue;
       } else if (z.kind === "click_select") {
         if (z.life <= dt * 1.1) {
-          const hw = (z.width ?? 9) * 0.5;
-          const hd = (z.depth ?? 7) * 0.5;
+          const hw = (z.width ?? 6) * 0.5;
+          const hd = (z.depth ?? 6) * 0.5;
           const angle = Math.atan2(z.dirX, z.dirZ);
           const cos = Math.cos(-angle);
           const sin = Math.sin(-angle);
           const selected = [];
           for (const f of this.fighters) {
-            if (!f.alive || f.id === z.ownerId) continue;
+            if (!f.alive || f.id === z.ownerId || owner && f.team === owner.team) continue;
             const rx = f.x - z.x;
             const rz = f.z - z.z;
             const lx = rx * cos - rz * sin;
@@ -8855,29 +9849,103 @@ var BattleSimulation = class extends eventemitter3_default {
             x: z.x,
             z: z.z,
             angle: Math.atan2(z.dirZ, z.dirX),
-            radius: 5.5,
+            radius: 4.2,
             arc: Math.PI * 2,
-            color: 10741301,
+            color: 2282478,
             weaponId: "mouse",
             isHeavy: true
           });
+          const selDmg = Math.max(12, Math.round(z.tickTimer || 22));
           for (const target of selected.slice(0, 3)) {
-            const immune = target.invulnTimer > 0 || target.rideTimer > 0 || target.nullWingTimer > 0 || target.positionControlImmunityTimer > 0;
-            if (!immune) {
-              target.positionControlImmunityTimer = 2.5;
-              const dest = this.findSafePoint(
-                target.x + z.dirX * 4.5,
-                target.z + z.dirZ * 4.5,
-                target.radius
-              );
-              target.x = dest.x;
-              target.z = dest.z;
-            }
-            this.applyDamage(target, owner, 22, z.dirX * 10, z.dirZ * 10, 2282478, true, {
+            const landed = this.applyDamage(target, owner, selDmg, z.dirX * 8, z.dirZ * 8, 2282478, true, {
               attackId: selAtkId,
-              hitStopTier: "ult",
-              unparryable: true
+              hitStopTier: "normal"
             });
+            if (landed) {
+              target.clickSelectedTimer = 5;
+            }
+          }
+          this.zones.splice(i, 1);
+        }
+        continue;
+      } else if (z.kind === "click_error_exe") {
+        if (z.life <= dt * 1.1) {
+          const errId = `err_${z.id}`;
+          this.emit("slash", {
+            x: z.x,
+            z: z.z,
+            angle: 0,
+            radius: z.radius,
+            arc: Math.PI * 2,
+            color: 15680580,
+            weaponId: "mouse",
+            isHeavy: true
+          });
+          for (const f of this.fighters) {
+            if (!f.alive || f.id === z.ownerId || owner && f.team === owner.team) continue;
+            const dx = f.x - z.x;
+            const dz = f.z - z.z;
+            const d = Math.hypot(dx, dz);
+            if (d <= z.radius + f.radius) {
+              const l = d || 1;
+              this.applyDamage(f, owner, 26, dx / l * 14, dz / l * 14, 15680580, true, {
+                attackId: errId,
+                hitStopTier: "heavy"
+              });
+            }
+          }
+          this.zones.splice(i, 1);
+        }
+        continue;
+      } else if (z.kind === "click_task_telegraph") {
+        if (z.life <= dt * 1.1) {
+          const taskOpt = z.taskOption ?? "attack";
+          const taskId = `task_${z.id}`;
+          this.emit("slash", {
+            x: z.x,
+            z: z.z,
+            angle: 0,
+            radius: z.radius,
+            arc: Math.PI * 2,
+            color: 2282478,
+            weaponId: "mouse",
+            isHeavy: true
+          });
+          if (taskOpt === "summon") {
+            let erased = 0;
+            for (let si = this.summons.length - 1; si >= 0 && erased < 2; si--) {
+              const s = this.summons[si];
+              if (!s || s.ownerId === z.ownerId) continue;
+              const sOwner = this.fighters.find((ft) => ft.id === s.ownerId);
+              if (owner && sOwner && sOwner.team === owner.team) continue;
+              if (s.kind === "cattia_giant_cat" || s.isUltClone) continue;
+              if (Math.hypot(s.x - z.x, s.z - z.z) <= z.radius + s.radius + 2.5) {
+                this.emit("reflect", { x: s.x, z: s.z, color: 2282478 });
+                this.summons.splice(si, 1);
+                erased++;
+              }
+            }
+          } else {
+            const targets = [];
+            for (const f of this.fighters) {
+              if (!f.alive || f.id === z.ownerId || owner && f.team === owner.team) continue;
+              if (Math.hypot(f.x - z.x, f.z - z.z) <= z.radius + f.radius) {
+                targets.push(f);
+              }
+            }
+            for (const target of targets.slice(0, 3)) {
+              this.applyDamage(target, owner, 18, 0, 0, 2282478, true, {
+                attackId: taskId,
+                hitStopTier: "ult",
+                unparryable: true
+              });
+              if (target.sealImmunityTimer <= 0) {
+                if (taskOpt === "attack") target.sealAttackTimer = Math.max(target.sealAttackTimer, 2);
+                else if (taskOpt === "skill") target.sealSkillTimer = Math.max(target.sealSkillTimer, 2);
+                else if (taskOpt === "dash") target.sealDashTimer = Math.max(target.sealDashTimer, 2);
+                target.sealImmunityTimer = 6;
+              }
+            }
           }
           this.zones.splice(i, 1);
         }
@@ -9383,7 +10451,14 @@ var BattleSimulation = class extends eventemitter3_default {
     }
   }
   applyDamage(target, attacker, damage, kbX, kbZ, color, isHeavy, opts) {
-    if (!target.alive || target.invulnTimer > 0) return false;
+    if (!target.alive) return false;
+    if (target.invulnTimer > 0) {
+      if (target.characterId === "cattia" && target.dashTimer > 0 && attacker && attacker.id !== target.id && attacker.team !== target.team && target.cattiaBondDodgeCd <= 0) {
+        target.cattiaBondDodgeCd = 0.6;
+        this.addCattiaBond(target, 20, "\u30CA\u30A4\u30B9\u304B\u3044\u3072\u266A");
+      }
+      return false;
+    }
     if (attacker && attacker.id !== target.id && attacker.team === target.team) return false;
     const attackId = opts?.attackId ?? `hit_${this.nextAttackId++}`;
     const prevHitTs = target.recentHitAttackIds.get(attackId);
@@ -9412,6 +10487,9 @@ var BattleSimulation = class extends eventemitter3_default {
         isRanged: false
       });
       this.triggerShigurePassive(target);
+      if (target.characterId === "cattia") {
+        this.addCattiaBond(target, 20, "\u30CA\u30A4\u30B9\u30D1\u30EA\u30A3\u266A");
+      }
       if (target.characterId === "editor") {
         this.awardEditorEngagement(target, 2, 0);
         if (target.isPlayer) {
@@ -9639,8 +10717,18 @@ var BattleSimulation = class extends eventemitter3_default {
     victim.nullManifestTimer = 0;
     victim.nullManifestKind = "none";
     victim.clickMenuTimer = 0;
+    victim.clickTaskTimer = 0;
     victim.clickShieldTimer = 0;
     victim.clickShieldHp = 0;
+    victim.clickClipboard = [];
+    victim.clickActiveSlot = 0;
+    victim.clickDoubleClickHits = {};
+    victim.clickDoubleClickCd = {};
+    victim.clickSelectedTimer = 0;
+    victim.sealAttackTimer = 0;
+    victim.sealSkillTimer = 0;
+    victim.sealDashTimer = 0;
+    victim.sealImmunityTimer = 0;
     victim.progOptimizeTimer = 0;
     victim.progAllyOptimizeTimer = 0;
     victim.progBurstLeft = 0;
@@ -9665,6 +10753,13 @@ var BattleSimulation = class extends eventemitter3_default {
     victim.cattiaInSecondCat = false;
     victim.cattiaPounceReadyTimer = 0;
     victim.cattiaBehindAlertTimer = 0;
+    victim.cattiaFeintRecastTimer = 0;
+    victim.cattiaFeintProjId = null;
+    victim.cattiaBondDodgeCd = 0;
+    victim.aquariumFishStacks = 0;
+    victim.aquariumFishGainCd = 0;
+    victim.aquariumInSky = false;
+    this.projectiles = this.projectiles.filter((pr) => !(pr.ownerId === victim.id && pr.kind === "cat_feint"));
     if (victim.characterId === "cattia") {
       victim.cattiaMood = "snuggle";
       victim.cattiaSoulWord = "\u305D\u3070\u306B\u3044\u308B\u3088";
@@ -9686,8 +10781,10 @@ var BattleSimulation = class extends eventemitter3_default {
     for (const gz of this.zones.filter((z) => z.ownerId === victim.id && z.kind === "prog_game_world")) {
       this.cleanupProgGameWorld(gz.id, victim, true);
     }
-    this.summons = this.summons.filter((s) => !(s.ownerId === victim.id && (s.kind === "unknown_soul" || s.kind === "mirror_clone" || s.kind === "prog_cpu" || s.kind === "cattia_giant_cat")));
-    this.zones = this.zones.filter((z) => !(z.ownerId === victim.id && (z.kind === "cattia_purr_zone" || z.kind === "cattia_second_cat")));
+    this.summons = this.summons.filter(
+      (s) => !(s.ownerId === victim.id && (s.kind === "unknown_soul" || s.kind === "mirror_clone" || s.kind === "prog_cpu" || s.kind === "cattia_giant_cat" || s.kind === "aquarium_fish" || s.kind === "aquarium_jellyfish" || s.kind === "aquarium_octopus" || s.kind === "aquarium_ray"))
+    );
+    this.zones = this.zones.filter((z) => !(z.ownerId === victim.id && (z.kind === "cattia_purr_zone" || z.kind === "cattia_second_cat" || z.kind === "aquarium_sky")));
     this.walls = this.walls.filter((w) => !(w.ownerId === victim.id && (w.isDesktopWindow || w.isMovingPlatform)));
     this.zones = this.zones.filter(
       (z) => !(z.ownerId === victim.id && (z.kind === "dream_leak" || z.kind === "desktop_world" || z.kind === "bug_space" || z.kind === "prog_game_world" || z.kind === "editor_studio" || z.kind === "editor_dropped_glasses"))
@@ -9966,25 +11063,446 @@ var BattleSimulation = class extends eventemitter3_default {
     }
     return best;
   }
-  executeClickMenuChoice(f, choice) {
-    const atkId = `cmenu_${this.nextAttackId++}`;
-    if (choice === "move") {
-      const dest = this.findSafePoint(f.x + f.facingX * 6.5, f.z + f.facingZ * 6.5, f.radius);
-      f.x = dest.x;
-      f.z = dest.z;
-      f.invulnTimer = Math.max(f.invulnTimer, 0.28);
-      this.emit("dash", { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 2282478 });
-    } else if (choice === "protect") {
-      f.clickShieldTimer = 2.4;
-      f.clickShieldHp = 50;
-      this.emit("reflect", { x: f.x, z: f.z, color: 2282478 });
-    } else if (choice === "attack") {
-      this.performMeleeArc(f, 4.5, Math.PI * 2, 18, 13, 10741301, true, atkId, "normal");
+  openClickContextMenu(f) {
+    if (f.clickMenuTimer > 0) {
+      f.clickMenuTimer = 0;
+      return;
     }
+    const enemy = this.findDragTarget(f, f.facingX, f.facingZ);
+    const cursorX = this.clampArena(f.x + f.facingX * 5.8);
+    const cursorZ = this.clampArena(f.z + f.facingZ * 5.8);
+    if (enemy && enemy.team !== f.team) {
+      f.clickMenuContext = "enemy";
+      f.clickMenuTargetId = enemy.id;
+      f.clickMenuTargetX = enemy.x;
+      f.clickMenuTargetZ = enemy.z;
+    } else {
+      const wall = this.walls.find((w) => Math.hypot(w.x - cursorX, w.z - cursorZ) <= 3.6);
+      const staticOb = CITY_CROSSING_OBSTACLES.find(
+        (ob) => Math.hypot(ob.x - cursorX, ob.z - cursorZ) <= Math.max(ob.w, ob.d) * 0.5 + 2.4
+      );
+      if (wall) {
+        f.clickMenuContext = "terrain";
+        f.clickMenuTargetId = wall.id;
+        f.clickMenuTargetX = wall.x;
+        f.clickMenuTargetZ = wall.z;
+      } else if (staticOb) {
+        f.clickMenuContext = "terrain";
+        f.clickMenuTargetId = `ob_${staticOb.id}`;
+        f.clickMenuTargetX = staticOb.x;
+        f.clickMenuTargetZ = staticOb.z;
+      } else {
+        f.clickMenuContext = "self";
+        f.clickMenuTargetId = f.id;
+        f.clickMenuTargetX = f.x;
+        f.clickMenuTargetZ = f.z;
+      }
+    }
+    f.clickMenuTimer = 3;
+  }
+  addClickClipboardItem(f, item) {
+    const maxSlots = f.imaginationReleased ? 5 : 3;
+    if (f.clickClipboard.length >= maxSlots) {
+      f.clickClipboard.shift();
+    }
+    f.clickClipboard.push(item);
+    f.clickActiveSlot = Math.max(0, f.clickClipboard.length - 1);
+  }
+  executeClickMenuChoice(f, choice) {
+    if (choice === "cancel") return;
+    const w = WEAPONS.mouse;
+    const atkId = `cmenu_${this.nextAttackId++}`;
+    if (choice === "paste_terrain") {
+      if (this.canUseSkill2(f)) {
+        this.executeSkill2(f);
+      }
+      return;
+    }
+    const cost = getEffectiveImagCost(f, w.combat.skill1Imagination);
+    if (f.imagination < cost) return;
+    f.imagination = Math.max(0, f.imagination - cost);
+    f.skill1Cooldown = Math.max(MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
+    f.skillGlowTimer = 0.75;
+    this.emit("skill", { fighterId: f.id, weaponId: "mouse", slot: 1, x: f.x, z: f.z, color: 2282478 });
+    if (choice === "drag") {
+      const target = this.fighters.find((ft) => ft.id === f.clickMenuTargetId && ft.alive && ft.team !== f.team) ?? this.findDragTarget(f, f.facingX, f.facingZ);
+      if (target && target.team !== f.team) {
+        const immune = target.invulnTimer > 0 || target.rideTimer > 0 || target.nullWingTimer > 0 || target.clickShieldTimer > 0 || target.positionControlImmunityTimer > 0;
+        if (!immune) {
+          target.positionControlImmunityTimer = 2.5;
+          const dx = f.x - target.x;
+          const dz = f.z - target.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          const pullDist = Math.min(4, Math.max(0.8, dist - 1.4));
+          const rawX = target.x + dx / dist * pullDist;
+          const rawZ = target.z + dz / dist * pullDist;
+          const hitWall = this.pointHitsStaticObstacle(rawX, rawZ, target.radius) || this.pointHitsAnyEnemyWall(rawX, rawZ, target.radius, target.id) || Math.abs(rawX) > ARENA_HALF_SIZE - target.radius || Math.abs(rawZ) > ARENA_HALF_SIZE - target.radius;
+          const dest = this.findSafePoint(rawX, rawZ, target.radius);
+          target.x = dest.x;
+          target.z = dest.z;
+          const dmg = 10 + (hitWall ? 8 : 0);
+          this.applyDamage(target, f, dmg, dx / dist * 6, dz / dist * 6, hitWall ? 16436245 : 2282478, hitWall, {
+            attackId: atkId,
+            hitStopTier: hitWall ? "normal" : "light"
+          });
+          this.emit("slash", {
+            x: dest.x,
+            z: dest.z,
+            angle: Math.atan2(dz, dx),
+            radius: 2.2,
+            arc: Math.PI * 2,
+            color: hitWall ? 16436245 : 10741301,
+            weaponId: "mouse",
+            isHeavy: hitWall
+          });
+        }
+      }
+    } else if (choice === "copy_enemy") {
+      const target = this.fighters.find((ft) => ft.id === f.clickMenuTargetId && ft.alive && ft.team !== f.team) ?? this.findDragTarget(f, f.facingX, f.facingZ);
+      const src = target?.lastNormalAttack ?? f.lastNormalAttack;
+      if (target && src) {
+        const wDef = WEAPONS[src.weaponId];
+        this.addClickClipboardItem(f, {
+          id: `clip_${this.nextEntityId++}`,
+          kind: "attack",
+          name: `${wDef.enName} 60%`,
+          icon: src.kind === "melee_arc" ? "\u2694" : "\u26A1",
+          color: src.color,
+          sourceWeaponId: src.weaponId,
+          sourceCharId: src.charId,
+          attackDamage: Math.max(4, Math.round(src.damage * 0.6)),
+          attackSpeed: src.speed || 24,
+          attackRange: src.range || 14,
+          attackKind: src.kind
+        });
+        this.emit("reflect", { x: target.x, z: target.z, color: 2282478 });
+      }
+    } else if (choice === "cut") {
+      const target = this.fighters.find((ft) => ft.id === f.clickMenuTargetId && ft.alive && ft.team !== f.team) ?? this.findDragTarget(f, f.facingX, f.facingZ);
+      if (target && target.team !== f.team) {
+        const wasSelected = target.clickSelectedTimer > 0;
+        target.clickSelectedTimer = 0;
+        const dmg = 20 + (wasSelected ? 6 : 0);
+        this.applyDamage(target, f, dmg, f.facingX * 9, f.facingZ * 9, 10741301, true, {
+          attackId: atkId,
+          hitStopTier: "normal"
+        });
+        this.emit("slash", {
+          x: target.x,
+          z: target.z,
+          angle: Math.atan2(f.facingZ, f.facingX),
+          radius: 2.6,
+          arc: 2,
+          color: 10741301,
+          weaponId: "mouse",
+          isHeavy: true
+        });
+      }
+    } else if (choice === "undo") {
+      let sample = f.clickUndoHistory[0];
+      const targetTime = this.elapsed - 2;
+      for (const h of f.clickUndoHistory) {
+        if (h.t <= targetTime) sample = h;
+      }
+      if (sample) {
+        const safe = this.findSafePoint(sample.x, sample.z, f.radius);
+        this.emit("dash", { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 2282478 });
+        f.x = safe.x;
+        f.z = safe.z;
+        f.invulnTimer = Math.max(f.invulnTimer, 0.25);
+        this.emit("dash", { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 10741301 });
+      }
+    } else if (choice === "protect") {
+      f.clickShieldTimer = 4;
+      f.clickShieldHp = Math.max(20, Math.round(f.maxHp * 0.2));
+      this.emit("reflect", { x: f.x, z: f.z, color: 2282478 });
+    } else if (choice === "refresh") {
+      f.imagination = Math.min(f.maxImagination, f.imagination + 15);
+      f.skill2Cooldown = Math.max(0, f.skill2Cooldown - 2);
+      this.emit("pickup", { x: f.x, z: f.z, effect: "speed" });
+    } else if (choice === "copy_terrain") {
+      const wall = this.walls.find((wl) => wl.id === f.clickMenuTargetId);
+      if (wall) {
+        this.addClickClipboardItem(f, {
+          id: `clip_${this.nextEntityId++}`,
+          kind: wall.isDesktopWindow ? "window" : "obstacle",
+          name: wall.isDesktopWindow ? "WINDOW" : "OBSTACLE",
+          icon: wall.isDesktopWindow ? "\u{1FA9F}" : "\u{1F9F1}",
+          color: wall.color,
+          width: Math.min(4.2, wall.width),
+          depth: Math.min(1.4, wall.depth),
+          hp: Math.min(80, wall.maxHp),
+          appKind: wall.desktopAppKind
+        });
+      } else {
+        this.addClickClipboardItem(f, {
+          id: `clip_${this.nextEntityId++}`,
+          kind: "obstacle",
+          name: "COVER BLOCK",
+          icon: "\u{1F9F1}",
+          color: 2282478,
+          width: 3.4,
+          depth: 1,
+          hp: 65
+        });
+      }
+      this.emit("reflect", { x: f.clickMenuTargetX, z: f.clickMenuTargetZ, color: 10741301 });
+    } else if (choice === "move_terrain") {
+      const wall = this.walls.find((wl) => wl.id === f.clickMenuTargetId) ?? this.walls.find((wl) => wl.ownerId === f.id && (wl.isDesktopWindow || wl.isPastedObject));
+      if (wall) {
+        const destX = this.clampArena(f.x + f.facingX * 5.2);
+        const destZ = this.clampArena(f.z + f.facingZ * 5.2);
+        if (this.isSafeDesktopWindowSpot(destX, destZ, wall.width, f.id)) {
+          wall.x = destX;
+          wall.z = destZ;
+          wall.angle = Math.atan2(f.facingX, f.facingZ);
+          this.emit("reflect", { x: destX, z: destZ, color: 2282478 });
+        }
+      }
+    }
+  }
+  executeClickPaste(f, attackId) {
+    const slotIdx = Math.min(f.clickActiveSlot, Math.max(0, f.clickClipboard.length - 1));
+    const item = f.clickClipboard[slotIdx];
+    if (!item) {
+      this.spawnProjectile(
+        f,
+        "click_heavy",
+        f.facingX,
+        f.facingZ,
+        24,
+        0.55,
+        18,
+        8.5,
+        0.75,
+        false,
+        true,
+        2282478,
+        attackId,
+        false,
+        0,
+        { isCopiedAttack: true }
+      );
+      return;
+    }
+    f.clickClipboard.splice(slotIdx, 1);
+    f.clickActiveSlot = Math.max(0, Math.min(f.clickActiveSlot, f.clickClipboard.length - 1));
+    if (item.kind === "attack") {
+      const dmg = Math.max(4, item.attackDamage ?? 10);
+      if (item.attackKind === "melee_arc") {
+        this.performMeleeArc(f, item.attackRange ?? 4, 1.9, dmg, 8, item.color, false, `${attackId}_paste`, "normal");
+      } else {
+        const pKind = item.attackKind ?? "click_dart";
+        const spd = item.attackSpeed ?? 24;
+        const life = Math.max(0.45, Math.min(0.9, (item.attackRange ?? 14) / Math.max(10, spd)));
+        this.spawnProjectile(
+          f,
+          pKind,
+          f.facingX,
+          f.facingZ,
+          spd,
+          0.44,
+          dmg,
+          6.5,
+          life,
+          false,
+          true,
+          item.color,
+          `${attackId}_paste`,
+          false,
+          0,
+          { isCopiedAttack: true }
+        );
+      }
+    } else if (item.kind === "obstacle" || item.kind === "window") {
+      const existingPasted = this.walls.filter((wl) => wl.ownerId === f.id && wl.isPastedObject);
+      if (existingPasted.length >= 3) {
+        const oldestIdx = this.walls.indexOf(existingPasted[0]);
+        if (oldestIdx >= 0) this.walls.splice(oldestIdx, 1);
+      }
+      const wx = this.clampArena(f.x + f.facingX * 4.6);
+      const wz = this.clampArena(f.z + f.facingZ * 4.6);
+      const safe = this.findSafePoint(wx, wz, 0.9);
+      this.walls.push({
+        id: `wall_${this.nextEntityId++}`,
+        ownerId: f.id,
+        x: safe.x,
+        z: safe.z,
+        angle: Math.atan2(f.facingX, f.facingZ),
+        width: item.width ?? 3.4,
+        depth: item.depth ?? 0.9,
+        hp: item.hp ?? 65,
+        maxHp: item.hp ?? 65,
+        life: 8,
+        maxLife: 8,
+        color: item.color,
+        isDesktopWindow: item.kind === "window",
+        isPastedObject: true,
+        desktopAppKind: item.appKind
+      });
+      this.emit("reflect", { x: safe.x, z: safe.z, color: item.color });
+    }
+  }
+  launchClickDesktopApp(f, app) {
+    if (!f.imaginationReleased || f.characterId !== "click") return;
+    f.clickDesktopAppCd = 0.45;
+    const curWindows = this.walls.filter((w) => w.ownerId === f.id && w.isDesktopWindow);
+    if (app === "error") {
+      const dist = this.resolveCastDist(f, 6.8, 1.5, 9.5);
+      const ex = this.clampArena(f.x + f.facingX * dist);
+      const ez = this.clampArena(f.z + f.facingZ * dist);
+      this.zones.push({
+        id: `zone_${this.nextEntityId++}`,
+        ownerId: f.id,
+        kind: "click_error_exe",
+        x: ex,
+        z: ez,
+        dirX: f.facingX,
+        dirZ: f.facingZ,
+        radius: 3.1,
+        life: 0.6,
+        maxLife: 0.6,
+        tickTimer: 0,
+        phase: 0,
+        color: 15680580
+      });
+      return;
+    }
+    if (app === "portal") {
+      while (this.walls.filter((w) => w.ownerId === f.id && w.isDesktopWindow).length > 2) {
+        const oldest = this.walls.find((w) => w.ownerId === f.id && w.isDesktopWindow);
+        if (!oldest) break;
+        this.walls.splice(this.walls.indexOf(oldest), 1);
+      }
+      const p1 = this.findSafePoint(f.x + f.facingX * 2.4, f.z + f.facingZ * 2.4, 0.8);
+      const p2 = this.findSafePoint(f.x + f.facingX * 9.5, f.z + f.facingZ * 9.5, 0.8);
+      const id1 = `wall_${this.nextEntityId++}`;
+      const id2 = `wall_${this.nextEntityId++}`;
+      const life = Math.max(2, f.releaseTimer);
+      this.walls.push(
+        {
+          id: id1,
+          ownerId: f.id,
+          x: p1.x,
+          z: p1.z,
+          angle: Math.atan2(f.facingX, f.facingZ),
+          width: 2.2,
+          depth: 0.6,
+          hp: 65,
+          maxHp: 65,
+          life,
+          maxLife: 15,
+          color: 3718648,
+          isDesktopWindow: true,
+          desktopAppKind: "portal",
+          portalPairId: id2
+        },
+        {
+          id: id2,
+          ownerId: f.id,
+          x: p2.x,
+          z: p2.z,
+          angle: Math.atan2(f.facingX, f.facingZ),
+          width: 2.2,
+          depth: 0.6,
+          hp: 65,
+          maxHp: 65,
+          life,
+          maxLife: 15,
+          color: 3718648,
+          isDesktopWindow: true,
+          desktopAppKind: "portal",
+          portalPairId: id1
+        }
+      );
+      this.emit("reflect", { x: p1.x, z: p1.z, color: 3718648 });
+      return;
+    }
+    if (curWindows.length >= 4) {
+      const oldestIdx = this.walls.indexOf(curWindows[0]);
+      if (oldestIdx >= 0) this.walls.splice(oldestIdx, 1);
+    }
+    const wx = this.clampArena(f.x + f.facingX * 4.5);
+    const wz = this.clampArena(f.z + f.facingZ * 4.5);
+    const safe = this.findSafePoint(wx, wz, 0.9);
+    const colorMap = {
+      firewall: 2282478,
+      error: 15680580,
+      terminal: 10741301,
+      recovery: 4906624,
+      portal: 3718648,
+      recycle: 12616956
+    };
+    this.walls.push({
+      id: `wall_${this.nextEntityId++}`,
+      ownerId: f.id,
+      x: safe.x,
+      z: safe.z,
+      angle: Math.atan2(f.facingX, f.facingZ),
+      width: app === "firewall" ? 4.2 : 2.8,
+      depth: 0.75,
+      hp: app === "firewall" ? 95 : 65,
+      maxHp: app === "firewall" ? 95 : 65,
+      life: Math.max(2, f.releaseTimer),
+      maxLife: 15,
+      color: colorMap[app],
+      isDesktopWindow: true,
+      desktopAppKind: app,
+      appTickTimer: 0.3
+    });
+    this.emit("reflect", { x: safe.x, z: safe.z, color: colorMap[app] });
+  }
+  openClickTaskManager(f) {
+    if (f.clickTaskTimer > 0) {
+      f.clickTaskTimer = 0;
+      return;
+    }
+    const dist = this.resolveCastDist(f, 5.5, 1, 9);
+    f.clickTaskCenterX = this.clampArena(f.x + f.facingX * dist);
+    f.clickTaskCenterZ = this.clampArena(f.z + f.facingZ * dist);
+    f.clickTaskTimer = 3;
+  }
+  executeClickTaskChoice(f, choice) {
+    if (choice === "cancel") return;
+    const w = WEAPONS.mouse;
+    f.ultGauge = 0;
+    f.ultPendingCd = false;
+    f.ultCooldown = getWeaponUltCooldown("mouse");
+    f.skillGlowTimer = 1.6;
+    f.invulnTimer = Math.max(f.invulnTimer, 0.5);
+    f.combatLockTimer = Math.max(f.combatLockTimer, 2.5);
+    this.cameraShake = Math.max(this.cameraShake, 0.55);
+    this.emit("ult", {
+      fighterName: f.name,
+      soulName: w.soul.name,
+      ultName: `TASK MANAGER: ${choice.toUpperCase()}.exe`,
+      weaponName: w.name,
+      color: w.color,
+      isPlayer: f.isPlayer,
+      x: f.x,
+      z: f.z
+    });
+    this.emitBanter(f, "ult", true);
+    this.zones.push({
+      id: `zone_${this.nextEntityId++}`,
+      ownerId: f.id,
+      kind: "click_task_telegraph",
+      x: f.clickTaskCenterX,
+      z: f.clickTaskCenterZ,
+      dirX: f.facingX,
+      dirZ: f.facingZ,
+      radius: 6.5,
+      life: 0.45,
+      maxLife: 0.45,
+      tickTimer: 0,
+      phase: 0,
+      color: 2282478,
+      taskOption: choice
+    });
   }
   spawnClickDesktopWindows(f, count) {
     const existing = this.walls.filter((w) => w.ownerId === f.id && w.isDesktopWindow).length;
-    const toSpawn = Math.min(count, Math.max(0, 3 - existing));
+    const toSpawn = Math.min(count, Math.max(0, 4 - existing));
     for (let i = 0; i < toSpawn; i++) {
       const lat = toSpawn === 2 ? i === 0 ? -2.8 : 2.8 : 0;
       const wx = this.clampArena(f.x + f.facingX * 4.8 - f.facingZ * lat);
@@ -9998,12 +11516,13 @@ var BattleSimulation = class extends eventemitter3_default {
         angle: Math.atan2(f.facingX, f.facingZ),
         width: 3.6,
         depth: 0.7,
-        hp: 65,
-        maxHp: 65,
-        life: f.releaseTimer > 0 ? f.releaseTimer : RELEASE_MAX_DURATION,
-        maxLife: RELEASE_MAX_DURATION,
+        hp: 85,
+        maxHp: 85,
+        life: f.releaseTimer > 0 ? f.releaseTimer : 15,
+        maxLife: 15,
         color: 2282478,
-        isDesktopWindow: true
+        isDesktopWindow: true,
+        desktopAppKind: "firewall"
       });
     }
   }
@@ -10835,17 +12354,97 @@ var BattleSimulation = class extends eventemitter3_default {
     }
     this.emit("time_strike_sfx", { kind: "midnight_bell", isPlayer: f.isPlayer });
   }
+  getCattiaFeintProjectile(f) {
+    if (f.characterId !== "cattia" || f.cattiaFeintRecastTimer <= 0 || !f.cattiaFeintProjId) return null;
+    const p = this.projectiles.find((pr) => pr.id === f.cattiaFeintProjId && pr.ownerId === f.id && pr.kind === "cat_feint");
+    return p ?? null;
+  }
+  canRecastCattiaFeint(f) {
+    return this.getCattiaFeintProjectile(f) !== null;
+  }
+  addCattiaBond(f, amount, customWord) {
+    if (f.characterId !== "cattia" || !f.alive || amount <= 0) return;
+    const prev = f.cattiaBondGauge;
+    f.cattiaBondGauge = Math.min(100, prev + amount);
+    if (prev < 100 && f.cattiaBondGauge >= 100) {
+      f.cattiaMood = "fierce";
+      f.cattiaSoulWord = "\u304D\u305A\u306AMAX\uFF01\u3044\u3063\u3057\u3087\u306B\u3044\u3053\u3046\u266A";
+      f.cattiaSoulWordTimer = 2.2;
+      f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.5);
+      if (f.isPlayer) this.emit("cattia_sfx", { kind: "meow", pitch: 1.45, isPlayer: true });
+    } else if (customWord) {
+      f.cattiaSoulWord = customWord;
+      f.cattiaSoulWordTimer = 1.4;
+    }
+  }
+  addAquariumFish(f, amount) {
+    if (f.characterId !== "aquarium" || !f.alive || amount <= 0) return;
+    if (f.aquariumFishGainCd > 0) return;
+    const maxStacks = f.imaginationReleased ? 8 : 5;
+    if (f.aquariumFishStacks >= maxStacks) return;
+    f.aquariumFishStacks = Math.min(maxStacks, f.aquariumFishStacks + amount);
+    f.aquariumFishGainCd = 1;
+  }
+  executeCattiaFeintLeap(f, feintProj) {
+    const w = WEAPONS[f.weaponId];
+    const startX = f.x;
+    const startZ = f.z;
+    const rawDx = feintProj.x - startX;
+    const rawDz = feintProj.z - startZ;
+    const rawDist = Math.hypot(rawDx, rawDz);
+    const dirX = rawDist > 0.05 ? rawDx / rawDist : f.facingX;
+    const dirZ = rawDist > 0.05 ? rawDz / rawDist : f.facingZ;
+    let dest = this.findSafePoint(feintProj.x, feintProj.z, f.radius);
+    if (this.pointHitsAnyEnemyWall(dest.x, dest.z, f.radius * 0.92, f.id)) {
+      for (let t = 0.9; t >= 0; t -= 0.1) {
+        const cx = startX + (dest.x - startX) * t;
+        const cz = startZ + (dest.z - startZ) * t;
+        if (!this.pointHitsAnyEnemyWall(cx, cz, f.radius * 0.92, f.id) && (this.isPointInEditorCut(cx, cz) || !this.pointHitsStaticObstacle(cx, cz, f.radius * 0.92))) {
+          dest = this.findSafePoint(cx, cz, f.radius);
+          break;
+        }
+      }
+    }
+    const pIdx = this.projectiles.indexOf(feintProj);
+    if (pIdx >= 0) this.projectiles.splice(pIdx, 1);
+    f.cattiaFeintRecastTimer = 0;
+    f.cattiaFeintProjId = null;
+    f.skill1PendingCd = false;
+    f.skill1Cooldown = Math.max(MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
+    this.emit("dash", { fighterId: f.id, x: startX, z: startZ, dirX, dirZ, color: 9684477 });
+    f.x = dest.x;
+    f.z = dest.z;
+    this.resolveFighterCollisions(f, false);
+    if (rawDist > 0.15) {
+      f.facingX = dirX;
+      f.facingZ = dirZ;
+    }
+    f.vx = dirX * 5;
+    f.vz = dirZ * 5;
+    f.vy = Math.max(f.vy, 5.2);
+    f.invulnTimer = Math.max(f.invulnTimer, 0.15);
+    f.isCharging = false;
+    f.chargeTimer = 0;
+    f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.65);
+    f.cattiaComboStep = 2;
+    f.cattiaComboResetTimer = 2.6;
+    f.cattiaSoulWord = "\u3068\u3073\u3064\u304F\u3088\u3063\uFF01";
+    f.cattiaSoulWordTimer = 1.6;
+    this.emit("dash", { fighterId: f.id, x: f.x, z: f.z, dirX, dirZ, color: 16708551 });
+    this.emit("cattia_sfx", { kind: "meow", pitch: 1.4, isPlayer: f.isPlayer });
+  }
   isSkill1Active(f) {
     if (f.weaponId === "umbrella") return f.parryTimer > 0;
     if (f.weaponId === "enigma") return f.unknownCannonTimer > 0;
     if (f.weaponId === "eraser") return f.nullShieldTimer > 0;
+    if (f.weaponId === "mouse") return f.clickMenuTimer > 0;
+    if (f.weaponId === "catheadband") return this.canRecastCattiaFeint(f);
     return false;
   }
   isSkill2Active(f) {
     if (f.weaponId === "railway") return f.rideTimer > 0;
     if (f.weaponId === "enigma") return f.unknownSeparatedTimer > 0 || f.unknownRushTimer > 0;
     if (f.weaponId === "eraser") return f.nullWingTimer > 0;
-    if (f.weaponId === "mouse") return f.clickMenuTimer > 0;
     if (f.weaponId === "laptop") return f.progOptimizeTimer > 0;
     if (f.weaponId === "glasses") return f.editorHyperTimer > 0;
     if (f.weaponId === "catheadband") return this.zones.some((z) => z.ownerId === f.id && z.kind === "cattia_purr_zone");
@@ -10856,6 +12455,7 @@ var BattleSimulation = class extends eventemitter3_default {
   isUltActive(f) {
     if (f.weaponId === "enigma") return f.unknownPossessedTimer > 0;
     if (f.weaponId === "eraser") return f.nullUltComboTimer > 0;
+    if (f.weaponId === "mouse") return f.clickTaskTimer > 0;
     if (f.weaponId === "laptop") return this.zones.some((z) => z.ownerId === f.id && z.kind === "prog_game_world");
     if (f.weaponId === "glasses") return f.editorUploadLikesLeft > 0 || f.editorUploadCommentsLeft > 0;
     if (f.weaponId === "catheadband") return this.summons.some((s) => s.ownerId === f.id && s.kind === "cattia_giant_cat");
@@ -10868,7 +12468,9 @@ var BattleSimulation = class extends eventemitter3_default {
   }
   canUseSkill1(f) {
     if (!f.alive) return false;
-    if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
+    if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.sealSkillTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
+    if (this.canRecastCattiaFeint(f)) return true;
+    if (f.weaponId === "mouse" && f.clickMenuTimer > 0) return true;
     if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0) return false;
     if (f.characterId === "unknown" && f.unknownSeparatedTimer > 0) return false;
     if (f.characterId === "editor" && f.editorGlassesLostTimer > 0) return false;
@@ -10877,7 +12479,7 @@ var BattleSimulation = class extends eventemitter3_default {
   }
   canUseSkill2(f) {
     if (!f.alive) return false;
-    if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
+    if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.sealSkillTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
     if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0) return false;
     if (f.characterId === "unknown" && f.unknownSeparatedTimer > 0) return false;
     if (f.characterId === "editor" && f.editorGlassesLostTimer > 0) return false;
@@ -10890,6 +12492,7 @@ var BattleSimulation = class extends eventemitter3_default {
   canUseUlt(f) {
     if (!f.alive) return false;
     if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0) return false;
+    if (f.weaponId === "mouse" && f.clickTaskTimer > 0) return true;
     if (f.ultPendingCd || this.isUltActive(f) || f.ultCooldown > 0) return false;
     if (f.ultGauge < 100) return false;
     if (f.characterId === "unknown" && (f.unknownSeparatedTimer > 0 || f.unknownPossessedTimer > 0)) return false;
@@ -11122,10 +12725,29 @@ var CpuController = class {
     }
     if (mem.decisionTimer <= 0) {
       mem.decisionTimer = cfg.reaction;
+      if (f.characterId === "click" && f.clickTaskTimer > 0) {
+        const hasEnemyNormalSummon = sim.summons.some(
+          (s) => s.ownerId !== f.id && s.kind !== "cattia_giant_cat" && !s.isUltClone && s.hp > 0
+        );
+        if (hasEnemyNormalSummon) out.clickTaskChoice = "summon";
+        else if (dist < 5.5) out.clickTaskChoice = "attack";
+        else if (Math.random() < 0.5) out.clickTaskChoice = "skill";
+        else out.clickTaskChoice = "dash";
+        return out;
+      }
       if (f.characterId === "click" && f.clickMenuTimer > 0) {
-        if (lowHp || incomingThreat) out.clickMenuChoice = "protect";
-        else if (isStationary || dist < 4.5) out.clickMenuChoice = "attack";
-        else out.clickMenuChoice = "move";
+        if (f.clickMenuContext === "enemy") {
+          if (f.clickClipboard.length === 0) out.clickMenuChoice = "copy_enemy";
+          else if (Math.random() < 0.5) out.clickMenuChoice = "cut";
+          else out.clickMenuChoice = "drag";
+        } else if (f.clickMenuContext === "self") {
+          if (lowHp || incomingThreat) out.clickMenuChoice = "protect";
+          else if (f.imagination < 45) out.clickMenuChoice = "refresh";
+          else out.clickMenuChoice = "undo";
+        } else {
+          if (f.clickClipboard.length > 0 && Math.random() < 0.5) out.clickMenuChoice = "paste_terrain";
+          else out.clickMenuChoice = "copy_terrain";
+        }
         return out;
       }
       if (f.characterId === "null") {
@@ -11203,12 +12825,19 @@ var CpuController = class {
           return out;
         }
       } else if (f.characterId === "click") {
-        if (f.skill1Cooldown <= 0 && f.imagination >= wDef.combat.skill1Imagination && dist > 3.5 && dist < 9.5 && Math.random() < cfg.skillRate * 0.65) {
-          out.skill1Pressed = true;
+        if (f.imaginationReleased && f.clickDesktopAppCd <= 0 && Math.random() < cfg.skillRate * 0.45) {
+          if (incomingThreat || lowHp) out.clickDesktopApp = "firewall";
+          else if (f.imagination < 45) out.clickDesktopApp = "recovery";
+          else if (dist < 8.5) out.clickDesktopApp = Math.random() < 0.5 ? "error" : "terminal";
+          else out.clickDesktopApp = "recycle";
           return out;
         }
-        if (f.skill2Cooldown <= 0 && f.clickMenuTimer <= 0 && f.imagination >= wDef.combat.skill2Imagination && (lowHp || dist < 5 || dist > 9) && Math.random() < cfg.skillRate * 0.55) {
+        if (sim.canUseSkill2(f) && (f.clickClipboard.length > 0 || dist < 11.5) && Math.random() < cfg.skillRate * 0.65) {
           out.skill2Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill1(f) && f.clickMenuTimer <= 0 && (dist < 9.5 || lowHp) && Math.random() < cfg.skillRate * 0.6) {
+          out.skill1Pressed = true;
           return out;
         }
       } else if (f.characterId === "programmer") {
@@ -11262,13 +12891,31 @@ var CpuController = class {
           return out;
         }
       } else if (f.characterId === "cattia") {
+        const feintProj = sim.getCattiaFeintProjectile(f);
+        if (!isStationary && feintProj && sim.canUseSkill1(f)) {
+          const projDistToTarget = Math.hypot(feintProj.x - target.x, feintProj.z - target.z);
+          const wantEscapeLeap = lowHp && projDistToTarget > dist + 2.5;
+          const wantApproachLeap = !lowHp && (projDistToTarget < dist - 2 || projDistToTarget <= 4.2 && dist > 3.2);
+          if ((wantEscapeLeap || wantApproachLeap) && Math.random() < cfg.skillRate * 0.85) {
+            out.skill1Pressed = true;
+            return out;
+          }
+        }
         if (sim.canUseSkill2(f) && (f.hp < f.maxHp * 0.72 || incomingThreat) && Math.random() < cfg.skillRate * 0.75) {
           out.skill2Pressed = true;
           return out;
         }
-        if (sim.canUseSkill1(f) && dist >= 3 && dist <= 8.2 && Math.random() < cfg.skillRate * 0.65) {
-          out.skill1Pressed = true;
-          return out;
+        if (!feintProj && sim.canUseSkill1(f)) {
+          if (!isStationary && lowHp && dist < 5.5 && Math.random() < cfg.skillRate * 0.65) {
+            out.aimX = -dirX;
+            out.aimZ = -dirZ;
+            out.skill1Pressed = true;
+            return out;
+          }
+          if (dist >= 3.2 && dist <= 11.8 && Math.random() < cfg.skillRate * 0.68) {
+            out.skill1Pressed = true;
+            return out;
+          }
         }
       } else if (f.characterId === "animation") {
         if (!isStationary && sim.canUseSkill1(f) && dist >= 3.2 && dist <= 7.2 && Math.random() < cfg.skillRate * 0.68) {
@@ -11346,6 +12993,21 @@ var CpuController = class {
           out.skill1Pressed = true;
           return out;
         }
+      } else if (f.characterId === "aquarium") {
+        if (f.imaginationReleased && f.aquariumFishStacks >= 2) {
+          if (incomingThreat && f.aquariumFishStacks >= 3) out.aquariumCreatureChoice = "ray";
+          else if (f.aquariumFishStacks >= 4 && dist <= 11.5) out.aquariumCreatureChoice = "shark";
+          else if (dist < 6.5 && f.aquariumFishStacks >= 2) out.aquariumCreatureChoice = "jellyfish";
+          else out.aquariumCreatureChoice = "goldfish";
+        }
+        if (sim.canUseSkill2(f) && dist >= 4 && dist <= 13 && Math.random() < cfg.skillRate * 0.6) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        if (sim.canUseSkill1(f) && (f.aquariumFishStacks >= 2 || dist <= 11.5) && Math.random() < cfg.skillRate * 0.72) {
+          out.skill1Pressed = true;
+          return out;
+        }
       } else if (f.imagination >= 30 && Math.random() < cfg.skillRate * 0.45) {
         if (f.skill1Cooldown <= 0 && dist < pref + 3.5) {
           out.skill1Pressed = true;
@@ -11395,6 +13057,11 @@ var InputManager = class {
   parryQueued = false;
   switchSlotQueued = -1;
   clickMenuChoiceQueued = null;
+  clickMenuDigitQueued = -1;
+  clickTaskChoiceQueued = null;
+  clickClipboardSelectQueued = -1;
+  clickDesktopAppQueued = null;
+  aquariumCreatureQueued = null;
   constBuildChoiceQueued = null;
   curveSpin = 0.5;
   prevPadButtons = [];
@@ -11609,14 +13276,17 @@ var InputManager = class {
     }
     if (this.btnS1) {
       const locked = unknownSep || editorNoGlasses;
+      const feintRecast = sim ? sim.canRecastCattiaFeint(player) : false;
       const active = sim ? sim.isSkill1Active(player) : player.skill1PendingCd;
       const ready = sim ? sim.canUseSkill1(player) : !locked && !active && player.skill1Cooldown <= 0;
-      this.btnS1.classList.toggle("locked", locked);
-      this.btnS1.classList.toggle("skill-active", active);
-      this.btnS1.classList.toggle("on-cd", !ready && !active);
+      this.btnS1.classList.toggle("locked", locked && !feintRecast);
+      this.btnS1.classList.toggle("skill-active", active && !feintRecast);
+      this.btnS1.classList.toggle("recast-ready", feintRecast);
+      this.btnS1.classList.toggle("on-cd", !ready && !active && !feintRecast);
       const sub = this.btnS1.querySelector("small");
       if (sub) {
-        if (editorNoGlasses) sub.textContent = "\u30E1\u30AC\u30CD\u7D1B\u5931";
+        if (feintRecast) sub.textContent = `\u98DB\u3073\u3064\u304F ${player.cattiaFeintRecastTimer.toFixed(1)}s`;
+        else if (editorNoGlasses) sub.textContent = "\u30E1\u30AC\u30CD\u7D1B\u5931";
         else if (locked) sub.textContent = "\u{1F512}\u30ED\u30C3\u30AF";
         else if (active) sub.textContent = "ACTIVE";
         else if (player.skill1Cooldown > 0) sub.textContent = `${player.skill1Cooldown.toFixed(1)}s`;
@@ -11704,7 +13374,7 @@ var InputManager = class {
       }
     }
   }
-  sampleInput(playerX, playerZ, fallbackAimX, fallbackAimZ) {
+  sampleInput(playerX, playerZ, fallbackAimX, fallbackAimZ, player) {
     let moveX = 0;
     let moveZ = 0;
     if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) moveZ -= 1;
@@ -11825,6 +13495,37 @@ var InputManager = class {
       this.lastAimX = aimX / aLen;
       this.lastAimZ = aimZ / aLen;
     }
+    let resolvedClickMenu = this.clickMenuChoiceQueued;
+    let resolvedClickTask = this.clickTaskChoiceQueued;
+    let resolvedClipboardSlot = this.clickClipboardSelectQueued;
+    if (this.clickMenuDigitQueued >= 0 && player && player.characterId === "click") {
+      const d = this.clickMenuDigitQueued;
+      if (player.clickTaskTimer > 0 && !resolvedClickTask) {
+        const taskOpts = ["attack", "skill", "dash", "summon", "cancel"];
+        if (d < taskOpts.length) resolvedClickTask = taskOpts[d];
+      } else if (player.clickMenuTimer > 0 && !resolvedClickMenu) {
+        if (d === 9) {
+          resolvedClickMenu = "cancel";
+        } else {
+          const ctxMap = {
+            enemy: ["drag", "copy_enemy", "cut"],
+            self: ["undo", "protect", "refresh"],
+            terrain: ["copy_terrain", "move_terrain", "paste_terrain"]
+          };
+          const list = ctxMap[player.clickMenuContext];
+          if (d < list.length) resolvedClickMenu = list[d];
+        }
+      } else if (resolvedClipboardSlot < 0 && d >= 0 && d < 5) {
+        resolvedClipboardSlot = d;
+      }
+    }
+    let resolvedAquariumCreature = this.aquariumCreatureQueued;
+    if (this.clickMenuDigitQueued >= 0 && player && player.characterId === "aquarium" && player.imaginationReleased && !resolvedAquariumCreature) {
+      const creatures = ["goldfish", "jellyfish", "octopus", "shark", "dolphin", "ray"];
+      if (this.clickMenuDigitQueued < creatures.length) {
+        resolvedAquariumCreature = creatures[this.clickMenuDigitQueued];
+      }
+    }
     const input = {
       moveX,
       moveZ,
@@ -11838,7 +13539,11 @@ var InputManager = class {
       releaseTogglePressed: this.releaseToggleQueued,
       parryPressed: this.parryQueued,
       switchSlot: this.switchSlotQueued,
-      clickMenuChoice: this.clickMenuChoiceQueued,
+      clickMenuChoice: resolvedClickMenu,
+      clickTaskChoice: resolvedClickTask,
+      clickClipboardSelect: resolvedClipboardSlot,
+      clickDesktopApp: this.clickDesktopAppQueued,
+      aquariumCreatureChoice: resolvedAquariumCreature,
       constBuildChoice: this.constBuildChoiceQueued,
       curveSpin: this.curveSpin,
       aimTargetDist,
@@ -11852,6 +13557,11 @@ var InputManager = class {
     this.parryQueued = false;
     this.switchSlotQueued = -1;
     this.clickMenuChoiceQueued = null;
+    this.clickMenuDigitQueued = -1;
+    this.clickTaskChoiceQueued = null;
+    this.clickClipboardSelectQueued = -1;
+    this.clickDesktopAppQueued = null;
+    this.aquariumCreatureQueued = null;
     this.constBuildChoiceQueued = null;
     return input;
   }
@@ -11892,6 +13602,11 @@ var InputManager = class {
     this.parryQueued = false;
     this.switchSlotQueued = -1;
     this.clickMenuChoiceQueued = null;
+    this.clickMenuDigitQueued = -1;
+    this.clickTaskChoiceQueued = null;
+    this.clickClipboardSelectQueued = -1;
+    this.clickDesktopAppQueued = null;
+    this.aquariumCreatureQueued = null;
     this.constBuildChoiceQueued = null;
     this.prevPadButtons = [];
   }
@@ -11906,6 +13621,18 @@ var InputManager = class {
   }
   triggerClickMenuChoice(choice) {
     this.clickMenuChoiceQueued = choice;
+  }
+  triggerClickTaskChoice(choice) {
+    this.clickTaskChoiceQueued = choice;
+  }
+  triggerClickClipboardSelect(slot) {
+    this.clickClipboardSelectQueued = slot;
+  }
+  triggerClickDesktopApp(app) {
+    this.clickDesktopAppQueued = app;
+  }
+  triggerAquariumCreature(creature) {
+    this.aquariumCreatureQueued = creature;
   }
   triggerConstBuildChoice(choice) {
     this.constBuildChoiceQueued = choice;
@@ -11927,16 +13654,29 @@ var InputManager = class {
         if (e.code === "KeyR") this.ultQueued = true;
         if (e.code === "KeyF") this.releaseToggleQueued = true;
         if (e.code === "Digit1") {
-          this.clickMenuChoiceQueued = "move";
+          this.clickMenuDigitQueued = 0;
           this.constBuildChoiceQueued = "turret";
         }
         if (e.code === "Digit2") {
-          this.clickMenuChoiceQueued = "protect";
+          this.clickMenuDigitQueued = 1;
           this.constBuildChoiceQueued = "jumppad";
         }
         if (e.code === "Digit3") {
-          this.clickMenuChoiceQueued = "attack";
+          this.clickMenuDigitQueued = 2;
           this.constBuildChoiceQueued = "shelter";
+        }
+        if (e.code === "Digit4") {
+          this.clickMenuDigitQueued = 3;
+        }
+        if (e.code === "Digit5") {
+          this.clickMenuDigitQueued = 4;
+        }
+        if (e.code === "Digit6") {
+          this.clickMenuDigitQueued = 5;
+        }
+        if (e.code === "KeyX" || e.code === "Digit0") {
+          this.clickMenuDigitQueued = 9;
+          this.clickTaskChoiceQueued = "cancel";
         }
         if (e.code === "KeyZ") {
           this.curveSpin = Math.max(-1, Math.round((this.curveSpin - 0.25) * 100) / 100);
@@ -12093,8 +13833,12 @@ var InputManager = class {
           this.parryQueued = true;
           return;
         }
+        if (act === "s1" && btn.classList.contains("recast-ready")) {
+          this.skill1Queued = true;
+          return;
+        }
         if (this.skillPointerId !== null) return;
-        if (btn.classList.contains("on-cd") || btn.classList.contains("locked") || btn.classList.contains("skill-active")) {
+        if (btn.classList.contains("on-cd") || btn.classList.contains("locked") || btn.classList.contains("skill-active") && !btn.classList.contains("recast-ready")) {
           return;
         }
         const mapped = act === "s1" ? "skill1" : act === "s2" ? "skill2" : act === "ult" ? "ult" : null;
@@ -12163,7 +13907,7 @@ var InputManager = class {
         if (this.rightKnob) this.rightKnob.style.transform = "translate(0px, 0px)";
       } else if (e.pointerId === this.skillPointerId) {
         const skill = this.activeSkillAim;
-        const btnBlocked = this.activeSkillBtn !== null && (this.activeSkillBtn.classList.contains("on-cd") || this.activeSkillBtn.classList.contains("locked") || this.activeSkillBtn.classList.contains("skill-active"));
+        const btnBlocked = this.activeSkillBtn !== null && !this.activeSkillBtn.classList.contains("recast-ready") && (this.activeSkillBtn.classList.contains("on-cd") || this.activeSkillBtn.classList.contains("locked") || this.activeSkillBtn.classList.contains("skill-active"));
         if (!cancelled && skill && !btnBlocked) {
           if (this.skillMoved && Math.hypot(this.skillAimX, this.skillAimZ) > 0.1) {
             this.oneShotAimX = this.skillAimX;
@@ -12377,7 +14121,8 @@ var AssetTextureBank = class {
       headphones: this.vfxDigitalNoise,
       blocks: this.vfxSpark,
       bowling: this.vfxSpark,
-      pocketwatch: this.vfxSpark
+      pocketwatch: this.vfxSpark,
+      fishbowl: this.loadVfx("assets/vfx/vfx_shard_umbrella.png")
     };
     this.soulFaces = {
       idle: this.loadVfx("assets/vfx/vfx_soul_face_idle.png"),
@@ -12910,34 +14655,36 @@ var PredictiveAimReticle = class {
         break;
       }
       case "mouse": {
-        if (action === "normal" || action === "charge") {
-          const dist = action === "charge" ? 7.2 : 6.5;
-          const tx = this.clampArena(p.x + dirX * dist);
-          const tz = this.clampArena(p.z + dirZ * dist);
-          this.showCircle(tx, tz, action === "charge" ? 2.35 : 1.75, colorHex, opacity, elapsed, false);
+        if (action === "normal") {
+          const tx = this.clampArena(p.x + dirX * 8.5);
+          const tz = this.clampArena(p.z + dirZ * 8.5);
+          this.showCircle(tx, tz, 1.65, colorHex, opacity, elapsed, false);
+        } else if (action === "charge") {
+          const cx = this.clampArena(p.x + dirX * 5.2);
+          const cz = this.clampArena(p.z + dirZ * 5.2);
+          this.showRect(cx, cz, aimYaw, 6, 6, 2282478, opacity);
         } else if (action === "skill1") {
           const target = sim.findDragTarget(p, dirX, dirZ);
           if (target) {
-            const dx = p.x - target.x;
-            const dz = p.z - target.z;
-            const dist = Math.hypot(dx, dz) || 1;
-            const pullDist = Math.min(3, Math.max(0.6, dist - 1.6));
-            const destX = this.clampArena(target.x + dx / dist * pullDist);
-            const destZ = this.clampArena(target.z + dz / dist * pullDist);
-            this.showCircle(destX, destZ, 1.35, 10741301, opacity, elapsed, false);
-            this.showLane(0, sim, p, (target.x - p.x) / dist, (target.z - p.z) / dist, dist, 0.85, 0.3, true, true, 2282478, opacity * 0.85, elapsed);
+            this.showCircle(target.x, target.z, 1.55, 2282478, opacity, elapsed, false);
           } else {
-            const tx = this.clampArena(p.x + dirX * 6.5);
-            const tz = this.clampArena(p.z + dirZ * 6.5);
-            this.showCircle(tx, tz, 2.2, 2282478, opacity * 0.8, elapsed, false);
+            const tx = this.clampArena(p.x + dirX * 5.5);
+            const tz = this.clampArena(p.z + dirZ * 5.5);
+            this.showCircle(tx, tz, 2.2, 10741301, opacity * 0.85, elapsed, false);
           }
         } else if (action === "skill2") {
-          this.showCircle(p.x, p.z, 4.5, 10741301, opacity * 0.85, elapsed, false);
+          const activeItem = p.clickClipboard[p.clickActiveSlot];
+          if (activeItem && (activeItem.kind === "obstacle" || activeItem.kind === "window")) {
+            const wx = this.clampArena(p.x + dirX * 4.8);
+            const wz = this.clampArena(p.z + dirZ * 4.8);
+            this.showRect(wx, wz, aimYaw, activeItem.width ?? 3.6, activeItem.depth ?? 0.9, activeItem.color, opacity);
+          } else {
+            this.showLane(0, sim, p, dirX, dirZ, 16, 1.35, 0.5, false, false, activeItem ? activeItem.color : 2282478, opacity, elapsed);
+          }
         } else {
-          const cx = this.clampArena(p.x + dirX * 5.2);
-          const cz = this.clampArena(p.z + dirZ * 5.2);
-          this.showRect(cx, cz, aimYaw, 9, 7, 2282478, opacity);
-          this.showLane(0, sim, p, dirX, dirZ, 9.5, 1.4, 0.5, true, true, 10741301, opacity * 0.75, elapsed);
+          const cx = this.clampArena(p.x + dirX * 5.5);
+          const cz = this.clampArena(p.z + dirZ * 5.5);
+          this.showCircle(cx, cz, 6.5, 2282478, opacity * 0.9, elapsed, false);
         }
         break;
       }
@@ -12985,14 +14732,26 @@ var PredictiveAimReticle = class {
       case "catheadband": {
         if (action === "normal" || action === "charge") {
           const bonus = p.cattiaInSecondCat ? 0.5 : 0;
-          const range = (action === "charge" ? 4.3 : 3.4) + bonus;
-          const arc = action === "charge" ? 2.2 : 1.75;
-          this.showArc(p.x, p.z, aimYaw, range, arc, colorHex, opacity);
+          const bondBonus = action === "normal" && p.cattiaComboStep % 3 === 2 && p.cattiaBondGauge >= 100 ? 0.8 : 0;
+          const range = (action === "charge" ? 4.3 : 3.4) + bonus + bondBonus;
+          const arc = action === "charge" ? 2.2 : bondBonus > 0 ? 2.25 : 1.75;
+          this.showArc(p.x, p.z, aimYaw, range, arc, bondBonus > 0 ? 16707722 : colorHex, opacity);
           if (action === "charge") {
             this.showLane(0, sim, p, dirX, dirZ, 9.5, 1.35, 0.55, false, false, 9684477, opacity * 0.85, elapsed);
           }
         } else if (action === "skill1") {
-          this.showLane(0, sim, p, dirX, dirZ, 8, 1.4, 0.65, false, false, 9684477, opacity, elapsed);
+          const feintProj = sim.getCattiaFeintProjectile(p);
+          if (feintProj) {
+            this.showCircle(feintProj.x, feintProj.z, 1.55, 16708551, opacity, elapsed, false);
+            const dx = feintProj.x - p.x;
+            const dz = feintProj.z - p.z;
+            const d = Math.hypot(dx, dz);
+            if (d > 0.35) {
+              this.showLane(0, sim, p, dx / d, dz / d, d, 0.9, 0.25, true, true, 9684477, opacity * 0.82, elapsed);
+            }
+          } else {
+            this.showLane(0, sim, p, dirX, dirZ, 12, 1.4, 0.65, false, false, 9684477, opacity, elapsed);
+          }
         } else if (action === "skill2") {
           this.showCircle(p.x, p.z, 3.5, 16708551, opacity, elapsed, false);
         } else {
@@ -13157,6 +14916,31 @@ var PredictiveAimReticle = class {
           const cx = this.clampArena(p.x + dirX * 4.5);
           const cz = this.clampArena(p.z + dirZ * 4.5);
           this.showCircle(cx, cz, 6, 15381256, opacity * 0.9, elapsed, true);
+        }
+        break;
+      }
+      case "fishbowl": {
+        if (action === "normal") {
+          this.showLane(0, sim, p, dirX, dirZ, 11, 0.95, 0.4, false, false, colorHex, opacity, elapsed);
+        } else if (action === "charge") {
+          this.showLane(0, sim, p, dirX, dirZ, 10.5, 1.25, 0.58, false, false, 8246268, opacity * 0.85, elapsed);
+          const bx = this.clampArena(p.x + dirX * 8.5);
+          const bz = this.clampArena(p.z + dirZ * 8.5);
+          this.showCircle(bx, bz, 2.2, 3718648, opacity, elapsed, false);
+        } else if (action === "skill1") {
+          if (p.imaginationReleased && (p.aquariumCreature === "jellyfish" || p.aquariumCreature === "octopus")) {
+            const tx = this.clampArena(p.x + dirX * 6.5);
+            const tz = this.clampArena(p.z + dirZ * 6.5);
+            this.showCircle(tx, tz, p.aquariumCreature === "octopus" ? 4.5 : 3.5, 16486972, opacity, elapsed, false);
+          } else {
+            this.showLane(0, sim, p, dirX, dirZ, 12, 2.2, 0.65, false, false, 16486972, opacity, elapsed);
+          }
+        } else if (action === "skill2") {
+          const sx = this.clampArena(p.x + dirX * 6);
+          const sz = this.clampArena(p.z + dirZ * 6);
+          this.showRect(sx, sz, aimYaw, 3, 12, 3718648, opacity);
+        } else {
+          this.showLane(0, sim, p, dirX, dirZ, 25, 5, 2.5, true, true, 3718648, opacity, elapsed);
         }
         break;
       }
@@ -13582,12 +15366,12 @@ var BattleRenderer3D = class {
       antialias: this.qualityPreset !== "low",
       powerPreference: "high-performance"
     });
-    const maxDpr = this.qualityPreset === "low" ? 1 : this.qualityPreset === "medium" ? 1.15 : 1.5;
+    const maxDpr = this.qualityPreset === "low" ? 1 : this.qualityPreset === "medium" ? 1.5 : 2;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.outputColorSpace = THREE3.SRGBColorSpace;
     this.renderer.toneMapping = THREE3.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.38;
-    this.renderer.shadowMap.enabled = this.qualityPreset === "high";
+    this.renderer.shadowMap.enabled = this.qualityPreset !== "low";
     this.renderer.shadowMap.type = THREE3.PCFShadowMap;
     this.scene = new THREE3.Scene();
     this.scene.background = new THREE3.Color(3360619);
@@ -13599,7 +15383,7 @@ var BattleRenderer3D = class {
     this.scene.add(hemi);
     this.sunLight = new THREE3.DirectionalLight(16776432, 2.95);
     this.sunLight.position.set(18, 34, 16);
-    this.sunLight.castShadow = this.qualityPreset === "high";
+    this.sunLight.castShadow = this.qualityPreset !== "low";
     const shadowSize = this.qualityPreset === "high" ? 1024 : 512;
     this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.sunLight.shadow.camera.near = 4;
@@ -13715,10 +15499,10 @@ var BattleRenderer3D = class {
     this.qualityPreset = settings.qualityPreset ?? (settings.highQuality ? "high" : "low");
     this.highQuality = this.qualityPreset === "high";
     const isLow = this.qualityPreset === "low";
-    const maxDpr = isLow ? 1 : this.qualityPreset === "medium" ? 1.15 : 1.5;
+    const maxDpr = isLow ? 1 : this.qualityPreset === "medium" ? 1.5 : 2;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
-    this.renderer.shadowMap.enabled = this.highQuality;
-    this.sunLight.castShadow = this.highQuality;
+    this.renderer.shadowMap.enabled = !isLow;
+    this.sunLight.castShadow = !isLow;
     const targetShadowSize = this.highQuality ? 1024 : 512;
     if (this.sunLight.shadow.mapSize.width !== targetShadowSize) {
       this.sunLight.shadow.mapSize.set(targetShadowSize, targetShadowSize);
@@ -15598,6 +17382,31 @@ var BattleRenderer3D = class {
       backClock.position.set(0, 0.36, -0.28);
       torsoGrp.add(lapel, chain, backClock);
       torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === "aquarium_dress") {
+      const headGrp = new THREE3.Group();
+      headGrp.position.y = headOffY;
+      const bubble1 = new THREE3.Mesh(
+        new THREE3.SphereGeometry(0.065, 10, 8),
+        new THREE3.MeshBasicMaterial({ color: 12248829, transparent: true, opacity: 0.85 })
+      );
+      bubble1.position.set(0.22, 0.24, 0.08);
+      const bubble2 = new THREE3.Mesh(
+        new THREE3.SphereGeometry(0.045, 8, 8),
+        new THREE3.MeshBasicMaterial({ color: 3718648, transparent: true, opacity: 0.9 })
+      );
+      bubble2.position.set(0.26, 0.16, 0.1);
+      headGrp.add(bubble1, bubble2);
+      headParent.add(headGrp);
+      const torsoGrp = new THREE3.Group();
+      torsoGrp.position.y = torsoOffY;
+      const collar = new THREE3.Mesh(new THREE3.CylinderGeometry(0.26, 0.34, 0.16, 12), toon(14742270));
+      collar.position.set(0, 0.36, 0);
+      const ribbon = new THREE3.Mesh(new THREE3.BoxGeometry(0.18, 0.08, 0.06), toon(16486972, 16486972, 0.35));
+      ribbon.position.set(0, 0.34, 0.22);
+      const skirtHem = new THREE3.Mesh(new THREE3.CylinderGeometry(0.28, 0.4, 0.22, 14), toon(3718648));
+      skirtHem.position.set(0, -0.04, 0);
+      torsoGrp.add(collar, ribbon, skirtHem);
+      torsoParent.add(torsoGrp);
     }
   }
   buildReleaseAura(wid) {
@@ -15978,12 +17787,71 @@ var BattleRenderer3D = class {
       );
       gearInner.position.set(0.26, 0.18, 0);
       grp.add(gearRing, gearInner);
+    } else if (wid === "fishbowl") {
+      const finMat = new THREE3.MeshBasicMaterial({ color: 16486972, transparent: true, opacity: 0.9 });
+      const tailMat = new THREE3.MeshBasicMaterial({ color: 16708551, transparent: true, opacity: 0.85 });
+      const body = new THREE3.Mesh(new THREE3.SphereGeometry(0.16, 10, 8), finMat);
+      body.scale.set(0.85, 0.85, 1.35);
+      const tail = new THREE3.Mesh(new THREE3.ConeGeometry(0.14, 0.24, 4), tailMat);
+      tail.position.set(0, 0, -0.24);
+      tail.rotation.x = Math.PI / 2;
+      const bub1 = new THREE3.Mesh(
+        new THREE3.SphereGeometry(0.055, 8, 8),
+        new THREE3.MeshBasicMaterial({ color: 12248829, transparent: true, opacity: 0.85 })
+      );
+      bub1.position.set(0.18, 0.24, 0.06);
+      const bub2 = new THREE3.Mesh(
+        new THREE3.SphereGeometry(0.038, 8, 8),
+        new THREE3.MeshBasicMaterial({ color: 3718648, transparent: true, opacity: 0.85 })
+      );
+      bub2.position.set(-0.14, 0.3, -0.05);
+      grp.add(body, tail, bub1, bub2);
     }
     return grp;
   }
   buildProceduralWeapon(wid) {
     const grp = new THREE3.Group();
     const wDef = WEAPONS[wid];
+    if (wid === "fishbowl") {
+      const glass = new THREE3.Mesh(
+        new THREE3.SphereGeometry(0.32, 16, 12),
+        new THREE3.MeshBasicMaterial({ color: 14742270, transparent: true, opacity: 0.38 })
+      );
+      const water = new THREE3.Mesh(
+        new THREE3.SphereGeometry(0.26, 14, 10, 0, Math.PI * 2, Math.PI * 0.25, Math.PI * 0.75),
+        new THREE3.MeshToonMaterial({
+          color: 3718648,
+          emissive: 165063,
+          emissiveIntensity: 0.4,
+          transparent: true,
+          opacity: 0.72,
+          gradientMap: this.tex.toonGradient
+        })
+      );
+      const rim = new THREE3.Mesh(
+        new THREE3.TorusGeometry(0.18, 0.025, 8, 16),
+        new THREE3.MeshBasicMaterial({ color: 16317180 })
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.26;
+      const fish = new THREE3.Mesh(
+        new THREE3.SphereGeometry(0.075, 8, 6),
+        new THREE3.MeshBasicMaterial({ color: 16486972 })
+      );
+      fish.scale.set(0.7, 0.8, 1.45);
+      fish.position.set(0.06, -0.02, 0.04);
+      const rel = new THREE3.Group();
+      rel.name = "ReleaseGroup";
+      const skyRing = new THREE3.Mesh(
+        new THREE3.TorusGeometry(0.46, 0.03, 6, 18),
+        new THREE3.MeshBasicMaterial({ color: 8246268 })
+      );
+      skyRing.rotation.x = Math.PI / 2;
+      rel.add(skyRing);
+      rel.visible = false;
+      grp.add(glass, water, rim, fish, rel);
+      return grp;
+    }
     if (wid === "enigma") {
       return grp;
     }
@@ -16793,6 +18661,76 @@ var BattleRenderer3D = class {
       grp.add(body2, neck, stripe1, stripe2, head);
       return grp;
     }
+    if (s.kind === "aquarium_fish") {
+      const body2 = new THREE3.Mesh(
+        new THREE3.SphereGeometry(0.32, 10, 8),
+        new THREE3.MeshToonMaterial({ color: 16486972, emissive: 3718648, emissiveIntensity: 0.35, transparent: true, opacity: 0.9, gradientMap: this.tex.toonGradient })
+      );
+      body2.scale.set(0.75, 0.85, 1.5);
+      body2.position.y = 0.72;
+      const tail = new THREE3.Mesh(
+        new THREE3.ConeGeometry(0.24, 0.42, 4),
+        new THREE3.MeshBasicMaterial({ color: 16708551, transparent: true, opacity: 0.85 })
+      );
+      tail.rotation.x = Math.PI / 2;
+      tail.position.set(0, 0.72, -0.52);
+      grp.add(body2, tail);
+      return grp;
+    }
+    if (s.kind === "aquarium_jellyfish") {
+      const bell = new THREE3.Mesh(
+        new THREE3.SphereGeometry(0.62, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6),
+        new THREE3.MeshBasicMaterial({ color: 8246268, transparent: true, opacity: 0.78 })
+      );
+      bell.position.y = 1.15;
+      const ring = new THREE3.Mesh(
+        new THREE3.RingGeometry(3.1, 3.5, 28),
+        new THREE3.MeshBasicMaterial({ color: 3718648, transparent: true, opacity: 0.45, side: THREE3.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      grp.add(bell, ring);
+      for (let t = 0; t < 4; t++) {
+        const a = t / 4 * Math.PI * 2;
+        const tent = new THREE3.Mesh(
+          new THREE3.CylinderGeometry(0.03, 0.02, 0.75, 6),
+          new THREE3.MeshBasicMaterial({ color: 12248829, transparent: true, opacity: 0.75 })
+        );
+        tent.position.set(Math.cos(a) * 0.28, 0.68, Math.sin(a) * 0.28);
+        grp.add(tent);
+      }
+      return grp;
+    }
+    if (s.kind === "aquarium_octopus") {
+      const head = new THREE3.Mesh(
+        new THREE3.SphereGeometry(0.58, 12, 10),
+        new THREE3.MeshToonMaterial({ color: 16486972, emissive: 16007006, emissiveIntensity: 0.35, transparent: true, opacity: 0.88, gradientMap: this.tex.toonGradient })
+      );
+      head.position.y = 0.85;
+      const ring = new THREE3.Mesh(
+        new THREE3.RingGeometry(3.8, 4.4, 28),
+        new THREE3.MeshBasicMaterial({ color: 16486972, transparent: true, opacity: 0.5, side: THREE3.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      grp.add(head, ring);
+      return grp;
+    }
+    if (s.kind === "aquarium_ray") {
+      const wing = new THREE3.Mesh(
+        new THREE3.BoxGeometry(2.4, 0.14, 1.15),
+        new THREE3.MeshToonMaterial({ color: 3718648, emissive: 8246268, emissiveIntensity: 0.5, transparent: true, opacity: 0.78, gradientMap: this.tex.toonGradient })
+      );
+      wing.position.y = 1.05;
+      const tail = new THREE3.Mesh(
+        new THREE3.CylinderGeometry(0.03, 0.07, 1.1, 6),
+        new THREE3.MeshBasicMaterial({ color: 14742270, transparent: true, opacity: 0.85 })
+      );
+      tail.rotation.x = Math.PI / 2;
+      tail.position.set(0, 1.05, -0.95);
+      grp.add(wing, tail);
+      return grp;
+    }
     const body = new THREE3.Mesh(
       new THREE3.IcosahedronGeometry(s.radius, 1),
       new THREE3.MeshToonMaterial({
@@ -16822,6 +18760,70 @@ var BattleRenderer3D = class {
     return grp;
   }
   createProjectileMesh(kind, radius, color, cracked = false) {
+    if (kind === "aqua_shot" || kind === "aqua_burst") {
+      const grp2 = new THREE3.Group();
+      const sphere = new THREE3.Mesh(
+        new THREE3.SphereGeometry(radius, 14, 10),
+        new THREE3.MeshToonMaterial({
+          color: 3718648,
+          emissive: 8246268,
+          emissiveIntensity: kind === "aqua_burst" ? 0.65 : 0.45,
+          transparent: true,
+          opacity: 0.88,
+          gradientMap: this.tex.toonGradient
+        })
+      );
+      const ring = new THREE3.Mesh(
+        new THREE3.TorusGeometry(radius * 1.05, Math.max(0.04, radius * 0.12), 6, 14),
+        new THREE3.MeshBasicMaterial({ color: 14742270, transparent: true, opacity: 0.8 })
+      );
+      grp2.add(sphere, ring);
+      return grp2;
+    }
+    if (kind === "aqua_shark") {
+      const grp2 = new THREE3.Group();
+      const body = new THREE3.Mesh(
+        new THREE3.ConeGeometry(radius * 0.72, radius * 2.8, 8),
+        new THREE3.MeshToonMaterial({ color: 165063, emissive: 3718648, emissiveIntensity: 0.55, transparent: true, opacity: 0.9, gradientMap: this.tex.toonGradient })
+      );
+      body.rotation.x = Math.PI / 2;
+      const fin = new THREE3.Mesh(
+        new THREE3.ConeGeometry(radius * 0.35, radius * 0.9, 4),
+        new THREE3.MeshBasicMaterial({ color: 12248829 })
+      );
+      fin.position.set(0, radius * 0.65, -radius * 0.2);
+      grp2.add(body, fin);
+      return grp2;
+    }
+    if (kind === "aqua_whale") {
+      const grp2 = new THREE3.Group();
+      const whaleMat = new THREE3.MeshToonMaterial({
+        color: 3718648,
+        emissive: 165063,
+        emissiveIntensity: 0.55,
+        transparent: true,
+        opacity: 0.82,
+        gradientMap: this.tex.toonGradient
+      });
+      const body = new THREE3.Mesh(new THREE3.SphereGeometry(radius * 0.88, 16, 12), whaleMat);
+      body.scale.set(0.95, 0.72, 2.25);
+      const belly = new THREE3.Mesh(
+        new THREE3.SphereGeometry(radius * 0.72, 12, 10),
+        new THREE3.MeshBasicMaterial({ color: 14742270, transparent: true, opacity: 0.75 })
+      );
+      belly.scale.set(0.85, 0.4, 2);
+      belly.position.y = -radius * 0.28;
+      const fluke = new THREE3.Mesh(new THREE3.BoxGeometry(radius * 1.9, 0.22, radius * 0.95), whaleMat);
+      fluke.position.set(0, 0.1, -radius * 2.1);
+      const finL = new THREE3.Mesh(new THREE3.BoxGeometry(radius * 1.2, 0.18, radius * 0.65), whaleMat);
+      finL.position.set(-radius * 0.95, -0.2, radius * 0.25);
+      finL.rotation.z = 0.28;
+      const finR = finL.clone();
+      finR.position.x = radius * 0.95;
+      finR.rotation.z = -0.28;
+      grp2.add(body, belly, fluke, finL, finR);
+      return grp2;
+    }
     if (kind === "bowling_ball" || kind === "bowling_curve" || kind === "bowling_giant") {
       const grp2 = new THREE3.Group();
       const sphere = new THREE3.Mesh(
@@ -17103,6 +19105,67 @@ var BattleRenderer3D = class {
   createZoneMesh(z) {
     const { kind, radius, color } = z;
     const grp = new THREE3.Group();
+    if (kind === "aquarium_sky") {
+      const floor = new THREE3.Mesh(
+        new THREE3.CircleGeometry(radius, 36),
+        new THREE3.MeshBasicMaterial({ color: 3718648, transparent: true, opacity: 0.16, side: THREE3.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      const ring = new THREE3.Mesh(
+        new THREE3.RingGeometry(radius * 0.92, radius, 40),
+        new THREE3.MeshBasicMaterial({ color: 8246268, transparent: true, opacity: 0.85, side: THREE3.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.04;
+      const halo = new THREE3.Mesh(
+        new THREE3.TorusGeometry(radius, 0.09, 8, 40),
+        new THREE3.MeshBasicMaterial({ color: 12248829, transparent: true, opacity: 0.55 })
+      );
+      halo.rotation.x = Math.PI / 2;
+      halo.position.y = 2.4;
+      grp.add(floor, ring, halo);
+      return grp;
+    }
+    if (kind === "aquarium_stream") {
+      const w = z.width ?? 3;
+      const d = z.depth ?? 12;
+      const river = new THREE3.Mesh(
+        new THREE3.PlaneGeometry(w, d),
+        new THREE3.MeshBasicMaterial({ color: 3718648, transparent: true, opacity: 0.36, side: THREE3.DoubleSide, depthWrite: false })
+      );
+      river.rotation.x = -Math.PI / 2;
+      const border2 = new THREE3.LineSegments(
+        new THREE3.EdgesGeometry(new THREE3.BoxGeometry(w, 0.06, d)),
+        new THREE3.LineBasicMaterial({ color: 12248829, transparent: true, opacity: 0.85 })
+      );
+      border2.position.y = 0.04;
+      grp.add(river, border2);
+      const arrowMat = new THREE3.MeshBasicMaterial({ color: 14742270, transparent: true, opacity: 0.82, side: THREE3.DoubleSide, depthWrite: false });
+      const steps = Math.max(3, Math.floor(d / 3.2));
+      for (let i = 0; i < steps; i++) {
+        const arrow = new THREE3.Mesh(new THREE3.ConeGeometry(w * 0.24, 0.85, 3), arrowMat);
+        arrow.rotation.x = Math.PI / 2;
+        arrow.position.set(0, 0.08, -d * 0.38 + i / Math.max(1, steps - 1) * (d * 0.76));
+        grp.add(arrow);
+      }
+      return grp;
+    }
+    if (kind === "aquarium_whale_telegraph") {
+      const w = z.width ?? 5;
+      const d = z.depth ?? 25;
+      const lane = new THREE3.Mesh(
+        new THREE3.PlaneGeometry(w, d),
+        new THREE3.MeshBasicMaterial({ color: 165063, transparent: true, opacity: 0.34, side: THREE3.DoubleSide, depthWrite: false })
+      );
+      lane.rotation.x = -Math.PI / 2;
+      const edges = new THREE3.LineSegments(
+        new THREE3.EdgesGeometry(new THREE3.BoxGeometry(w, 0.1, d)),
+        new THREE3.LineBasicMaterial({ color: 8246268 })
+      );
+      edges.position.y = 0.06;
+      grp.add(lane, edges);
+      return grp;
+    }
     if (kind === "anim_world") {
       const floor = new THREE3.Mesh(
         new THREE3.CircleGeometry(radius, 32),
@@ -17671,6 +19734,35 @@ var BattleRenderer3D = class {
       arrow.rotation.x = Math.PI / 2;
       arrow.position.set(0, 0.24, d * 0.5 + 0.85);
       grp.add(boxFill, edges, arrow);
+      return grp;
+    }
+    if (kind === "click_error_exe" || kind === "click_task_telegraph") {
+      const col = kind === "click_error_exe" ? 15680580 : 2282478;
+      const borderCol = kind === "click_error_exe" ? 16436245 : 10741301;
+      const disc2 = new THREE3.Mesh(
+        new THREE3.CircleGeometry(radius, 32),
+        new THREE3.MeshBasicMaterial({
+          color: col,
+          transparent: true,
+          opacity: 0.34,
+          side: THREE3.DoubleSide,
+          depthWrite: false
+        })
+      );
+      disc2.rotation.x = -Math.PI / 2;
+      const ring = new THREE3.Mesh(
+        new THREE3.RingGeometry(radius * 0.9, radius, 36),
+        new THREE3.MeshBasicMaterial({
+          color: borderCol,
+          transparent: true,
+          opacity: 0.92,
+          side: THREE3.DoubleSide,
+          depthWrite: false
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.04;
+      grp.add(disc2, ring);
       return grp;
     }
     if (kind === "desktop_world") {
@@ -18440,6 +20532,10 @@ var AudioManager = class {
         break;
       case "pocketwatch":
         this.playClockTick(0);
+        break;
+      case "fishbowl":
+        this.tone(420, 780, 0.14, "sine", 0.18);
+        this.tone(620, 1080, 0.12, "sine", 0.14);
         break;
     }
   }
@@ -19455,6 +21551,58 @@ function renderCharacterPortraitSVG(charId, compact = false) {
           </g>
         </svg>
       `;
+    case "aquarium":
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="AQUARIUM portrait">
+          <defs>
+            <linearGradient id="bg-aquarium" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#082f49"/>
+              <stop offset="100%" stop-color="#0ea5e9"/>
+            </linearGradient>
+            <radialGradient id="glow-aquarium" cx="0.5" cy="0.45" r="0.6">
+              <stop offset="0%" stop-color="#bae6fd" stop-opacity="0.52"/>
+              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-aquarium)"/>
+          <rect width="180" height="200" fill="url(#glow-aquarium)"/>
+          <!-- Floating bubbles -->
+          <g fill="none" stroke="#e0f2fe" stroke-opacity="0.55" stroke-width="1.6">
+            <circle cx="32" cy="46" r="8"/>
+            <circle cx="48" cy="30" r="4"/>
+            <circle cx="152" cy="118" r="6"/>
+            <circle cx="28" cy="120" r="5"/>
+          </g>
+          <!-- White & light-blue aquarium dress -->
+          <path d="M22 200 C30 144, 52 132, 90 132 C128 132, 150 144, 158 200 Z" fill="#e0f2fe" stroke="#38bdf8" stroke-width="2.5"/>
+          <path d="M58 134 L90 176 L122 134 L110 124 L70 124 Z" fill="#38bdf8" stroke="#ffffff" stroke-width="2"/>
+          <!-- Little Fishbowl held in front -->
+          <circle cx="90" cy="172" r="22" fill="#7dd3fc" fill-opacity="0.45" stroke="#ffffff" stroke-width="2"/>
+          <path d="M70 174 Q90 182 110 174 A20 20 0 0 1 70 174 Z" fill="#38bdf8" fill-opacity="0.65"/>
+          <ellipse cx="86" cy="175" rx="6" ry="3.5" fill="#fb923c"/>
+          <polygon points="80,175 74,171 74,179" fill="#fb923c"/>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="20" rx="7" fill="#fde4d2"/>
+          <ellipse cx="90" cy="84" rx="30" ry="34" fill="#fee9da" stroke="#0c4a6e" stroke-width="1.8"/>
+          <!-- Soft sky-blue wavy hair -->
+          <path d="M50 100 C48 48, 66 30, 90 30 C114 30, 132 48, 130 100 L118 72 L104 60 L90 74 L76 60 L62 72 Z" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>
+          <!-- Gentle bright ocean-blue eyes & warm smile -->
+          <circle cx="76" cy="87" r="3.8" fill="#0369a1"/>
+          <circle cx="77.5" cy="85.5" r="1.5" fill="#ffffff"/>
+          <circle cx="104" cy="87" r="3.8" fill="#0369a1"/>
+          <circle cx="105.5" cy="85.5" r="1.5" fill="#ffffff"/>
+          <path d="M83 102 Q90 108 97 102" fill="none" stroke="#9a6b5c" stroke-width="2" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Fin (translucent orange-white goldfish!) -->
+          <g transform="translate(142, 46)">
+            <circle cx="0" cy="0" r="18" fill="#38bdf8" fill-opacity="0.32"/>
+            <ellipse cx="0" cy="0" rx="11" ry="7" fill="#fb923c" fill-opacity="0.9" stroke="#fff7ed" stroke-width="1.5"/>
+            <polygon points="10,0 18,-7 16,0 18,7" fill="#fdba74" fill-opacity="0.85"/>
+            <circle cx="-4" cy="-1.5" r="1.8" fill="#0f172a"/>
+            <circle cx="-13" cy="-8" r="2.5" fill="none" stroke="#e0f2fe" stroke-width="1.3"/>
+            <circle cx="-16" cy="-14" r="1.8" fill="none" stroke="#e0f2fe" stroke-width="1.2"/>
+          </g>
+        </svg>
+      `;
   }
 }
 
@@ -19530,6 +21678,11 @@ var UIManager = class {
   hudQName;
   hudEName;
   hudRName;
+  hudClickMenuListEl;
+  hudClickTaskEl;
+  hudClickTaskTimer;
+  lastClickMenuCtx = "";
+  lastClickStripSig = "";
   // Sandbox HUD control panel refs
   hudSandboxPanel;
   sbCountEl;
@@ -19783,6 +21936,11 @@ var UIManager = class {
         this.hudPassiveBadge.classList.add("active");
         this.hudPassiveBadge.style.borderColor = "#ef4444";
         this.hudPassiveBadge.style.color = "#fecaca";
+      } else if (p.cattiaBondGauge >= 100) {
+        this.hudPassiveBadge.textContent = "\u2605 \u732B\u3068\u306E\u7D46 MAX\uFF01 (\u6B213\u9023\u6483\u76EE\u3067\u30EB\u30CA\u9023\u643A)";
+        this.hudPassiveBadge.classList.add("active");
+        this.hudPassiveBadge.style.borderColor = "#fef08a";
+        this.hudPassiveBadge.style.color = "#fef08a";
       } else if (p.cattiaInSecondCat) {
         this.hudPassiveBadge.textContent = "\u{1F43E} \u7B2C\u4E8C\u306E\u98FC\u3044\u306D\u3053 \u9818\u57DF\u5185 (+20%\u901F\u5EA6)";
         this.hudPassiveBadge.classList.add("active");
@@ -19799,7 +21957,7 @@ var UIManager = class {
         this.hudPassiveBadge.style.borderColor = "#93c5fd";
         this.hudPassiveBadge.style.color = "#bae6fd";
       } else {
-        this.hudPassiveBadge.textContent = "P: \u306D\u3053\u306F\u304D\u307E\u3050\u308C";
+        this.hudPassiveBadge.textContent = `P: \u732B\u3068\u306E\u7D46 ${Math.round(p.cattiaBondGauge)}%`;
         this.hudPassiveBadge.classList.remove("active");
         this.hudPassiveBadge.style.borderColor = "rgba(147,197,253,0.45)";
         this.hudPassiveBadge.style.color = "#bae6fd";
@@ -20011,8 +22169,86 @@ var UIManager = class {
           <div style="height:100%;width:${pct}%;background:${isMidnight ? "linear-gradient(90deg,#facc15,#fef9c3)" : "linear-gradient(90deg,#14532d,#eab308)"}"></div>
         </div>
       `;
+    } else if (p.characterId === "cattia") {
+      this.hudCreativeStripEl.style.display = "flex";
+      const bondPct = Math.max(0, Math.min(100, Math.round(p.cattiaBondGauge)));
+      const bondReady = bondPct >= 100;
+      const feintRecast = sim.canRecastCattiaFeint(p);
+      const nextStepLabel = p.cattiaComboStep % 3 === 2 ? bondReady ? "\u26053\u9023\u6483\u76EE: \u30EB\u30CA\u9023\u643A\u767A\u52D5!" : "\u6B21: 3\u9023\u6483\u76EE!" : feintRecast ? `[Q] \u5E7B\u5F71\u3078\u98DB\u3073\u3064\u304F (${p.cattiaFeintRecastTimer.toFixed(1)}s)` : "3\u9023\u6483\u30FB\u56DE\u907F\u30FB\u30B9\u30AD\u30EB\u3067\u4E0A\u6607";
+      this.hudCreativeStripEl.style.borderColor = bondReady ? "rgba(254, 240, 138, 0.95)" : feintRecast ? "rgba(147, 197, 253, 0.92)" : "rgba(147, 197, 253, 0.55)";
+      this.hudCreativeStripEl.innerHTML = `
+        <div class="creative-strip-row">
+          <span style="color:${bondReady ? "#fef08a" : "#bae6fd"}">\u{1F43E} \u732B\u3068\u306E\u7D46 (\u30EB\u30CA): ${bondPct}% ${bondReady ? "\u2605MAX!" : ""}</span>
+          <span style="color:${bondReady ? "#fde047" : feintRecast ? "#fef3c7" : "#93c5fd"}">${nextStepLabel}</span>
+        </div>
+        <div class="prog-bal-track">
+          <div style="height:100%;width:${bondPct}%;background:${bondReady ? "linear-gradient(90deg,#93c5fd,#fef08a,#ffffff)" : "linear-gradient(90deg,#38bdf8,#93c5fd,#fef3c7)"};transition:width 0.1s"></div>
+        </div>
+      `;
+    } else if (p.characterId === "click") {
+      this.hudCreativeStripEl.style.display = "flex";
+      const maxSlots = p.imaginationReleased ? 5 : 3;
+      const sig = `${maxSlots}|${p.clickActiveSlot}|${p.imaginationReleased ? 1 : 0}|${p.clickClipboard.map((c) => c.id).join(",")}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = p.imaginationReleased ? "rgba(163, 230, 53, 0.85)" : "rgba(34, 211, 238, 0.65)";
+        const slotsHtml = Array.from({ length: maxSlots }, (_, idx) => {
+          const item = p.clickClipboard[idx];
+          const activeCls = idx === p.clickActiveSlot ? " active" : "";
+          if (item) {
+            return `<button type="button" class="click-clip-slot${activeCls}" data-clip-slot="${idx}"><span>${item.icon} ${item.name}</span><small>[${idx + 1}]</small></button>`;
+          }
+          return `<button type="button" class="click-clip-slot empty${activeCls}" data-clip-slot="${idx}"><span>EMPTY</span><small>[${idx + 1}]</small></button>`;
+        }).join("");
+        const taskbarHtml = p.imaginationReleased ? `<div class="click-taskbar-row">
+              <button type="button" class="click-app-btn" data-click-app="firewall">\u{1F6E1} FIREWALL</button>
+              <button type="button" class="click-app-btn" data-click-app="error">\u26A0 ERROR</button>
+              <button type="button" class="click-app-btn" data-click-app="terminal">\u2328 TERM</button>
+              <button type="button" class="click-app-btn" data-click-app="recovery">\u{1F50B} RECOV</button>
+              <button type="button" class="click-app-btn" data-click-app="portal">\u{1F300} PORTAL</button>
+              <button type="button" class="click-app-btn" data-click-app="recycle">\u{1F5D1} RECYCLE</button>
+            </div>` : "";
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#22d3ee">\u{1F4CB} CLIPBOARD (${p.clickClipboard.length}/${maxSlots})</span>
+            <span style="color:#a3e635">${p.imaginationReleased ? "DESKTOP WORLD 2.0" : "[E] Ctrl+V PASTE"}</span>
+          </div>
+          <div class="click-clip-row">${slotsHtml}</div>
+          ${taskbarHtml}
+        `;
+      }
+    } else if (p.characterId === "aquarium") {
+      this.hudCreativeStripEl.style.display = "flex";
+      const maxFish = p.imaginationReleased ? 8 : 5;
+      const curFish = Math.max(0, Math.min(maxFish, p.aquariumFishStacks));
+      const sig = `aqua|${maxFish}|${curFish}|${p.aquariumCreature}|${p.imaginationReleased ? 1 : 0}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = p.imaginationReleased ? "rgba(56, 189, 248, 0.95)" : "rgba(56, 189, 248, 0.65)";
+        const fishDots = Array.from(
+          { length: maxFish },
+          (_, idx) => idx < curFish ? '<span style="color:#fb923c;font-size:13px">\u{1F420}</span>' : '<span style="color:#475569;font-size:11px">\u25CB</span>'
+        ).join(" ");
+        const creatureHtml = p.imaginationReleased ? `<div class="click-taskbar-row">
+              <button type="button" class="click-app-btn${p.aquariumCreature === "goldfish" ? " active" : ""}" data-aqua-creature="goldfish">\u{1F420}\u91D1\u9B5A(1)</button>
+              <button type="button" class="click-app-btn${p.aquariumCreature === "jellyfish" ? " active" : ""}" data-aqua-creature="jellyfish">\u{1FABC}\u30AF\u30E9\u30B2(2)</button>
+              <button type="button" class="click-app-btn${p.aquariumCreature === "octopus" ? " active" : ""}" data-aqua-creature="octopus">\u{1F419}\u30BF\u30B3(3)</button>
+              <button type="button" class="click-app-btn${p.aquariumCreature === "shark" ? " active" : ""}" data-aqua-creature="shark">\u{1F988}\u30B5\u30E1(4)</button>
+              <button type="button" class="click-app-btn${p.aquariumCreature === "dolphin" ? " active" : ""}" data-aqua-creature="dolphin">\u{1F42C}\u30A4\u30EB\u30AB(2)</button>
+              <button type="button" class="click-app-btn${p.aquariumCreature === "ray" ? " active" : ""}" data-aqua-creature="ray">\u{1F421}\u30A8\u30A4(3)</button>
+            </div>` : "";
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row">
+            <span style="color:#38bdf8">\u{1FAE7} \u5C0F\u3055\u306A\u6C34\u65CF\u9928 (${curFish}/${maxFish})</span>
+            <span style="color:#fb923c">${p.imaginationReleased ? "\u2726 \u7A7A\u4E2D\u6C34\u65CF\u9928 [1-6]\u751F\u7269\u9078\u629E" : "[Q] \u9B5A\u7FA4\u767A\u5C04"}</span>
+          </div>
+          <div class="creative-strip-row" style="justify-content:center;gap:4px;letter-spacing:2px">${fishDots}</div>
+          ${creatureHtml}
+        `;
+      }
     } else {
       this.hudCreativeStripEl.style.display = "none";
+      this.lastClickStripSig = "";
     }
     const hasPartner = sim.hasResonancePartner(p);
     const activeRes = sim.getActiveResonanceForTeam(p.team);
@@ -20059,9 +22295,35 @@ var UIManager = class {
     }
     if (p.characterId === "click" && p.clickMenuTimer > 0 && p.alive) {
       this.hudClickMenuEl.style.display = "block";
-      this.hudClickMenuTimer.textContent = `${p.clickMenuTimer.toFixed(1)}s`;
+      this.hudClickMenuTimer.textContent = `${p.clickMenuContext.toUpperCase()} ${p.clickMenuTimer.toFixed(1)}s`;
+      if (this.lastClickMenuCtx !== p.clickMenuContext) {
+        this.lastClickMenuCtx = p.clickMenuContext;
+        const opts = p.clickMenuContext === "enemy" ? [
+          { choice: "drag", label: "DRAG\uFF08\u6700\u59274m\u79FB\u52D5\u30FB\u58C1+8\uFF09", key: "[1]" },
+          { choice: "copy_enemy", label: "COPY\uFF08\u901A\u5E38\u653B\u648360%\u4FDD\u5B58\uFF09", key: "[2]" },
+          { choice: "cut", label: "CUT\uFF0820\u30C0\u30E1\uFF0B\u9078\u629E\u89E3\u9664\uFF09", key: "[3]" }
+        ] : p.clickMenuContext === "terrain" ? [
+          { choice: "copy_terrain", label: "COPY\uFF08\u969C\u5BB3\u7269\u30B3\u30D4\u30FC\uFF09", key: "[1]" },
+          { choice: "move_terrain", label: "MOVE\uFF08\u969C\u5BB3\u7269\u518D\u914D\u7F6E\uFF09", key: "[2]" },
+          { choice: "paste_terrain", label: "PASTE\uFF08Ctrl+V\u5B9F\u884C\uFF09", key: "[3]" }
+        ] : [
+          { choice: "undo", label: "UNDO\uFF082\u79D2\u524D\u4F4D\u7F6E\u3078\u623B\u308B\uFF09", key: "[1]" },
+          { choice: "protect", label: "PROTECT\uFF0820%\u76FE\u30FB4\u79D2\uFF09", key: "[2]" },
+          { choice: "refresh", label: "REFRESH\uFF08\u7A7A\u60F3+15\u30FBS2-2s\uFF09", key: "[3]" }
+        ];
+        this.hudClickMenuListEl.innerHTML = opts.map(
+          (o) => `<button type="button" class="click-menu-btn" data-choice="${o.choice}"><span>${o.label}</span><small>${o.key}</small></button>`
+        ).join("") + `<button type="button" class="click-menu-btn click-menu-cancel" data-choice="cancel"><span>\u30AD\u30E3\u30F3\u30BB\u30EB\uFF08CT\u672A\u6D88\u8CBB\uFF09</span><small>[X]</small></button>`;
+      }
     } else {
       this.hudClickMenuEl.style.display = "none";
+      this.lastClickMenuCtx = "";
+    }
+    if (p.characterId === "click" && p.clickTaskTimer > 0 && p.alive) {
+      this.hudClickTaskEl.style.display = "block";
+      this.hudClickTaskTimer.textContent = `${p.clickTaskTimer.toFixed(1)}s`;
+    } else {
+      this.hudClickTaskEl.style.display = "none";
     }
     if (p.characterId === "construction" && p.constMenuTimer > 0 && p.alive && p.constTitanTimer <= 0) {
       const blocks = sim.getConstBlockCount(p.id);
@@ -20112,7 +22374,7 @@ var UIManager = class {
       relChip.classList.toggle("release-active", false);
       this.hudReleaseRow.style.display = "none";
     } else {
-      this.hudReleaseName.textContent = p.characterId === "unknown" ? "\u2726 \u7A7A\u60F3\u6F0F\u51FA" : p.characterId === "programmer" ? "\u2726 \u30A2\u30C3\u30D7\u30C7\u30FC\u30C8" : p.characterId === "editor" ? "\u2726 \u7DE8\u96C6\u90E8\u5C4B" : p.characterId === "animation" ? "\u2726 \u30A2\u30CB\u30E1\u306E\u4E16\u754C" : p.characterId === "musician" ? "\u2726 LIVE STAGE" : p.characterId === "construction" ? "\u2726 \u30AF\u30EA\u30A8\u30A4\u30C6\u30A3\u30D6" : p.characterId === "bowler" ? "\u2726 MY LANE" : p.characterId === "chronos" ? "\u2726 \u6642\u306E\u652F\u914D" : "\u2726 \u7A7A\u60F3\u89E3\u653E";
+      this.hudReleaseName.textContent = p.characterId === "unknown" ? "\u2726 \u7A7A\u60F3\u6F0F\u51FA" : p.characterId === "programmer" ? "\u2726 \u30A2\u30C3\u30D7\u30C7\u30FC\u30C8" : p.characterId === "editor" ? "\u2726 \u7DE8\u96C6\u90E8\u5C4B" : p.characterId === "animation" ? "\u2726 \u30A2\u30CB\u30E1\u306E\u4E16\u754C" : p.characterId === "musician" ? "\u2726 LIVE STAGE" : p.characterId === "construction" ? "\u2726 \u30AF\u30EA\u30A8\u30A4\u30C6\u30A3\u30D6" : p.characterId === "bowler" ? "\u2726 MY LANE" : p.characterId === "chronos" ? "\u2726 \u6642\u306E\u652F\u914D" : p.characterId === "aquarium" ? "\u2726 \u7A7A\u4E2D\u6C34\u65CF\u9928" : "\u2726 \u7A7A\u60F3\u89E3\u653E";
       const relActive = p.imaginationReleased;
       const relLocked = unknownSep || editorNoGlasses;
       const minRelCost = p.characterId === "bowler" || p.characterId === "chronos" ? 15 : 30;
@@ -20131,10 +22393,11 @@ var UIManager = class {
     }
     const qChip = this.hudCdQ.parentElement;
     const qLocked = unknownSep || editorNoGlasses;
+    const qFeintRecast = sim.canRecastCattiaFeint(p);
     const qActive = sim.isSkill1Active(p) || p.skill1PendingCd;
     const qCost = getEffectiveImagCost(p, wDef.combat.skill1Imagination);
     const qReady = sim.canUseSkill1(p);
-    this.hudCdQ.textContent = editorNoGlasses ? "\u30E1\u30AC\u30CD\u7D1B\u5931" : unknownSep ? "\u{1F512} \u30ED\u30C3\u30AF" : qActive ? "ACTIVE" : p.skill1Cooldown > 0 ? `${p.skill1Cooldown.toFixed(1)}s` : `\u7A7A\u60F3${qCost}`;
+    this.hudCdQ.textContent = editorNoGlasses ? "\u30E1\u30AC\u30CD\u7D1B\u5931" : unknownSep ? "\u{1F512} \u30ED\u30C3\u30AF" : qFeintRecast ? `\u98DB\u3073\u3064\u304F ${p.cattiaFeintRecastTimer.toFixed(1)}s` : qActive ? "ACTIVE" : p.skill1Cooldown > 0 ? `${p.skill1Cooldown.toFixed(1)}s` : `\u7A7A\u60F3${qCost}`;
     qChip.classList.toggle("locked", qLocked);
     qChip.classList.toggle("skill-active", qActive);
     qChip.classList.toggle("on-cd", !qActive && !qReady);
@@ -20344,11 +22607,18 @@ var UIManager = class {
         <div id="hud-hyper-badge" class="hud-hyper-badge" style="display:none">\u23E9 \xD71024</div>
 
         <div id="hud-click-menu" class="hud-click-menu" style="display:none">
-          <div class="click-menu-head"><span>RIGHT-CLICK MENU</span><span id="hud-click-menu-timer">2.0s</span></div>
+          <div class="click-menu-head"><span>RIGHT-CLICK MENU</span><span id="hud-click-menu-timer">3.0s</span></div>
+          <div id="hud-click-menu-list" class="click-menu-list"></div>
+        </div>
+
+        <div id="hud-click-task" class="hud-click-menu hud-click-task" style="display:none">
+          <div class="click-menu-head"><span>\u2699 TASK MANAGER \u2014 \u30BF\u30B9\u30AF\u7D42\u4E86</span><span id="hud-click-task-timer">3.0s</span></div>
           <div class="click-menu-list">
-            <button type="button" class="click-menu-btn" data-choice="move"><span>MOVE\uFF08\u77AC\u9593\u79FB\u52D5\uFF09</span><small>[1]</small></button>
-            <button type="button" class="click-menu-btn" data-choice="protect"><span>PROTECT\uFF08\u30B7\u30FC\u30EB\u30C9\uFF09</span><small>[2]</small></button>
-            <button type="button" class="click-menu-btn" data-choice="attack"><span>ATTACK\uFF08\u5468\u56F2\u653B\u6483\uFF09</span><small>[3]</small></button>
+            <button type="button" class="click-menu-btn click-task-btn" data-task="attack"><span>ATTACK.exe\uFF08\u901A\u5E38\u653B\u64832\u79D2\u5C01\u5370\uFF09</span><small>[1]</small></button>
+            <button type="button" class="click-menu-btn click-task-btn" data-task="skill"><span>SKILL.exe\uFF08\u30B9\u30AD\u30EB2\u79D2\u5C01\u5370\uFF09</span><small>[2]</small></button>
+            <button type="button" class="click-menu-btn click-task-btn" data-task="dash"><span>DASH.exe\uFF08\u56DE\u907F2\u79D2\u5C01\u5370\uFF09</span><small>[3]</small></button>
+            <button type="button" class="click-menu-btn click-task-btn" data-task="summon"><span>SUMMON.exe\uFF08\u901A\u5E38\u53EC\u559A\u6700\u59272\u4F53\u6D88\u53BB\uFF09</span><small>[4]</small></button>
+            <button type="button" class="click-menu-btn click-menu-cancel click-task-btn" data-task="cancel"><span>\u30AD\u30E3\u30F3\u30BB\u30EB\uFF08\u30B2\u30FC\u30B8\u672A\u6D88\u8CBB\uFF09</span><small>[X]</small></button>
           </div>
         </div>
 
@@ -20550,6 +22820,9 @@ var UIManager = class {
     this.hudHyperBadgeEl = this.root.querySelector("#hud-hyper-badge");
     this.hudClickMenuEl = this.root.querySelector("#hud-click-menu");
     this.hudClickMenuTimer = this.root.querySelector("#hud-click-menu-timer");
+    this.hudClickMenuListEl = this.root.querySelector("#hud-click-menu-list");
+    this.hudClickTaskEl = this.root.querySelector("#hud-click-task");
+    this.hudClickTaskTimer = this.root.querySelector("#hud-click-task-timer");
     this.hudCreativeStripEl = this.root.querySelector("#hud-creative-strip");
     this.hudConstMenuEl = this.root.querySelector("#hud-const-menu");
     this.hudConstMenuTimer = this.root.querySelector("#hud-const-menu-timer");
@@ -20624,13 +22897,45 @@ var UIManager = class {
     this.sbAutoRespawnInput.addEventListener("change", () => {
       this.cb.onUpdateSandboxSettings({ autoRespawnCpu: this.sbAutoRespawnInput.checked });
     });
-    this.root.querySelectorAll("#hud-click-menu .click-menu-btn").forEach((btn) => {
+    this.hudClickMenuListEl.addEventListener("pointerdown", (e) => {
+      const btn = e.target?.closest(".click-menu-btn");
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const choice = btn.dataset.choice;
+      if (choice) this.cb.onSelectClickMenu(choice);
+    });
+    this.root.querySelectorAll("#hud-click-task .click-task-btn").forEach((btn) => {
       btn.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const choice = btn.dataset.choice;
-        if (choice) this.cb.onSelectClickMenu(choice);
+        const task = btn.dataset.task;
+        if (task) this.cb.onSelectClickTask(task);
       });
+    });
+    this.hudCreativeStripEl.addEventListener("pointerdown", (e) => {
+      const clipBtn = e.target?.closest(".click-clip-slot");
+      if (clipBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const slot = Number(clipBtn.dataset.clipSlot);
+        if (!Number.isNaN(slot)) this.cb.onSelectClickClipboard(slot);
+        return;
+      }
+      const appBtn = e.target?.closest(".click-app-btn");
+      if (appBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const app = appBtn.dataset.clickApp;
+        if (app) {
+          this.cb.onLaunchClickApp(app);
+          return;
+        }
+        const creature = appBtn.dataset.aquaCreature;
+        if (creature) {
+          this.cb.onSelectAquariumCreature(creature);
+        }
+      }
     });
     this.root.querySelectorAll("#hud-const-menu .const-menu-btn").forEach((btn) => {
       btn.addEventListener("pointerdown", (e) => {
@@ -20987,10 +23292,662 @@ function tryLocalStorageSet(key, val) {
   }
 }
 
+
+// online.ts
+// Online presentation only; the authoritative battle runs on the Node server.
+const PV_ARRAYS = ['fighters', 'projectiles', 'walls', 'summons', 'itemBoxes', 'jumpPads', 'tracks', 'zones', 'killFeed'];
+const PV_EDGES = ['dashPressed', 'skill1Pressed', 'skill2Pressed', 'ultPressed', 'releaseTogglePressed', 'parryPressed'];
+const PV_OPTIONS = ['clickMenuChoice', 'clickTaskChoice', 'clickDesktopApp', 'aquariumCreatureChoice', 'constBuildChoice', 'switchSlot', 'clickClipboardSelect'];
+class PVOnline {
+    app;
+    active = false;
+    starting = false;
+    lite = false;
+    socket = null;
+    id = '';
+    token = '';
+    seq = 0;
+    inputSeq = 0;
+    wire = null;
+    pending = null;
+    retry;
+    wants = false;
+    room = false;
+    lastState = 0;
+    lastRecv = 0;
+    lastSent = 0;
+    lastInput = null;
+    queued = {};
+    input = null;
+    positions = new Map();
+    local = null;
+    rtt = 0;
+    panel;
+    hud;
+    lastHUD = 0;
+    hudFrames = 0;
+    priorQuality = false;
+    constructor(app) {
+        this.app = app;
+        this.lite = /iPad|iPhone|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        this.panel = document.createElement('div');
+        this.panel.id = 'pv-online-panel';
+        this.panel.hidden = true;
+        this.panel.innerHTML = `<div class="pv-online-card"><h2>ONLINE BATTLE</h2><p id="pv-status">ルームを作成、または参加</p><div id="pv-join"><button id="pv-create">ルーム作成</button><button id="pv-quick">クイック参加</button><input id="pv-code" maxlength="6" inputmode="numeric" placeholder="6桁のルームコード"><button id="pv-enter">参加</button></div><div id="pv-lobby" hidden><h3 id="pv-room"></h3><p id="pv-members"></p><label><input type="checkbox" id="pv-cpu"> 空き枠をCPUで補充</label><button id="pv-start">試合開始</button></div><label><input type="checkbox" id="pv-lite"> 軽量通信・30FPS</label><button id="pv-close">閉じる / 退出</button></div>`;
+        document.body.append(this.panel);
+        this.hud = document.createElement('div');
+        this.hud.id = 'pv-net-hud';
+        this.hud.hidden = true;
+        document.body.append(this.hud);
+        const button = document.createElement('button');
+        button.className = 'btn-secondary';
+        button.textContent = 'オンライン対戦 / ONLINE';
+        button.id = 'pv-open';
+        document.querySelector('.title-actions')?.append(button);
+        button.onclick = () => { this.panel.hidden = false; this.$('pv-join').hidden = false; this.$('pv-lobby').hidden = true; this.status('ルームを作成、または参加'); };
+        this.$('pv-create').onclick = () => this.join({});
+        this.$('pv-quick').onclick = () => this.join({ quick: true });
+        this.$('pv-enter').onclick = () => { const code = this.$('pv-code').value.trim(); if (/^\d{6}$/.test(code))
+            this.join({ code });
+        else
+            this.status('6桁のコードを入力してください'); };
+        this.$('pv-start').onclick = () => this.send({ type: 'start' });
+        this.$('pv-close').onclick = () => { this.leave(); this.panel.hidden = true; };
+        const cpu = this.$('pv-cpu');
+        cpu.onchange = () => this.send({ type: 'cpu', enabled: cpu.checked });
+        const lite = this.$('pv-lite');
+        lite.checked = this.lite;
+        lite.onchange = () => { this.lite = lite.checked; this.send({ type: 'quality', lite: this.lite }); if (this.active)
+            this.applyQuality(); };
+        window.addEventListener('online', () => { if (this.wants && !this.socket)
+            this.connect(); });
+        document.addEventListener('visibilitychange', () => { if (document.hidden) {
+            this.app.input.clearState();
+            this.queued = {};
+            this.lastInput = null;
+            this.sendNeutral();
+        }
+        else if (this.wants && !this.socket)
+            this.connect(); });
+        setInterval(() => { if (!this.wants)
+            return; const now = performance.now(); if (this.socket?.readyState === 1) {
+            this.send({ type: 'ping', t: now });
+            if (!document.hidden && this.lastRecv && now - this.lastRecv > 25000) {
+                this.socket.close();
+            }
+            if (this.active && now - this.lastState > 1500) {
+                this.hud.textContent = '通信待機中… 試合は維持されます';
+                this.hud.hidden = false;
+                if (now - this.lastState > 5000)
+                    this.send({ type: 'resync' });
+            }
+        }
+        else if (!this.socket)
+            this.connect(); }, 2000);
+    }
+    $(id) { return this.panel.querySelector('#' + id); }
+    status(s) { this.$('pv-status').textContent = s; }
+    join(extra) { this.pending = { type: 'join', mode: this.app.save.mode === 'sandbox' ? 'duel' : this.app.save.mode, char: this.app.save.selectedCharacter, ...extra }; this.wants = true; if (!this.send(this.pending)) {
+        this.status('接続中…');
+        this.connect();
+    }
+    else
+        this.pending = null; }
+    connect() { if (!this.wants || this.socket)
+        return; clearTimeout(this.retry); const u = new URL('ws', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; if (this.token)
+        u.searchParams.set('resume', this.token); const s = new WebSocket(u); this.socket = s; let connectTimeout = setTimeout(() => { if (s.readyState === 0)
+        s.close(); }, 15000); s.onmessage = e => { if (this.socket !== s)
+        return; this.lastRecv = performance.now(); try {
+        this.receive(JSON.parse(e.data));
+    }
+    catch (err) {
+        console.warn('PV online state', err);
+        this.send({ type: 'resync' });
+    } }; s.onopen = () => clearTimeout(connectTimeout); s.onerror = () => { }; s.onclose = () => { clearTimeout(connectTimeout); if (this.socket !== s)
+        return; this.socket = null; this.status('接続を復旧しています…'); if (this.active || this.starting) {
+        this.hud.hidden = false;
+        this.hud.textContent = '再接続中… 試合を維持しています';
+    } if (this.wants)
+        this.retry = setTimeout(() => this.connect(), 1000); }; }
+    send(m) { const s = this.socket; if (!s || s.readyState !== 1 || s.bufferedAmount > 8192)
+        return false; try {
+        s.send(JSON.stringify(m));
+        return true;
+    }
+    catch {
+        return false;
+    } }
+    sendNeutral() { if (this.active)
+        this.send({ type: 'input', seq: ++this.inputSeq, input: { moveX: 0, moveZ: 0, aimX: 0, aimZ: -1, attackHeld: false } }); }
+    leave() { this.wants = false; clearTimeout(this.retry); if (this.socket?.readyState === 1)
+        this.send({ type: 'leave' }); const s = this.socket; this.socket = null; s?.close(); this.active = false; this.starting = false; this.room = false; this.token = ''; this.pending = null; this.wire = null; this.queued = {}; this.positions.clear(); this.local = null; this.hud.hidden = true; this.panel.hidden = true; if (this.priorQuality) {
+        this.app.renderer3d.applySettings(this.app.save.settings);
+        this.priorQuality = false;
+    } }
+    applyQuality() { this.app.renderer3d.applySettings(this.lite ? { ...this.app.save.settings, qualityPreset: 'low', fps30Mode: true, highQuality: false } : this.app.save.settings); this.priorQuality = this.lite; }
+    receive(m) {
+        switch (m.type) {
+            case 'hello': {
+                const old = this.id;
+                this.id = m.id;
+                this.token = m.token;
+                this.inputSeq = m.inputSeq || 0;
+                this.send({ type: 'quality', lite: this.lite });
+                if (this.room && !m.resumed && old) {
+                    this.leave();
+                    this.app.returnToTitle();
+                    this.panel.hidden = false;
+                    this.$('pv-join').hidden = false;
+                    this.$('pv-lobby').hidden = true;
+                    this.status('セッションが終了しました。再参加してください。');
+                    return;
+                }
+                if (this.pending) {
+                    const p = this.pending;
+                    this.pending = null;
+                    this.send(p);
+                }
+                return;
+            }
+            case 'pong':
+                this.rtt = Math.round(performance.now() - m.t);
+                return;
+            case 'error':
+                this.status(m.message);
+                return;
+            case 'lobby':
+                this.room = true;
+                this.panel.hidden = false;
+                this.$('pv-join').hidden = true;
+                this.$('pv-lobby').hidden = false;
+                this.$('pv-room').textContent = 'ROOM ' + m.code;
+                this.$('pv-members').textContent = m.members.map((p) => p.char.toUpperCase() + (p.connected ? '' : ' (再接続中)')).join(' / ');
+                this.$('pv-cpu').checked = m.cpu;
+                this.$('pv-cpu').disabled = m.host !== this.id;
+                this.$('pv-start').disabled = m.host !== this.id || m.members.filter((p) => p.connected).length < 2;
+                this.status('2人以上で開始できます');
+                return;
+            case 'start':
+                this.room = true;
+                this.starting = true;
+                this.wire = null;
+                this.seq = 0;
+                this.positions.clear();
+                this.local = null;
+                this.queued = {};
+                this.lastInput = null;
+                this.lastState = performance.now();
+                this.hud.hidden = false;
+                this.hud.textContent = '試合データ受信中…';
+                if (!this.active) {
+                    this.app.startMatch(m.mode);
+                    this.active = true;
+                    this.applyQuality();
+                }
+                this.panel.hidden = true;
+                return;
+            case 'ended':
+                this.leave();
+                this.app.returnToTitle();
+                this.panel.hidden = false;
+                this.$('pv-join').hidden = false;
+                this.$('pv-lobby').hidden = true;
+                this.status(m.message);
+                return;
+            case 'state': break;
+            default: return;
+        }
+        if (!this.active && !this.starting)
+            return;
+        if (m.state)
+            this.wire = m.state;
+        else if (this.wire && m.base === this.seq) {
+            for (const [k, v] of Object.entries(m.delta || {})) {
+                if (PV_ARRAYS.includes(k)) {
+                    const patch = v;
+                    const old = new Map(this.wire[k].map((x, i) => [x.id ?? i, x]));
+                    for (const [id, p] of patch.patches)
+                        old.set(id, { ...(old.get(id) || {}), ...p });
+                    this.wire[k] = patch.ids.map((id) => old.get(id));
+                }
+                else
+                    this.wire[k] = v;
+            }
+        }
+        else {
+            this.send({ type: 'resync' });
+            return;
+        }
+        this.seq = m.seq;
+        this.lastState = performance.now();
+        this.starting = false;
+        const s = this.wire;
+        const f = s.fighters.find((x) => x.id === this.id);
+        if (!f) {
+            this.send({ type: 'resync' });
+            return;
+        }
+        const copy = { ...s };
+        for (const k of PV_ARRAYS)
+            copy[k] = s[k].map((e) => ({ ...e }));
+        copy.fighters.sort((a, b) => Number(b.id === this.id) - Number(a.id === this.id));
+        for (const p of copy.fighters)
+            p.isPlayer = p.id === this.id;
+        const now = performance.now(), seen = new Set();
+        for (const k of ['fighters', 'projectiles', 'summons'])
+            for (const e of copy[k]) {
+                const key = k + e.id;
+                seen.add(key);
+                const old = this.positions.get(key);
+                const pos = [e.x, e.y || 0, e.z];
+                const from = old ? this.interp(old, now) : pos;
+                this.positions.set(key, { from, to: pos, t: now, d: Math.max(50, Math.min(150, old ? now - old.t : 70)) });
+            }
+        for (const k of this.positions.keys())
+            if (!seen.has(k))
+                this.positions.delete(k);
+        if (!this.local || Math.hypot(this.local.x - f.x, this.local.z - f.z) > 3 || !f.alive)
+            this.local = { x: f.x, z: f.z };
+        Object.assign(this.app.sim, copy);
+        for (const [type, data] of m.events || []) {
+            if (data && typeof data === 'object' && 'isPlayer' in data && data.fighterId)
+                data.isPlayer = data.fighterId === this.id;
+            this.app.sim.emit(type, data);
+        }
+        if (s.finished) {
+            const rankings = this.app.sim.getRankings();
+            this.leave();
+            this.app.sim.emit('gameover', { rankings });
+        }
+    }
+    step() { if (!this.active || this.starting)
+        return; const f = this.app.sim.getPlayer(); if (!f)
+        return; const i = this.app.input.sampleInput(f.x, f.z, f.facingX, f.facingZ, f); this.input = i; for (const k of PV_EDGES)
+        if (i[k])
+            this.queued[k] = true; for (const k of PV_OPTIONS)
+        if (i[k] != null && i[k] !== -1)
+            this.queued[k] = i[k]; const now = performance.now(), urgent = Object.keys(this.queued).length > 0 || !this.lastInput || i.attackHeld !== this.lastInput.attackHeld; const changed = !this.lastInput || ['moveX', 'moveZ', 'aimX', 'aimZ', 'curveSpin', 'aimTargetDist'].some(k => Math.abs((i[k] || 0) - (this.lastInput[k] || 0)) > .025); if (urgent || now - this.lastSent >= 150 || (changed && now - this.lastSent >= 33)) {
+        const seq = this.inputSeq + 1;
+        if (this.send({ type: 'input', seq, input: { ...i, ...this.queued } })) {
+            this.inputSeq = seq;
+            this.lastInput = i;
+            this.queued = {};
+            this.lastSent = now;
+        }
+    } }
+    interp(m, now) { const t = Math.max(0, Math.min(1, (now - m.t) / m.d)); return m.from.map((v, i) => v + (m.to[i] - v) * t); }
+    render(dt, draw) { if (!this.active)
+        return draw(); const now = performance.now(); this.hudFrames++; if (now - this.lastHUD >= 1000) {
+        if (now - this.lastState < 1500 && this.socket?.readyState === 1)
+            this.hud.textContent = `PING ${this.rtt || '--'}ms | FPS ${Math.round(this.hudFrames * 1000 / Math.max(1000, now - this.lastHUD))} | ${this.lite ? 'LITE' : 'NORMAL'}`;
+        this.hud.hidden = false;
+        this.lastHUD = now;
+        this.hudFrames = 0;
+    } const saved = []; for (const k of ['fighters', 'projectiles', 'summons'])
+        for (const f of this.app.sim[k]) {
+            const m = this.positions.get(k + f.id);
+            if (!m)
+                continue;
+            let pos = this.interp(m, now);
+            if (k === 'fighters' && f.id === this.id && this.local && f.alive && this.input && now - this.lastState < 500) {
+                const i = this.input;
+                const n = Math.max(1, Math.hypot(i.moveX, i.moveZ));
+                const speed = 9.2;
+                const predicted = { ...f, x: this.local.x + i.moveX / n * speed * dt, z: this.local.z + i.moveZ / n * speed * dt };
+                this.app.sim.resolveFighterCollisions(predicted, f.nullWingTimer > 0);
+                const moving = Math.hypot(i.moveX, i.moveZ) > .08;
+                const correction = Math.min(1, dt * (moving ? 5 : 18));
+                this.local.x = predicted.x + (f.x - predicted.x) * correction;
+                this.local.z = predicted.z + (f.z - predicted.z) * correction;
+                pos = [this.local.x, pos[1], this.local.z];
+            }
+            saved.push([f, f.x, f.y, f.z]);
+            f.x = pos[0];
+            if (typeof f.y === 'number')
+                f.y = pos[1];
+            f.z = pos[2];
+        } try {
+        draw();
+    }
+    finally {
+        for (const [f, x, y, z] of saved) {
+            f.x = x;
+            if (typeof y === 'number')
+                f.y = y;
+            f.z = z;
+        }
+    } }
+}
+
+
+// online.ts
+// Online presentation only; the authoritative battle runs on the Node server.
+const PV_ARRAYS = ['fighters', 'projectiles', 'walls', 'summons', 'itemBoxes', 'jumpPads', 'tracks', 'zones', 'killFeed'];
+const PV_EDGES = ['dashPressed', 'skill1Pressed', 'skill2Pressed', 'ultPressed', 'releaseTogglePressed', 'parryPressed'];
+const PV_OPTIONS = ['clickMenuChoice', 'clickTaskChoice', 'clickDesktopApp', 'aquariumCreatureChoice', 'constBuildChoice', 'switchSlot', 'clickClipboardSelect'];
+class PVOnline {
+    app;
+    active = false;
+    starting = false;
+    lite = false;
+    socket = null;
+    id = '';
+    token = '';
+    seq = 0;
+    inputSeq = 0;
+    wire = null;
+    pending = null;
+    retry;
+    wants = false;
+    room = false;
+    lastState = 0;
+    lastRecv = 0;
+    lastSent = 0;
+    lastInput = null;
+    queued = {};
+    input = null;
+    positions = new Map();
+    local = null;
+    rtt = 0;
+    panel;
+    hud;
+    lastHUD = 0;
+    hudFrames = 0;
+    priorQuality = false;
+    constructor(app) {
+        this.app = app;
+        this.lite = /iPad|iPhone|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        this.panel = document.createElement('div');
+        this.panel.id = 'pv-online-panel';
+        this.panel.hidden = true;
+        this.panel.innerHTML = `<div class="pv-online-card"><h2>ONLINE BATTLE</h2><p id="pv-status">ルームを作成、または参加</p><div id="pv-join"><button id="pv-create">ルーム作成</button><button id="pv-quick">クイック参加</button><input id="pv-code" maxlength="6" inputmode="numeric" placeholder="6桁のルームコード"><button id="pv-enter">参加</button></div><div id="pv-lobby" hidden><h3 id="pv-room"></h3><p id="pv-members"></p><label><input type="checkbox" id="pv-cpu"> 空き枠をCPUで補充</label><button id="pv-start">試合開始</button></div><label><input type="checkbox" id="pv-lite"> 軽量通信・30FPS</label><button id="pv-close">閉じる / 退出</button></div>`;
+        document.body.append(this.panel);
+        this.hud = document.createElement('div');
+        this.hud.id = 'pv-net-hud';
+        this.hud.hidden = true;
+        document.body.append(this.hud);
+        const button = document.createElement('button');
+        button.className = 'btn-secondary';
+        button.textContent = 'オンライン対戦 / ONLINE';
+        button.id = 'pv-open';
+        document.querySelector('.title-actions')?.append(button);
+        button.onclick = () => { this.panel.hidden = false; this.$('pv-join').hidden = false; this.$('pv-lobby').hidden = true; this.status('ルームを作成、または参加'); };
+        this.$('pv-create').onclick = () => this.join({});
+        this.$('pv-quick').onclick = () => this.join({ quick: true });
+        this.$('pv-enter').onclick = () => { const code = this.$('pv-code').value.trim(); if (/^\d{6}$/.test(code))
+            this.join({ code });
+        else
+            this.status('6桁のコードを入力してください'); };
+        this.$('pv-start').onclick = () => this.send({ type: 'start' });
+        this.$('pv-close').onclick = () => { this.leave(); this.panel.hidden = true; };
+        const cpu = this.$('pv-cpu');
+        cpu.onchange = () => this.send({ type: 'cpu', enabled: cpu.checked });
+        const lite = this.$('pv-lite');
+        lite.checked = this.lite;
+        lite.onchange = () => { this.lite = lite.checked; this.send({ type: 'quality', lite: this.lite }); if (this.active)
+            this.applyQuality(); };
+        window.addEventListener('online', () => { if (this.wants && !this.socket)
+            this.connect(); });
+        document.addEventListener('visibilitychange', () => { if (document.hidden) {
+            this.app.input.clearState();
+            this.queued = {};
+            this.lastInput = null;
+            this.sendNeutral();
+        }
+        else if (this.wants && !this.socket)
+            this.connect(); });
+        setInterval(() => { if (!this.wants)
+            return; const now = performance.now(); if (this.socket?.readyState === 1) {
+            this.send({ type: 'ping', t: now });
+            if (!document.hidden && this.lastRecv && now - this.lastRecv > 25000) {
+                this.socket.close();
+            }
+            if (this.active && now - this.lastState > 1500) {
+                this.hud.textContent = '通信待機中… 試合は維持されます';
+                this.hud.hidden = false;
+                if (now - this.lastState > 5000)
+                    this.send({ type: 'resync' });
+            }
+        }
+        else if (!this.socket)
+            this.connect(); }, 2000);
+    }
+    $(id) { return this.panel.querySelector('#' + id); }
+    status(s) { this.$('pv-status').textContent = s; }
+    join(extra) { this.pending = { type: 'join', mode: this.app.save.mode === 'sandbox' ? 'duel' : this.app.save.mode, char: this.app.save.selectedCharacter, ...extra }; this.wants = true; if (!this.send(this.pending)) {
+        this.status('接続中…');
+        this.connect();
+    }
+    else
+        this.pending = null; }
+    connect() { if (!this.wants || this.socket)
+        return; clearTimeout(this.retry); const u = new URL('ws', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; if (this.token)
+        u.searchParams.set('resume', this.token); const s = new WebSocket(u); this.socket = s; let connectTimeout = setTimeout(() => { if (s.readyState === 0)
+        s.close(); }, 15000); s.onmessage = e => { if (this.socket !== s)
+        return; this.lastRecv = performance.now(); try {
+        this.receive(JSON.parse(e.data));
+    }
+    catch (err) {
+        console.warn('PV online state', err);
+        this.send({ type: 'resync' });
+    } }; s.onopen = () => clearTimeout(connectTimeout); s.onerror = () => { }; s.onclose = () => { clearTimeout(connectTimeout); if (this.socket !== s)
+        return; this.socket = null; this.status('接続を復旧しています…'); if (this.active || this.starting) {
+        this.hud.hidden = false;
+        this.hud.textContent = '再接続中… 試合を維持しています';
+    } if (this.wants)
+        this.retry = setTimeout(() => this.connect(), 1000); }; }
+    send(m) { const s = this.socket; if (!s || s.readyState !== 1 || s.bufferedAmount > 8192)
+        return false; try {
+        s.send(JSON.stringify(m));
+        return true;
+    }
+    catch {
+        return false;
+    } }
+    sendNeutral() { if (this.active)
+        this.send({ type: 'input', seq: ++this.inputSeq, input: { moveX: 0, moveZ: 0, aimX: 0, aimZ: -1, attackHeld: false } }); }
+    leave() { this.wants = false; clearTimeout(this.retry); if (this.socket?.readyState === 1)
+        this.send({ type: 'leave' }); const s = this.socket; this.socket = null; s?.close(); this.active = false; this.starting = false; this.room = false; this.token = ''; this.pending = null; this.wire = null; this.queued = {}; this.positions.clear(); this.local = null; this.hud.hidden = true; this.panel.hidden = true; if (this.priorQuality) {
+        this.app.renderer3d.applySettings(this.app.save.settings);
+        this.priorQuality = false;
+    } }
+    applyQuality() { this.app.renderer3d.applySettings(this.lite ? { ...this.app.save.settings, qualityPreset: 'low', fps30Mode: true, highQuality: false } : this.app.save.settings); this.priorQuality = this.lite; }
+    receive(m) {
+        switch (m.type) {
+            case 'hello': {
+                const old = this.id;
+                this.id = m.id;
+                this.token = m.token;
+                this.inputSeq = m.inputSeq || 0;
+                this.send({ type: 'quality', lite: this.lite });
+                if (this.room && !m.resumed && old) {
+                    this.leave();
+                    this.app.returnToTitle();
+                    this.panel.hidden = false;
+                    this.$('pv-join').hidden = false;
+                    this.$('pv-lobby').hidden = true;
+                    this.status('セッションが終了しました。再参加してください。');
+                    return;
+                }
+                if (this.pending) {
+                    const p = this.pending;
+                    this.pending = null;
+                    this.send(p);
+                }
+                return;
+            }
+            case 'pong':
+                this.rtt = Math.round(performance.now() - m.t);
+                return;
+            case 'error':
+                this.status(m.message);
+                return;
+            case 'lobby':
+                this.room = true;
+                this.panel.hidden = false;
+                this.$('pv-join').hidden = true;
+                this.$('pv-lobby').hidden = false;
+                this.$('pv-room').textContent = 'ROOM ' + m.code;
+                this.$('pv-members').textContent = m.members.map((p) => p.char.toUpperCase() + (p.connected ? '' : ' (再接続中)')).join(' / ');
+                this.$('pv-cpu').checked = m.cpu;
+                this.$('pv-cpu').disabled = m.host !== this.id;
+                this.$('pv-start').disabled = m.host !== this.id || m.members.filter((p) => p.connected).length < 2;
+                this.status('2人以上で開始できます');
+                return;
+            case 'start':
+                this.room = true;
+                this.starting = true;
+                this.wire = null;
+                this.seq = 0;
+                this.positions.clear();
+                this.local = null;
+                this.queued = {};
+                this.lastInput = null;
+                this.lastState = performance.now();
+                this.hud.hidden = false;
+                this.hud.textContent = '試合データ受信中…';
+                if (!this.active) {
+                    this.app.startMatch(m.mode);
+                    this.active = true;
+                    this.applyQuality();
+                }
+                this.panel.hidden = true;
+                return;
+            case 'ended':
+                this.leave();
+                this.app.returnToTitle();
+                this.panel.hidden = false;
+                this.$('pv-join').hidden = false;
+                this.$('pv-lobby').hidden = true;
+                this.status(m.message);
+                return;
+            case 'state': break;
+            default: return;
+        }
+        if (!this.active && !this.starting)
+            return;
+        if (m.state)
+            this.wire = m.state;
+        else if (this.wire && m.base === this.seq) {
+            for (const [k, v] of Object.entries(m.delta || {})) {
+                if (PV_ARRAYS.includes(k)) {
+                    const patch = v;
+                    const old = new Map(this.wire[k].map((x, i) => [x.id ?? i, x]));
+                    for (const [id, p] of patch.patches)
+                        old.set(id, { ...(old.get(id) || {}), ...p });
+                    this.wire[k] = patch.ids.map((id) => old.get(id));
+                }
+                else
+                    this.wire[k] = v;
+            }
+        }
+        else {
+            this.send({ type: 'resync' });
+            return;
+        }
+        this.seq = m.seq;
+        this.lastState = performance.now();
+        this.starting = false;
+        const s = this.wire;
+        const f = s.fighters.find((x) => x.id === this.id);
+        if (!f) {
+            this.send({ type: 'resync' });
+            return;
+        }
+        const copy = { ...s };
+        for (const k of PV_ARRAYS)
+            copy[k] = s[k].map((e) => ({ ...e }));
+        copy.fighters.sort((a, b) => Number(b.id === this.id) - Number(a.id === this.id));
+        for (const p of copy.fighters)
+            p.isPlayer = p.id === this.id;
+        const now = performance.now(), seen = new Set();
+        for (const k of ['fighters', 'projectiles', 'summons'])
+            for (const e of copy[k]) {
+                const key = k + e.id;
+                seen.add(key);
+                const old = this.positions.get(key);
+                const pos = [e.x, e.y || 0, e.z];
+                const from = old ? this.interp(old, now) : pos;
+                this.positions.set(key, { from, to: pos, t: now, d: Math.max(50, Math.min(150, old ? now - old.t : 70)) });
+            }
+        for (const k of this.positions.keys())
+            if (!seen.has(k))
+                this.positions.delete(k);
+        if (!this.local || Math.hypot(this.local.x - f.x, this.local.z - f.z) > 3 || !f.alive)
+            this.local = { x: f.x, z: f.z };
+        Object.assign(this.app.sim, copy);
+        for (const [type, data] of m.events || []) {
+            if (data && typeof data === 'object' && 'isPlayer' in data && data.fighterId)
+                data.isPlayer = data.fighterId === this.id;
+            this.app.sim.emit(type, data);
+        }
+        if (s.finished) {
+            const rankings = this.app.sim.getRankings();
+            this.leave();
+            this.app.sim.emit('gameover', { rankings });
+        }
+    }
+    step() { if (!this.active || this.starting)
+        return; const f = this.app.sim.getPlayer(); if (!f)
+        return; const i = this.app.paused ? { moveX: 0, moveZ: 0, aimX: f.facingX, aimZ: f.facingZ, attackHeld: false } : this.app.input.sampleInput(f.x, f.z, f.facingX, f.facingZ, f); this.input = i; for (const k of PV_EDGES)
+        if (i[k])
+            this.queued[k] = true; for (const k of PV_OPTIONS)
+        if (i[k] != null && i[k] !== -1)
+            this.queued[k] = i[k]; const now = performance.now(), urgent = Object.keys(this.queued).length > 0 || !this.lastInput || i.attackHeld !== this.lastInput.attackHeld; const changed = !this.lastInput || ['moveX', 'moveZ', 'aimX', 'aimZ', 'curveSpin', 'aimTargetDist'].some(k => Math.abs((i[k] || 0) - (this.lastInput[k] || 0)) > .025); if (urgent || now - this.lastSent >= 150 || (changed && now - this.lastSent >= 33)) {
+        const seq = this.inputSeq + 1;
+        if (this.send({ type: 'input', seq, input: { ...i, ...this.queued } })) {
+            this.inputSeq = seq;
+            this.lastInput = i;
+            this.queued = {};
+            this.lastSent = now;
+        }
+    } }
+    interp(m, now) { const t = Math.max(0, Math.min(1, (now - m.t) / m.d)); return m.from.map((v, i) => v + (m.to[i] - v) * t); }
+    render(dt, draw) { if (!this.active)
+        return draw(); const now = performance.now(); this.hudFrames++; if (now - this.lastHUD >= 1000) {
+        if (now - this.lastState < 1500 && this.socket?.readyState === 1)
+            this.hud.textContent = `PING ${this.rtt || '--'}ms | FPS ${Math.round(this.hudFrames * 1000 / Math.max(1000, now - this.lastHUD))} | ${this.lite ? 'LITE' : 'NORMAL'}`;
+        this.hud.hidden = false;
+        this.lastHUD = now;
+        this.hudFrames = 0;
+    } const saved = []; for (const k of ['fighters', 'projectiles', 'summons'])
+        for (const f of this.app.sim[k]) {
+            const m = this.positions.get(k + f.id);
+            if (!m)
+                continue;
+            let pos = this.interp(m, now);
+            if (k === 'fighters' && f.id === this.id && this.local && f.alive && this.input && !this.app.paused && !f.dashTimer && !f.hitStopTimer && !f.stunTimer && now - this.lastState < 500) {
+                const i = this.input;
+                const n = Math.max(1, Math.hypot(i.moveX, i.moveZ));
+                const speed = 9.2;
+                const predicted = { ...f, x: this.local.x + i.moveX / n * speed * dt, z: this.local.z + i.moveZ / n * speed * dt };
+                this.app.sim.resolveFighterCollisions(predicted, f.nullWingTimer > 0);
+                const moving = Math.hypot(i.moveX, i.moveZ) > .08;
+                const correction = Math.min(1, dt * (moving ? 5 : 18));
+                this.local.x = predicted.x + (f.x - predicted.x) * correction;
+                this.local.z = predicted.z + (f.z - predicted.z) * correction;
+                pos = [this.local.x, pos[1], this.local.z];
+            }
+            saved.push([f, f.x, f.y, f.z]);
+            f.x = pos[0];
+            if (typeof f.y === 'number')
+                f.y = pos[1];
+            f.z = pos[2];
+        } try {
+        draw();
+    }
+    finally {
+        for (const [f, x, y, z] of saved) {
+            f.x = x;
+            if (typeof y === 'number')
+                f.y = y;
+            f.z = z;
+        }
+    } }
+}
+
 // src/main.ts
-import { OnlineClient } from "./online.js?v=17";
 class PhantomVesselApp {
-    online;
     sim = new BattleSimulation();
     cpu = new CpuController();
     renderer3d;
@@ -21004,6 +23961,8 @@ class PhantomVesselApp {
     lastFrameMs = 0;
     accumulator = 0;
     renderAccum = 0;
+    online;
+    hudAccum = 0;
     constructor() {
         const canvas = document.getElementById('game-canvas');
         const uiRoot = document.getElementById('ui-root');
@@ -21039,6 +23998,10 @@ class PhantomVesselApp {
             onReturnToTitle: () => this.returnToTitle(),
             onSwitchWeaponSlot: (slot) => this.input.triggerSwitch(slot),
             onSelectClickMenu: (choice) => this.input.triggerClickMenuChoice(choice),
+            onSelectClickTask: (choice) => this.input.triggerClickTaskChoice(choice),
+            onSelectClickClipboard: (slot) => this.input.triggerClickClipboardSelect(slot),
+            onLaunchClickApp: (app) => this.input.triggerClickDesktopApp(app),
+            onSelectAquariumCreature: (creature) => this.input.triggerAquariumCreature(creature),
             onSelectConstBuild: (choice) => this.input.triggerConstBuildChoice(choice),
             onSpawnSandboxCpu: (behavior, charChoice) => {
                 this.audio.playClick();
@@ -21066,8 +24029,8 @@ class PhantomVesselApp {
                 this.updateHandleState();
             },
         });
-        this.online = new OnlineClient(this);
         this.weaponPreview = new WeaponPreview3D(this.ui.previewCanvas);
+        this.online = new PVOnline(this);
         this.wireSimEvents();
         this.exposeWindowGame();
         // Start live demo background on City Crossing immediately
@@ -21091,7 +24054,7 @@ class PhantomVesselApp {
         this.sim.on('hit', (ev) => {
             const attacker = this.sim.fighters.find((f) => f.id === ev.attackerId);
             this.renderer3d.spawnBurst(ev.x, ev.y, ev.z, ev.color, ev.isHeavy ? 16 : 8, ev.isHeavy ? 10 : 6.5, attacker?.weaponId, ev.isHeavy ? 'heavy' : 'light');
-            if (this.screen === 'playing' && (ev.targetId === (this.online?.active ? this.online.id : 'player') || ev.attackerId === (this.online?.active ? this.online.id : 'player'))) {
+            if (this.screen === 'playing' && (ev.targetId === this.sim.getPlayer()?.id || ev.attackerId === this.sim.getPlayer()?.id)) {
                 this.audio.playHit(ev.isHeavy);
             }
         });
@@ -21101,13 +24064,13 @@ class PhantomVesselApp {
         this.sim.on('dash', (ev) => {
             const fighter = this.sim.fighters.find((f) => f.id === ev.fighterId);
             this.renderer3d.spawnBurst(ev.x, 0.7, ev.z, ev.color, 8, 6, fighter?.weaponId, 'light');
-            if (this.screen === 'playing' && ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+            if (this.screen === 'playing' && ev.fighterId === this.sim.getPlayer()?.id) {
                 this.audio.playDash();
             }
         });
         this.sim.on('skill', (ev) => {
             this.renderer3d.spawnBurst(ev.x, 1.0, ev.z, ev.color, 14, 8.5, ev.weaponId, 'heavy');
-            if (this.screen === 'playing' && ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+            if (this.screen === 'playing' && ev.fighterId === this.sim.getPlayer()?.id) {
                 this.audio.playSkill(ev.weaponId);
             }
         });
@@ -21126,25 +24089,25 @@ class PhantomVesselApp {
         });
         this.sim.on('deflect', (ev) => {
             this.renderer3d.spawnBurst(ev.x, 1.05, ev.z, 0x38bdf8, 12, 9.5, undefined, 'light');
-            if (this.screen === 'playing' && ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+            if (this.screen === 'playing' && ev.fighterId === this.sim.getPlayer()?.id) {
                 this.audio.playReflect();
             }
         });
         this.sim.on('parry_success', (ev) => {
             this.renderer3d.spawnBurst(ev.x, 1.15, ev.z, 0xe0f2fe, 18, 11.5, undefined, 'heavy');
-            if (this.screen === 'playing' && ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+            if (this.screen === 'playing' && ev.fighterId === this.sim.getPlayer()?.id) {
                 this.audio.playParrySuccess();
             }
         });
         this.sim.on('parry_fail', (ev) => {
             this.renderer3d.spawnBurst(ev.x, 1.0, ev.z, 0x94a3b8, 12, 7.5, undefined, 'light');
-            if (this.screen === 'playing' && ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+            if (this.screen === 'playing' && ev.fighterId === this.sim.getPlayer()?.id) {
                 this.audio.playParryFail();
             }
         });
         this.sim.on('release', (ev) => {
             this.renderer3d.spawnBurst(ev.x, 1.1, ev.z, ev.active ? ev.color : 0xe2e8f0, ev.active ? 22 : 14, ev.active ? 11.5 : 7.0, ev.weaponId, ev.active ? 'ult' : 'light');
-            if (ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+            if (ev.fighterId === this.sim.getPlayer()?.id) {
                 this.audio.setReleaseLayer(ev.active);
                 if (this.screen === 'playing') {
                     if (ev.active)
@@ -21166,7 +24129,7 @@ class PhantomVesselApp {
                 this.audio.playKO();
         });
         this.sim.on('switch', (ev) => {
-            if (this.screen === 'playing' && ev.fighterId === (this.online?.active ? this.online.id : 'player')) {
+            if (this.screen === 'playing' && ev.fighterId === this.sim.getPlayer()?.id) {
                 this.audio.playSwitch();
             }
         });
@@ -21294,8 +24257,6 @@ class PhantomVesselApp {
         });
     }
     startMatch(mode = this.save.mode) {
-        if (this.online?.active && !this.online.starting)
-            this.online.close();
         this.audio.unlock();
         this.audio.playClick();
         this.audio.startBGM();
@@ -21329,7 +24290,7 @@ class PhantomVesselApp {
         this.updateHandleState();
     }
     returnToTitle() {
-        this.online?.close();
+        this.online.leave();
         this.audio.playClick();
         this.audio.setReleaseLayer(false);
         this.paused = false;
@@ -21344,6 +24305,8 @@ class PhantomVesselApp {
         if (this.screen !== 'playing')
             return;
         this.paused = !this.paused;
+        if (this.online.active)
+            this.input.clearState();
         this.ui.setPaused(this.paused);
         this.input.setTouchVisibility(!this.paused, this.save.settings.touchMode);
     }
@@ -21359,12 +24322,14 @@ class PhantomVesselApp {
         this.updateHandleState();
     }
     stepSimulationOnce() {
-        if (this.online?.active)
+        if (this.online.active) {
+            this.online.step();
             return;
+        }
         const inputs = new Map();
         for (const f of this.sim.fighters) {
             if (f.isPlayer && this.screen === 'playing') {
-                inputs.set(f.id, this.input.sampleInput(f.x, f.z, f.facingX, f.facingZ));
+                inputs.set(f.id, this.input.sampleInput(f.x, f.z, f.facingX, f.facingZ, f));
             }
             else {
                 inputs.set(f.id, this.cpu.computeInput(this.sim, f, FIXED_DT));
@@ -21373,63 +24338,55 @@ class PhantomVesselApp {
         this.sim.step(FIXED_DT, inputs);
         this.updateHandleState();
     }
-    hudAt = 0;
-    lastDrawMs = 0;
     loop(_rafTime) {
-        requestAnimationFrame(t => this.loop(t));
-        const now = performance.now(), dt = Math.min(.1, Math.max(0, (now - this.lastFrameMs) / 1000));
+        requestAnimationFrame((t) => this.loop(t));
+        // Decoupled fixed 60Hz simulation & 30/60FPS rendering via performance.now()
+        const now = performance.now();
+        const rawDt = Math.max(0, (now - this.lastFrameMs) / 1000);
         this.lastFrameMs = now;
-        const playing = this.screen === 'playing', title = this.screen === 'title', online = this.online?.active;
-        if (document.hidden) {
-            this.accumulator = 0;
-            this.renderAccum = 0;
-            return;
-        }
-        if (online && playing) {
+        // Clamp large elapsed times (e.g. background tab return) so objects never teleport
+        const dt = Math.min(rawDt, 0.1);
+        // 1. ALWAYS run fixed 60Hz simulation accumulator regardless of 30FPS/60FPS render cap!
+        if (this.online.active) {
             this.online.step();
             this.accumulator = 0;
         }
-        else if (playing && !this.paused) {
+        else if (!this.paused && (this.screen === 'playing' || this.screen === 'title')) {
             this.accumulator += dt;
             let steps = 0;
-            while (this.accumulator >= FIXED_DT && steps < 6) {
+            const maxSteps = 6;
+            while (this.accumulator >= FIXED_DT && steps < maxSteps) {
                 this.stepSimulationOnce();
                 this.accumulator -= FIXED_DT;
                 steps++;
             }
-            if (steps >= 6)
+            if (steps >= maxSteps) {
                 this.accumulator = 0;
+            }
         }
-        else
-            this.accumulator = 0;
-        if ((title && !this.online.panel.hidden) || this.screen === 'gameover')
-            return;
-        const period = title ? 1 / 15 : (!playing || this.save.settings.fps30Mode || this.save.settings.qualityPreset === 'low') ? 1 / 30 : 1 / 60;
+        // 2. Render throttling for 30FPS lightweight mode / LOW preset (simulation already ran above!)
+        const cap30 = (this.online.active && this.online.lite) || this.save.settings.fps30Mode || this.save.settings.qualityPreset === 'low';
         this.renderAccum += dt;
-        if (this.renderAccum < period - .001)
-            return;
-        const renderDt = Math.min(.1, this.lastDrawMs ? (now - this.lastDrawMs) / 1000 : this.renderAccum);
-        this.lastDrawMs = now;
-        this.renderAccum = Math.max(0, Math.min(period, this.renderAccum - period));
-        if (this.screen === 'loadout') {
-            this.weaponPreview.render(renderDt);
+        if (cap30 && this.renderAccum < 1 / 30 - 0.001) {
             return;
         }
-        const player = this.sim.getPlayer(), aimPreview = playing && !this.paused ? this.input.getAimPreview(player) : undefined;
-        const draw = () => this.renderer3d.syncAndRender(this.sim, renderDt, !playing, aimPreview);
-        if (online)
-            this.online.render(this.sim, renderDt, draw);
-        else
-            draw();
-        if (playing && now - this.hudAt >= 80) {
-            this.hudAt = now;
-            this.ui.updateHUD(this.sim);
+        const renderDt = Math.min(this.renderAccum, 0.067);
+        this.renderAccum = 0;
+        const player = this.sim.getPlayer();
+        const aimPreview = this.screen === 'playing' && !this.paused ? this.input.getAimPreview(player) : undefined;
+        this.online.render(renderDt, () => this.renderer3d.syncAndRender(this.sim, renderDt, this.screen !== 'playing', aimPreview));
+        if (this.screen === 'playing') {
+            this.hudAccum += renderDt;
+            if (!this.online.active || this.hudAccum >= 0.1) {
+                this.hudAccum = 0;
+                this.ui.updateHUD(this.sim);
+                this.updateHandleState();
+            }
             this.input.updateTouchHUD(player, this.sim);
-            this.updateHandleState();
         }
-    }
-    predictedMoveSpeed(f) {
-        return 9.2 * WEAPONS[f.weaponId].combat.moveSpeedMult * (isMeleeArchetype(f.characterId) ? MELEE_SPEED_MULT : 1);
+        else if (this.screen === 'loadout') {
+            this.weaponPreview.render(renderDt);
+        }
     }
     exposeWindowGame() {
         const handle = {
@@ -21473,6 +24430,8 @@ class PhantomVesselApp {
                     unknownSoulHp: null,
                     nullForm: 'blade',
                     clickMenuTimer: 0,
+                    clickTaskTimer: 0,
+                    clickClipboardCount: 0,
                     progChaos: 50,
                     progMode: 'BALANCED',
                     progOptimizeTimer: 0,
@@ -21501,6 +24460,11 @@ class PhantomVesselApp {
                     chronosClockHours: 0,
                     chronosTimeStopTimer: 0,
                     chronosInTimeDominion: false,
+                    cattiaBondGauge: 0,
+                    cattiaFeintRecastTimer: 0,
+                    cattiaComboStep: 0,
+                    aquariumFishStacks: 0,
+                    aquariumCreature: 'goldfish',
                     team: 0,
                     resonanceGauge: 0,
                     resonanceActive: false,
@@ -21633,6 +24597,8 @@ class PhantomVesselApp {
         h.state.player.unknownSoulHp = playerSoul ? Math.max(0, Math.round(playerSoul.hp)) : null;
         h.state.player.nullForm = p.nullForm;
         h.state.player.clickMenuTimer = Math.round(p.clickMenuTimer * 10) / 10;
+        h.state.player.clickTaskTimer = Math.round(p.clickTaskTimer * 10) / 10;
+        h.state.player.clickClipboardCount = p.clickClipboard.length;
         h.state.player.progChaos = Math.round(p.progChaos);
         h.state.player.progMode = getProgBalanceMode(p.progChaos);
         h.state.player.progOptimizeTimer = Math.round(p.progOptimizeTimer * 10) / 10;
@@ -21661,6 +24627,11 @@ class PhantomVesselApp {
         h.state.player.chronosClockHours = p.chronosClockHours;
         h.state.player.chronosTimeStopTimer = Math.round(p.chronosTimeStopTimer * 10) / 10;
         h.state.player.chronosInTimeDominion = p.chronosInTimeDominion;
+        h.state.player.cattiaBondGauge = Math.round(p.cattiaBondGauge);
+        h.state.player.cattiaFeintRecastTimer = Math.round(p.cattiaFeintRecastTimer * 10) / 10;
+        h.state.player.cattiaComboStep = p.cattiaComboStep;
+        h.state.player.aquariumFishStacks = p.aquariumFishStacks;
+        h.state.player.aquariumCreature = p.aquariumCreature;
         h.state.player.team = p.team;
         h.state.player.resonanceGauge = Math.round(p.resonanceGauge);
         const resZone = this.sim.getActiveResonanceForTeam(p.team);
