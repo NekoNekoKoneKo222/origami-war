@@ -460,7 +460,7 @@ class PhantomVesselApp {
     }
 
     // 2. Render throttling for 30FPS lightweight mode / LOW preset (simulation already ran above!)
-    const cap30 = (this.online.active && this.online.lite) || this.save.settings.fps30Mode || this.save.settings.qualityPreset === 'low';
+    const cap30 = !this.online.active && (this.save.settings.fps30Mode || this.save.settings.qualityPreset === 'low') || this.online.active && !this.online.lite && this.save.settings.fps30Mode;
     this.renderAccum += dt;
     if (cap30 && this.renderAccum < 1 / 30 - 0.001) {
       return;
@@ -474,8 +474,7 @@ class PhantomVesselApp {
 
     if (this.screen === 'playing') {
       this.hudAccum += renderDt;
-      if (!this.online.active || this.hudAccum >= 0.1) { this.hudAccum = 0; this.ui.updateHUD(this.sim); this.updateHandleState(); }
-      this.input.updateTouchHUD(player, this.sim);
+      if (!this.online.active || this.hudAccum >= 0.1) { this.hudAccum = 0; this.ui.updateHUD(this.sim); this.updateHandleState(); this.input.updateTouchHUD(player, this.sim); }
     } else if (this.screen === 'loadout') {
       this.weaponPreview.render(renderDt);
     }

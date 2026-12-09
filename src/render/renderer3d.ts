@@ -155,7 +155,7 @@ export class BattleRenderer3D {
       powerPreference: 'high-performance',
     });
     const maxDpr = this.qualityPreset === 'low' ? 1.0 : this.qualityPreset === 'medium' ? 1.5 : 2.0;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * (this.onlineScale ?? 1));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.38;
@@ -301,13 +301,27 @@ export class BattleRenderer3D {
     this.rebuildCityProps();
   }
 
+  private onlineScale=1;
+  public setOnlineScale(scale:number): void {
+    this.onlineScale=Math.max(.5,Math.min(1,scale));
+    const maxDpr=this.qualityPreset==='low'?1:this.qualityPreset==='medium'?1.5:2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,maxDpr)*this.onlineScale);
+    this.resize();
+  }
+  private releaseProjectile(mesh:THREE.Object3D):void {
+    this.scene.remove(mesh);
+    if(mesh.userData.pvShared)return;
+    const geometries=new Set<THREE.BufferGeometry>(), materials=new Set<THREE.Material>();
+    mesh.traverse((obj)=>{const m=obj as THREE.Mesh;if(m.geometry)geometries.add(m.geometry);if(m.material)for(const material of Array.isArray(m.material)?m.material:[m.material])materials.add(material);});
+    for(const g of geometries)g.dispose();for(const m of materials)m.dispose();
+  }
   public applySettings(settings: GameSettings): void {
     this.qualityPreset = settings.qualityPreset ?? (settings.highQuality ? 'high' : 'low');
     this.highQuality = this.qualityPreset === 'high';
     const isLow = this.qualityPreset === 'low';
     const maxDpr = isLow ? 1.0 : this.qualityPreset === 'medium' ? 1.5 : 2.0;
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * (this.onlineScale ?? 1));
     this.renderer.shadowMap.enabled = !isLow;
     this.sunLight.castShadow = !isLow;
     const targetShadowSize = this.highQuality ? 1024 : 512;
@@ -364,7 +378,7 @@ export class BattleRenderer3D {
   public resetVisuals(): void {
     for (const v of this.fighterVisuals.values()) this.scene.remove(v.root);
     this.fighterVisuals.clear();
-    for (const m of this.projMeshes.values()) this.scene.remove(m);
+    for (const m of this.projMeshes.values()) this.releaseProjectile(m);
     this.projMeshes.clear();
     for (const m of this.wallMeshes.values()) this.scene.remove(m);
     this.wallMeshes.clear();
@@ -594,6 +608,7 @@ export class BattleRenderer3D {
       let mesh = this.projMeshes.get(p.id);
       if (!mesh) {
         mesh = this.createProjectileMesh(p.kind, p.radius, p.color, p.cracked);
+        mesh.userData.pvShared=(p.kind==='train_mini'||p.kind==='train_express')&&!!this.weaponTemplates.railway;
         this.projMeshes.set(p.id, mesh);
         this.scene.add(mesh);
       }
@@ -602,7 +617,7 @@ export class BattleRenderer3D {
     }
     for (const [id, mesh] of this.projMeshes) {
       if (!activeProjIds.has(id)) {
-        this.scene.remove(mesh);
+        this.releaseProjectile(mesh);
         this.projMeshes.delete(id);
       }
     }

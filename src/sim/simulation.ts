@@ -9628,6 +9628,15 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     return false;
   }
 
+  // Approximate local visual movement only; the server remains authoritative.
+  public getOnlineMoveSpeed(f: FighterState):number {
+    let speed=BASE_MOVE_SPEED*WEAPONS[f.weaponId].combat.moveSpeedMult*(isMeleeArchetype(f.characterId)?MELEE_SPEED_MULT:1);
+    if(f.isCharging)speed*=.62;
+    if(f.slowTimer>0)speed*=Math.max(.5,f.slowFactor);
+    if(f.speedBuffTimer>0)speed*=1.25;
+    if(f.characterId==='cattia'&&f.cattiaInSecondCat)speed*=1.2;
+    return speed;
+  }
   private resolveFighterCollisions(f: FighterState, flying = false): void {
     const limit = ARENA_HALF_SIZE - f.radius;
     f.x = Math.max(-limit, Math.min(limit, f.x));

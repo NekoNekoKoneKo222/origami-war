@@ -11689,6 +11689,20 @@ var BattleSimulation = class extends eventemitter3_default {
     }
     return false;
   }
+
+    getOnlineMoveSpeed(f) {
+        let speed = BASE_MOVE_SPEED * WEAPONS[f.weaponId].combat.moveSpeedMult * (isMeleeArchetype(f.characterId) ? MELEE_SPEED_MULT : 1);
+        if (f.isCharging)
+            speed *= .62;
+        if (f.slowTimer > 0)
+            speed *= Math.max(.5, f.slowFactor);
+        if (f.speedBuffTimer > 0)
+            speed *= 1.25;
+        if (f.characterId === 'cattia' && f.cattiaInSecondCat)
+            speed *= 1.2;
+        return speed;
+    }
+
   resolveFighterCollisions(f, flying = false) {
     const limit = ARENA_HALF_SIZE - f.radius;
     f.x = Math.max(-limit, Math.min(limit, f.x));
@@ -15367,7 +15381,7 @@ var BattleRenderer3D = class {
       powerPreference: "high-performance"
     });
     const maxDpr = this.qualityPreset === "low" ? 1 : this.qualityPreset === "medium" ? 1.5 : 2;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * (this.onlineScale ?? 1));
     this.renderer.outputColorSpace = THREE3.SRGBColorSpace;
     this.renderer.toneMapping = THREE3.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.38;
@@ -15495,12 +15509,35 @@ var BattleRenderer3D = class {
     if (trainGiant) this.propTemplates.train_giant = trainGiant;
     this.rebuildCityProps();
   }
+
+    onlineScale = 1;
+    setOnlineScale(scale) {
+        this.onlineScale = Math.max(.5, Math.min(1, scale));
+        const maxDpr = this.qualityPreset === 'low' ? 1 : this.qualityPreset === 'medium' ? 1.5 : 2;
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * this.onlineScale);
+        this.resize();
+    }
+    releaseProjectile(mesh) {
+        this.scene.remove(mesh);
+        if (mesh.userData.pvShared)
+            return;
+        const geometries = new Set(), materials = new Set();
+        mesh.traverse((obj) => { const m = obj; if (m.geometry)
+            geometries.add(m.geometry); if (m.material)
+            for (const material of Array.isArray(m.material) ? m.material : [m.material])
+                materials.add(material); });
+        for (const g of geometries)
+            g.dispose();
+        for (const m of materials)
+            m.dispose();
+    }
+
   applySettings(settings) {
     this.qualityPreset = settings.qualityPreset ?? (settings.highQuality ? "high" : "low");
     this.highQuality = this.qualityPreset === "high";
     const isLow = this.qualityPreset === "low";
     const maxDpr = isLow ? 1 : this.qualityPreset === "medium" ? 1.5 : 2;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * (this.onlineScale ?? 1));
     this.renderer.shadowMap.enabled = !isLow;
     this.sunLight.castShadow = !isLow;
     const targetShadowSize = this.highQuality ? 1024 : 512;
@@ -15550,7 +15587,7 @@ var BattleRenderer3D = class {
   resetVisuals() {
     for (const v of this.fighterVisuals.values()) this.scene.remove(v.root);
     this.fighterVisuals.clear();
-    for (const m of this.projMeshes.values()) this.scene.remove(m);
+    for (const m of this.projMeshes.values()) this.releaseProjectile(m);
     this.projMeshes.clear();
     for (const m of this.wallMeshes.values()) this.scene.remove(m);
     this.wallMeshes.clear();
@@ -15735,6 +15772,7 @@ var BattleRenderer3D = class {
       let mesh = this.projMeshes.get(p.id);
       if (!mesh) {
         mesh = this.createProjectileMesh(p.kind, p.radius, p.color, p.cracked);
+        mesh.userData.pvShared=(p.kind==='train_mini'||p.kind==='train_express')&&!!this.weaponTemplates.railway;
         this.projMeshes.set(p.id, mesh);
         this.scene.add(mesh);
       }
@@ -15743,7 +15781,7 @@ var BattleRenderer3D = class {
     }
     for (const [id, mesh] of this.projMeshes) {
       if (!activeProjIds.has(id)) {
-        this.scene.remove(mesh);
+        this.releaseProjectile(mesh);
         this.projMeshes.delete(id);
       }
     }
@@ -23293,7 +23331,6 @@ function tryLocalStorageSet(key, val) {
 }
 
 
-// online.ts
 // Online presentation only; the authoritative battle runs on the Node server.
 const PV_ARRAYS = ['fighters', 'projectiles', 'walls', 'summons', 'itemBoxes', 'jumpPads', 'tracks', 'zones', 'killFeed'];
 const PV_EDGES = ['dashPressed', 'skill1Pressed', 'skill2Pressed', 'ultPressed', 'releaseTogglePressed', 'parryPressed'];
@@ -23327,13 +23364,25 @@ class PVOnline {
     lastHUD = 0;
     hudFrames = 0;
     priorQuality = false;
+    lastAck = 0;
+    lastResync = 0;
+    lastReceiveGap = 83;
+    netSamples = 0;
+    frameSum = 0;
+    slowFrames = 0;
+    scale = 0.8;
+    lastQualityAt = 0;
+    localErrorX = 0;
+    localErrorZ = 0;
+    history = [];
+    lastServerAck = 0;
     constructor(app) {
         this.app = app;
         this.lite = /iPad|iPhone|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         this.panel = document.createElement('div');
         this.panel.id = 'pv-online-panel';
         this.panel.hidden = true;
-        this.panel.innerHTML = `<div class="pv-online-card"><h2>ONLINE BATTLE</h2><p id="pv-status">ルームを作成、または参加</p><div id="pv-join"><button id="pv-create">ルーム作成</button><button id="pv-quick">クイック参加</button><input id="pv-code" maxlength="6" inputmode="numeric" placeholder="6桁のルームコード"><button id="pv-enter">参加</button></div><div id="pv-lobby" hidden><h3 id="pv-room"></h3><p id="pv-members"></p><label><input type="checkbox" id="pv-cpu"> 空き枠をCPUで補充</label><button id="pv-start">試合開始</button></div><label><input type="checkbox" id="pv-lite"> 軽量通信・30FPS</label><button id="pv-close">閉じる / 退出</button></div>`;
+        this.panel.innerHTML = `<div class="pv-online-card"><h2>ONLINE BATTLE</h2><p id="pv-status">ルームを作成、または参加</p><div id="pv-join"><button id="pv-create">ルーム作成</button><button id="pv-quick">クイック参加</button><input id="pv-code" maxlength="6" inputmode="numeric" placeholder="6桁のルームコード"><button id="pv-enter">参加</button></div><div id="pv-lobby" hidden><h3 id="pv-room"></h3><p id="pv-members"></p><label><input type="checkbox" id="pv-cpu"> 空き枠をCPUで補充</label><button id="pv-start">試合開始</button></div><label><input type="checkbox" id="pv-lite"> 軽量通信・自動解像度</label><button id="pv-close">閉じる / 退出</button></div>`;
         document.body.append(this.panel);
         this.hud = document.createElement('div');
         this.hud.id = 'pv-net-hud';
@@ -23372,14 +23421,16 @@ class PVOnline {
         setInterval(() => { if (!this.wants)
             return; const now = performance.now(); if (this.socket?.readyState === 1) {
             this.send({ type: 'ping', t: now });
-            if (!document.hidden && this.lastRecv && now - this.lastRecv > 25000) {
+            if (!document.hidden && this.lastRecv && now - this.lastRecv > 90000) {
                 this.socket.close();
             }
             if (this.active && now - this.lastState > 1500) {
                 this.hud.textContent = '通信待機中… 試合は維持されます';
                 this.hud.hidden = false;
-                if (now - this.lastState > 5000)
+                if (now - this.lastState > 5000 && now - this.lastResync > 2500) {
+                    this.lastResync = now;
                     this.send({ type: 'resync' });
+                }
             }
         }
         else if (!this.socket)
@@ -23403,7 +23454,7 @@ class PVOnline {
     catch (err) {
         console.warn('PV online state', err);
         this.send({ type: 'resync' });
-    } }; s.onopen = () => clearTimeout(connectTimeout); s.onerror = () => { }; s.onclose = () => { clearTimeout(connectTimeout); if (this.socket !== s)
+    } }; s.onopen = () => { clearTimeout(connectTimeout); this.lastRecv = performance.now(); }; s.onerror = () => { }; s.onclose = () => { clearTimeout(connectTimeout); if (this.socket !== s)
         return; this.socket = null; this.status('接続を復旧しています…'); if (this.active || this.starting) {
         this.hud.hidden = false;
         this.hud.textContent = '再接続中… 試合を維持しています';
@@ -23420,11 +23471,12 @@ class PVOnline {
     sendNeutral() { if (this.active)
         this.send({ type: 'input', seq: ++this.inputSeq, input: { moveX: 0, moveZ: 0, aimX: 0, aimZ: -1, attackHeld: false } }); }
     leave() { this.wants = false; clearTimeout(this.retry); if (this.socket?.readyState === 1)
-        this.send({ type: 'leave' }); const s = this.socket; this.socket = null; s?.close(); this.active = false; this.starting = false; this.room = false; this.token = ''; this.pending = null; this.wire = null; this.queued = {}; this.positions.clear(); this.local = null; this.hud.hidden = true; this.panel.hidden = true; if (this.priorQuality) {
+        this.send({ type: 'leave' }); const s = this.socket; this.socket = null; s?.close(); this.active = false; this.starting = false; this.room = false; this.token = ''; this.pending = null; this.wire = null; this.queued = {}; this.positions.clear(); this.local = null; this.history = []; this.localErrorX = 0; this.localErrorZ = 0; this.hud.hidden = true; this.panel.hidden = true; if (this.priorQuality) {
+        this.app.renderer3d.setOnlineScale?.(1);
         this.app.renderer3d.applySettings(this.app.save.settings);
         this.priorQuality = false;
     } }
-    applyQuality() { this.app.renderer3d.applySettings(this.lite ? { ...this.app.save.settings, qualityPreset: 'low', fps30Mode: true, highQuality: false } : this.app.save.settings); this.priorQuality = this.lite; }
+    applyQuality() { this.app.renderer3d.applySettings(this.lite ? { ...this.app.save.settings, qualityPreset: 'low', fps30Mode: false, highQuality: false } : this.app.save.settings); this.priorQuality = this.lite; this.scale = 0.8; this.app.renderer3d.setOnlineScale?.(this.lite ? this.scale : 1); }
     receive(m) {
         switch (m.type) {
             case 'hello': {
@@ -23474,6 +23526,9 @@ class PVOnline {
                 this.seq = 0;
                 this.positions.clear();
                 this.local = null;
+                this.history = [];
+                this.localErrorX = 0;
+                this.localErrorZ = 0;
                 this.queued = {};
                 this.lastInput = null;
                 this.lastState = performance.now();
@@ -23508,18 +23563,28 @@ class PVOnline {
                     const old = new Map(this.wire[k].map((x, i) => [x.id ?? i, x]));
                     for (const [id, p] of patch.patches)
                         old.set(id, { ...(old.get(id) || {}), ...p });
-                    this.wire[k] = patch.ids.map((id) => old.get(id));
+                    this.wire[k] = (patch.ids || this.wire[k].map((x, i) => x.id ?? i)).map((id) => old.get(id));
                 }
                 else
                     this.wire[k] = v;
             }
         }
         else {
-            this.send({ type: 'resync' });
+            if (performance.now() - this.lastResync > 500) {
+                this.lastResync = performance.now();
+                this.send({ type: 'resync' });
+            }
             return;
         }
         this.seq = m.seq;
-        this.lastState = performance.now();
+        const stateAt = performance.now();
+        if (this.lastState && stateAt - this.lastState < 1000)
+            this.lastReceiveGap = this.lastReceiveGap * .8 + (stateAt - this.lastState) * .2;
+        this.lastState = stateAt;
+        if (stateAt - this.lastAck >= 180 || m.state || this.wire.finished) {
+            if (this.send({ type: 'ack', seq: this.seq }))
+                this.lastAck = stateAt;
+        }
         this.starting = false;
         const s = this.wire;
         const f = s.fighters.find((x) => x.id === this.id);
@@ -23541,340 +23606,28 @@ class PVOnline {
                 const old = this.positions.get(key);
                 const pos = [e.x, e.y || 0, e.z];
                 const from = old ? this.interp(old, now) : pos;
-                this.positions.set(key, { from, to: pos, t: now, d: Math.max(50, Math.min(150, old ? now - old.t : 70)) });
+                this.positions.set(key, { from, to: pos, t: now, d: Math.max(40, Math.min(150, this.lastReceiveGap)) });
             }
         for (const k of this.positions.keys())
             if (!seen.has(k))
                 this.positions.delete(k);
-        if (!this.local || Math.hypot(this.local.x - f.x, this.local.z - f.z) > 3 || !f.alive)
+        // Reconcile only on a new snapshot, not against the same stale position every render.
+        this.history = this.history.filter(h => h.seq > (m.ack || 0) && now - h.t < 350);
+        this.lastServerAck = m.ack || 0;
+        const horizon = Math.min(0.15, Math.max(0, (this.rtt || 0) / 2000));
+        const i = this.input;
+        const n = i ? Math.max(1, Math.hypot(i.moveX, i.moveZ)) : 1;
+        const speed = this.app.sim.getOnlineMoveSpeed?.(f) ?? 9.2;
+        const canPredict = f.alive && !f.dashTimer && !f.stunTimer && !f.hitStopTimer && !this.app.paused;
+        const dx = canPredict && i ? i.moveX / n * speed * horizon : 0, dz = canPredict && i ? i.moveZ / n * speed * horizon : 0;
+        if (!this.local || !canPredict || Math.hypot(this.local.x - f.x, this.local.z - f.z) > 3) {
             this.local = { x: f.x, z: f.z };
-        Object.assign(this.app.sim, copy);
-        for (const [type, data] of m.events || []) {
-            if (data && typeof data === 'object' && 'isPlayer' in data && data.fighterId)
-                data.isPlayer = data.fighterId === this.id;
-            this.app.sim.emit(type, data);
-        }
-        if (s.finished) {
-            const rankings = this.app.sim.getRankings();
-            this.leave();
-            this.app.sim.emit('gameover', { rankings });
-        }
-    }
-    step() { if (!this.active || this.starting)
-        return; const f = this.app.sim.getPlayer(); if (!f)
-        return; const i = this.app.input.sampleInput(f.x, f.z, f.facingX, f.facingZ, f); this.input = i; for (const k of PV_EDGES)
-        if (i[k])
-            this.queued[k] = true; for (const k of PV_OPTIONS)
-        if (i[k] != null && i[k] !== -1)
-            this.queued[k] = i[k]; const now = performance.now(), urgent = Object.keys(this.queued).length > 0 || !this.lastInput || i.attackHeld !== this.lastInput.attackHeld; const changed = !this.lastInput || ['moveX', 'moveZ', 'aimX', 'aimZ', 'curveSpin', 'aimTargetDist'].some(k => Math.abs((i[k] || 0) - (this.lastInput[k] || 0)) > .025); if (urgent || now - this.lastSent >= 150 || (changed && now - this.lastSent >= 33)) {
-        const seq = this.inputSeq + 1;
-        if (this.send({ type: 'input', seq, input: { ...i, ...this.queued } })) {
-            this.inputSeq = seq;
-            this.lastInput = i;
-            this.queued = {};
-            this.lastSent = now;
-        }
-    } }
-    interp(m, now) { const t = Math.max(0, Math.min(1, (now - m.t) / m.d)); return m.from.map((v, i) => v + (m.to[i] - v) * t); }
-    render(dt, draw) { if (!this.active)
-        return draw(); const now = performance.now(); this.hudFrames++; if (now - this.lastHUD >= 1000) {
-        if (now - this.lastState < 1500 && this.socket?.readyState === 1)
-            this.hud.textContent = `PING ${this.rtt || '--'}ms | FPS ${Math.round(this.hudFrames * 1000 / Math.max(1000, now - this.lastHUD))} | ${this.lite ? 'LITE' : 'NORMAL'}`;
-        this.hud.hidden = false;
-        this.lastHUD = now;
-        this.hudFrames = 0;
-    } const saved = []; for (const k of ['fighters', 'projectiles', 'summons'])
-        for (const f of this.app.sim[k]) {
-            const m = this.positions.get(k + f.id);
-            if (!m)
-                continue;
-            let pos = this.interp(m, now);
-            if (k === 'fighters' && f.id === this.id && this.local && f.alive && this.input && now - this.lastState < 500) {
-                const i = this.input;
-                const n = Math.max(1, Math.hypot(i.moveX, i.moveZ));
-                const speed = 9.2;
-                const predicted = { ...f, x: this.local.x + i.moveX / n * speed * dt, z: this.local.z + i.moveZ / n * speed * dt };
-                this.app.sim.resolveFighterCollisions(predicted, f.nullWingTimer > 0);
-                const moving = Math.hypot(i.moveX, i.moveZ) > .08;
-                const correction = Math.min(1, dt * (moving ? 5 : 18));
-                this.local.x = predicted.x + (f.x - predicted.x) * correction;
-                this.local.z = predicted.z + (f.z - predicted.z) * correction;
-                pos = [this.local.x, pos[1], this.local.z];
-            }
-            saved.push([f, f.x, f.y, f.z]);
-            f.x = pos[0];
-            if (typeof f.y === 'number')
-                f.y = pos[1];
-            f.z = pos[2];
-        } try {
-        draw();
-    }
-    finally {
-        for (const [f, x, y, z] of saved) {
-            f.x = x;
-            if (typeof y === 'number')
-                f.y = y;
-            f.z = z;
-        }
-    } }
-}
-
-
-// online.ts
-// Online presentation only; the authoritative battle runs on the Node server.
-const PV_ARRAYS = ['fighters', 'projectiles', 'walls', 'summons', 'itemBoxes', 'jumpPads', 'tracks', 'zones', 'killFeed'];
-const PV_EDGES = ['dashPressed', 'skill1Pressed', 'skill2Pressed', 'ultPressed', 'releaseTogglePressed', 'parryPressed'];
-const PV_OPTIONS = ['clickMenuChoice', 'clickTaskChoice', 'clickDesktopApp', 'aquariumCreatureChoice', 'constBuildChoice', 'switchSlot', 'clickClipboardSelect'];
-class PVOnline {
-    app;
-    active = false;
-    starting = false;
-    lite = false;
-    socket = null;
-    id = '';
-    token = '';
-    seq = 0;
-    inputSeq = 0;
-    wire = null;
-    pending = null;
-    retry;
-    wants = false;
-    room = false;
-    lastState = 0;
-    lastRecv = 0;
-    lastSent = 0;
-    lastInput = null;
-    queued = {};
-    input = null;
-    positions = new Map();
-    local = null;
-    rtt = 0;
-    panel;
-    hud;
-    lastHUD = 0;
-    hudFrames = 0;
-    priorQuality = false;
-    constructor(app) {
-        this.app = app;
-        this.lite = /iPad|iPhone|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        this.panel = document.createElement('div');
-        this.panel.id = 'pv-online-panel';
-        this.panel.hidden = true;
-        this.panel.innerHTML = `<div class="pv-online-card"><h2>ONLINE BATTLE</h2><p id="pv-status">ルームを作成、または参加</p><div id="pv-join"><button id="pv-create">ルーム作成</button><button id="pv-quick">クイック参加</button><input id="pv-code" maxlength="6" inputmode="numeric" placeholder="6桁のルームコード"><button id="pv-enter">参加</button></div><div id="pv-lobby" hidden><h3 id="pv-room"></h3><p id="pv-members"></p><label><input type="checkbox" id="pv-cpu"> 空き枠をCPUで補充</label><button id="pv-start">試合開始</button></div><label><input type="checkbox" id="pv-lite"> 軽量通信・30FPS</label><button id="pv-close">閉じる / 退出</button></div>`;
-        document.body.append(this.panel);
-        this.hud = document.createElement('div');
-        this.hud.id = 'pv-net-hud';
-        this.hud.hidden = true;
-        document.body.append(this.hud);
-        const button = document.createElement('button');
-        button.className = 'btn-secondary';
-        button.textContent = 'オンライン対戦 / ONLINE';
-        button.id = 'pv-open';
-        document.querySelector('.title-actions')?.append(button);
-        button.onclick = () => { this.panel.hidden = false; this.$('pv-join').hidden = false; this.$('pv-lobby').hidden = true; this.status('ルームを作成、または参加'); };
-        this.$('pv-create').onclick = () => this.join({});
-        this.$('pv-quick').onclick = () => this.join({ quick: true });
-        this.$('pv-enter').onclick = () => { const code = this.$('pv-code').value.trim(); if (/^\d{6}$/.test(code))
-            this.join({ code });
-        else
-            this.status('6桁のコードを入力してください'); };
-        this.$('pv-start').onclick = () => this.send({ type: 'start' });
-        this.$('pv-close').onclick = () => { this.leave(); this.panel.hidden = true; };
-        const cpu = this.$('pv-cpu');
-        cpu.onchange = () => this.send({ type: 'cpu', enabled: cpu.checked });
-        const lite = this.$('pv-lite');
-        lite.checked = this.lite;
-        lite.onchange = () => { this.lite = lite.checked; this.send({ type: 'quality', lite: this.lite }); if (this.active)
-            this.applyQuality(); };
-        window.addEventListener('online', () => { if (this.wants && !this.socket)
-            this.connect(); });
-        document.addEventListener('visibilitychange', () => { if (document.hidden) {
-            this.app.input.clearState();
-            this.queued = {};
-            this.lastInput = null;
-            this.sendNeutral();
-        }
-        else if (this.wants && !this.socket)
-            this.connect(); });
-        setInterval(() => { if (!this.wants)
-            return; const now = performance.now(); if (this.socket?.readyState === 1) {
-            this.send({ type: 'ping', t: now });
-            if (!document.hidden && this.lastRecv && now - this.lastRecv > 25000) {
-                this.socket.close();
-            }
-            if (this.active && now - this.lastState > 1500) {
-                this.hud.textContent = '通信待機中… 試合は維持されます';
-                this.hud.hidden = false;
-                if (now - this.lastState > 5000)
-                    this.send({ type: 'resync' });
-            }
-        }
-        else if (!this.socket)
-            this.connect(); }, 2000);
-    }
-    $(id) { return this.panel.querySelector('#' + id); }
-    status(s) { this.$('pv-status').textContent = s; }
-    join(extra) { this.pending = { type: 'join', mode: this.app.save.mode === 'sandbox' ? 'duel' : this.app.save.mode, char: this.app.save.selectedCharacter, ...extra }; this.wants = true; if (!this.send(this.pending)) {
-        this.status('接続中…');
-        this.connect();
-    }
-    else
-        this.pending = null; }
-    connect() { if (!this.wants || this.socket)
-        return; clearTimeout(this.retry); const u = new URL('ws', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; if (this.token)
-        u.searchParams.set('resume', this.token); const s = new WebSocket(u); this.socket = s; let connectTimeout = setTimeout(() => { if (s.readyState === 0)
-        s.close(); }, 15000); s.onmessage = e => { if (this.socket !== s)
-        return; this.lastRecv = performance.now(); try {
-        this.receive(JSON.parse(e.data));
-    }
-    catch (err) {
-        console.warn('PV online state', err);
-        this.send({ type: 'resync' });
-    } }; s.onopen = () => clearTimeout(connectTimeout); s.onerror = () => { }; s.onclose = () => { clearTimeout(connectTimeout); if (this.socket !== s)
-        return; this.socket = null; this.status('接続を復旧しています…'); if (this.active || this.starting) {
-        this.hud.hidden = false;
-        this.hud.textContent = '再接続中… 試合を維持しています';
-    } if (this.wants)
-        this.retry = setTimeout(() => this.connect(), 1000); }; }
-    send(m) { const s = this.socket; if (!s || s.readyState !== 1 || s.bufferedAmount > 8192)
-        return false; try {
-        s.send(JSON.stringify(m));
-        return true;
-    }
-    catch {
-        return false;
-    } }
-    sendNeutral() { if (this.active)
-        this.send({ type: 'input', seq: ++this.inputSeq, input: { moveX: 0, moveZ: 0, aimX: 0, aimZ: -1, attackHeld: false } }); }
-    leave() { this.wants = false; clearTimeout(this.retry); if (this.socket?.readyState === 1)
-        this.send({ type: 'leave' }); const s = this.socket; this.socket = null; s?.close(); this.active = false; this.starting = false; this.room = false; this.token = ''; this.pending = null; this.wire = null; this.queued = {}; this.positions.clear(); this.local = null; this.hud.hidden = true; this.panel.hidden = true; if (this.priorQuality) {
-        this.app.renderer3d.applySettings(this.app.save.settings);
-        this.priorQuality = false;
-    } }
-    applyQuality() { this.app.renderer3d.applySettings(this.lite ? { ...this.app.save.settings, qualityPreset: 'low', fps30Mode: true, highQuality: false } : this.app.save.settings); this.priorQuality = this.lite; }
-    receive(m) {
-        switch (m.type) {
-            case 'hello': {
-                const old = this.id;
-                this.id = m.id;
-                this.token = m.token;
-                this.inputSeq = m.inputSeq || 0;
-                this.send({ type: 'quality', lite: this.lite });
-                if (this.room && !m.resumed && old) {
-                    this.leave();
-                    this.app.returnToTitle();
-                    this.panel.hidden = false;
-                    this.$('pv-join').hidden = false;
-                    this.$('pv-lobby').hidden = true;
-                    this.status('セッションが終了しました。再参加してください。');
-                    return;
-                }
-                if (this.pending) {
-                    const p = this.pending;
-                    this.pending = null;
-                    this.send(p);
-                }
-                return;
-            }
-            case 'pong':
-                this.rtt = Math.round(performance.now() - m.t);
-                return;
-            case 'error':
-                this.status(m.message);
-                return;
-            case 'lobby':
-                this.room = true;
-                this.panel.hidden = false;
-                this.$('pv-join').hidden = true;
-                this.$('pv-lobby').hidden = false;
-                this.$('pv-room').textContent = 'ROOM ' + m.code;
-                this.$('pv-members').textContent = m.members.map((p) => p.char.toUpperCase() + (p.connected ? '' : ' (再接続中)')).join(' / ');
-                this.$('pv-cpu').checked = m.cpu;
-                this.$('pv-cpu').disabled = m.host !== this.id;
-                this.$('pv-start').disabled = m.host !== this.id || m.members.filter((p) => p.connected).length < 2;
-                this.status('2人以上で開始できます');
-                return;
-            case 'start':
-                this.room = true;
-                this.starting = true;
-                this.wire = null;
-                this.seq = 0;
-                this.positions.clear();
-                this.local = null;
-                this.queued = {};
-                this.lastInput = null;
-                this.lastState = performance.now();
-                this.hud.hidden = false;
-                this.hud.textContent = '試合データ受信中…';
-                if (!this.active) {
-                    this.app.startMatch(m.mode);
-                    this.active = true;
-                    this.applyQuality();
-                }
-                this.panel.hidden = true;
-                return;
-            case 'ended':
-                this.leave();
-                this.app.returnToTitle();
-                this.panel.hidden = false;
-                this.$('pv-join').hidden = false;
-                this.$('pv-lobby').hidden = true;
-                this.status(m.message);
-                return;
-            case 'state': break;
-            default: return;
-        }
-        if (!this.active && !this.starting)
-            return;
-        if (m.state)
-            this.wire = m.state;
-        else if (this.wire && m.base === this.seq) {
-            for (const [k, v] of Object.entries(m.delta || {})) {
-                if (PV_ARRAYS.includes(k)) {
-                    const patch = v;
-                    const old = new Map(this.wire[k].map((x, i) => [x.id ?? i, x]));
-                    for (const [id, p] of patch.patches)
-                        old.set(id, { ...(old.get(id) || {}), ...p });
-                    this.wire[k] = patch.ids.map((id) => old.get(id));
-                }
-                else
-                    this.wire[k] = v;
-            }
+            this.localErrorX = this.localErrorZ = 0;
         }
         else {
-            this.send({ type: 'resync' });
-            return;
+            this.localErrorX = f.x + dx - this.local.x;
+            this.localErrorZ = f.z + dz - this.local.z;
         }
-        this.seq = m.seq;
-        this.lastState = performance.now();
-        this.starting = false;
-        const s = this.wire;
-        const f = s.fighters.find((x) => x.id === this.id);
-        if (!f) {
-            this.send({ type: 'resync' });
-            return;
-        }
-        const copy = { ...s };
-        for (const k of PV_ARRAYS)
-            copy[k] = s[k].map((e) => ({ ...e }));
-        copy.fighters.sort((a, b) => Number(b.id === this.id) - Number(a.id === this.id));
-        for (const p of copy.fighters)
-            p.isPlayer = p.id === this.id;
-        const now = performance.now(), seen = new Set();
-        for (const k of ['fighters', 'projectiles', 'summons'])
-            for (const e of copy[k]) {
-                const key = k + e.id;
-                seen.add(key);
-                const old = this.positions.get(key);
-                const pos = [e.x, e.y || 0, e.z];
-                const from = old ? this.interp(old, now) : pos;
-                this.positions.set(key, { from, to: pos, t: now, d: Math.max(50, Math.min(150, old ? now - old.t : 70)) });
-            }
-        for (const k of this.positions.keys())
-            if (!seen.has(k))
-                this.positions.delete(k);
-        if (!this.local || Math.hypot(this.local.x - f.x, this.local.z - f.z) > 3 || !f.alive)
-            this.local = { x: f.x, z: f.z };
         Object.assign(this.app.sim, copy);
         for (const [type, data] of m.events || []) {
             if (data && typeof data === 'object' && 'isPlayer' in data && data.fighterId)
@@ -23900,13 +23653,33 @@ class PVOnline {
             this.lastInput = i;
             this.queued = {};
             this.lastSent = now;
+            this.history.push({ seq, t: now, i });
+            if (this.history.length > 32)
+                this.history.shift();
         }
     } }
     interp(m, now) { const t = Math.max(0, Math.min(1, (now - m.t) / m.d)); return m.from.map((v, i) => v + (m.to[i] - v) * t); }
     render(dt, draw) { if (!this.active)
-        return draw(); const now = performance.now(); this.hudFrames++; if (now - this.lastHUD >= 1000) {
+        return draw(); const now = performance.now(); this.hudFrames++; if (this.lite && dt > 0) {
+        this.netSamples++;
+        this.frameSum += dt;
+        if (dt > 0.023)
+            this.slowFrames++;
+        if (now - this.lastQualityAt > 2500 && this.netSamples >= 30) {
+            const fps = this.netSamples / this.frameSum;
+            const next = fps < 42 ? Math.max(.5, this.scale - .1) : fps > 55 ? Math.min(.85, this.scale + .05) : this.scale;
+            if (next !== this.scale) {
+                this.scale = next;
+                this.app.renderer3d.setOnlineScale?.(next);
+            }
+            this.netSamples = 0;
+            this.frameSum = 0;
+            this.slowFrames = 0;
+            this.lastQualityAt = now;
+        }
+    } if (now - this.lastHUD >= 1000) {
         if (now - this.lastState < 1500 && this.socket?.readyState === 1)
-            this.hud.textContent = `PING ${this.rtt || '--'}ms | FPS ${Math.round(this.hudFrames * 1000 / Math.max(1000, now - this.lastHUD))} | ${this.lite ? 'LITE' : 'NORMAL'}`;
+            this.hud.textContent = `PING ${this.rtt || '--'}ms | FPS ${Math.round(this.hudFrames * 1000 / Math.max(1000, now - this.lastHUD))} | ${this.lite ? 'LITE ' + Math.round(this.scale * 100) + '%' : 'NORMAL'} | SYNC ${Math.round(1000 / this.lastReceiveGap)}Hz`;
         this.hud.hidden = false;
         this.lastHUD = now;
         this.hudFrames = 0;
@@ -23919,13 +23692,14 @@ class PVOnline {
             if (k === 'fighters' && f.id === this.id && this.local && f.alive && this.input && !this.app.paused && !f.dashTimer && !f.hitStopTimer && !f.stunTimer && now - this.lastState < 500) {
                 const i = this.input;
                 const n = Math.max(1, Math.hypot(i.moveX, i.moveZ));
-                const speed = 9.2;
+                const speed = this.app.sim.getOnlineMoveSpeed?.(f) ?? 9.2;
                 const predicted = { ...f, x: this.local.x + i.moveX / n * speed * dt, z: this.local.z + i.moveZ / n * speed * dt };
                 this.app.sim.resolveFighterCollisions(predicted, f.nullWingTimer > 0);
-                const moving = Math.hypot(i.moveX, i.moveZ) > .08;
-                const correction = Math.min(1, dt * (moving ? 5 : 18));
-                this.local.x = predicted.x + (f.x - predicted.x) * correction;
-                this.local.z = predicted.z + (f.z - predicted.z) * correction;
+                const correction = Math.min(1, dt * 9);
+                this.local.x = predicted.x + this.localErrorX * correction;
+                this.local.z = predicted.z + this.localErrorZ * correction;
+                this.localErrorX *= 1 - correction;
+                this.localErrorZ *= 1 - correction;
                 pos = [this.local.x, pos[1], this.local.z];
             }
             saved.push([f, f.x, f.y, f.z]);
@@ -24365,7 +24139,7 @@ class PhantomVesselApp {
             }
         }
         // 2. Render throttling for 30FPS lightweight mode / LOW preset (simulation already ran above!)
-        const cap30 = (this.online.active && this.online.lite) || this.save.settings.fps30Mode || this.save.settings.qualityPreset === 'low';
+        const cap30 = !this.online.active && (this.save.settings.fps30Mode || this.save.settings.qualityPreset === 'low') || this.online.active && !this.online.lite && this.save.settings.fps30Mode;
         this.renderAccum += dt;
         if (cap30 && this.renderAccum < 1 / 30 - 0.001) {
             return;
@@ -24380,9 +24154,7 @@ class PhantomVesselApp {
             if (!this.online.active || this.hudAccum >= 0.1) {
                 this.hudAccum = 0;
                 this.ui.updateHUD(this.sim);
-                this.updateHandleState();
-            }
-            this.input.updateTouchHUD(player, this.sim);
+                this.updateHandleState(); this.input.updateTouchHUD(player, this.sim); }
         }
         else if (this.screen === 'loadout') {
             this.weaponPreview.render(renderDt);
