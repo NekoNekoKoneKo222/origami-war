@@ -155,6 +155,10 @@ export class AssetTextureBank {
       slimejar: this.vfxWaterDrop,
       blankcards: this.vfxSpark,
       deckcase: this.vfxSpark,
+      kineticsneaker: this.vfxSpark,
+      drinkbottle: this.vfxWaterDrop,
+      chalk: this.vfxSpark,
+      flipphone: this.vfxDigitalNoise,
     };
 
     // Clone Soul emotion faces

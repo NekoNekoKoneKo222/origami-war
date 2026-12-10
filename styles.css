@@ -2306,5 +2306,379 @@ html, body {
   padding: 8px;
 }
 
-#pv-online-panel{position:fixed;inset:0;z-index:9000;background:#06101bea;display:grid;place-items:center;touch-action:manipulation}#pv-online-panel[hidden],#pv-online-panel [hidden],#pv-net-hud[hidden]{display:none!important}.pv-online-card{width:min(90vw,460px);max-height:88dvh;overflow:auto;padding:20px;background:#122336;border:1px solid #22d3ee;border-radius:14px;color:#e2f8ff;display:grid;gap:10px}.pv-online-card button,.pv-online-card input{font:inherit;border:1px solid #47a9c7;border-radius:8px;padding:10px;color:#e2f8ff;background:#18354a;touch-action:manipulation}.pv-online-card button:disabled{opacity:.4}.pv-online-card #pv-join,.pv-online-card #pv-lobby{display:grid;gap:10px}.pv-online-card label{display:flex;gap:8px;align-items:center}#pv-net-hud{position:fixed;top:max(5px,env(safe-area-inset-top));right:8px;z-index:8000;padding:5px 8px;border-radius:7px;background:#06101bd9;color:#a5f3fc;font:12px monospace;pointer-events:none}
+/* DRINKER Radial Drink Selection Wheel */
+.drinker-radial-wheel {
+  position: fixed;
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.82) 30%, rgba(15, 23, 42, 0.52) 100%);
+  border: 2px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 28px rgba(14, 165, 233, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 42;
+}
 
+.drinker-wheel-center {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.92);
+  border: 2px solid rgba(254, 240, 138, 0.7);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.drinker-wheel-center small {
+  font-size: 9px;
+  color: #38bdf8;
+}
+
+.drinker-wheel-btn {
+  position: absolute;
+  width: 72px;
+  height: 46px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 2px solid #38bdf8;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.drinker-wheel-btn:hover,
+.drinker-wheel-btn:active {
+  background: rgba(30, 41, 59, 0.98);
+}
+
+.drinker-wheel-btn .dw-icon {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.drinker-wheel-btn .dw-name {
+  font-size: 10px;
+  font-weight: 700;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+/* ---- CHALK Freehand Ground Drawing & Ult Blackboard Overlay ---- */
+.chalk-draw-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 22;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.chalk-draw-overlay.is-ult-board {
+  background: rgba(15, 45, 33, 0.42);
+  box-shadow: inset 0 0 0 8px rgba(180, 83, 9, 0.72), inset 0 0 40px rgba(0, 0, 0, 0.45);
+}
+
+.chalk-draw-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.chalk-draw-topbar {
+  position: fixed;
+  top: 104px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  max-width: min(94vw, 720px);
+  background: rgba(16, 44, 33, 0.94);
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.chalk-draw-status {
+  color: #f8fafc;
+  font-size: 12.5px;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.chalk-draw-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+}
+
+.chalk-btn {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.chalk-btn-ok {
+  background: rgba(22, 101, 52, 0.95);
+  border-color: #86efac;
+  color: #ecfdf5;
+}
+
+.chalk-btn-ult {
+  background: rgba(180, 83, 9, 0.95);
+  border-color: #fde047;
+  color: #fefce8;
+}
+
+.chalk-btn-cancel {
+  background: rgba(127, 29, 29, 0.85);
+  border-color: #fca5a5;
+}
+
+.chalk-btn-mini {
+  padding: 3px 7px;
+  font-size: 11px;
+  border-color: rgba(203, 213, 225, 0.5);
+}
+
+/* Keep iPad/touch left movement joystick above chalk-draw-canvas so CHALK can move while drawing! */
+.touch-left-zone {
+  z-index: 46;
+}
+
+.pv-chalk-btn {
+  border-color: rgba(134, 239, 172, 0.75) !important;
+  color: #dcfce7 !important;
+}
+
+/* ---- CHALK Sketchbook (落書きノート) Modal ---- */
+.chalk-nb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 125;
+  background: rgba(5, 14, 10, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  pointer-events: auto;
+}
+
+.chalk-nb-dialog {
+  width: min(96vw, 780px);
+  max-height: 92vh;
+  overflow-y: auto;
+  background: linear-gradient(160deg, #133527 0%, #0d261c 100%);
+  border: 4px solid #b45309;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25), 0 18px 48px rgba(0, 0, 0, 0.7);
+  border-radius: 14px;
+  padding: 14px 16px;
+  color: #f8fafc;
+}
+
+.chalk-nb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1.5px dashed rgba(255, 255, 255, 0.3);
+  margin-bottom: 12px;
+}
+
+.chalk-nb-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.chalk-nb-count {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(254, 240, 138, 0.2);
+  border: 1px solid #fde047;
+  color: #fef08a;
+}
+
+.chalk-nb-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+@media (max-width: 720px) {
+  .chalk-nb-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.chalk-nb-section-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #bbf7d0;
+  margin-bottom: 8px;
+}
+
+.chalk-nb-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.chalk-nb-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 6px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  background: rgba(10, 28, 20, 0.85);
+  color: #f8fafc;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.chalk-nb-slot:hover {
+  border-color: rgba(255, 255, 255, 0.65);
+  transform: translateY(-1px);
+}
+
+.chalk-nb-slot.selected {
+  border-color: #fde047;
+  background: rgba(254, 240, 138, 0.16);
+  box-shadow: 0 0 14px rgba(253, 224, 71, 0.35);
+}
+
+.chalk-nb-slot-num {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.chalk-nb-slot-icon {
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.chalk-nb-slot-name {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.chalk-nb-slot-meta {
+  font-size: 10px;
+  color: #cbd5e1;
+}
+
+.chalk-nb-detail {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+}
+
+.chalk-nb-canvas {
+  width: 100%;
+  height: 190px;
+  display: block;
+  border-radius: 10px;
+  background: #0f2d21;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.chalk-nb-status {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: #fef08a;
+  min-height: 18px;
+}
+
+.chalk-nb-shape-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.chalk-nb-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.chalk-nb-slider-row {
+  display: grid;
+  grid-template-columns: 46px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.chalk-nb-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+
+
+#pv-online-panel{position:fixed;inset:0;z-index:9000;background:#06101bea;display:grid;place-items:center;touch-action:manipulation}#pv-online-panel[hidden],#pv-online-panel [hidden],#pv-net-hud[hidden]{display:none!important}.pv-online-card{width:min(90vw,460px);max-height:88dvh;overflow:auto;padding:20px;background:#122336;border:1px solid #22d3ee;border-radius:14px;color:#e2f8ff;display:grid;gap:10px}.pv-online-card button,.pv-online-card input{font:inherit;border:1px solid #47a9c7;border-radius:8px;padding:10px;color:#e2f8ff;background:#18354a;touch-action:manipulation}.pv-online-card button:disabled{opacity:.4}.pv-online-card #pv-join,.pv-online-card #pv-lobby{display:grid;gap:10px}.pv-online-card label{display:flex;gap:8px;align-items:center}#pv-net-hud{position:fixed;top:max(5px,env(safe-area-inset-top));right:8px;z-index:8000;padding:5px 8px;border-radius:7px;background:#06101bd9;color:#a5f3fc;font:12px monospace;pointer-events:none}

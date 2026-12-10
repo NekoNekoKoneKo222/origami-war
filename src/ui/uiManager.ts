@@ -4,6 +4,10 @@ import {
   CardElementKind,
   CardMethodKind,
   CardTriggerKind,
+  ChalkCompositeKind,
+  ChalkDrawMode,
+  ChalkShapeKind,
+  ChalkUltQueuedShape,
   CharacterId,
   ChemReagentKind,
   ClickDesktopAppKind,
@@ -14,6 +18,7 @@ import {
   CpuDifficulty,
   CraftedCardDef,
   CutInEvent,
+  DrinkKind,
   DuelistCardKind,
   FighterInput,
   FighterState,
@@ -22,6 +27,7 @@ import {
   KillFeedEntry,
   MousetrapGimmickKind,
   MousetrapTrapKind,
+  ReiGameApp,
   SandboxSettings,
   SaveData,
   ScreenState,
@@ -31,6 +37,19 @@ import {
 } from '../types';
 import { WEAPONS } from '../data/weapons';
 import { CHARACTER_LIST, CHARACTERS } from '../data/characters';
+import { BASE_DRINKS, DRINK_ORDER, resolveDrinkProfile } from '../data/drinks';
+import {
+  REI_DEBUG_COMBO_DESCS,
+  REI_GAME_APPS,
+  REI_GAME_APP_DEFS,
+  REI_INVENTORY_ITEM_DEFS,
+  REI_PUZZLE_COLOR_CSS,
+  REI_RHYTHM_BEAT_PERIOD,
+  getReiComboPairKey,
+  getReiRhythmPhase,
+} from '../data/reiGames';
+import { CHALK_COMPOSITES, CHALK_SHAPES, CHALK_SHAPE_LIST, pathLength, Point2D, recognizeChalkShape, RecognizedShapeResult, resolveChalkComposite } from '../sim/chalkShapes';
+import { ChalkNotebookModal } from './chalkNotebookModal';
 import {
   BattleSimulation,
   MAX_SANDBOX_CPUS,
@@ -89,6 +108,38 @@ export interface UICallbacks {
   onSelectDuelistHand: (idx: number) => void;
   onDuelistFuse: () => void;
   onDuelistEvolve: () => void;
+  onSelectDrinkerDrink: (drink: DrinkKind) => void;
+  onSelectDrinkerMix: (drinkA: DrinkKind, drinkB: DrinkKind) => void;
+  onClearDrinkerMix: () => void;
+  onChalkCommitLine: (points: Array<{ x: number; z: number }>) => void;
+  onChalkCommitShape: (spec: {
+    shape: ChalkShapeKind;
+    x: number;
+    z: number;
+    radius: number;
+    dirX: number;
+    dirZ: number;
+    isFreehand?: boolean;
+    composite?: ChalkCompositeKind | null;
+    compositeBaseShape?: ChalkShapeKind | null;
+  }) => void;
+  onChalkSelectSlot: (idx: number) => void;
+  onChalkInstantSlot: (idx: number) => void;
+  onChalkUltCommit: (shapes: ChalkUltQueuedShape[]) => void;
+  onChalkCancelDraw: () => void;
+  onRenSelectTarget: (targetId: string) => void;
+  onRenSend: (targetId: string) => void;
+  onRenCrosstalk: (targetIds: string[]) => void;
+  onReiSelectApp: (app: ReiGameApp) => void;
+  onReiSelectSubApp: (app: ReiGameApp) => void;
+  onReiSelectItemSlot: (slot: number) => void;
+  onReiUseItemSlot: (slot: number) => void;
+  onReiDiscardItemSlot: (slot: number) => void;
+  onReiPuzzleSwap: (idxA: number, idxB: number) => void;
+  onReiToggleAppMenu: () => void;
+  onReiToggleInvMenu: () => void;
+  onReiCloseMenus: () => void;
+  onRaycastGround: (ndcX: number, ndcY: number) => { x: number; z: number } | null;
   onSaveDataUpdated: (save: SaveData) => void;
   onSpawnSandboxCpu: (behavior: CpuBehavior, charChoice: CharacterId | 'random') => void;
   onRemoveSandboxCpu: (id: string) => void;
@@ -157,6 +208,22 @@ export class UIManager {
   private hudClickMenuEl!: HTMLElement;
   private hudClickMenuTimer!: HTMLElement;
   private hudCreativeStripEl!: HTMLElement;
+  private hudDrinkerWheelEl!: HTMLElement;
+  private drinkerMixDraftA: DrinkKind | null = null;
+  private reiPuzzleSelIdx = -1;
+  private hudChalkDrawEl!: HTMLElement;
+  private chalkCanvas!: HTMLCanvasElement;
+  private chalkStatusEl!: HTMLElement;
+  private chalkActionsEl!: HTMLElement;
+  private chalkStrokesScreen: Array<Array<{ x: number; y: number }>> = [];
+  private chalkStrokesWorld: Point2D[][] = [];
+  private chalkRecognized: RecognizedShapeResult | null = null;
+  private chalkCompositeBase: ChalkShapeKind | null = null;
+  private chalkUltDraft: ChalkUltQueuedShape[] = [];
+  private chalkLastMode: ChalkDrawMode = 'none';
+  private chalkPointerId: number | null = null;
+  private chalkNotebookModal!: ChalkNotebookModal;
+  private lastPlayerPos = { x: 0, z: 0, fx: 0, fz: -1 };
   private hudConstMenuEl!: HTMLElement;
   private hudConstMenuTimer!: HTMLElement;
   private hudRespawnEl!: HTMLElement;
@@ -209,6 +276,14 @@ export class UIManager {
         this.cb.onSaveDataUpdated(updated);
       },
     });
+    this.chalkNotebookModal = new ChalkNotebookModal(
+      this.root,
+      () => this.save,
+      (updated) => {
+        this.save = updated;
+        this.cb.onSaveDataUpdated(updated);
+      }
+    );
     this.setScreen('title');
   }
 
@@ -574,7 +649,7 @@ export class UIManager {
     } else if (p.characterId === 'chemist') {
       const traces = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'chem_trace').length;
       const labTag = p.chemInLab ? ' 🔬研究室' : '';
-      this.hudPassiveBadge.textContent = `薬品痕: ${traces}/8 | 調合:${p.chemFormula.length}/${p.imaginationReleased ? 3 : 2}${labTag}`;
+      this.hudPassiveBadge.textContent = `薬品痕: ${traces}/6 | 調合:${p.chemFormula.length}/${p.imaginationReleased ? 3 : 2}${labTag}`;
       this.hudPassiveBadge.classList.toggle('active', p.chemFormula.length >= 2 || p.chemInLab);
       this.hudPassiveBadge.style.borderColor = p.chemInLab ? '#22d3ee' : '#84cc16';
       this.hudPassiveBadge.style.color = p.chemInLab ? '#a5f3fc' : '#bef264';
@@ -614,6 +689,44 @@ export class UIManager {
       this.hudPassiveBadge.classList.toggle('active', p.duelistMana >= 3 || p.duelistInField);
       this.hudPassiveBadge.style.borderColor = p.duelistInField ? '#38bdf8' : '#eab308';
       this.hudPassiveBadge.style.color = p.duelistInField ? '#bae6fd' : '#fef08a';
+    } else if (p.characterId === 'strider') {
+      const pct = Math.round(p.striderSpeedMeter);
+      const wallTag = p.striderWallKickReady ? ' | 🧱壁蹴りOK!' : '';
+      const roadTag = p.striderInOverdriveRoad ? ' ⚡OVERDRIVE ROAD' : '';
+      this.hudPassiveBadge.textContent = `SPEED METER:${pct}%${wallTag}${roadTag}`;
+      this.hudPassiveBadge.classList.toggle('active', pct >= 50 || p.striderWallKickReady || p.striderInOverdriveRoad);
+      this.hudPassiveBadge.style.borderColor = p.striderInOverdriveRoad ? '#f97316' : '#06b6d4';
+      this.hudPassiveBadge.style.color = p.striderInOverdriveRoad ? '#fed7aa' : '#a5f3fc';
+    } else if (p.characterId === 'drinker') {
+      const prof = p.drinkerActiveMix
+        ? resolveDrinkProfile(p.drinkerActiveMix[0], p.drinkerActiveMix[1])
+        : resolveDrinkProfile(p.drinkerActiveDrink, null);
+      const facTag = p.drinkerInFactory ? ' 🏭DRINK FACTORY' : '';
+      this.hudPassiveBadge.textContent = `${prof.icon} ${prof.jpName} | ストック:${p.drinkerStock}/${p.drinkerMaxStock}${facTag}`;
+      this.hudPassiveBadge.classList.toggle('active', p.drinkerBuffTimer > 0 || p.drinkerInFactory);
+      this.hudPassiveBadge.style.borderColor = prof.color;
+      this.hudPassiveBadge.style.color = '#f8fafc';
+    } else if (p.characterId === 'chalk') {
+      const activeEntry = p.chalkNotebook[p.chalkActiveSlot] ?? p.chalkNotebook[0];
+      const activeMeta = activeEntry ? CHALK_SHAPES[activeEntry.shape] : CHALK_SHAPES.circle;
+      const bbTag = p.chalkInBlackboardWorld ? ' ★消費0' : '';
+      const stealthTag = p.chalkStealthTimer > 0 ? ' ☁隠密' : '';
+      this.hudPassiveBadge.textContent = `🖍 ${Math.floor(p.chalkAmount)}/100 [${p.chalkActiveSlot + 1}]${activeMeta.icon}${activeMeta.jpName}${bbTag}${stealthTag}`;
+      this.hudPassiveBadge.classList.toggle('active', p.chalkInBlackboardWorld || p.chalkAmount >= 30 || p.chalkStealthTimer > 0);
+      this.hudPassiveBadge.style.borderColor = p.chalkInBlackboardWorld ? '#fef08a' : '#ffffff';
+      this.hudPassiveBadge.style.color = p.chalkInBlackboardWorld ? '#fef08a' : '#f8fafc';
+    } else if (p.characterId === 'ren') {
+      const pct = p.renAddressBook.length * (p.renInConnectedWorld ? 5 : 3);
+      const cwTag = p.renInConnectedWorld ? ' 📡CONNECTED WORLD' : '';
+      this.hudPassiveBadge.textContent = `📱 アドレス帳: ${p.renAddressBook.length}/7 (+${pct}%回復)${cwTag}`;
+      this.hudPassiveBadge.classList.toggle('active', p.renAddressBook.length > 0 || p.renInConnectedWorld);
+      this.hudPassiveBadge.style.borderColor = p.renInConnectedWorld ? '#84cc16' : '#e11d48';
+      this.hudPassiveBadge.style.color = '#f8fafc';
+    } else if (p.renCrosstalkRootTimer > 0) {
+      this.hudPassiveBadge.textContent = `⚡ 混線中 ${p.renCrosstalkRootTimer.toFixed(1)}s（移動不可・攻撃/防御可）`;
+      this.hudPassiveBadge.classList.add('active');
+      this.hudPassiveBadge.style.borderColor = '#e11d48';
+      this.hudPassiveBadge.style.color = '#bef264';
     } else {
       const passiveActive = p.passiveReady || p.passiveBuffTimer > 0;
       this.hudPassiveBadge.textContent = passiveActive
@@ -753,6 +866,13 @@ export class UIManager {
             ? `<span style="color:#fca5a5;font-weight:700">${label}:破(${s.repairTimer.toFixed(0)}s)</span>`
             : `<span style="color:#fde68a">${label}:${Math.ceil((s.hp / Math.max(1, s.maxHp)) * 100)}%</span>`;
         const stopTag = p.crusherMachineStopTimer > 0 ? ` <b style="color:#ef4444">⚠緊急停止 ${p.crusherMachineStopTimer.toFixed(1)}s</b>` : '';
+        const chargeTime = WEAPONS[p.weaponId].combat.chargeTime;
+        const cPct = p.isCharging ? Math.min(100, Math.round((p.chargeTimer / Math.max(0.1, chargeTime)) * 100)) : 0;
+        const chargeStatus = p.isCharging
+          ? cPct >= 100
+            ? `<span style="color:#fef08a;font-weight:800">💥 チャージ完了！離して巨大拳！</span>`
+            : `<span style="color:#fde047;font-weight:700">⚡ チャージ中 ${cPct}% (長押し継続)</span>`
+          : `<span style="color:#fed7aa">⚡ 巨大拳: 長押しチャージ必須</span>`;
         this.hudCreativeStripEl.innerHTML = `
           <div class="creative-strip-row">
             <span style="color:#facc15">🤖 BLOCK TITAN (${p.constTitanTimer.toFixed(1)}s)${stopTag}</span>
@@ -767,6 +887,12 @@ export class UIManager {
           </div>
           <div class="prog-bal-track">
             <div style="height:100%;width:${tPct}%;background:linear-gradient(90deg,#ea580c,#facc15)"></div>
+          </div>
+          <div class="creative-strip-row" style="font-size:11px;margin-top:2px">
+            ${chargeStatus}
+          </div>
+          <div class="prog-bal-track" style="height:5px;margin-top:1px">
+            <div style="height:100%;width:${cPct}%;background:${cPct >= 100 ? 'linear-gradient(90deg,#fef08a,#ffffff)' : 'linear-gradient(90deg,#f97316,#facc15)'}"></div>
           </div>
         `;
       } else {
@@ -962,10 +1088,13 @@ export class UIManager {
               <button type="button" class="click-app-btn" data-chem-reagent="green" style="border-color:#84cc16;color:#bef264">[3] 🟢緑(回復/再生)</button>
             </div>`
           : '';
+        const ownTraces = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'chem_trace');
+        const maxLv = ownTraces.reduce((acc, z) => Math.max(acc, z.chemLevel ?? 1), 0);
+        const lvTag = maxLv > 0 ? ` (最大Lv.${maxLv})` : '';
         this.hudCreativeStripEl.innerHTML = `
           <div class="creative-strip-row">
             <span style="color:#bef264">🧪 ${mixing ? `調合中 (${p.chemMixBuffer.length}/${maxMix})` : `調合済 (${p.chemFormula.length}/${maxMix})`}: ${slotsText}</span>
-            <span style="color:#22d3ee">薬品痕:${traces}/8 ${mixing ? '【選択中・移動可】' : '[Q]調合 / [E]化学反応'}</span>
+            <span style="color:#22d3ee">薬品痕:${traces}/6${lvTag} ${mixing ? '【選択中・移動可】' : '[Q]調合 / [E]化学反応'}</span>
           </div>
           ${mixButtonsHtml}
         `;
@@ -1112,8 +1241,10 @@ export class UIManager {
       this.lastPlayerRef = p;
       this.hudCreativeStripEl.style.display = 'flex';
       const studio = p.imaginationReleased || p.cardInStudio;
+      const craftDmgBonus = Math.round((p.cardCraftPoints / 100) * 8);
+      const tempSig = p.cardTempSlot ? `${p.cardTempSlot.id}:${p.cardTempSlot.name}` : 'none';
       const deckSig = p.cardDeck.map((c) => `${c.id}:${c.name}`).join(',');
-      const sig = `cm|${Math.floor(p.cardCraftPoints)}|${p.cardDraftMethod}|${p.cardDraftElement}|${p.cardDraftEffect}|${p.cardDraftSecondaryEffect ?? ''}|${p.cardDraftTrigger}|${deckSig}|${p.cardActiveIdx}|${studio ? 1 : 0}|${this.cardCreatorOpen ? 1 : 0}|${this.save.savedCards.length}`;
+      const sig = `cm|${Math.floor(p.cardCraftPoints)}|${tempSig}|${p.cardDraftMethod}|${p.cardDraftElement}|${p.cardDraftEffect}|${p.cardDraftSecondaryEffect ?? ''}|${p.cardDraftTrigger}|${deckSig}|${p.cardActiveIdx}|${studio ? 1 : 0}|${this.cardCreatorOpen ? 1 : 0}|${this.save.savedCards.length}`;
       if (sig !== this.lastClickStripSig) {
         this.lastClickStripSig = sig;
         this.hudCreativeStripEl.style.borderColor = studio ? 'rgba(245, 158, 11, 0.92)' : 'rgba(99, 102, 241, 0.88)';
@@ -1126,15 +1257,16 @@ export class UIManager {
           p.cardCraftPoints,
           studio
         );
-        const deckHtml =
-          p.cardDeck.length > 0
-            ? `<div class="click-taskbar-row">${p.cardDeck
-                .map(
-                  (c, idx) =>
-                    `<button type="button" class="click-app-btn" data-cm-slot="${idx}" style="border-color:${idx === p.cardActiveIdx ? '#f59e0b' : CARD_ELEMENT_CSS[c.element]};${idx === p.cardActiveIdx ? 'background:rgba(245,158,11,0.24);font-weight:700;' : ''}">[${idx + 1}] ${c.name}(${c.cost})</button>`
-                )
-                .join('')}</div>`
-            : '<div style="font-size:11px;color:#94a3b8">手札なし — [Q]または「カード制作」でオリジナルカードを作成！</div>';
+        const tempBtn = p.cardTempSlot
+          ? `<button type="button" class="click-app-btn" data-cm-slot="-1" style="border-color:${p.cardActiveIdx === -1 ? '#34d399' : CARD_ELEMENT_CSS[p.cardTempSlot.element]};${p.cardActiveIdx === -1 ? 'background:rgba(16,185,129,0.28);font-weight:700;' : ''}">⚡即席: ${p.cardTempSlot.name}</button>`
+          : `<span style="font-size:10px;color:#94a3b8">[Q]即席制作</span>`;
+        const savedBtns = p.cardDeck
+          .map(
+            (c, idx) =>
+              `<button type="button" class="click-app-btn" data-cm-slot="${idx}" style="border-color:${idx === p.cardActiveIdx ? '#f59e0b' : CARD_ELEMENT_CSS[c.element]};${idx === p.cardActiveIdx ? 'background:rgba(245,158,11,0.24);font-weight:700;' : ''}">[${idx + 1}] ${c.name}</button>`
+          )
+          .join('');
+        const deckHtml = `<div class="click-taskbar-row">${tempBtn}${savedBtns}</div>`;
 
         let drawerHtml = '';
         if (this.cardCreatorOpen) {
@@ -1162,8 +1294,8 @@ export class UIManager {
                 <button type="button" class="click-app-btn" data-cm-cycle="trigger">条件:${CARD_TRIGGER_LABELS[p.cardDraftTrigger]}</button>
               </div>
               <div class="click-taskbar-row">
-                <button type="button" class="click-app-btn" data-cm-craft-now="1" style="border-color:#34d399;color:#a7f3d0;font-weight:700">✨ 制作して手札へ</button>
-                <button type="button" class="click-app-btn" data-cm-save-cur="1" style="border-color:#f59e0b;color:#fde68a">💾 選択中カードを保存庫へ</button>
+                <button type="button" class="click-app-btn" data-cm-craft-now="1" style="border-color:#34d399;color:#a7f3d0;font-weight:700">⚡ 即席枠へ制作</button>
+                <button type="button" class="click-app-btn" data-cm-save-cur="1" style="border-color:#f59e0b;color:#fde68a">💾 保存庫へ登録</button>
               </div>
               ${savedQuick}
             </div>
@@ -1171,8 +1303,8 @@ export class UIManager {
         }
         this.hudCreativeStripEl.innerHTML = `
           <div class="creative-strip-row">
-            <span style="color:#c7d2fe">🃏 制作Pt:${Math.floor(p.cardCraftPoints)}/100 | 所持:${p.cardDeck.length}/5 ${studio ? '✦開発室(効果2解放)' : ''}</span>
-            <button type="button" class="click-app-btn" data-cm-editor-toggle="1" style="border-color:#818cf8;color:#e0e7ff">${this.cardCreatorOpen ? '▲ エディターを畳む' : '🛠 カード制作'}</button>
+            <span style="color:#c7d2fe">🃏 制作Pt:${Math.floor(p.cardCraftPoints)}/100 (<b style="color:#fde047">+${craftDmgBonus}ダメ</b>) | 保存:${p.cardDeck.length}/5 ${studio ? '✦開発室' : ''}</span>
+            <button type="button" class="click-app-btn" data-cm-editor-toggle="1" style="border-color:#818cf8;color:#e0e7ff">${this.cardCreatorOpen ? '▲ 畳む' : '⚡ クイック制作'}</button>
           </div>
           ${deckHtml}
           ${drawerHtml}
@@ -1224,9 +1356,404 @@ export class UIManager {
           ${specialRow}
         `;
       }
+    } else if (p.characterId === 'strider') {
+      this.lastPlayerRef = p;
+      this.hudCreativeStripEl.style.display = 'flex';
+      const spdPct = Math.round(p.striderSpeedMeter);
+      const wallOk = p.striderWallKickReady && p.skill2Cooldown <= 0;
+      const ftCharging = p.striderUltCharging;
+      const ftActive = p.striderFullThrottleTimer > 0;
+      const carried = p.striderCarriedIds.length;
+      const chargeT = Math.round(p.striderUltChargeTimer * 10);
+      const remT = Math.round(p.striderFullThrottleTimer * 10);
+      const sig = `str|${Math.floor(spdPct / 2)}|${wallOk ? 1 : 0}|${p.striderWallKickReady ? 1 : 0}|${ftCharging ? chargeT : -1}|${ftActive ? remT : -1}|${carried}|${p.striderInOverdriveRoad ? 1 : 0}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = ftActive || ftCharging
+          ? 'rgba(249, 115, 22, 0.95)'
+          : p.striderInOverdriveRoad
+            ? 'rgba(34, 211, 238, 0.95)'
+            : 'rgba(6, 182, 212, 0.85)';
+        const wallBadge = wallOk
+          ? `<span style="color:#fed7aa;background:rgba(249,115,22,0.28);border:1px solid #f97316;border-radius:4px;padding:1px 6px;font-weight:700">⚡ [E] WALL KICK 使用可能！</span>`
+          : `<span style="color:#94a3b8;font-size:11px">壁際2.5m以内で[E] WALL KICK点灯</span>`;
+        let ftRow = '';
+        if (ftCharging) {
+          const chPct = Math.min(100, Math.round((p.striderUltChargeTimer / 2.5) * 100));
+          ftRow = `<div class="creative-strip-row" style="align-items:center;gap:8px">
+            <span style="color:#fdba74;font-weight:700">🔥 FULL THROTTLE 溜め中: ${p.striderUltChargeTimer.toFixed(1)}s / 2.5s（離して発動）</span>
+            <div style="flex:1;min-width:80px;height:7px;background:rgba(15,23,42,0.8);border-radius:4px;overflow:hidden"><div style="width:${chPct}%;height:100%;background:linear-gradient(90deg,#06b6d4,#f97316)"></div></div>
+          </div>`;
+        } else if (ftActive) {
+          const maxT = Math.max(0.1, p.striderFullThrottleMaxTimer);
+          const remPct = Math.min(100, Math.round((p.striderFullThrottleTimer / maxT) * 100));
+          ftRow = `<div class="creative-strip-row" style="align-items:center;gap:8px">
+            <span style="color:#fdba74;font-weight:700">🚀 FULL THROTTLE 残り ${p.striderFullThrottleTimer.toFixed(1)}s ｜ 巻き込み: <b>${carried}人</b></span>
+            <div style="flex:1;min-width:80px;height:7px;background:rgba(15,23,42,0.8);border-radius:4px;overflow:hidden"><div style="width:${remPct}%;height:100%;background:linear-gradient(90deg,#f97316,#facc15)"></div></div>
+          </div>`;
+        }
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row" style="align-items:center;gap:8px">
+            <span style="color:#67e8f9;font-weight:700">⚡ SPEED METER: ${spdPct}% ${p.striderInOverdriveRoad ? '✦OVERDRIVE ROAD' : ''}</span>
+            <div style="flex:1;min-width:80px;height:7px;background:rgba(15,23,42,0.8);border-radius:4px;overflow:hidden"><div style="width:${spdPct}%;height:100%;background:linear-gradient(90deg,#06b6d4,#22d3ee,#f97316)"></div></div>
+            ${wallBadge}
+          </div>
+          ${ftRow}
+        `;
+      }
+    } else if (p.characterId === 'drinker') {
+      this.lastPlayerRef = p;
+      this.hudCreativeStripEl.style.display = 'flex';
+      if (!p.drinkerInFactory) this.drinkerMixDraftA = null;
+      const prof = p.drinkerActiveMix
+        ? resolveDrinkProfile(p.drinkerActiveMix[0], p.drinkerActiveMix[1])
+        : resolveDrinkProfile(p.drinkerActiveDrink, null);
+      const stockCost = prof.stockCost;
+      const refillRounded = Math.round(p.drinkerRefillTimer * 10);
+      const buffRounded = Math.round(p.drinkerBuffTimer * 10);
+      const rocketRounded = Math.round(p.drinkerRocketTimer * 10);
+      const mixKey = p.drinkerActiveMix ? `${p.drinkerActiveMix[0]}+${p.drinkerActiveMix[1]}` : 'base';
+      const sig = `drk|${p.drinkerActiveDrink}|${mixKey}|${p.drinkerStock}/${p.drinkerMaxStock}|${refillRounded}|${buffRounded}|${rocketRounded}|${p.drinkerInFactory ? 1 : 0}|${this.drinkerMixDraftA ?? ''}|${p.drinkerDrinkMotionTimer > 0 ? 1 : 0}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = p.drinkerRocketTimer > 0 ? '#f97316' : prof.color;
+
+        // Stock bottle indicators
+        let stockIcons = '';
+        for (let i = 0; i < p.drinkerMaxStock; i++) {
+          const filled = i < p.drinkerStock;
+          stockIcons += `<span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;font-size:12px;background:${filled ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.75)'};border:1px solid ${filled ? prof.color : 'rgba(148,163,184,0.25)'};opacity:${filled ? '1' : '0.42'}">${filled ? '🍾' : '·'}</span>`;
+        }
+        const refillTag =
+          p.drinkerStock < p.drinkerMaxStock
+            ? `<span style="color:#94a3b8;font-size:11px">次補充 ${p.drinkerRefillTimer.toFixed(1)}s</span>`
+            : `<span style="color:#4ade80;font-size:11px;font-weight:700">MAX</span>`;
+
+        // Active buff bar
+        let buffRow = '';
+        if (p.drinkerBuffTimer > 0) {
+          const bPct = Math.min(100, Math.round((p.drinkerBuffTimer / Math.max(0.1, p.drinkerBuffMaxTimer)) * 100));
+          buffRow = `<div class="creative-strip-row" style="align-items:center;gap:8px">
+            <span style="color:${p.drinkerBuffColor};font-weight:700;font-size:11.5px">${p.drinkerBuffIcon} 強化中: ${p.drinkerBuffLabel} (${p.drinkerBuffTimer.toFixed(1)}s)</span>
+            <div style="flex:1;min-width:70px;height:6px;background:rgba(15,23,42,0.8);border-radius:3px;overflow:hidden"><div style="width:${bPct}%;height:100%;background:${p.drinkerBuffColor}"></div></div>
+          </div>`;
+        }
+
+        // SODA ROCKET timer bar
+        let rocketRow = '';
+        if (p.drinkerRocketTimer > 0) {
+          const rPct = Math.min(100, Math.round((p.drinkerRocketTimer / 6.0) * 100));
+          rocketRow = `<div class="creative-strip-row" style="align-items:center;gap:8px">
+            <span style="color:#fdba74;font-weight:700">🚀 SODA ROCKET 残り ${p.drinkerRocketTimer.toFixed(1)}s（[R]再押下で発射！）</span>
+            <div style="flex:1;min-width:70px;height:7px;background:rgba(15,23,42,0.85);border-radius:4px;overflow:hidden"><div style="width:${rPct}%;height:100%;background:linear-gradient(90deg,#38bdf8,#f97316)"></div></div>
+          </div>`;
+        }
+
+        // 6 Drink quick-select pills (or Mix Drink 2-pick builder during DRINK FACTORY!)
+        const drinkPills = DRINK_ORDER.map((dk, idx) => {
+          const d = BASE_DRINKS[dk];
+          const isSelected = !p.drinkerActiveMix && p.drinkerActiveDrink === dk;
+          const isInMix = p.drinkerActiveMix && (p.drinkerActiveMix[0] === dk || p.drinkerActiveMix[1] === dk);
+          const isDraft = this.drinkerMixDraftA === dk;
+          const activeStyle = isSelected || isInMix || isDraft
+            ? `border-color:${d.color};background:rgba(255,255,255,0.16);box-shadow:0 0 8px ${d.color}66;`
+            : `border-color:rgba(148,163,184,0.3);`;
+          const attr = p.drinkerInFactory ? `data-drinker-mix-pick="${dk}"` : `data-drinker-drink="${dk}"`;
+          return `<button type="button" class="click-app-btn" ${attr} style="padding:2px 6px;font-size:11px;${activeStyle}">${d.icon}${d.jpName}<span style="opacity:0.65;font-size:10px;margin-left:2px">${idx + 1}</span></button>`;
+        }).join('');
+
+        const mixHint = p.drinkerInFactory
+          ? `<div class="creative-strip-row" style="align-items:center;gap:6px;font-size:11px;color:#fef08a">
+              <span>🏭 ミックス作成(2種選択・飲用2本): ${this.drinkerMixDraftA ? `${BASE_DRINKS[this.drinkerMixDraftA].icon}${BASE_DRINKS[this.drinkerMixDraftA].jpName} + もう1種選択` : p.drinkerActiveMix ? `装備中: ${prof.icon} ${prof.name}` : '2つの味をタップ'}</span>
+              ${p.drinkerActiveMix ? `<button type="button" class="click-app-btn" data-drinker-mix-clear="1" style="padding:1px 6px;font-size:10px;border-color:#94a3b8">通常に戻す</button>` : ''}
+            </div>`
+          : '';
+
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row" style="align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="color:${prof.color};font-weight:800">${prof.icon} ${prof.name} (${prof.jpName})</span>
+            <span style="font-size:11px;color:#cbd5e1">${prof.attackDesc}</span>
+            <span style="display:inline-flex;align-items:center;gap:3px;margin-left:auto">${stockIcons} ${refillTag}</span>
+          </div>
+          ${rocketRow}
+          ${buffRow}
+          ${mixHint}
+          <div class="click-taskbar-row" style="gap:4px;flex-wrap:wrap">
+            ${drinkPills}
+            <span style="font-size:10px;color:#94a3b8;align-self:center">[Q短押し切替/長押し円形] [E飲む(-${stockCost}本)]</span>
+          </div>
+        `;
+      }
+    } else if (p.characterId === 'chalk') {
+      this.hudCreativeStripEl.style.display = 'flex';
+      this.lastPlayerPos = { x: p.x, z: p.z, fx: p.facingX, fz: p.facingZ };
+      const chalkAmt = Math.floor(p.chalkAmount);
+      const lineCnt = sim.getChalkActiveLineCount(p.id);
+      const maxLines = p.chalkInBlackboardWorld ? 5 : 3;
+      const shapeCnt = sim.getChalkActiveShapeCount(p.id);
+      const maxShapes = p.chalkInBlackboardWorld ? 10 : 5;
+      const nbSig = p.chalkNotebook.map((e) => `${e.shape}:${e.radius}`).join(',');
+      const holdPct = Math.min(100, Math.round((Math.max(p.chalkS1HoldTimer, p.chalkS2HoldTimer) / 0.4) * 100));
+      const sig = `chk|${chalkAmt}|${p.chalkDrawMode}|${p.chalkActiveSlot}|${nbSig}|${lineCnt}/${maxLines}|${shapeCnt}/${maxShapes}|${p.chalkInBlackboardWorld ? 1 : 0}|${p.chalkStealthTimer > 0 ? 1 : 0}|${holdPct}|${Math.ceil(p.chalkUltOpenTimer * 10)}|${p.chalkUltQueue.length}|${p.skill2Cooldown > 0 ? 1 : 0}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = p.chalkInBlackboardWorld ? '#fef08a' : '#86efac';
+        const slotBtns = p.chalkNotebook
+          .map((entry, idx) => {
+            const m = CHALK_SHAPES[entry.shape];
+            const cost = p.chalkInBlackboardWorld ? 0 : m.cost;
+            const selected = idx === p.chalkActiveSlot;
+            const canAfford = p.chalkAmount >= cost && p.skill2Cooldown <= 0;
+            const style = selected
+              ? `border-color:#fde047;background:rgba(254,240,138,0.22);color:#ffffff;box-shadow:0 0 8px rgba(253,224,71,0.45);`
+              : canAfford
+                ? `border-color:${m.color};color:#f8fafc;`
+                : `border-color:rgba(148,163,184,0.25);opacity:0.5;`;
+            return `<button type="button" class="click-app-btn" data-chalk-slot-idx="${idx}" style="padding:3px 7px;font-size:11px;${style}"><span style="opacity:0.75;margin-right:2px">${idx + 1}</span>${m.icon}${m.jpName}<small style="opacity:0.8;margin-left:2px">(${cost})</small></button>`;
+          })
+          .join('');
+        const activeEntry = p.chalkNotebook[p.chalkActiveSlot] ?? p.chalkNotebook[0];
+        const activeMeta = activeEntry ? CHALK_SHAPES[activeEntry.shape] : CHALK_SHAPES.circle;
+        const modeHint =
+          p.chalkS1HoldTimer > 0.05
+            ? `<span style="color:#fef08a;font-weight:700">✏ 通行禁止線 長押し中… ${holdPct}%（移動しながら自由描画）</span>`
+            : p.chalkS2HoldTimer > 0.05
+              ? `<span style="color:#86efac;font-weight:700">✏ 自由描画モード 長押し中… ${holdPct}%（威力125%・消費80%・複合可）</span>`
+              : p.chalkDrawMode === 'line'
+                ? '<span style="color:#fef08a;font-weight:700">✏ 通行禁止線を自由描画中！（移動OK・ボードが描画）</span>'
+                : p.chalkDrawMode === 'shape'
+                  ? '<span style="color:#86efac;font-weight:700">✏ 自由描画モード中！（威力125%・消費80%・複合図形OK）</span>'
+                  : p.chalkDrawMode === 'ult'
+                    ? `<span style="color:#fde047;font-weight:700">🖍 黒板いっぱいの落書き 残り${p.chalkUltOpenTimer.toFixed(1)}s（ノートから最大5個選択・移動OK！）</span>`
+                    : `<span style="color:#cbd5e1;font-size:11px">選択中: <b style="color:${activeMeta.color}">${activeMeta.icon}${activeMeta.jpName}</b>(${activeEntry?.radius.toFixed(1) ?? '2.3'}m) | [Q]短:即線/長:自由 [E]短:即実体化/長:自由(複合可) [1-6]切替</span>`;
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row" style="align-items:center;gap:6px;flex-wrap:wrap">
+            <span style="color:#ffffff;font-weight:800">🖍 残量 ${chalkAmt}/100</span>
+            <div style="flex:1;min-width:72px;max-width:130px;height:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.4);border-radius:4px;overflow:hidden">
+              <div style="width:${chalkAmt}%;height:100%;background:${p.chalkInBlackboardWorld ? 'linear-gradient(90deg,#fef08a,#ffffff)' : '#ffffff'}"></div>
+            </div>
+            <span style="font-size:11px;color:#e2e8f0">線:${lineCnt}/${maxLines} 図形:${shapeCnt}/${maxShapes}</span>
+            ${p.chalkInBlackboardWorld ? '<span style="color:#fef08a;font-weight:700;font-size:11px">★消費0・連発可!</span>' : ''}
+            ${p.chalkStealthTimer > 0 ? '<span style="color:#e2e8f0;font-weight:700;font-size:11px">☁粉隠密</span>' : ''}
+            <button type="button" class="click-app-btn" data-chalk-open-notebook="1" style="padding:2px 7px;font-size:11px;border-color:#fde047;color:#fef08a">📓 ノート編集</button>
+          </div>
+          <div class="creative-strip-row" style="font-size:11px">${modeHint}</div>
+          <div class="click-taskbar-row" style="gap:4px;flex-wrap:wrap">${slotBtns}</div>
+        `;
+      }
+      this.syncChalkDrawOverlay(p);
+    } else if (p.characterId === 'ren') {
+      this.hudCreativeStripEl.style.display = 'flex';
+      this.syncChalkDrawOverlay(p);
+      const maxRange = p.renInConnectedWorld ? 24.0 : 18.0;
+      const holdPct = Math.min(100, Math.round((p.renS2HoldTimer / 0.5) * 100));
+      const contactsSig = p.renAddressBook
+        .map((id) => {
+          const ft = sim.fighters.find((x) => x.id === id);
+          if (!ft) return id;
+          return `${id}:${Math.round(ft.hp)}:${ft.alive ? 1 : 0}:${Math.round(Math.hypot(ft.x - p.x, ft.z - p.z))}:${ft.renCrosstalkRootTimer > 0 ? 1 : 0}`;
+        })
+        .join(',');
+      const sig = `ren|${contactsSig}|${p.renSelectedTargetId ?? ''}|${p.renConnectionTargetId ?? ''}:${Math.ceil(p.renConnectionTimer)}|${p.renGroupCallTargetIds.length}:${Math.ceil(p.renGroupCallTimer)}|${holdPct}|${p.renInConnectedWorld ? 1 : 0}|${p.skill2Cooldown > 0 ? Math.ceil(p.skill2Cooldown) : 0}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = p.renInConnectedWorld ? '#84cc16' : '#e11d48';
+        const cards = p.renAddressBook.length === 0
+          ? '<span style="color:#94a3b8;font-size:11px">攻撃を命中させてアドレス帳に登録しよう！（最大7人）</span>'
+          : p.renAddressBook
+              .map((id) => {
+                const ft = sim.fighters.find((x) => x.id === id);
+                if (!ft) return '';
+                const isAlly = ft.team === p.team;
+                const dist = Math.hypot(ft.x - p.x, ft.z - p.z);
+                const inRange = ft.alive && dist <= maxRange;
+                const isSel = p.renSelectedTargetId === id;
+                const isConn = p.renConnectionTargetId === id && p.renConnectionTimer > 0;
+                const isGroup = p.renGroupCallTimer > 0 && p.renGroupCallTargetIds.includes(id);
+                const isRoot = ft.renCrosstalkRootTimer > 0;
+                const hpPct = Math.max(0, Math.min(100, Math.round((ft.hp / Math.max(1, ft.maxHp)) * 100)));
+                const tag = isRoot ? `⚡混線${ft.renCrosstalkRootTimer.toFixed(1)}s` : isGroup ? '📞通話' : isConn ? '📡接続' : isAlly ? '味方' : `${Math.round(dist)}m`;
+                const borderCol = isSel ? '#84cc16' : isAlly ? '#38bdf8' : 'rgba(225,29,72,0.55)';
+                const bg = isSel ? 'rgba(132,204,22,0.22)' : 'rgba(15,23,42,0.78)';
+                return `<button type="button" class="click-app-btn" data-ren-select="${id}" style="padding:2px 6px;font-size:10.5px;border-color:${borderCol};background:${bg};opacity:${inRange ? 1 : 0.45};display:inline-flex;flex-direction:column;align-items:flex-start;min-width:68px">
+                  <span style="font-weight:700;color:${isAlly ? '#7dd3fc' : '#ffe4e6'}">${ft.name.slice(0, 7)} <small style="color:#bef264">${tag}</small></span>
+                  <span style="width:100%;height:3px;background:#1e293b;border-radius:2px;overflow:hidden;margin-top:2px"><span style="display:block;width:${hpPct}%;height:100%;background:${isAlly ? '#84cc16' : '#f43f5e'}"></span></span>
+                </button>`;
+              })
+              .join('');
+        const holdBar =
+          p.renS2HoldTimer > 0.04
+            ? `<span style="color:${p.renS2Mode === 'crosstalk' ? '#bef264' : '#fda4af'};font-size:11px;font-weight:700">${p.renS2Mode === 'crosstalk' ? (p.renInConnectedWorld ? '⚡ 大混線 READY!' : '⚡ 混線 READY!') : `長押しで混線 (${holdPct}%)`}</span>`
+            : `<span style="color:#cbd5e1;font-size:10.5px">[E短押し]送信 / [E長押し0.5s]${p.renInConnectedWorld ? '大混線(最大3人)' : '混線'}</span>`;
+        const canS2 = p.skill2Cooldown <= 0 && p.renAddressBook.length > 0;
+        const selId = p.renSelectedTargetId ?? p.renAddressBook[0] ?? '';
+        const actionBtns = canS2
+          ? `<button type="button" class="click-app-btn" data-ren-send="${selId}" style="padding:2px 7px;font-size:11px;border-color:#84cc16;color:#ecfccb">✉ 送信</button>
+             <button type="button" class="click-app-btn" data-ren-xtalk="${selId}" style="padding:2px 7px;font-size:11px;border-color:#e11d48;color:#ffe4e6">⚡ ${p.renInConnectedWorld ? '大混線' : '混線'}</button>`
+          : '';
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row" style="align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="color:#fb7185;font-weight:800">📱 ガラケー アドレス帳 (${p.renAddressBook.length}/7)</span>
+            ${p.renGroupCallTimer > 0 ? `<span style="color:#bef264;font-weight:700;font-size:11px">📞 GROUP CALL ${p.renGroupCallTargetIds.length}人接続 (${p.renGroupCallTimer.toFixed(1)}s)</span>` : ''}
+            <span style="margin-left:auto">${holdBar}</span>
+          </div>
+          <div class="click-taskbar-row" style="gap:4px;flex-wrap:wrap;align-items:center">${cards} ${actionBtns}</div>
+        `;
+      }
+    } else if (p.characterId === 'rei') {
+      this.hudCreativeStripEl.style.display = 'flex';
+      this.syncChalkDrawOverlay(p);
+      const appDef = REI_GAME_APP_DEFS[p.reiActiveApp];
+      const subDef = p.imaginationReleased && p.reiSubApp ? REI_GAME_APP_DEFS[p.reiSubApp] : null;
+      const nextMilestone =
+        p.reiComboCount < 5 ? '次5:移動+10%' :
+        p.reiComboCount < 10 ? '次10:空想+20%' :
+        p.reiComboCount < 15 ? '次15:S1-2s' :
+        p.reiComboCount < 20 ? '次20:溜+25%' :
+        p.reiComboCount < 30 ? '次30:BOX獲得' : 'MAX BONUS';
+      const showRhythmBar = p.reiActiveApp === 'rhythm' || (p.imaginationReleased && p.reiSubApp === 'rhythm');
+      const rhythmPhasePct = showRhythmBar ? Math.round((getReiRhythmPhase(sim.elapsed) / REI_RHYTHM_BEAT_PERIOD) * 100) : 0;
+      const s1HoldPct = Math.min(100, Math.round((p.reiS1HoldTimer / 0.5) * 100));
+      const s2HoldPct = Math.min(100, Math.round((p.reiS2HoldTimer / 0.5) * 100));
+      const invSig = p.reiInventory.join(',');
+      const batteryPct = Math.max(0, Math.min(100, Math.round(p.reiBattery)));
+      const boardSig = p.reiPuzzleUiOpen ? `${p.reiPuzzleBoard.join(',')}:${this.reiPuzzleSelIdx}` : '';
+      const sig = `rei|${p.reiActiveApp}|${p.reiSubApp ?? ''}|${p.imaginationReleased ? 1 : 0}|${p.reiComboCount}:${Math.ceil(p.reiComboTimer * 5)}|${p.reiChargeBonusReady ? 1 : 0}|${invSig}:${p.reiSelectedItemSlot}:${Math.ceil(p.reiItemBoxTimer)}|${Math.ceil(p.reiShieldHp)}|${p.reiSpeedItemTimer > 0 ? 1 : 0}|${p.reiPowerItemTimer > 0 ? 1 : 0}|${p.reiGameWorldApp ?? ''}:${Math.ceil(p.reiGameWorldTimer)}|${p.reiAppMenuOpen ? 1 : 0}|${p.reiInvMenuOpen ? 1 : 0}|${Math.ceil(p.reiAppSwitchCd * 2)}|${s1HoldPct}|${s2HoldPct}|${boardSig}|${p.reiRhythmLastRating}|${showRhythmBar ? Math.floor(rhythmPhasePct / 4) : 0}|bat:${batteryPct}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = p.imaginationReleased ? '#facc15' : appDef.color;
+
+        const comboPct = Math.max(0, Math.min(100, Math.round((p.reiComboTimer / 5.0) * 100)));
+        const batColor = batteryPct <= 15 ? '#f43f5e' : batteryPct <= 35 ? '#facc15' : '#4ade80';
+        const batBadge = `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:${batColor}" title="BATTERY: 通常0% / 溜め5% / アプリ切替15% / S1 10% / 道具5% / 必殺25% / DEBUG 4%/s (非攻撃時+5%/s)">🔋${batteryPct}%<span style="display:inline-block;width:44px;height:7px;background:rgba(15,23,42,0.9);border:1px solid ${batColor};border-radius:3px;overflow:hidden"><span style="display:block;width:${batteryPct}%;height:100%;background:${batColor}"></span></span></span>`;
+        const worldBadge = p.reiGameWorldTimer > 0 && p.reiGameWorldApp
+          ? `<span style="color:#fde047;font-weight:800;font-size:11px">🌐 ${REI_GAME_APP_DEFS[p.reiGameWorldApp].ultName} ${p.reiGameWorldTimer.toFixed(1)}s</span>`
+          : '';
+        const debugBadge = subDef
+          ? `<span style="color:#fef08a;font-weight:800;font-size:11px;background:rgba(250,204,21,0.16);border:1px solid #facc15;border-radius:4px;padding:1px 5px">⚡ DEBUG: ${appDef.icon}${appDef.shortName} × ${subDef.icon}${subDef.shortName} (${REI_DEBUG_COMBO_DESCS[getReiComboPairKey(p.reiActiveApp, subDef.id)]?.title ?? 'LINK'})</span>`
+          : '';
+        const buffBadges = [
+          p.reiShieldHp > 0 ? `<span style="color:#c4b5fd;font-size:10.5px">🛡${Math.round(p.reiShieldHp)}</span>` : '',
+          p.reiSpeedItemTimer > 0 ? `<span style="color:#38bdf8;font-size:10.5px">👟${p.reiSpeedItemTimer.toFixed(0)}s</span>` : '',
+          p.reiPowerItemTimer > 0 ? `<span style="color:#facc15;font-size:10.5px">⚡ATK+20%</span>` : '',
+          p.reiChargeBonusReady ? `<span style="color:#fb923c;font-size:10.5px;font-weight:700">🔥次溜め+25%</span>` : '',
+        ].filter(Boolean).join(' ');
+
+        const holdHint =
+          p.reiS1HoldTimer > 0.05
+            ? `<span style="color:#7dd3fc;font-size:10.5px;font-weight:700">📱 アプリ選択 (${s1HoldPct}%)</span>`
+            : p.reiS2HoldTimer > 0.05
+              ? `<span style="color:#86efac;font-size:10.5px;font-weight:700">🎒 インベントリ (${s2HoldPct}%)</span>`
+              : `<span style="color:#94a3b8;font-size:10px">[Q短]特殊/[Q長]アプリ [E短]使用/[E長]道具</span>`;
+
+        // Quick 3-slot Inventory strip
+        const invSlotsHtml = [0, 1, 2].map((slotIdx) => {
+          const itemKind = p.reiInventory[slotIdx];
+          if (!itemKind) {
+            return `<span style="display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:22px;border:1px dashed rgba(148,163,184,0.35);border-radius:5px;font-size:10px;color:#64748b">空</span>`;
+          }
+          const idef = REI_INVENTORY_ITEM_DEFS[itemKind];
+          const isSel = slotIdx === p.reiSelectedItemSlot;
+          return `<button type="button" class="click-app-btn" data-rei-item-select="${slotIdx}" style="padding:2px 6px;font-size:10.5px;border-color:${isSel ? idef.color : 'rgba(148,163,184,0.4)'};background:${isSel ? 'rgba(56,189,248,0.22)' : 'rgba(15,23,42,0.75)'};color:#f8fafc">${idef.icon} ${idef.jpName.slice(0, 4)}</button>`;
+        }).join('');
+
+        // Smartphone 6-App Home Launcher (non-blocking)
+        const canSwitchBat = p.reiBattery >= 15;
+        const appLauncherHtml = p.reiAppMenuOpen
+          ? `<div class="click-taskbar-row" style="gap:4px;flex-wrap:wrap;padding-top:4px;border-top:1px solid rgba(56,189,248,0.28)">
+              <span style="font-size:10.5px;color:#7dd3fc;font-weight:700;width:100%">📱 GAME SELECT (切替🔋15%${!canSwitchBat ? ' 残量不足!' : ''}) ${p.reiAppSwitchCd > 0 ? `CD ${p.reiAppSwitchCd.toFixed(1)}s` : ''}</span>
+              ${REI_GAME_APPS.map((aid, idx) => {
+                const ad = REI_GAME_APP_DEFS[aid];
+                const isAct = p.reiActiveApp === aid;
+                const isSub = p.imaginationReleased && p.reiSubApp === aid;
+                const subBtn = p.imaginationReleased && !isAct
+                  ? `<button type="button" class="click-app-btn" data-rei-sub-app="${aid}" style="padding:1px 4px;font-size:9.5px;border-color:#facc15;color:#fef08a;margin-left:2px">${isSub ? '★SUB' : 'SUB'}</button>`
+                  : '';
+                return `<span style="display:inline-flex;align-items:center">
+                  <button type="button" class="click-app-btn" data-rei-app="${aid}" title="${ad.role} / 弱点: ${ad.weakness}" style="padding:3px 7px;font-size:10.5px;border-color:${isAct ? ad.color : 'rgba(148,163,184,0.35)'};background:${isAct ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.85)'};color:${isAct ? '#ffffff' : '#cbd5e1'};opacity:${!isAct && (p.reiAppSwitchCd > 0 || !canSwitchBat) ? 0.5 : 1}">${idx + 1}:${ad.icon}${ad.name}</button>${subBtn}
+                </span>`;
+              }).join('')}
+            </div>`
+          : '';
+
+        // Smartphone Inventory Drawer (3 slots with Use / Discard)
+        const canItemBat = p.reiBattery >= 5;
+        const invDrawerHtml = p.reiInvMenuOpen
+          ? `<div class="click-taskbar-row" style="gap:5px;flex-wrap:wrap;padding-top:4px;border-top:1px solid rgba(52,211,153,0.28)">
+              <span style="font-size:10.5px;color:#86efac;font-weight:700;width:100%">🎒 ITEM INVENTORY (${p.reiInventory.length}/3・使用🔋5%) — 次BOX ${Math.ceil(p.reiItemBoxTimer)}s</span>
+              ${p.reiInventory.length === 0
+                ? '<span style="font-size:10.5px;color:#94a3b8">アイテムなし（15秒毎または30コンボで獲得）</span>'
+                : p.reiInventory.map((itemKind, slotIdx) => {
+                    const idef = REI_INVENTORY_ITEM_DEFS[itemKind];
+                    return `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:6px;border:1px solid ${idef.color};background:rgba(15,23,42,0.88);font-size:10.5px">
+                      <span>${idef.icon} <b>${idef.name}</b> <small style="color:#cbd5e1">${idef.desc}</small></span>
+                      <button type="button" class="click-app-btn" data-rei-item-use="${slotIdx}" style="padding:1px 6px;font-size:10px;border-color:#34d399;color:#d1fae5;opacity:${canItemBat ? 1 : 0.45}">使用</button>
+                      <button type="button" class="click-app-btn" data-rei-item-discard="${slotIdx}" style="padding:1px 5px;font-size:10px;border-color:#f43f5e;color:#fecdd3">×</button>
+                    </span>`;
+                  }).join('')}
+            </div>`
+          : '';
+
+        // Mini Puzzle Chain Swap Bar
+        const puzzleBarHtml = p.reiPuzzleUiOpen
+          ? `<div class="click-taskbar-row" style="gap:5px;align-items:center;padding-top:4px;border-top:1px solid rgba(251,191,36,0.35)">
+              <span style="font-size:10.5px;color:#fde047;font-weight:800">🧩 PUZZLE CHAIN (2個タップで入替→3つ揃えで連鎖爆発！)</span>
+              ${p.reiPuzzleBoard.map((col, idx) => {
+                const sel = this.reiPuzzleSelIdx === idx;
+                return `<button type="button" class="click-app-btn" data-rei-puzzle-tile="${idx}" style="width:26px;height:24px;padding:0;background:${REI_PUZZLE_COLOR_CSS[col]};border:2px solid ${sel ? '#ffffff' : 'rgba(15,23,42,0.8)'};box-shadow:${sel ? '0 0 8px #fff' : 'none'}"></button>`;
+              }).join('')}
+              <button type="button" class="click-app-btn" data-rei-close-menus="1" style="padding:1px 6px;font-size:10px">閉</button>
+            </div>`
+          : '';
+
+        // Framerate-independent Rhythm Note Bar (playable muted!)
+        const rhythmBarHtml = showRhythmBar
+          ? `<div class="creative-strip-row" style="align-items:center;gap:6px;padding-top:3px">
+              <span style="font-size:10.5px;color:#f472b6;font-weight:800">🎵 BEAT</span>
+              <div style="position:relative;flex:1;min-width:110px;max-width:210px;height:10px;background:rgba(15,23,42,0.9);border:1px solid rgba(244,114,182,0.5);border-radius:5px;overflow:hidden">
+                <div style="position:absolute;left:34%;width:32%;top:0;bottom:0;background:rgba(244,114,182,0.28)"></div>
+                <div style="position:absolute;left:43%;width:14%;top:0;bottom:0;background:rgba(250,204,21,0.55)"></div>
+                <div style="position:absolute;left:${(rhythmPhasePct + 50) % 100}%;top:0;bottom:0;width:6px;margin-left:-3px;background:#ffffff;box-shadow:0 0 6px #f472b6;border-radius:3px"></div>
+              </div>
+              <span style="font-size:11px;font-weight:800;color:${p.reiRhythmLastRating === 'PERFECT' ? '#facc15' : p.reiRhythmLastRating === 'GOOD' ? '#f472b6' : '#94a3b8'};min-width:58px">${p.reiRhythmLastRating || 'TIMING'}</span>
+            </div>`
+          : '';
+
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row" style="align-items:center;gap:7px;flex-wrap:wrap">
+            <span style="color:${appDef.color};font-weight:800" title="弱点: ${appDef.weakness}">📱 ${appDef.icon} ${appDef.name}</span>
+            ${batBadge}
+            <span style="color:#f8fafc;font-weight:800;font-size:11.5px">⏱ ${p.reiComboCount} COMBO</span>
+            <div style="width:46px;height:6px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.45);border-radius:3px;overflow:hidden">
+              <div style="width:${comboPct}%;height:100%;background:linear-gradient(90deg,#38bdf8,#facc15)"></div>
+            </div>
+            <span style="font-size:10px;color:#7dd3fc">${nextMilestone}</span>
+            ${buffBadges}
+            ${worldBadge}
+            ${debugBadge}
+          </div>
+          <div class="click-taskbar-row" style="gap:4px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="click-app-btn" data-rei-toggle-apps="1" style="padding:2px 7px;font-size:10.5px;border-color:${appDef.color};color:#e0f2fe">📱 アプリ</button>
+            <button type="button" class="click-app-btn" data-rei-toggle-inv="1" style="padding:2px 7px;font-size:10.5px;border-color:#34d399;color:#d1fae5">🎒 道具(${p.reiInventory.length}/3)</button>
+            ${invSlotsHtml}
+            <span style="margin-left:auto">${holdHint}</span>
+          </div>
+          ${rhythmBarHtml}
+          ${appLauncherHtml}
+          ${invDrawerHtml}
+          ${puzzleBarHtml}
+        `;
+      }
     } else {
       this.hudCreativeStripEl.style.display = 'none';
       this.lastClickStripSig = '';
+      this.syncChalkDrawOverlay(p);
+    }
+
+    // DRINKER Radial Drink Wheel (shown when holding Skill 1 Q / touch S1 button)
+    if (this.hudDrinkerWheelEl) {
+      const showWheel = p.characterId === 'drinker' && p.drinkerWheelOpen && p.alive;
+      this.hudDrinkerWheelEl.style.display = showWheel ? 'flex' : 'none';
     }
 
     // Special Resonance Gauge & Live Status Strip (supports all Special Resonances!)
@@ -1415,7 +1942,11 @@ export class UIManager {
                                       ? '✦ カード開発室'
                                       : p.characterId === 'duelist'
                                         ? '✦ DUEL FIELD'
-                                        : '✦ 空想解放';
+                                        : p.characterId === 'strider'
+                                          ? '✦ OVERDRIVE ROAD'
+                                          : p.characterId === 'drinker'
+                                            ? '✦ DRINK FACTORY'
+                                            : '✦ 空想解放';
       const relActive = p.imaginationReleased;
       const relLocked = unknownSep || editorNoGlasses;
       const minRelCost =
@@ -1427,7 +1958,9 @@ export class UIManager {
         p.characterId === 'switch' ||
         p.characterId === 'slime' ||
         p.characterId === 'card_maker' ||
-        p.characterId === 'duelist'
+        p.characterId === 'duelist' ||
+        p.characterId === 'strider' ||
+        p.characterId === 'drinker'
           ? 15
           : 30;
       const relReady = !relLocked && !relActive && p.releaseCooldown <= 0 && p.imagination >= minRelCost;
@@ -1447,7 +1980,8 @@ export class UIManager {
       relChip.classList.toggle('release-active', relActive);
       this.hudReleaseRow.style.display = relActive ? 'grid' : 'none';
       if (relActive) {
-        const relPct = Math.max(0, Math.min(100, (p.releaseTimer / 12.0) * 100));
+        const maxRel = p.characterId === 'drinker' ? 15.0 : 12.0;
+        const relPct = Math.max(0, Math.min(100, (p.releaseTimer / maxRel) * 100));
         this.hudReleaseFill.style.width = `${relPct}%`;
         this.hudReleaseFill.style.background = p.characterId === 'unknown' ? '#dc2626' : cDef.color;
         this.hudReleaseText.textContent = `${p.releaseTimer.toFixed(1)}s`;
@@ -1470,30 +2004,46 @@ export class UIManager {
             ? 'ACTIVE'
             : p.skill1Cooldown > 0
               ? `${p.skill1Cooldown.toFixed(1)}s`
-              : `空想${qCost}`;
+              : p.characterId === 'drinker'
+                ? '切替/長押し'
+                : `空想${qCost}`;
     qChip.classList.toggle('locked', qLocked);
-    qChip.classList.toggle('skill-active', qActive);
+    qChip.classList.toggle('skill-active', qActive || (p.characterId === 'drinker' && p.drinkerWheelOpen));
     qChip.classList.toggle('on-cd', !qActive && !qReady);
 
     const eChip = this.hudCdE.parentElement!;
     const mirrorNoClone = p.characterId === 'mirror' && !hasMirrorClone;
-    const eLocked = unknownSep || editorNoGlasses || mirrorNoClone;
+    const striderNoWall = p.characterId === 'strider' && !p.striderWallKickReady;
+    const drinkerStockCost = p.drinkerActiveMix ? 2 : 1;
+    const drinkerNoStock = p.characterId === 'drinker' && p.drinkerStock < drinkerStockCost;
+    const eLocked = unknownSep || editorNoGlasses || mirrorNoClone || striderNoWall || drinkerNoStock;
     const eActive = sim.isSkill2Active(p) || p.skill2PendingCd;
     const eCost = unknownPos ? 20 : getEffectiveImagCost(p, wDef.combat.skill2Imagination);
     const eReady = sim.canUseSkill2(p);
+    const striderWallGlow = p.characterId === 'strider' && eReady && p.striderWallKickReady;
     this.hudCdE.textContent = editorNoGlasses
       ? 'メガネ紛失'
       : unknownSep
         ? '🔒 ロック'
         : mirrorNoClone
           ? '鏡像なし'
-          : eActive
-            ? 'ACTIVE'
-            : p.skill2Cooldown > 0
-              ? `${p.skill2Cooldown.toFixed(1)}s`
-              : `空想${eCost}`;
+          : drinkerNoStock
+            ? `残${p.drinkerStock}/${drinkerStockCost}本`
+            : p.characterId === 'drinker' && p.drinkerDrinkMotionTimer > 0
+              ? '飲用中…'
+              : eActive
+                ? 'ACTIVE'
+                : p.skill2Cooldown > 0
+                  ? `${p.skill2Cooldown.toFixed(1)}s`
+                  : striderNoWall
+                    ? '壁が必要'
+                    : striderWallGlow
+                      ? '⚡壁蹴りOK!'
+                      : p.characterId === 'drinker'
+                        ? `飲む(-${drinkerStockCost}本)`
+                        : `空想${eCost}`;
     eChip.classList.toggle('locked', eLocked);
-    eChip.classList.toggle('skill-active', eActive);
+    eChip.classList.toggle('skill-active', eActive || striderWallGlow);
     eChip.classList.toggle('on-cd', !eActive && !eReady);
 
     const rChip = this.hudCdR.parentElement!;
@@ -1506,17 +2056,25 @@ export class UIManager {
         ? '🔒 ロック'
         : unknownPos
           ? `支配 ${p.unknownPossessedTimer.toFixed(0)}s`
-          : rActive
-            ? 'ACTIVE'
-            : p.ultCooldown > 0
-              ? `CD ${p.ultCooldown.toFixed(1)}s`
-              : rReady
-                ? '発動可能'
-                : `${Math.floor(p.ultGauge)}%`;
+          : p.characterId === 'strider' && p.striderUltCharging
+            ? `溜め ${p.striderUltChargeTimer.toFixed(1)}s`
+            : p.characterId === 'strider' && p.striderFullThrottleTimer > 0
+              ? `突進 ${p.striderFullThrottleTimer.toFixed(1)}s`
+              : p.characterId === 'drinker' && p.drinkerRocketTimer > 0
+                ? `発射! ${p.drinkerRocketTimer.toFixed(1)}s`
+                : rActive
+                  ? 'ACTIVE'
+                  : p.ultCooldown > 0
+                    ? `CD ${p.ultCooldown.toFixed(1)}s`
+                    : rReady
+                      ? p.characterId === 'strider'
+                        ? '長押し発動'
+                        : '発動可能'
+                      : `${Math.floor(p.ultGauge)}%`;
     rChip.classList.toggle('locked', rLocked);
     rChip.classList.toggle('skill-active', rActive);
     rChip.classList.toggle('on-cd', !rActive && !rReady);
-    rChip.classList.toggle('ult-ready', rReady);
+    rChip.classList.toggle('ult-ready', rReady || (p.characterId === 'strider' && p.striderUltCharging) || (p.characterId === 'drinker' && p.drinkerRocketTimer > 0));
 
     // Respawn overlay
     if (!p.alive) {
@@ -1633,6 +2191,7 @@ export class UIManager {
               <div class="char-select-actions">
                 <button type="button" id="btn-open-card-studio" class="btn-secondary pv-studio-btn">🛠 カード工房・共有</button>
                 <button type="button" id="btn-open-deck-builder" class="btn-secondary pv-deck-btn">🃏 デッキ構築</button>
+                <button type="button" id="btn-open-chalk-notebook" class="btn-secondary pv-chalk-btn">📓 落書きノート</button>
                 <button id="btn-try-sandbox" class="btn-secondary btn-sandbox-try">自由実験場（SANDBOX）で試す</button>
                 <button id="btn-deploy-char" class="btn-primary btn-deploy">このキャラクターで出撃</button>
               </div>
@@ -2119,7 +2678,7 @@ export class UIManager {
         if (appBtn.dataset.cmSaveCur) {
           const p = this.lastPlayerRef;
           if (p) {
-            const curCard = p.cardDeck[p.cardActiveIdx];
+            const curCard = p.cardActiveIdx === -1 ? p.cardTempSlot : p.cardDeck[p.cardActiveIdx];
             const toSave = curCard
               ? validateAndNormalizeCard(curCard)
               : validateAndNormalizeCard(
@@ -2163,8 +2722,186 @@ export class UIManager {
           this.cb.onDuelistEvolve();
           return;
         }
+        const drkPick = appBtn.dataset.drinkerDrink as DrinkKind | undefined;
+        if (drkPick) {
+          this.drinkerMixDraftA = null;
+          this.cb.onSelectDrinkerDrink(drkPick);
+          return;
+        }
+        const mixPick = appBtn.dataset.drinkerMixPick as DrinkKind | undefined;
+        if (mixPick) {
+          if (!this.drinkerMixDraftA) {
+            this.drinkerMixDraftA = mixPick;
+            this.lastClickStripSig = '';
+          } else if (this.drinkerMixDraftA === mixPick) {
+            this.drinkerMixDraftA = null;
+            this.cb.onSelectDrinkerDrink(mixPick);
+            this.lastClickStripSig = '';
+          } else {
+            const a = this.drinkerMixDraftA;
+            this.drinkerMixDraftA = null;
+            this.cb.onSelectDrinkerMix(a, mixPick);
+            this.lastClickStripSig = '';
+          }
+          return;
+        }
+        if (appBtn.dataset.drinkerMixClear) {
+          this.drinkerMixDraftA = null;
+          this.cb.onClearDrinkerMix();
+          this.lastClickStripSig = '';
+          return;
+        }
+        if (appBtn.dataset.chalkOpenNotebook) {
+          this.chalkNotebookModal.open();
+          return;
+        }
+        const chalkSlotStr = appBtn.dataset.chalkSlotIdx;
+        if (chalkSlotStr !== undefined) {
+          const idx = Number(chalkSlotStr);
+          if (Number.isFinite(idx)) {
+            this.cb.onChalkSelectSlot(idx);
+            this.lastClickStripSig = '';
+          }
+          return;
+        }
+        const chalkQuick = appBtn.dataset.chalkQuickPlace as ChalkShapeKind | undefined;
+        if (chalkQuick) {
+          const tx = this.lastPlayerPos.x + this.lastPlayerPos.fx * 4.2;
+          const tz = this.lastPlayerPos.z + this.lastPlayerPos.fz * 4.2;
+          this.cb.onChalkCommitShape({
+            shape: chalkQuick,
+            x: tx,
+            z: tz,
+            radius: chalkQuick === 'star' ? 3.5 : 2.3,
+            dirX: this.lastPlayerPos.fx,
+            dirZ: this.lastPlayerPos.fz,
+            isFreehand: false,
+          });
+          return;
+        }
+        const renSel = appBtn.dataset.renSelect;
+        if (renSel) {
+          this.cb.onRenSelectTarget(renSel);
+          this.lastClickStripSig = '';
+          return;
+        }
+        const renSend = appBtn.dataset.renSend;
+        if (renSend) {
+          this.cb.onRenSend(renSend);
+          return;
+        }
+        const renXtalk = appBtn.dataset.renXtalk;
+        if (renXtalk) {
+          this.cb.onRenCrosstalk([renXtalk]);
+          return;
+        }
+        if (appBtn.dataset.reiToggleApps) {
+          this.cb.onReiToggleAppMenu();
+          this.lastClickStripSig = '';
+          return;
+        }
+        if (appBtn.dataset.reiToggleInv) {
+          this.cb.onReiToggleInvMenu();
+          this.lastClickStripSig = '';
+          return;
+        }
+        if (appBtn.dataset.reiCloseMenus) {
+          this.reiPuzzleSelIdx = -1;
+          this.cb.onReiCloseMenus();
+          this.lastClickStripSig = '';
+          return;
+        }
+        const reiApp = appBtn.dataset.reiApp as ReiGameApp | undefined;
+        if (reiApp) {
+          this.cb.onReiSelectApp(reiApp);
+          this.lastClickStripSig = '';
+          return;
+        }
+        const reiSubApp = appBtn.dataset.reiSubApp as ReiGameApp | undefined;
+        if (reiSubApp) {
+          this.cb.onReiSelectSubApp(reiSubApp);
+          this.lastClickStripSig = '';
+          return;
+        }
+        if (appBtn.dataset.reiItemSelect !== undefined) {
+          this.cb.onReiSelectItemSlot(Number(appBtn.dataset.reiItemSelect));
+          this.lastClickStripSig = '';
+          return;
+        }
+        if (appBtn.dataset.reiItemUse !== undefined) {
+          this.cb.onReiUseItemSlot(Number(appBtn.dataset.reiItemUse));
+          this.lastClickStripSig = '';
+          return;
+        }
+        if (appBtn.dataset.reiItemDiscard !== undefined) {
+          this.cb.onReiDiscardItemSlot(Number(appBtn.dataset.reiItemDiscard));
+          this.lastClickStripSig = '';
+          return;
+        }
+        if (appBtn.dataset.reiPuzzleTile !== undefined) {
+          const idx = Number(appBtn.dataset.reiPuzzleTile);
+          if (this.reiPuzzleSelIdx < 0) {
+            this.reiPuzzleSelIdx = idx;
+          } else if (this.reiPuzzleSelIdx === idx) {
+            this.reiPuzzleSelIdx = -1;
+          } else {
+            this.cb.onReiPuzzleSwap(this.reiPuzzleSelIdx, idx);
+            this.reiPuzzleSelIdx = -1;
+          }
+          this.lastClickStripSig = '';
+          return;
+        }
       }
     });
+
+    // CHALK Freehand Ground Drawing & Ult Blackboard Overlay (PC mouse + iPad finger touch!)
+    const chalkOverlay = document.createElement('div');
+    chalkOverlay.id = 'chalk-draw-overlay';
+    chalkOverlay.className = 'chalk-draw-overlay';
+    chalkOverlay.style.display = 'none';
+    chalkOverlay.innerHTML = `
+      <canvas class="chalk-draw-canvas"></canvas>
+      <div class="chalk-draw-topbar">
+        <div class="chalk-draw-status"></div>
+        <div class="chalk-draw-actions"></div>
+      </div>
+    `;
+    (this.hudCreativeStripEl.parentElement ?? this.root).appendChild(chalkOverlay);
+    this.hudChalkDrawEl = chalkOverlay;
+    this.chalkCanvas = chalkOverlay.querySelector('.chalk-draw-canvas') as HTMLCanvasElement;
+    this.chalkStatusEl = chalkOverlay.querySelector('.chalk-draw-status') as HTMLElement;
+    this.chalkActionsEl = chalkOverlay.querySelector('.chalk-draw-actions') as HTMLElement;
+    this.bindChalkDrawEvents();
+
+    // DRINKER Radial Drink Selection Wheel (opened by holding Skill 1 Q / touch S1; movement stays active!)
+    const wheel = document.createElement('div');
+    wheel.id = 'drinker-radial-wheel';
+    wheel.className = 'drinker-radial-wheel';
+    wheel.style.display = 'none';
+    const center = document.createElement('div');
+    center.className = 'drinker-wheel-center';
+    center.innerHTML = '<span>DRINK</span><small>選択</small>';
+    wheel.appendChild(center);
+    DRINK_ORDER.forEach((dk, idx) => {
+      const d = BASE_DRINKS[dk];
+      const ang = (idx / 6) * Math.PI * 2 - Math.PI / 2;
+      const rx = Math.round(Math.cos(ang) * 92);
+      const ry = Math.round(Math.sin(ang) * 92);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'drinker-wheel-btn';
+      btn.style.transform = `translate(${rx}px, ${ry}px)`;
+      btn.style.borderColor = d.color;
+      btn.innerHTML = `<span class="dw-icon">${d.icon}</span><span class="dw-name">${d.jpName}</span>`;
+      btn.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.cb.onSelectDrinkerDrink(dk);
+      });
+      wheel.appendChild(btn);
+    });
+    (this.hudCreativeStripEl.parentElement ?? this.root).appendChild(wheel);
+    this.hudDrinkerWheelEl = wheel;
     // Allow typing custom card name inside in-match Card Creator without blocking movement when unfocused
     this.hudCreativeStripEl.addEventListener('input', (e) => {
       const inp = e.target as HTMLInputElement | null;
@@ -2205,6 +2942,9 @@ export class UIManager {
     });
     this.root.querySelector('#btn-open-deck-builder')!.addEventListener('click', () => {
       this.cardDeckModals.openDeckBuilder();
+    });
+    this.root.querySelector('#btn-open-chalk-notebook')!.addEventListener('click', () => {
+      this.chalkNotebookModal.open();
     });
 
     // Character Select direct launch buttons
@@ -2440,5 +3180,405 @@ export class UIManager {
 
   public isPaused(): boolean {
     return this.paused;
+  }
+
+  private bindChalkDrawEvents(): void {
+    const cv = this.chalkCanvas;
+    const toNdc = (clientX: number, clientY: number): { nx: number; ny: number } => {
+      const rect = cv.getBoundingClientRect();
+      const nx = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      const ny = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      return { nx, ny };
+    };
+
+    const clampChalkDrawPt = (wp: Point2D | null): Point2D | null => {
+      if (!wp) return null;
+      const dx = wp.x - this.lastPlayerPos.x;
+      const dz = wp.z - this.lastPlayerPos.z;
+      const dist = Math.hypot(dx, dz);
+      const maxRange = 11.8;
+      if (dist > maxRange && dist > 1e-4) {
+        return {
+          x: this.lastPlayerPos.x + (dx / dist) * maxRange,
+          z: this.lastPlayerPos.z + (dz / dist) * maxRange,
+        };
+      }
+      return wp;
+    };
+
+    cv.addEventListener('pointerdown', (e) => {
+      if (this.chalkLastMode === 'none') return;
+      if (this.chalkPointerId !== null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.chalkPointerId = e.pointerId;
+      cv.setPointerCapture?.(e.pointerId);
+      const rect = cv.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const { nx, ny } = toNdc(e.clientX, e.clientY);
+      const wp = clampChalkDrawPt(this.cb.onRaycastGround(nx, ny));
+      if (this.chalkLastMode === 'line') {
+        this.chalkStrokesScreen = [[{ x: sx, y: sy }]];
+        this.chalkStrokesWorld = wp ? [[wp]] : [[]];
+      } else {
+        this.chalkStrokesScreen.push([{ x: sx, y: sy }]);
+        this.chalkStrokesWorld.push(wp ? [wp] : []);
+      }
+      this.renderChalkCanvas();
+    });
+
+    cv.addEventListener('pointermove', (e) => {
+      if (this.chalkPointerId !== e.pointerId) return;
+      e.preventDefault();
+      const rect = cv.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const curScr = this.chalkStrokesScreen[this.chalkStrokesScreen.length - 1];
+      const curWld = this.chalkStrokesWorld[this.chalkStrokesWorld.length - 1];
+      if (!curScr || !curWld) return;
+      const last = curScr[curScr.length - 1];
+      if (!last || Math.hypot(sx - last.x, sy - last.y) >= 6) {
+        curScr.push({ x: sx, y: sy });
+        const { nx, ny } = toNdc(e.clientX, e.clientY);
+        const wp = clampChalkDrawPt(this.cb.onRaycastGround(nx, ny));
+        if (wp) curWld.push(wp);
+        this.renderChalkCanvas();
+      }
+    });
+
+    const finishStroke = (e: PointerEvent): void => {
+      if (this.chalkPointerId !== e.pointerId) return;
+      e.preventDefault();
+      this.chalkPointerId = null;
+      if (this.chalkLastMode === 'line') {
+        const linePts = this.chalkStrokesWorld[0] ?? [];
+        if (linePts.length >= 2 && pathLength(linePts) >= 0.8) {
+          this.cb.onChalkCommitLine(linePts);
+          this.resetChalkDraft();
+        } else {
+          this.updateChalkOverlayUI(0);
+        }
+      } else if (this.chalkLastMode === 'shape' || this.chalkLastMode === 'ult') {
+        const res = recognizeChalkShape(this.chalkStrokesWorld);
+        this.chalkRecognized = res.shape ? res : null;
+        this.renderChalkCanvas();
+        this.updateChalkOverlayUI(0);
+      }
+    };
+
+    cv.addEventListener('pointerup', finishStroke);
+    cv.addEventListener('pointercancel', finishStroke);
+
+    this.chalkActionsEl.addEventListener('pointerdown', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest('button') as HTMLButtonElement | null;
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const act = btn.dataset.chalkAct;
+      if (act === 'cancel') {
+        if (this.chalkLastMode === 'ult' && this.chalkUltDraft.length > 0) {
+          this.cb.onChalkUltCommit([...this.chalkUltDraft]);
+        } else {
+          this.cb.onChalkCancelDraw();
+        }
+        this.resetChalkDraft();
+      } else if (act === 'clear') {
+        this.chalkStrokesScreen = [];
+        this.chalkStrokesWorld = [];
+        this.chalkRecognized = null;
+        this.chalkCompositeBase = null;
+        this.renderChalkCanvas();
+        this.updateChalkOverlayUI(0);
+      } else if (act === 'composite_layer') {
+        if (this.chalkLastMode === 'shape' && this.chalkRecognized?.shape) {
+          this.chalkCompositeBase = this.chalkRecognized.shape;
+          this.chalkStrokesScreen = [];
+          this.chalkStrokesWorld = [];
+          this.chalkRecognized = null;
+          this.renderChalkCanvas();
+          this.updateChalkOverlayUI(0);
+        }
+      } else if (act?.startsWith('comp_quick_')) {
+        const compKey = act.slice('comp_quick_'.length) as ChalkCompositeKind;
+        const compMeta = CHALK_COMPOSITES[compKey];
+        const r = this.chalkRecognized;
+        const tx = r ? r.centerX : this.lastPlayerPos.x + this.lastPlayerPos.fx * 4.5;
+        const tz = r ? r.centerZ : this.lastPlayerPos.z + this.lastPlayerPos.fz * 4.5;
+        const primaryShape = r?.shape ?? compMeta?.pair[0] ?? 'circle';
+        const partnerShape = compMeta
+          ? (compMeta.pair[0] === primaryShape ? compMeta.pair[1] : compMeta.pair[0])
+          : null;
+        this.cb.onChalkCommitShape({
+          shape: primaryShape,
+          x: tx,
+          z: tz,
+          radius: r?.radius ?? 2.6,
+          dirX: r?.dirX ?? this.lastPlayerPos.fx,
+          dirZ: r?.dirZ ?? this.lastPlayerPos.fz,
+          isFreehand: true,
+          composite: compKey,
+          compositeBaseShape: partnerShape,
+        });
+        this.resetChalkDraft();
+      } else if (act === 'confirm') {
+        if (this.chalkLastMode === 'line') {
+          const linePts = this.chalkStrokesWorld[0] ?? [];
+          if (linePts.length >= 2) this.cb.onChalkCommitLine(linePts);
+          this.resetChalkDraft();
+        } else if (this.chalkLastMode === 'shape' && this.chalkRecognized?.shape) {
+          const r = this.chalkRecognized;
+          const comp = this.chalkCompositeBase ? resolveChalkComposite(this.chalkCompositeBase, r.shape!) : null;
+          this.cb.onChalkCommitShape({
+            shape: r.shape!,
+            x: r.centerX,
+            z: r.centerZ,
+            radius: r.radius,
+            dirX: r.dirX,
+            dirZ: r.dirZ,
+            isFreehand: true,
+            composite: comp,
+            compositeBaseShape: this.chalkCompositeBase,
+          });
+          this.resetChalkDraft();
+        } else if (this.chalkLastMode === 'ult') {
+          if (this.chalkRecognized?.shape && this.chalkUltDraft.length < 5) {
+            const r = this.chalkRecognized;
+            this.chalkUltDraft.push({
+              shape: r.shape!,
+              x: r.centerX,
+              z: r.centerZ,
+              radius: r.radius,
+              dirX: r.dirX,
+              dirZ: r.dirZ,
+            });
+            this.chalkStrokesScreen = [];
+            this.chalkStrokesWorld = [];
+            this.chalkRecognized = null;
+            this.renderChalkCanvas();
+            if (this.chalkUltDraft.length >= 5) {
+              this.cb.onChalkUltCommit([...this.chalkUltDraft]);
+              this.resetChalkDraft();
+            } else {
+              this.updateChalkOverlayUI(0);
+            }
+          }
+        }
+      } else if (act?.startsWith('ult_nb_')) {
+        const slotIdx = Number(act.slice('ult_nb_'.length));
+        const nb = this.save.chalkNotebook;
+        const entry = nb[slotIdx];
+        if (entry && this.chalkUltDraft.length < 5) {
+          const step = this.chalkUltDraft.length;
+          const spread = (step - 2) * 0.75;
+          const px = -this.lastPlayerPos.fz;
+          const pz = this.lastPlayerPos.fx;
+          const dist = 4.6 + (step % 2) * 1.4;
+          const dirX = entry.shape === 'arrow' ? Math.cos(entry.angle) : this.lastPlayerPos.fx;
+          const dirZ = entry.shape === 'arrow' ? Math.sin(entry.angle) : this.lastPlayerPos.fz;
+          this.chalkUltDraft.push({
+            shape: entry.shape,
+            x: this.lastPlayerPos.x + this.lastPlayerPos.fx * dist + px * spread,
+            z: this.lastPlayerPos.z + this.lastPlayerPos.fz * dist + pz * spread,
+            radius: entry.radius,
+            dirX,
+            dirZ,
+          });
+          if (this.chalkUltDraft.length >= 5) {
+            this.cb.onChalkUltCommit([...this.chalkUltDraft]);
+            this.resetChalkDraft();
+          } else {
+            this.updateChalkOverlayUI(0);
+          }
+        }
+      } else if (act === 'ult_auto5') {
+        const nb = this.save.chalkNotebook;
+        const picks: ChalkUltQueuedShape[] = [];
+        for (let i = 0; i < Math.min(5, nb.length); i++) {
+          const entry = nb[i];
+          const spread = (i - 2) * 0.8;
+          const px = -this.lastPlayerPos.fz;
+          const pz = this.lastPlayerPos.fx;
+          const dist = 4.4 + (i % 2) * 1.5;
+          picks.push({
+            shape: entry.shape,
+            x: this.lastPlayerPos.x + this.lastPlayerPos.fx * dist + px * spread,
+            z: this.lastPlayerPos.z + this.lastPlayerPos.fz * dist + pz * spread,
+            radius: entry.radius,
+            dirX: entry.shape === 'arrow' ? Math.cos(entry.angle) : this.lastPlayerPos.fx,
+            dirZ: entry.shape === 'arrow' ? Math.sin(entry.angle) : this.lastPlayerPos.fz,
+          });
+        }
+        if (picks.length > 0) {
+          this.cb.onChalkUltCommit(picks);
+        }
+        this.resetChalkDraft();
+      } else if (act === 'ult_fire') {
+        if (this.chalkRecognized?.shape && this.chalkUltDraft.length < 5) {
+          const r = this.chalkRecognized;
+          this.chalkUltDraft.push({
+            shape: r.shape!,
+            x: r.centerX,
+            z: r.centerZ,
+            radius: r.radius,
+            dirX: r.dirX,
+            dirZ: r.dirZ,
+          });
+        }
+        if (this.chalkUltDraft.length > 0) {
+          this.cb.onChalkUltCommit([...this.chalkUltDraft]);
+        } else {
+          this.cb.onChalkCancelDraw();
+        }
+        this.resetChalkDraft();
+      } else if (act?.startsWith('fix_')) {
+        const fixed = act.slice(4) as ChalkShapeKind;
+        if (this.chalkRecognized) {
+          this.chalkRecognized = { ...this.chalkRecognized, shape: fixed };
+        } else {
+          const tx = this.lastPlayerPos.x + this.lastPlayerPos.fx * 4.2;
+          const tz = this.lastPlayerPos.z + this.lastPlayerPos.fz * 4.2;
+          this.chalkRecognized = {
+            shape: fixed,
+            confidence: 1,
+            centerX: tx,
+            centerZ: tz,
+            radius: fixed === 'star' ? 3.5 : 2.3,
+            dirX: this.lastPlayerPos.fx,
+            dirZ: this.lastPlayerPos.fz,
+            points: [],
+          };
+        }
+        this.renderChalkCanvas();
+        this.updateChalkOverlayUI(0);
+      }
+    });
+  }
+
+  private resetChalkDraft(): void {
+    this.chalkStrokesScreen = [];
+    this.chalkStrokesWorld = [];
+    this.chalkRecognized = null;
+    this.chalkCompositeBase = null;
+    this.chalkUltDraft = [];
+    this.chalkPointerId = null;
+    this.renderChalkCanvas();
+  }
+
+  private syncChalkDrawOverlay(p: FighterState): void {
+    if (!this.hudChalkDrawEl) return;
+    const mode: ChalkDrawMode =
+      p.characterId === 'chalk' && p.alive && p.stunTimer <= 0 && p.chronosTimeStopTimer <= 0
+        ? p.chalkDrawMode
+        : 'none';
+    if (mode !== this.chalkLastMode) {
+      // If Ult timer just expired while player had drafted shapes, flush them!
+      if (this.chalkLastMode === 'ult' && mode === 'none' && this.chalkUltDraft.length > 0) {
+        this.cb.onChalkUltCommit([...this.chalkUltDraft]);
+      }
+      this.chalkLastMode = mode;
+      this.resetChalkDraft();
+      this.hudChalkDrawEl.style.display = mode === 'none' ? 'none' : 'block';
+      this.hudChalkDrawEl.classList.toggle('is-ult-board', mode === 'ult');
+      // In Ult mode, keep canvas pointer-events: none so CHALK can move & aim completely freely while selecting Notebook shapes!
+      this.chalkCanvas.style.pointerEvents = mode === 'ult' ? 'none' : 'auto';
+      if (mode !== 'none') {
+        this.chalkCanvas.width = window.innerWidth;
+        this.chalkCanvas.height = window.innerHeight;
+        this.renderChalkCanvas();
+        this.updateChalkOverlayUI(p.chalkUltOpenTimer);
+      }
+    } else if (mode === 'ult') {
+      this.updateChalkOverlayUI(p.chalkUltOpenTimer);
+    }
+  }
+
+  private renderChalkCanvas(): void {
+    const cv = this.chalkCanvas;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+    ctx.shadowColor = 'rgba(255,255,255,0.65)';
+    ctx.shadowBlur = 8;
+    ctx.lineWidth = 6;
+    for (const stroke of this.chalkStrokesScreen) {
+      if (stroke.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(stroke[0].x, stroke[0].y);
+      for (let i = 1; i < stroke.length; i++) {
+        ctx.lineTo(stroke[i].x, stroke[i].y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private updateChalkOverlayUI(ultTimer: number): void {
+    if (this.chalkLastMode === 'line') {
+      const len = pathLength(this.chalkStrokesWorld[0] ?? []);
+      this.chalkStatusEl.innerHTML = `✏ <b>ここから先は通行禁止（自由描画）</b>：移動しながらボードが線を描画！（長さ ${len.toFixed(1)}m / 最大12m・消費15）`;
+      this.chalkActionsEl.innerHTML = `
+        <button type="button" class="chalk-btn chalk-btn-ok" data-chalk-act="confirm">✓ 確定</button>
+        <button type="button" class="chalk-btn" data-chalk-act="clear">↺ 描き直し</button>
+        <button type="button" class="chalk-btn chalk-btn-cancel" data-chalk-act="cancel">✕ キャンセル</button>
+      `;
+    } else if (this.chalkLastMode === 'shape') {
+      const rec = this.chalkRecognized?.shape ? CHALK_SHAPES[this.chalkRecognized.shape] : null;
+      const compKind = this.chalkCompositeBase && rec ? resolveChalkComposite(this.chalkCompositeBase, rec.kind) : null;
+      const compMeta = compKind ? CHALK_COMPOSITES[compKind] : null;
+      if (compMeta) {
+        this.chalkStatusEl.innerHTML = `✨ <b>複合図形成立！</b> <b style="color:${compMeta.color}">${compMeta.icon} ${compMeta.jpName}</b>（消費${Math.round(compMeta.cost * 0.8)}）— ${compMeta.shortDesc}`;
+      } else if (this.chalkCompositeBase) {
+        const baseM = CHALK_SHAPES[this.chalkCompositeBase];
+        this.chalkStatusEl.innerHTML = `✨ 重ね描き中：1つ目 <b style="color:${baseM.color}">${baseM.icon}${baseM.jpName}</b> → 2つ目の図形を描いて複合図形を発動！`;
+      } else if (rec) {
+        const discCost = Math.round(rec.cost * 0.8);
+        this.chalkStatusEl.innerHTML = `✏ 自由描画認識：<b style="color:${rec.color}">${rec.icon} ${rec.jpName}</b> 威力<b>125%</b>・消費<b>${discCost}</b>(20%OFF) — 既存図形に重ねると複合発動！`;
+      } else {
+        this.chalkStatusEl.innerHTML = `✏ <b>自由描画モード</b>（威力125%・範囲自由・消費80%・複合図形OK！）：地面に図形を描こう`;
+      }
+      // Show valid quick-composite partner buttons if 1st shape is recognized
+      let compQuickHtml = '';
+      if (rec && !this.chalkCompositeBase) {
+        const partners = CHALK_SHAPE_LIST.map((sk) => {
+          const ck = resolveChalkComposite(rec.kind, sk);
+          if (!ck) return '';
+          const cm = CHALK_COMPOSITES[ck];
+          return `<button type="button" class="chalk-btn chalk-btn-ult" data-chalk-act="comp_quick_${ck}">✨+${CHALK_SHAPES[sk].icon}→${cm.jpName}</button>`;
+        }).join('');
+        compQuickHtml = partners;
+      }
+      const fixBtns = CHALK_SHAPE_LIST.map((sk) => {
+        const m = CHALK_SHAPES[sk];
+        return `<button type="button" class="chalk-btn chalk-btn-mini" data-chalk-act="fix_${sk}">${m.icon}${m.jpName}</button>`;
+      }).join('');
+      this.chalkActionsEl.innerHTML = `
+        ${compMeta ? `<button type="button" class="chalk-btn chalk-btn-ult" data-chalk-act="confirm">✨ ${compMeta.icon}${compMeta.jpName}を発動！</button>` : rec ? `<button type="button" class="chalk-btn chalk-btn-ok" data-chalk-act="confirm">✓ ${rec.icon}${rec.jpName}を実体化</button>` : ''}
+        ${rec && !this.chalkCompositeBase ? `<button type="button" class="chalk-btn" data-chalk-act="composite_layer">＋重ね描き(複合)</button>` : ''}
+        ${compQuickHtml}
+        <button type="button" class="chalk-btn" data-chalk-act="clear">↺ 描き直し</button>
+        <button type="button" class="chalk-btn chalk-btn-cancel" data-chalk-act="cancel">✕ キャンセル</button>
+        <span style="margin-left:4px;font-size:11px;color:#cbd5e1">修正:</span>${fixBtns}
+      `;
+    } else if (this.chalkLastMode === 'ult') {
+      const queuedTags = this.chalkUltDraft.map((q) => CHALK_SHAPES[q.shape].icon).join(' → ');
+      this.chalkStatusEl.innerHTML = `🖍 <b>黒板いっぱいの落書き</b> 残り <b>${ultTimer.toFixed(1)}s</b>（移動OK・消費0・ボードが連続描画！）| 選択: <b>${this.chalkUltDraft.length}/5</b> [${queuedTags || 'ノートから選択'}]`;
+      const nbBtns = this.save.chalkNotebook
+        .map((entry, idx) => {
+          const m = CHALK_SHAPES[entry.shape];
+          return `<button type="button" class="chalk-btn" data-chalk-act="ult_nb_${idx}" style="border-color:${m.color}">${idx + 1}:${m.icon}${m.jpName}</button>`;
+        })
+        .join('');
+      this.chalkActionsEl.innerHTML = `
+        ${nbBtns}
+        <button type="button" class="chalk-btn chalk-btn-ult" data-chalk-act="ult_auto5">⚡ おまかせ5連発動</button>
+        ${this.chalkUltDraft.length > 0 ? `<button type="button" class="chalk-btn chalk-btn-ok" data-chalk-act="ult_fire">✓ ${this.chalkUltDraft.length}個を発動！</button>` : ''}
+        <button type="button" class="chalk-btn chalk-btn-cancel" data-chalk-act="cancel">✕ 閉じる</button>
+      `;
+    }
   }
 }

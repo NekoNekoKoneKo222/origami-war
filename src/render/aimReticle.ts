@@ -298,9 +298,10 @@ export class PredictiveAimReticle {
   private isActionReady(sim: BattleSimulation, p: FighterState, action: AimActionKind): boolean {
     const c = WEAPONS[p.weaponId].combat;
     const unknownPos = p.characterId === 'unknown' && p.unknownPossessedTimer > 0;
+    const isConstTitan = p.characterId === 'construction' && p.constTitanTimer > 0;
     switch (action) {
       case 'normal':
-        return p.imagination >= (unknownPos ? 3 : c.normalImagination);
+        return p.imagination >= (isConstTitan ? c.chargeImagination : unknownPos ? 3 : c.normalImagination);
       case 'charge':
         return p.imagination >= (unknownPos ? 12 : c.chargeImagination);
       case 'skill1':
@@ -406,9 +407,9 @@ export class PredictiveAimReticle {
             this.showLane(i, sim, p, Math.cos(a), Math.sin(a), 16.0, 0.78, 0.42, false, false, colorHex, opacity * 0.92, elapsed);
           }
         } else if (action === 'skill1') {
-          const wx = this.clampArena(p.x + dirX * 3.8);
-          const wz = this.clampArena(p.z + dirZ * 3.8);
-          this.showRect(wx, wz, aimYaw, rel ? 6.0 : 4.8, 0.95, colorHex, opacity);
+          const wx = this.clampArena(p.x + dirX * 6.5);
+          const wz = this.clampArena(p.z + dirZ * 6.5);
+          this.showCircle(wx, wz, rel ? 4.4 : 3.5, colorHex, opacity, elapsed, false);
         } else if (action === 'skill2') {
           const sx = this.clampArena(p.x + dirX * 2.5);
           const sz = this.clampArena(p.z + dirZ * 2.5);
@@ -663,12 +664,21 @@ export class PredictiveAimReticle {
       }
 
       case 'blocks': {
-        // CONSTRUCTION: hammer fan (normal/charge, larger in TITAN), 3-block placement footprint (S1, or 6.2m slam in TITAN), build preview circle (S2), TITAN ring (Ult)
+        // CONSTRUCTION: hammer fan (normal/charge, charge-only giant fist in TITAN), 3-block placement footprint (S1, or 6.2m slam in TITAN), build preview circle (S2), TITAN ring (Ult)
         const inTitan = p.constTitanTimer > 0;
         if (action === 'normal' || action === 'charge') {
-          const range = inTitan ? 5.4 : action === 'charge' ? 4.8 : 4.2;
-          const arc = inTitan ? 2.2 : action === 'charge' ? 2.3 : 1.9;
-          this.showArc(p.x, p.z, aimYaw, range, arc, colorHex, opacity);
+          if (inTitan) {
+            const cPct = p.isCharging ? Math.min(1, p.chargeTimer / Math.max(0.1, WEAPONS.blocks.combat.chargeTime)) : 0;
+            const range = p.isCharging ? 3.2 + cPct * 2.6 : 5.8;
+            const arc = 2.35;
+            const titanCol = p.isCharging ? (cPct >= 1 ? 0xffffff : 0xfacc15) : colorHex;
+            const titanOp = p.isCharging ? Math.min(1, opacity * (0.75 + cPct * 0.45)) : opacity * 0.55;
+            this.showArc(p.x, p.z, aimYaw, range, arc, titanCol, titanOp);
+          } else {
+            const range = action === 'charge' ? 4.8 : 4.2;
+            const arc = action === 'charge' ? 2.3 : 1.9;
+            this.showArc(p.x, p.z, aimYaw, range, arc, colorHex, opacity);
+          }
         } else if (action === 'skill1') {
           if (inTitan) {
             this.showCircle(p.x, p.z, 6.2, 0xf97316, opacity, elapsed, false);
@@ -865,7 +875,23 @@ export class PredictiveAimReticle {
                 : 0x84cc16;
           this.showCircle(tx, tz, isTriple ? 5.0 : 4.1, col, opacity, elapsed, true);
         } else {
-          this.showCircle(p.x, p.z, 14.0, 0xec4899, opacity * 0.85, elapsed, false);
+          // CHAIN REACTION detonation preview: highlight highest-priority trace nearest an enemy (or cast zone ahead)
+          const ownTraces = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'chem_trace');
+          if (ownTraces.length > 0) {
+            const enemies = sim.fighters.filter((ft) => ft.alive && ft.id !== p.id && ft.team !== p.team);
+            const sorted = [...ownTraces].sort((a, b) => {
+              const da = enemies.length > 0 ? Math.min(...enemies.map((e) => Math.hypot(e.x - a.x, e.z - a.z))) : 99;
+              const db = enemies.length > 0 ? Math.min(...enemies.map((e) => Math.hypot(e.x - b.x, e.z - b.z))) : 99;
+              return da - db;
+            });
+            const top = sorted[0];
+            const lv = top.chemLevel ?? 1;
+            this.showCircle(top.x, top.z, 4.0 + (lv - 1) * 0.65, 0xec4899, opacity, elapsed, true);
+          } else {
+            const bx = this.clampArena(p.x + dirX * 5.2);
+            const bz = this.clampArena(p.z + dirZ * 5.2);
+            this.showCircle(bx, bz, 4.4, 0xec4899, opacity * 0.9, elapsed, true);
+          }
         }
         break;
       }
@@ -993,6 +1019,67 @@ export class PredictiveAimReticle {
           const tx = this.clampArena(p.x + dirX * castDist);
           const tz = this.clampArena(p.z + dirZ * castDist);
           this.showCircle(tx, tz, 3.8, 0xdc2626, opacity, elapsed, true);
+        }
+        break;
+      }
+
+      case 'kineticsneaker': {
+        if (action === 'normal') {
+          this.showArc(p.x, p.z, Math.atan2(dirX, dirZ), 3.45, 1.55, 0x06b6d4, opacity);
+        } else if (action === 'charge') {
+          this.showLane(0, sim, p, dirX, dirZ, 5.2, 1.6, 0.7, false, false, 0xf97316, opacity, elapsed);
+        } else if (action === 'skill1') {
+          const boostLen = p.striderInOverdriveRoad ? 12.5 : 9.0;
+          this.showLane(0, sim, p, dirX, dirZ, boostLen, 1.5, 0.65, false, false, 0x06b6d4, opacity, elapsed);
+        } else if (action === 'skill2') {
+          const col = p.striderWallKickReady ? 0xf97316 : 0x64748b;
+          this.showLane(0, sim, p, dirX, dirZ, 10.0, 1.4, 0.6, false, false, col, opacity, elapsed);
+        } else {
+          this.showLane(0, sim, p, dirX, dirZ, 14.0, 2.2, 0.9, false, false, 0x06b6d4, opacity, elapsed);
+        }
+        break;
+      }
+
+      case 'drinkbottle': {
+        const dCol = p.drinkerActiveColorHex || 0x38bdf8;
+        if (action === 'normal') {
+          this.showLane(0, sim, p, dirX, dirZ, 12.0, 0.95, 0.42, false, false, dCol, opacity, elapsed);
+        } else if (action === 'charge') {
+          const chRatio = Math.max(0, Math.min(1, p.chargeTimer / 1.5));
+          const chRange = 12.0 + 5.0 * chRatio;
+          const chWidth = 1.2 + 0.9 * chRatio;
+          this.showLane(0, sim, p, dirX, dirZ, chRange, chWidth, 0.72, false, false, dCol, opacity, elapsed);
+        } else if (action === 'skill1' || action === 'skill2') {
+          this.showCircle(p.x, p.z, 2.0, dCol, opacity, elapsed, false);
+        } else {
+          this.showLane(0, sim, p, dirX, dirZ, 15.0, 2.2, 0.95, false, false, 0x38bdf8, opacity, elapsed);
+        }
+        break;
+      }
+
+      case 'chalk': {
+        if (action === 'normal') {
+          this.showLane(0, sim, p, dirX, dirZ, 9.0, 1.1, 0.52, false, false, 0xffffff, opacity, elapsed);
+        } else if (action === 'charge') {
+          const chR = Math.max(0.25, Math.min(1, p.chargeTimer / 1.2));
+          const yaw = Math.atan2(dirX, dirZ);
+          this.showArc(p.x, p.z, yaw, 3.2 + 0.9 * chR, 2.35, 0xfef08a, opacity);
+        } else {
+          this.showCircle(p.x + dirX * 4.0, p.z + dirZ * 4.0, 2.4, 0xffffff, opacity, elapsed, false);
+        }
+        break;
+      }
+
+      case 'flipphone': {
+        const col = p.renInConnectedWorld ? 0x84cc16 : 0xe11d48;
+        if (action === 'normal') {
+          this.showLane(0, sim, p, dirX, dirZ, 12.0, 0.9, 0.42, false, false, col, opacity, elapsed);
+        } else if (action === 'charge') {
+          this.showCircle(p.x, p.z, 4.0, 0x84cc16, opacity, elapsed, false);
+        } else if (action === 'skill1') {
+          this.showLane(0, sim, p, dirX, dirZ, 15.0, 1.4, 0.72, false, false, 0x84cc16, opacity, elapsed);
+        } else {
+          this.showCircle(p.x, p.z, p.renInConnectedWorld ? 10.0 : 8.0, 0xe11d48, opacity * 0.6, elapsed, false);
         }
         break;
       }

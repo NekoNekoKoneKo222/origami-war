@@ -46,6 +46,7 @@ interface FighterVisual {
   releaseAuraGroups: Partial<Record<WeaponId, THREE.Group>>;
   stunRing: THREE.Mesh;
   chargeRing: THREE.Mesh;
+  paintMarkRing: THREE.Mesh;
   rideTrain: THREE.Object3D;
   hpBarBg: THREE.Mesh;
   hpBarFill: THREE.Mesh;
@@ -135,6 +136,10 @@ export class BattleRenderer3D {
   private particles: ShardParticle[] = [];
   private particleCursor = 0;
   private timedVfx: TimedVfx[] = [];
+  // Object-pooled STRIDER afterimages & speed streaks (zero per-frame mesh allocation)
+  private striderGhostPool: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; maxLife: number }> = [];
+  private striderGhostCursor = 0;
+  private striderVfxAccum = 0;
 
   // Shared geometries & materials for optimization
   private slashPlaneGeo = new THREE.PlaneGeometry(2, 2);
@@ -247,6 +252,10 @@ export class BattleRenderer3D {
       slimejar,
       blankcards,
       deckcase,
+      kineticsneaker,
+      drinkbottle,
+      chalk,
+      flipphone,
       vending,
       trafficLight,
       planter,
@@ -275,6 +284,10 @@ export class BattleRenderer3D {
       loadModel(WEAPONS.slimejar.modelPath, false),
       loadModel(WEAPONS.blankcards.modelPath, false),
       loadModel(WEAPONS.deckcase.modelPath, false),
+      loadModel(WEAPONS.kineticsneaker.modelPath, false),
+      loadModel(WEAPONS.drinkbottle.modelPath, false),
+      loadModel(WEAPONS.chalk.modelPath, false),
+      loadModel(WEAPONS.flipphone.modelPath, false),
       loadModel('assets/models/prop_vending.glb', false),
       loadModel('assets/models/prop_traffic_light.glb', false),
       loadModel('assets/models/prop_planter.glb', false),
@@ -310,6 +323,10 @@ export class BattleRenderer3D {
       ['slimejar', slimejar],
       ['blankcards', blankcards],
       ['deckcase', deckcase],
+      ['kineticsneaker', kineticsneaker],
+      ['drinkbottle', drinkbottle],
+      ['chalk', chalk],
+      ['flipphone', flipphone],
     ];
     for (const [id, obj] of wMap) {
       if (obj) this.weaponTemplates[id] = obj;
@@ -626,6 +643,7 @@ export class BattleRenderer3D {
         this.fighterVisuals.delete(id);
       }
     }
+    this.updateStriderPooledVfx(sim, dt);
 
     // 2. Sync projectiles
     const activeProjIds = new Set<string>();
@@ -1017,6 +1035,10 @@ export class BattleRenderer3D {
     for (const z of sim.zones) {
       activeZoneIds.add(z.id);
       let grp = this.zoneMeshes.get(z.id);
+      if (grp && z.kind === 'chem_trace' && grp.userData.chemLevel !== (z.chemLevel ?? 1)) {
+        this.scene.remove(grp);
+        grp = undefined;
+      }
       if (!grp) {
         grp = this.createZoneMesh(z);
         this.zoneMeshes.set(z.id, grp);
@@ -1136,6 +1158,34 @@ export class BattleRenderer3D {
     for (const arr of linkedByOwner.values()) {
       for (let i = 0; i < arr.length - 1; i++) {
         drawWire(arr[i].x, arr[i].z, arr[i + 1].x, arr[i + 1].z, 0xf97316);
+      }
+    }
+    // REN communication lines: CONNECTION tether (lime), GROUP CALL web (red & lime), and 大混線 peer links!
+    for (const f of sim.fighters) {
+      if (!f.alive) continue;
+      if (f.characterId === 'ren') {
+        if (f.renConnectionTimer > 0 && f.renConnectionTargetId) {
+          const ct = sim.fighters.find((ft) => ft.id === f.renConnectionTargetId && ft.alive);
+          if (ct) drawWire(f.x, f.z, ct.x, ct.z, 0x84cc16);
+        }
+        if (f.renGroupCallTimer > 0 && f.renGroupCallTargetIds.length >= 2) {
+          const targets = f.renGroupCallTargetIds
+            .map((id) => sim.fighters.find((ft) => ft.id === id && ft.alive))
+            .filter((ft): ft is FighterState => Boolean(ft));
+          for (let ti = 0; ti < targets.length; ti++) {
+            const a = targets[ti];
+            drawWire(f.x, f.z, a.x, a.z, 0xe11d48);
+            const b = targets[(ti + 1) % targets.length];
+            if (b && b.id !== a.id) drawWire(a.x, a.z, b.x, b.z, 0x84cc16);
+          }
+        }
+      }
+      if (f.renCrosstalkRootTimer > 0 && f.renCrosstalkGroupId) {
+        for (const peer of sim.fighters) {
+          if (peer.id > f.id && peer.alive && peer.renCrosstalkGroupId === f.renCrosstalkGroupId) {
+            drawWire(f.x, f.z, peer.x, peer.z, 0xe11d48);
+          }
+        }
       }
     }
     for (let i = wireUsed; i < this.circuitWirePool.length; i++) {
@@ -1588,6 +1638,106 @@ export class BattleRenderer3D {
       weaponMeshes[wid] = obj;
     }
 
+    if (f.characterId === 'rei') {
+      const morphGrp = new THREE.Group();
+      morphGrp.name = 'ReiAppMorphGroup';
+
+      // 1. ACTION: Glowing Blue Digital Sword
+      const actGrp = new THREE.Group();
+      actGrp.name = 'rei_app_action';
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 1.35, 0.05),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 })
+      );
+      blade.position.set(0, 0.72, 0.35);
+      blade.rotation.x = 0.55;
+      const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.1), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+      hilt.position.set(0, 0.22, 0.14);
+      actGrp.add(blade, hilt);
+
+      // 2. SHOOTING: Cyan Digital Blaster
+      const shtGrp = new THREE.Group();
+      shtGrp.name = 'rei_app_shooting';
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.12, 0.78, 8),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.92 })
+      );
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0, 0.12, 0.42);
+      const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 6, 12), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+      muzzle.position.set(0, 0.12, 0.8);
+      shtGrp.add(barrel, muzzle);
+
+      // 3. RPG: Magic Staff & Floating Magic Circle
+      const rpgGrp = new THREE.Group();
+      rpgGrp.name = 'rei_app_rpg';
+      const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.35, 8), new THREE.MeshBasicMaterial({ color: 0xa78bfa }));
+      staff.position.set(0, 0.55, 0.22);
+      staff.rotation.x = 0.32;
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), new THREE.MeshBasicMaterial({ color: 0xe9d5ff }));
+      orb.position.set(0, 1.22, 0.42);
+      const mRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.24, 0.32, 16),
+        new THREE.MeshBasicMaterial({ color: 0xa78bfa, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      );
+      mRing.position.set(0, 1.22, 0.42);
+      rpgGrp.add(staff, orb, mRing);
+
+      // 4. PUZZLE: 4-Color Floating Digital Blocks
+      const pzlGrp = new THREE.Group();
+      pzlGrp.name = 'rei_app_puzzle';
+      const pCols = [0xf43f5e, 0x38bdf8, 0xfacc15, 0x34d399];
+      pCols.forEach((c, idx) => {
+        const blk = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: c }));
+        const a = (idx / 4) * Math.PI * 2;
+        blk.position.set(Math.cos(a) * 0.28, 0.32 + (idx % 2) * 0.22, 0.32 + Math.sin(a) * 0.18);
+        pzlGrp.add(blk);
+      });
+
+      // 5. PLATFORMER: Emerald Jump Platform & Wing
+      const pltGrp = new THREE.Group();
+      pltGrp.name = 'rei_app_platformer';
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.36, 0.1, 10),
+        new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.9 })
+      );
+      pad.position.set(0, 0.18, 0.38);
+      const chev = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.34, 4), new THREE.MeshBasicMaterial({ color: 0xa7f3d0 }));
+      chev.position.set(0, 0.42, 0.38);
+      pltGrp.add(pad, chev);
+
+      // 6. RHYTHM: Pink Digital Speaker & Floating Note
+      const rhyGrp = new THREE.Group();
+      rhyGrp.name = 'rei_app_rhythm';
+      const spk = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.22), new THREE.MeshBasicMaterial({ color: 0xf472b6 }));
+      spk.position.set(0, 0.22, 0.34);
+      const cone = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 12), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      cone.position.set(0, 0.22, 0.46);
+      const noteHead = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      noteHead.position.set(0.24, 0.52, 0.34);
+      rhyGrp.add(spk, cone, noteHead);
+
+      morphGrp.add(actGrp, shtGrp, rpgGrp, pzlGrp, pltGrp, rhyGrp);
+      weaponPivot.add(morphGrp);
+
+      // REI Protective Magic / Item Shield Bubble
+      const reiShield = new THREE.Mesh(
+        new THREE.SphereGeometry(1.18, 14, 12),
+        new THREE.MeshBasicMaterial({
+          color: 0xa78bfa,
+          transparent: true,
+          opacity: 0.26,
+          wireframe: false,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      reiShield.name = 'ReiShieldBubble';
+      reiShield.position.y = 1.05;
+      reiShield.visible = false;
+      root.add(reiShield);
+    }
+
     // Expressive Translucent Floating Clone Soul Spirit!
     const soulOrb = new THREE.Group();
     const wColor =
@@ -1884,6 +2034,23 @@ export class BattleRenderer3D {
     chargeRing.visible = false;
     root.add(chargeRing);
 
+    // IROHA Paint Mark vibrant splash ring around marked enemies
+    const paintMarkRing = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.8, 2.8),
+      new THREE.MeshBasicMaterial({
+        map: this.tex.vfxInkSplash,
+        color: 0xe879f9,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    paintMarkRing.rotation.x = -Math.PI / 2;
+    paintMarkRing.position.y = 0.11;
+    paintMarkRing.visible = false;
+    root.add(paintMarkRing);
+
     // Railway Ride Train (uses detailed prop_train_giant.glb scaled to ride size)
     let rideTrain: THREE.Object3D;
     if (this.propTemplates.train_giant) {
@@ -2082,6 +2249,7 @@ export class BattleRenderer3D {
       releaseAuraGroups,
       stunRing,
       chargeRing,
+      paintMarkRing,
       rideTrain,
       hpBarBg,
       hpBarFill,
@@ -2693,6 +2861,71 @@ export class BattleRenderer3D {
       goldTrim.position.set(0, 0.04, 0);
       torsoGrp.add(collar, coatHem, brooch, goldTrim);
       torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'aero_runner') {
+      // STRIDER: Aero visor headband, sleek navy-cyan-orange runner collar, and glowing cyan propulsion shoe soles!
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.08, 0.14), toon(0x0f172a, 0x06b6d4, 0.55));
+      visor.position.set(0, 0.14, 0.19);
+      const visorGlow = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.04), toon(0x22d3ee, 0x22d3ee, 0.95));
+      visorGlow.position.set(0, 0.14, 0.25);
+      headGrp.add(visor, visorGlow);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const aeroCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.12, 12), toon(0x0f172a, 0x06b6d4, 0.35));
+      aeroCollar.position.set(0, 0.35, 0);
+      const vStripe = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.06), toon(0xf97316, 0xf97316, 0.65));
+      vStripe.position.set(0, 0.16, 0.22);
+      const soleL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.32), toon(0x22d3ee, 0x06b6d4, 0.95));
+      soleL.position.set(-0.14, -0.78, 0.04);
+      const soleR = soleL.clone();
+      soleR.position.x = 0.14;
+      const heelL = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 8), toon(0xf97316, 0xf97316, 0.9));
+      heelL.rotation.x = Math.PI / 2;
+      heelL.position.set(-0.14, -0.74, -0.14);
+      const heelR = heelL.clone();
+      heelR.position.x = 0.14;
+      torsoGrp.add(aeroCollar, vStripe, soleL, soleR, heelL, heelR);
+      torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'pop_soda') {
+      // DRINKER: Pop colorful backwards cap, sky-blue/orange/lemon street collar, and 6 colorful mini drink bottles clipped on waist belt!
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      const capCrown = new THREE.Mesh(
+        new THREE.SphereGeometry(0.25, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        toon(0xf97316, 0xf97316, 0.25)
+      );
+      capCrown.position.set(0, 0.12, 0);
+      const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.20), toon(0xfef08a, 0xf97316, 0.2));
+      capBrim.position.set(0, 0.14, -0.22);
+      headGrp.add(capCrown, capBrim);
+      headParent.add(headGrp);
+
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const popCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.11, 12), toon(0xfef08a, 0xf97316, 0.25));
+      popCollar.position.set(0, 0.34, 0);
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.08, 14), toon(0x0f172a, 0x38bdf8, 0.2));
+      belt.position.set(0, -0.04, 0);
+      torsoGrp.add(popCollar, belt);
+
+      // 6 colorful drink bottles clipped around the waist belt (Cola, Soda, Orange, Milk, Grape, Melon)
+      const bottleColors = [0xdc2626, 0x38bdf8, 0xf97316, 0xf8fafc, 0xa855f7, 0x22c55e];
+      for (let bi = 0; bi < 6; bi++) {
+        const ang = (bi / 6) * Math.PI * 2 + 0.3;
+        const bCol = bottleColors[bi];
+        const bMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.036, 0.04, 0.16, 8),
+          toon(bCol, bCol, 0.45)
+        );
+        bMesh.position.set(Math.cos(ang) * 0.32, -0.05, Math.sin(ang) * 0.32);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.03, 6), toon(0xffffff, 0xffffff, 0.2));
+        cap.position.set(Math.cos(ang) * 0.32, 0.045, Math.sin(ang) * 0.32);
+        torsoGrp.add(bMesh, cap);
+      }
+      torsoParent.add(torsoGrp);
     }
   }
 
@@ -3237,6 +3470,83 @@ export class BattleRenderer3D {
       );
       halo.rotation.x = Math.PI / 2.2;
       grp.add(diamond, halo);
+    } else if (wid === 'kineticsneaker') {
+      // STRIDER Clone Soul (スプリント): Streamlined cyan-orange speed spirit with swept aero fins & velocity ring!
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.30, 0.025, 6, 18),
+        new THREE.MeshBasicMaterial({ color: 0x06b6d4 })
+      );
+      ring.rotation.x = Math.PI / 2.1;
+      const finL = new THREE.Mesh(
+        new THREE.ConeGeometry(0.09, 0.34, 5),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.9 })
+      );
+      finL.rotation.z = Math.PI / 2.4;
+      finL.position.set(-0.26, 0.06, -0.08);
+      const finR = finL.clone();
+      finR.rotation.z = -Math.PI / 2.4;
+      finR.position.x = 0.26;
+      grp.add(ring, finL, finR);
+    } else if (wid === 'drinkbottle') {
+      // DRINKER Clone Soul (フィズ): Bubbly carbonated spirit with soda ring and colorful fizzy spheres!
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.30, 0.024, 6, 18),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      ring.rotation.x = Math.PI / 2.1;
+      grp.add(ring);
+      const bCols = [0xfef08a, 0xf97316, 0x22c55e, 0xe0f2fe];
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2;
+        const bub = new THREE.Mesh(
+          new THREE.SphereGeometry(0.065, 8, 6),
+          new THREE.MeshBasicMaterial({ color: bCols[i], transparent: true, opacity: 0.9 })
+        );
+        bub.position.set(Math.cos(ang) * 0.28, 0.20 + (i % 2) * 0.14, Math.sin(ang) * 0.28);
+        grp.add(bub);
+      }
+    } else if (wid === 'chalk') {
+      // CHALK Clone Soul (ボード): Mini floating wooden-framed blackboard halo + chalk motes!
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.32, 0.05),
+        new THREE.MeshBasicMaterial({ color: 0xb45309 })
+      );
+      frame.position.set(0, 0.32, -0.06);
+      const slate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.40, 0.26, 0.06),
+        new THREE.MeshBasicMaterial({ color: 0x1f4d3a })
+      );
+      slate.position.set(0, 0.32, -0.06);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.32, 0.018, 6, 18),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      ring.rotation.x = Math.PI / 2.2;
+      grp.add(frame, slate, ring);
+    } else if (wid === 'flipphone') {
+      // REN Clone Soul (コール): Red & lime-green signal rings + tiny antenna!
+      const ring1 = new THREE.Mesh(
+        new THREE.TorusGeometry(0.32, 0.022, 6, 18),
+        new THREE.MeshBasicMaterial({ color: 0x84cc16 })
+      );
+      ring1.rotation.x = Math.PI / 2.1;
+      const ring2 = new THREE.Mesh(
+        new THREE.TorusGeometry(0.26, 0.018, 6, 16),
+        new THREE.MeshBasicMaterial({ color: 0xe11d48 })
+      );
+      ring2.rotation.y = Math.PI / 3;
+      const ant = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.014, 0.014, 0.24, 6),
+        new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+      );
+      ant.position.set(0.14, 0.32, 0);
+      ant.rotation.z = -0.3;
+      const tip = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0x84cc16 })
+      );
+      tip.position.set(0.18, 0.43, 0);
+      grp.add(ring1, ring2, ant, tip);
     }
     return grp;
   }
@@ -3398,6 +3708,76 @@ export class BattleRenderer3D {
     );
     grp.add(fallback);
     return grp;
+  }
+
+  private updateStriderPooledVfx(sim: BattleSimulation, dt: number): void {
+    // Lazily pre-allocate fixed pool of 16 afterimage silhouettes (zero per-frame allocations)
+    if (this.striderGhostPool.length === 0) {
+      const geo = new THREE.CapsuleGeometry(0.30, 0.92, 4, 8);
+      for (let i = 0; i < 16; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: 0x06b6d4,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.visible = false;
+        this.scene.add(mesh);
+        this.striderGhostPool.push({ mesh, mat, life: 0, maxLife: 0.24 });
+      }
+    }
+
+    // Fade active pooled afterimages
+    for (const g of this.striderGhostPool) {
+      if (g.life > 0) {
+        g.life = Math.max(0, g.life - dt);
+        const ratio = g.life / Math.max(0.05, g.maxLife);
+        g.mat.opacity = ratio * 0.42;
+        g.mesh.scale.set(0.85 + ratio * 0.18, 0.92 + ratio * 0.1, 0.85 + ratio * 0.18);
+        if (g.life <= 0) g.mesh.visible = false;
+      }
+    }
+
+    this.striderVfxAccum += dt;
+    const emitInterval = this.qualityPreset === 'low' ? 0.095 : 0.055;
+    if (this.striderVfxAccum < emitInterval) return;
+    this.striderVfxAccum = 0;
+
+    for (const f of sim.fighters) {
+      if (!f.alive || f.characterId !== 'strider') continue;
+      const rushing =
+        f.striderFullThrottleTimer > 0 ||
+        f.striderOverboostTimer > 0 ||
+        f.striderWallKickTimer > 0 ||
+        f.striderDropKickTimer > 0;
+      const speed = Math.hypot(f.vx, f.vz);
+      const highSpeed = rushing || (f.striderSpeedMeter >= 38 && speed > 4.5);
+      if (!highSpeed) continue;
+
+      const slot = this.striderGhostPool[this.striderGhostCursor];
+      this.striderGhostCursor = (this.striderGhostCursor + 1) % this.striderGhostPool.length;
+      slot.mesh.position.set(f.x - f.facingX * 0.25, f.y + 0.92, f.z - f.facingZ * 0.25);
+      slot.mesh.rotation.y = Math.atan2(f.facingX, f.facingZ);
+      slot.mat.color.setHex(f.striderFullThrottleTimer > 0 || f.striderWallKickTimer > 0 ? 0xf97316 : 0x06b6d4);
+      slot.maxLife = rushing ? 0.28 : 0.18;
+      slot.life = slot.maxLife;
+      slot.mat.opacity = 0.42;
+      slot.mesh.visible = true;
+
+      // Pooled shoe-sole sparks & speed lines via existing ring-buffer particle pool
+      this.spawnBurst(
+        f.x - f.facingX * 0.35,
+        f.y + 0.18,
+        f.z - f.facingZ * 0.35,
+        rushing ? 0xf97316 : 0x22d3ee,
+        rushing ? 3 : 1,
+        rushing ? 6.5 : 3.8,
+        'kineticsneaker',
+        'light'
+      );
+    }
   }
 
   private updateFighterVisual(vis: FighterVisual, f: FighterState, elapsed: number, dt: number): void {
@@ -3629,7 +4009,11 @@ export class BattleRenderer3D {
       if (vis.constTitanGroup) {
         vis.constTitanGroup.visible = inTitan;
         if (inTitan) {
-          vis.constTitanGroup.position.y = Math.abs(Math.sin(elapsed * 5.0)) * 0.08;
+          const chargePct = f.isCharging ? Math.min(1, f.chargeTimer / Math.max(0.1, wDef.combat.chargeTime)) : 0;
+          const shake = chargePct > 0 ? Math.sin(elapsed * (chargePct >= 1 ? 38 : 22)) * (chargePct >= 1 ? 0.07 : 0.03) : 0;
+          vis.constTitanGroup.position.y = Math.abs(Math.sin(elapsed * 5.0)) * 0.08 + (chargePct >= 1 ? 0.06 : 0);
+          vis.constTitanGroup.position.x = shake;
+          vis.constTitanGroup.scale.setScalar(1 + chargePct * 0.06);
         }
       }
       if (vis.constTitanShield) {
@@ -3783,9 +4167,265 @@ export class BattleRenderer3D {
       vis.weaponPivot.position.set(0, 1.16 + Math.sin(elapsed * 5.0) * 0.06, 0.72);
       vis.weaponPivot.rotation.x = 0.12 + swing * 0.15;
       vis.weaponPivot.rotation.y = Math.sin(elapsed * 2.2) * 0.08;
+    } else if (f.characterId === 'drinker') {
+      // DRINKER: Dynamic bottle liquid color, SHAKE charge vibration, DRINK TIME sipping motion, and Giant SODA ROCKET mount!
+      const drinkCol = f.drinkerActiveColorHex || 0x38bdf8;
+      const bottleObj = vis.weaponMeshes['drinkbottle'];
+      if (bottleObj) {
+        if (bottleObj.userData._lastDrinkCol !== drinkCol) {
+          bottleObj.userData._lastDrinkCol = drinkCol;
+          bottleObj.traverse((ch) => {
+            if ((ch as THREE.Mesh).isMesh && (ch.name.includes('LiquidCore') || ch.name.includes('LiquidTop'))) {
+              const m = (ch as THREE.Mesh).material as THREE.MeshStandardMaterial;
+              if (m && m.color) {
+                m.color.setHex(drinkCol);
+                if (m.emissive) m.emissive.setHex(drinkCol);
+              }
+            }
+          });
+        }
+      }
+      if (f.drinkerDrinkMotionTimer > 0) {
+        // Dedicated drinking motion: raise & tilt bottle toward head!
+        const sip = Math.sin((1 - f.drinkerDrinkMotionTimer / 0.6) * Math.PI);
+        vis.weaponPivot.rotation.x = -1.35 * sip;
+        vis.weaponPivot.rotation.z = 0.45 * sip;
+        vis.weaponPivot.rotation.y = 0.25 * sip;
+      } else if (f.isCharging && f.chargeTimer > 0.08) {
+        // Vigorous SHAKE animation: frequency & amplitude scale with pressure!
+        const chR = Math.min(1, f.chargeTimer / 1.5);
+        const shake = Math.sin(elapsed * (32 + chR * 28)) * (0.35 + chR * 0.55);
+        vis.weaponPivot.rotation.x = shake;
+        vis.weaponPivot.rotation.z = Math.cos(elapsed * 36) * 0.22 * chR;
+        vis.weaponPivot.rotation.y = 0;
+        if (Math.random() < 0.25 + chR * 0.45) {
+          this.spawnBurst(f.x, 1.35, f.z, drinkCol, 1, 3.2 + chR * 2.5, 'drinkbottle', 'light');
+        }
+      } else {
+        vis.weaponPivot.rotation.x = swing * 1.1;
+        vis.weaponPivot.rotation.y = swing * -0.7;
+        vis.weaponPivot.rotation.z = 0;
+      }
+
+      // Giant rideable SODA ROCKET bottle under DRINKER while riding!
+      let rocketMesh = vis.bodyGroup.getObjectByName('DrinkerSodaRocket') as THREE.Group | undefined;
+      if (f.drinkerRocketTimer > 0) {
+        if (!rocketMesh) {
+          rocketMesh = new THREE.Group();
+          rocketMesh.name = 'DrinkerSodaRocket';
+          const bodyMat = new THREE.MeshToonMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.55, gradientMap: this.tex.toonGradient });
+          const liqMat = new THREE.MeshToonMaterial({ color: drinkCol, emissive: drinkCol, emissiveIntensity: 0.75, gradientMap: this.tex.toonGradient });
+          liqMat.name = 'RocketLiquidMat';
+          const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.46, 2.2, 14), bodyMat);
+          shell.rotation.x = Math.PI / 2;
+          const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.40, 1.8, 12), liqMat);
+          liq.name = 'RocketLiquid';
+          liq.rotation.x = Math.PI / 2;
+          const nose = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.7, 14), new THREE.MeshToonMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient }));
+          nose.rotation.x = Math.PI / 2;
+          nose.position.z = 1.45;
+          const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.35, 12), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+          nozzle.rotation.x = Math.PI / 2;
+          nozzle.position.z = -1.2;
+          const jet = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.4, 10), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.78 }));
+          jet.rotation.x = -Math.PI / 2;
+          jet.position.z = -1.95;
+          jet.name = 'RocketJet';
+          rocketMesh.add(shell, liq, nose, nozzle, jet);
+          rocketMesh.position.set(0, 0.65, 0.15);
+          vis.bodyGroup.add(rocketMesh);
+        }
+        rocketMesh.visible = true;
+        const liqObj = rocketMesh.getObjectByName('RocketLiquid') as THREE.Mesh | undefined;
+        if (liqObj) {
+          const lm = liqObj.material as THREE.MeshToonMaterial;
+          lm.color.setHex(drinkCol);
+          lm.emissive.setHex(drinkCol);
+        }
+        const jetObj = rocketMesh.getObjectByName('RocketJet');
+        if (jetObj) {
+          jetObj.scale.set(1 + Math.sin(elapsed * 34) * 0.16, 1 + Math.sin(elapsed * 28) * 0.25, 1 + Math.cos(elapsed * 34) * 0.16);
+        }
+        // Continuous lightweight pooled carbonated rear spray particles
+        if (Math.random() < 0.65) {
+          this.spawnBurst(
+            f.x - f.drinkerRocketDirX * 1.4,
+            0.7,
+            f.z - f.drinkerRocketDirZ * 1.4,
+            0xe0f2fe,
+            2,
+            5.5,
+            'drinkbottle',
+            'light'
+          );
+        }
+      } else if (rocketMesh) {
+        rocketMesh.visible = false;
+      }
+    } else if (f.characterId === 'rei') {
+      // REI GAME SYSTEM 2.0: Morph holographic weapon by active app + pop-in animation + shield bubble
+      const morphGrp = vis.weaponPivot.getObjectByName('ReiAppMorphGroup') as THREE.Group | undefined;
+      if (morphGrp) {
+        const activeName = `rei_app_${f.reiActiveApp}`;
+        for (const ch of morphGrp.children) {
+          ch.visible = ch.name === activeName;
+        }
+        const morphT = f.reiMorphAnimTimer > 0 ? 1 - f.reiMorphAnimTimer / 0.45 : 1;
+        const popScale = f.reiMorphAnimTimer > 0 ? 0.35 + Math.sin(morphT * Math.PI * 0.75) * 0.85 : 1.0;
+        morphGrp.scale.setScalar(Math.max(0.25, popScale));
+        if (f.reiActiveApp === 'puzzle') {
+          morphGrp.rotation.y = elapsed * 2.4;
+        } else if (f.reiActiveApp === 'rpg') {
+          morphGrp.rotation.y = Math.sin(elapsed * 2.5) * 0.25;
+        } else {
+          morphGrp.rotation.y = 0;
+        }
+      }
+      vis.weaponPivot.rotation.x = swing * 1.1;
+      vis.weaponPivot.rotation.y = swing * -0.8;
+      const reiShield = vis.root.getObjectByName('ReiShieldBubble') as THREE.Mesh | undefined;
+      if (reiShield) {
+        reiShield.visible = f.reiShieldTimer > 0 && f.reiShieldHp > 0;
+        if (reiShield.visible) {
+          reiShield.rotation.y = elapsed * 1.6;
+          reiShield.scale.setScalar(1.0 + Math.sin(elapsed * 8) * 0.03);
+        }
+      }
+    } else if (f.characterId === 'chalk') {
+      // CHALK: Scale white chalk stick length dynamically based on chalkAmount (0..100) + giant blackboard eraser on charge!
+      const chalkObj = vis.weaponMeshes['chalk'];
+      if (chalkObj) {
+        const stick = chalkObj.getObjectByName('ChalkStick');
+        if (stick) {
+          const lenScale = 0.20 + 0.80 * Math.max(0, Math.min(1, f.chalkAmount / 100));
+          stick.scale.set(1, 1, lenScale);
+        }
+      }
+      vis.weaponPivot.rotation.x = swing * 1.15;
+      vis.weaponPivot.rotation.y = swing * -0.8;
+      if (f.skillGlowTimer > 0 && Math.random() < 0.35) {
+        this.spawnBurst(f.x, 1.25, f.z, 0xffffff, 1, 2.8, 'chalk', 'light');
+      }
+      // Giant Blackboard Eraser while charging 「黒板消し」
+      let eraserMesh = vis.weaponPivot.getObjectByName('ChalkGiantEraser') as THREE.Group | undefined;
+      if (f.isCharging && f.chargeTimer > 0.12) {
+        if (!eraserMesh) {
+          eraserMesh = new THREE.Group();
+          eraserMesh.name = 'ChalkGiantEraser';
+          const back = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.36, 0.44), new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: this.tex.toonGradient }));
+          back.position.y = 0.16;
+          const felt = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.18, 0.48), new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: this.tex.toonGradient }));
+          felt.position.y = -0.08;
+          const dust = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.06, 0.44), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 }));
+          dust.position.y = -0.18;
+          eraserMesh.add(back, felt, dust);
+          eraserMesh.position.set(0, 0.25, 0.65);
+          vis.weaponPivot.add(eraserMesh);
+        }
+        const chR = Math.min(1, f.chargeTimer / 1.2);
+        eraserMesh.visible = true;
+        eraserMesh.scale.setScalar(0.65 + 0.65 * chR);
+        eraserMesh.rotation.z = Math.sin(elapsed * 24) * 0.15 * chR;
+      } else if (eraserMesh) {
+        eraserMesh.visible = false;
+      }
+
+      // Clone Soul "ボード" (Board): glides out to draw lines/shapes in CHALK's place & materializes larger during BLACKBOARD WORLD!
+      if (vis.soulOrb) {
+        const boardActive = f.chalkBoardDrawTimer > 0 || f.chalkInBlackboardWorld || f.chalkDrawMode !== 'none';
+        if (boardActive) {
+          const dx = f.chalkBoardTargetX - f.x;
+          const dz = f.chalkBoardTargetZ - f.z;
+          const dist = Math.hypot(dx, dz);
+          const clampDist = Math.min(4.2, dist);
+          const ox = dist > 0.2 ? (dx / dist) * clampDist : f.facingX * 1.3;
+          const oz = dist > 0.2 ? (dz / dist) * clampDist : f.facingZ * 1.3;
+          vis.soulOrb.position.set(ox, f.chalkInBlackboardWorld ? 1.85 + Math.sin(elapsed * 4.5) * 0.22 : 1.55 + Math.sin(elapsed * 6.0) * 0.15, oz);
+          vis.soulOrb.scale.setScalar(f.chalkInBlackboardWorld ? 1.55 : 1.25);
+          if (Math.random() < 0.22) {
+            this.spawnBurst(f.x + ox, 1.3, f.z + oz, 0xfef08a, 1, 2.2, 'chalk', 'light');
+          }
+        } else {
+          vis.soulOrb.scale.setScalar(1.0);
+        }
+      }
+
+      // Floating 3D Giant Blackboard during Ultimate 「黒板いっぱいの落書き」
+      let ultBoard = vis.root.getObjectByName('ChalkUltBoard') as THREE.Group | undefined;
+      if (f.chalkDrawMode === 'ult' || f.chalkUltQueue.length > 0) {
+        if (!ultBoard) {
+          ultBoard = new THREE.Group();
+          ultBoard.name = 'ChalkUltBoard';
+          const frame = new THREE.Mesh(
+            new THREE.BoxGeometry(3.4, 2.0, 0.14),
+            new THREE.MeshToonMaterial({ color: 0xb45309, gradientMap: this.tex.toonGradient })
+          );
+          const slate = new THREE.Mesh(
+            new THREE.BoxGeometry(3.15, 1.75, 0.16),
+            new THREE.MeshBasicMaterial({ color: 0x16382a })
+          );
+          ultBoard.add(frame, slate);
+          ultBoard.position.set(0, 3.0, -0.9);
+          vis.root.add(ultBoard);
+        }
+        ultBoard.visible = true;
+        ultBoard.rotation.y = Math.atan2(f.facingX, f.facingZ);
+        ultBoard.position.y = 3.05 + Math.sin(elapsed * 3.5) * 0.12;
+      } else if (ultBoard) {
+        ultBoard.visible = false;
+      }
+
+      // Chalk Dust Stealth Shimmer (from Charge Attack 「黒板消し」)
+      if (f.chalkStealthTimer > 0 && Math.random() < 0.35) {
+        this.spawnBurst(f.x + (Math.random() - 0.5) * 1.2, 0.9 + Math.random() * 0.9, f.z + (Math.random() - 0.5) * 1.2, 0xf8fafc, 1, 1.8, 'chalk', 'light');
+      }
+      vis.bodyGroup.visible = f.chalkStealthTimer > 0 ? Math.floor(elapsed * 14) % 3 !== 0 : true;
+    } else if (f.characterId === 'ren') {
+      // REN: Flip-phone upper lid snaps open on attacks/skills and closes subtly when idle!
+      const phoneObj = vis.weaponMeshes['flipphone'];
+      if (phoneObj) {
+        const lid = phoneObj.getObjectByName('PhoneUpperLid');
+        if (lid) {
+          const openAmt = f.attackAnimTimer > 0 || f.skillGlowTimer > 0 || f.isCharging ? -0.45 : -0.15 + Math.sin(elapsed * 3.0) * 0.08;
+          lid.rotation.x = openAmt;
+        }
+      }
+      vis.weaponPivot.rotation.x = swing * 0.95;
+      vis.weaponPivot.rotation.y = swing * -0.55;
+      if (f.renInConnectedWorld && Math.random() < 0.22) {
+        this.spawnBurst(f.x, 1.35, f.z, Math.random() < 0.5 ? 0xe11d48 : 0x84cc16, 1, 3.0, 'flipphone', 'light');
+      }
     } else {
       vis.weaponPivot.rotation.x = swing * 1.1;
       vis.weaponPivot.rotation.y = swing * -0.7;
+    }
+
+    // Universal REN CROSSTALK tangled red & lime-green signal rings on rooted fighters
+    let xtalkRings = vis.bodyGroup.getObjectByName('RenCrosstalkRings') as THREE.Group | undefined;
+    if (f.renCrosstalkRootTimer > 0) {
+      if (!xtalkRings) {
+        xtalkRings = new THREE.Group();
+        xtalkRings.name = 'RenCrosstalkRings';
+        const r1 = new THREE.Mesh(
+          new THREE.TorusGeometry(0.88, 0.045, 6, 20),
+          new THREE.MeshBasicMaterial({ color: 0xe11d48, transparent: true, opacity: 0.9 })
+        );
+        r1.rotation.x = Math.PI / 2.2;
+        r1.position.y = 0.75;
+        const r2 = new THREE.Mesh(
+          new THREE.TorusGeometry(0.95, 0.04, 6, 20),
+          new THREE.MeshBasicMaterial({ color: 0x84cc16, transparent: true, opacity: 0.9 })
+        );
+        r2.rotation.x = Math.PI / 1.8;
+        r2.rotation.y = 0.7;
+        r2.position.y = 1.15;
+        xtalkRings.add(r1, r2);
+        vis.bodyGroup.add(xtalkRings);
+      }
+      xtalkRings.visible = true;
+      xtalkRings.rotation.y = elapsed * 5.5;
+    } else if (xtalkRings) {
+      xtalkRings.visible = false;
     }
     const glowScale = f.imaginationReleased
       ? 1.24 + Math.sin(elapsed * 14) * 0.08
@@ -3837,14 +4477,36 @@ export class BattleRenderer3D {
 
     vis.rideTrain.visible = f.rideTimer > 0;
 
-    if (f.isCharging && f.chargeTimer > 0.12) {
+    const isConstTitan = f.characterId === 'construction' && f.constTitanTimer > 0;
+    if (f.isCharging && f.chargeTimer > (isConstTitan ? 0.03 : 0.12)) {
       const pct = Math.min(1, f.chargeTimer / wDef.combat.chargeTime);
       vis.chargeRing.visible = true;
-      vis.chargeRing.scale.setScalar(0.75 + pct * 0.75);
-      vis.chargeRing.rotation.z = elapsed * 3.2;
-      (vis.chargeRing.material as THREE.MeshBasicMaterial).color.setHex(pct >= 1 ? 0xffffff : wDef.colorHex);
+      vis.chargeRing.scale.setScalar(isConstTitan ? 1.35 + pct * 1.15 : 0.75 + pct * 0.75);
+      vis.chargeRing.rotation.z = elapsed * (isConstTitan ? 4.8 : 3.2);
+      (vis.chargeRing.material as THREE.MeshBasicMaterial).color.setHex(
+        pct >= 1 ? 0xffffff : isConstTitan ? 0xfacc15 : wDef.colorHex
+      );
     } else {
       vis.chargeRing.visible = false;
+    }
+
+    if (f.paintMarkTimer > 0) {
+      vis.paintMarkRing.visible = true;
+      vis.paintMarkRing.rotation.z = -elapsed * 2.4;
+      const pulse = 0.92 + Math.sin(elapsed * 8.0) * 0.14;
+      vis.paintMarkRing.scale.setScalar(pulse);
+      const pmPalette = [0xe879f9, 0x38bdf8, 0xf472b6, 0xfacc15];
+      const pmCol = pmPalette[Math.floor(elapsed * 3.5) % pmPalette.length];
+      (vis.paintMarkRing.material as THREE.MeshBasicMaterial).color.setHex(pmCol);
+    } else if (f.chalkMarkTimer > 0) {
+      // CHALK 「白いチョークの印」 (+10% shape damage indicator)
+      vis.paintMarkRing.visible = true;
+      vis.paintMarkRing.rotation.z = elapsed * 2.8;
+      const pulse = 0.96 + Math.sin(elapsed * 10.0) * 0.12;
+      vis.paintMarkRing.scale.setScalar(pulse);
+      (vis.paintMarkRing.material as THREE.MeshBasicMaterial).color.setHex(0xffffff);
+    } else {
+      vis.paintMarkRing.visible = false;
     }
 
     // Billboard HP bar for enemies
@@ -3868,6 +4530,29 @@ export class BattleRenderer3D {
 
   private createSummonMesh(s: SummonEntity): THREE.Group {
     const grp = new THREE.Group();
+
+    if (s.kind === 'rei_turret') {
+      // REI SHOOTING WORLD floating cyan digital turret
+      const body = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.45, 0),
+        new THREE.MeshToonMaterial({ color: 0x0f172a, emissive: 0x22d3ee, emissiveIntensity: 0.7, gradientMap: this.tex.toonGradient })
+      );
+      body.position.y = 1.15;
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.12, 0.72, 8),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+      );
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0, 1.15, 0.45);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.5, 0.62, 16),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      grp.add(body, barrel, ring);
+      return grp;
+    }
 
     if (s.kind === 'unknown_soul') {
       // UNKNOWN's independent rogue soul entity (crimson-black menacing spirit with 500 HP bar!)
@@ -4689,6 +5374,54 @@ export class BattleRenderer3D {
       grp.add(core, ring);
       return grp;
     }
+    if (kind === 'drink_shot' || kind === 'drink_blast') {
+      const grp = new THREE.Group();
+      const isBlast = kind === 'drink_blast';
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(radius * (isBlast ? 1.05 : 0.92), 12, 10),
+        new THREE.MeshToonMaterial({ color, emissive: color, emissiveIntensity: isBlast ? 0.85 : 0.65, gradientMap: this.tex.toonGradient })
+      );
+      core.scale.set(isBlast ? 1.35 : 0.95, 0.85, isBlast ? 1.55 : 1.35);
+      const foam = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * (isBlast ? 1.15 : 0.95), isBlast ? 0.09 : 0.05, 6, 14),
+        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.82 })
+      );
+      foam.rotation.x = Math.PI / 2;
+      const bub1 = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.28, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      bub1.position.set(radius * 0.65, radius * 0.35, -radius * 0.5);
+      const bub2 = bub1.clone();
+      bub2.scale.setScalar(0.75);
+      bub2.position.set(-radius * 0.6, -radius * 0.2, -radius * 0.7);
+      grp.add(core, foam, bub1, bub2);
+      return grp;
+    }
+    if (kind === 'soda_rocket_giant') {
+      const grp = new THREE.Group();
+      const shell = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.46, 0.48, 2.3, 14),
+        new THREE.MeshToonMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.58, gradientMap: this.tex.toonGradient })
+      );
+      shell.rotation.x = Math.PI / 2;
+      const liq = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.40, 0.42, 1.85, 12),
+        new THREE.MeshToonMaterial({ color, emissive: color, emissiveIntensity: 0.85, gradientMap: this.tex.toonGradient })
+      );
+      liq.rotation.x = Math.PI / 2;
+      const nose = new THREE.Mesh(
+        new THREE.ConeGeometry(0.46, 0.72, 14),
+        new THREE.MeshToonMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.55, gradientMap: this.tex.toonGradient })
+      );
+      nose.rotation.x = Math.PI / 2;
+      nose.position.z = 1.5;
+      const plume = new THREE.Mesh(
+        new THREE.ConeGeometry(0.50, 1.5, 10),
+        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85 })
+      );
+      plume.rotation.x = -Math.PI / 2;
+      plume.position.z = -1.9;
+      grp.add(shell, liq, nose, plume);
+      return grp;
+    }
     if (kind === 'bowling_ball' || kind === 'bowling_curve' || kind === 'bowling_giant') {
       const grp = new THREE.Group();
       const sphere = new THREE.Mesh(
@@ -5130,25 +5863,44 @@ export class BattleRenderer3D {
       return grp;
     }
     if (kind === 'chem_trace') {
-      // CHEMIST Passive: Glowing colorful reagent puddle trace on the ground (chain reaction anchor!)
+      // CHEMIST Passive: Glowing colorful reagent puddle trace on the ground with clear Lv.1..Lv.3 visual indicators!
+      const lv = Math.max(1, Math.min(3, z.chemLevel ?? 1));
       const puddle = new THREE.Mesh(
-        new THREE.CircleGeometry(z.radius, 20),
-        new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })
+        new THREE.CircleGeometry(z.radius, 22),
+        new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.38 + lv * 0.08, side: THREE.DoubleSide, depthWrite: false })
       );
       puddle.rotation.x = -Math.PI / 2;
       puddle.position.y = 0.04;
       const rim = new THREE.Mesh(
-        new THREE.RingGeometry(z.radius - 0.14, z.radius, 20),
-        new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+        new THREE.RingGeometry(z.radius - 0.14, z.radius, 22),
+        new THREE.MeshBasicMaterial({ color: lv >= 3 ? 0xfef08a : 0xf8fafc, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
       );
       rim.rotation.x = -Math.PI / 2;
       rim.position.y = 0.05;
-      const bub = new THREE.Mesh(
-        new THREE.SphereGeometry(0.18, 8, 8),
-        new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.8 })
-      );
-      bub.position.set(0.25, 0.25, -0.15);
-      grp.add(puddle, rim, bub);
+      grp.add(puddle, rim);
+      // Concentric inner level rings for Lv.2 and Lv.3
+      for (let r = 2; r <= lv; r++) {
+        const innerR = z.radius * (r === 2 ? 0.66 : 0.36);
+        const lvRing = new THREE.Mesh(
+          new THREE.RingGeometry(innerR - 0.1, innerR, 20),
+          new THREE.MeshBasicMaterial({ color: r === 3 ? 0xffffff : z.color, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+        );
+        lvRing.rotation.x = -Math.PI / 2;
+        lvRing.position.y = 0.06;
+        grp.add(lvRing);
+      }
+      // 1..3 floating glowing reagent orbs clearly showing Lv.1 / Lv.2 / Lv.3
+      for (let k = 0; k < lv; k++) {
+        const ang = (k * Math.PI * 2) / lv;
+        const dist = lv === 1 ? 0 : 0.48;
+        const bub = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18 + (lv - 1) * 0.04, 10, 10),
+          new THREE.MeshBasicMaterial({ color: lv === 3 ? 0xfef08a : z.color, transparent: true, opacity: 0.92 })
+        );
+        bub.position.set(Math.cos(ang) * dist, 0.34 + (lv - 1) * 0.08, Math.sin(ang) * dist);
+        grp.add(bub);
+      }
+      grp.userData.chemLevel = lv;
       return grp;
     }
     if (kind === 'chem_reaction') {
@@ -5413,6 +6165,432 @@ export class BattleRenderer3D {
       rim.rotation.x = -Math.PI / 2;
       rim.position.y = 0.05;
       grp.add(floor, rim);
+      return grp;
+    }
+    if (kind === 'strider_road') {
+      // STRIDER Release 「OVERDRIVE ROAD」: glowing cyan & orange speed lane with side rail strips and forward chevrons
+      const laneW = z.width ?? 3.4;
+      const laneD = z.depth ?? 13.0;
+      const deck = new THREE.Mesh(
+        new THREE.PlaneGeometry(laneW, laneD),
+        new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      deck.rotation.x = -Math.PI / 2;
+      deck.position.y = 0.04;
+      const railGeo = new THREE.PlaneGeometry(0.18, laneD);
+      const railMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+      const railL = new THREE.Mesh(railGeo, railMat);
+      railL.rotation.x = -Math.PI / 2;
+      railL.position.set(-laneW * 0.48, 0.055, 0);
+      const railR = new THREE.Mesh(railGeo, railMat);
+      railR.rotation.x = -Math.PI / 2;
+      railR.position.set(laneW * 0.48, 0.055, 0);
+      grp.add(deck, railL, railR);
+      // Forward glowing speed bars along the lane
+      const barGeo = new THREE.PlaneGeometry(laneW * 0.62, 0.22);
+      const barMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+      for (let bi = -2; bi <= 2; bi++) {
+        const bar = new THREE.Mesh(barGeo, barMat);
+        bar.rotation.x = -Math.PI / 2;
+        bar.position.set(0, 0.05, bi * (laneD * 0.18));
+        grp.add(bar);
+      }
+      return grp;
+    }
+    if (kind === 'drink_factory') {
+      // DRINKER Release 「DRINK FACTORY」: Giant stylized Dream Vending Machine with 6 colorful flavor bottles & glowing carbonated floor ring!
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0.04;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.90, radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+      grp.add(floor, ring);
+
+      // Vending machine cabinet (original futuristic pop design, zero real-world brand logos)
+      const cabinet = new THREE.Mesh(
+        new THREE.BoxGeometry(1.9, 3.2, 1.35),
+        new THREE.MeshToonMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.25, gradientMap: this.tex.toonGradient })
+      );
+      cabinet.position.y = 1.6;
+      cabinet.castShadow = true;
+      const marquee = new THREE.Mesh(
+        new THREE.BoxGeometry(1.98, 0.45, 1.42),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      marquee.position.y = 3.22;
+      const glassWindow = new THREE.Mesh(
+        new THREE.BoxGeometry(1.52, 1.55, 0.10),
+        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.42 })
+      );
+      glassWindow.position.set(0, 2.05, 0.66);
+      const dispenseSlot = new THREE.Mesh(
+        new THREE.BoxGeometry(1.36, 0.48, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a })
+      );
+      dispenseSlot.position.set(0, 0.55, 0.65);
+      const dispenseGlow = new THREE.Mesh(
+        new THREE.BoxGeometry(1.18, 0.30, 0.08),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+      );
+      dispenseGlow.name = 'VendingDispenseGlow';
+      dispenseGlow.position.set(0, 0.55, 0.70);
+      grp.add(cabinet, marquee, glassWindow, dispenseSlot, dispenseGlow);
+
+      // 6 glowing display bottles inside the vending window (2 rows x 3 cols)
+      const cols = [0xdc2626, 0x38bdf8, 0xf97316, 0xf8fafc, 0xa855f7, 0x22c55e];
+      for (let i = 0; i < 6; i++) {
+        const col = i % 3;
+        const row = Math.floor(i / 3);
+        const bottle = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.12, 0.42, 10),
+          new THREE.MeshToonMaterial({ color: cols[i], emissive: cols[i], emissiveIntensity: 0.75, gradientMap: this.tex.toonGradient })
+        );
+        bottle.position.set((col - 1) * 0.44, 2.38 - row * 0.68, 0.54);
+        grp.add(bottle);
+      }
+      return grp;
+    }
+    if (kind === 'chalk_blackboard_world') {
+      // CHALK Release 「BLACKBOARD WORLD」: Giant deep blackboard-green floor with white chalk grid & border!
+      const board = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0x16382a, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })
+      );
+      board.rotation.x = -Math.PI / 2;
+      board.position.y = 0.03;
+      const border = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.95, radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      border.rotation.x = -Math.PI / 2;
+      border.position.y = 0.05;
+      const innerRing = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.48, radius * 0.50, 28),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
+      );
+      innerRing.rotation.x = -Math.PI / 2;
+      innerRing.position.y = 0.05;
+      grp.add(board, border, innerRing);
+      return grp;
+    }
+    if (kind === 'ren_connected_world') {
+      // REN Release 「CONNECTED WORLD」: Red & lime-green communication network floor!
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0xe11d48, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0.03;
+      const outer = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.94, radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0x84cc16, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      outer.rotation.x = -Math.PI / 2;
+      outer.position.y = 0.05;
+      const inner = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.56, radius * 0.60, 24),
+        new THREE.MeshBasicMaterial({ color: 0xe11d48, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })
+      );
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.y = 0.05;
+      grp.add(floor, outer, inner);
+      return grp;
+    }
+    if (kind === 'rei_puzzle_block') {
+      // REI PUZZLE 4-color digital block (small walkable glowing cube)
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(0.85, 0.85, 0.85),
+        new THREE.MeshToonMaterial({ color, emissive: color, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient })
+      );
+      box.position.y = 0.44;
+      const wire = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(0.9, 0.9, 0.9)),
+        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 })
+      );
+      wire.position.y = 0.44;
+      grp.add(box, wire);
+      return grp;
+    }
+    if (kind === 'rei_area_magic' || kind === 'rei_block_drop' || kind === 'rei_rhythm_wave') {
+      // REI telegraphed AoE ground ring (AREA MAGIC / BLOCK DROP / RHYTHM WORLD shockwave)
+      const fill = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 28),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
+      );
+      fill.rotation.x = -Math.PI / 2;
+      fill.position.y = 0.04;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.88, radius, 28),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.06;
+      grp.add(fill, ring);
+      if (kind === 'rei_block_drop') {
+        const falling = new THREE.Mesh(
+          new THREE.BoxGeometry(1.6, 1.6, 1.6),
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 })
+        );
+        falling.position.y = 2.8;
+        grp.add(falling);
+      }
+      return grp;
+    }
+    if (kind === 'rei_rpg_heal' || kind === 'rei_speed_pad') {
+      const fill = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 24),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false })
+      );
+      fill.rotation.x = -Math.PI / 2;
+      fill.position.y = 0.04;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.82, radius, 24),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.06;
+      grp.add(fill, ring);
+      return grp;
+    }
+    if (kind === 'chalk_line') {
+      // CHALK Skill 1: Hand-drawn glowing white chalk barrier line (rendered from z.chalkPoints relative to z.x, z.z!)
+      const pts = z.chalkPoints ?? [];
+      const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+      const wallMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false });
+      for (let pi = 0; pi < pts.length - 1; pi++) {
+        const a = pts[pi];
+        const b = pts[pi + 1];
+        const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+        if (segLen < 0.05) continue;
+        const mx = (a.x + b.x) * 0.5 - z.x;
+        const mz = (a.z + b.z) * 0.5 - z.z;
+        const ang = Math.atan2(b.z - a.z, b.x - a.x);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(segLen + 0.08, 0.09, 0.18), lineMat);
+        strip.position.set(mx, 0.06, mz);
+        strip.rotation.y = -ang;
+        const barrier = new THREE.Mesh(new THREE.PlaneGeometry(segLen + 0.06, 0.95), wallMat);
+        barrier.position.set(mx, 0.52, mz);
+        barrier.rotation.y = -ang;
+        grp.add(strip, barrier);
+      }
+      return grp;
+    }
+    if (kind === 'chalk_circle') {
+      // CHALK Shape CIRCLE: White hand-drawn chalk cage ring
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.88, radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.06;
+      const cage = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius, 1.35, 24, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
+      );
+      cage.position.y = 0.68;
+      grp.add(ring, cage);
+      return grp;
+    }
+    if (kind === 'chalk_triangle') {
+      // CHALK Shape TRIANGLE: Chalk triangle outline + erupting white/yellow chalk spikes!
+      const tri = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.82, radius, 3),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false })
+      );
+      tri.rotation.x = -Math.PI / 2;
+      tri.position.y = 0.06;
+      grp.add(tri);
+      for (let si = 0; si < 4; si++) {
+        const ang = (si / 3) * Math.PI * 2;
+        const rOff = si === 3 ? 0 : radius * 0.42;
+        const spike = new THREE.Mesh(
+          new THREE.ConeGeometry(0.28, 1.45, 5),
+          new THREE.MeshToonMaterial({ color: 0xffffff, emissive: 0xfef08a, emissiveIntensity: 0.5, gradientMap: this.tex.toonGradient })
+        );
+        spike.position.set(Math.cos(ang) * rOff, 0.65, Math.sin(ang) * rOff);
+        grp.add(spike);
+      }
+      return grp;
+    }
+    if (kind === 'chalk_arrow') {
+      // CHALK Shape ARROW: Glowing cyan-white directional launch arrow on ground!
+      const ang = Math.atan2(z.dirZ, z.dirX);
+      const arrowGrp = new THREE.Group();
+      arrowGrp.rotation.y = -ang + Math.PI / 2;
+      const pad = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 20),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+      );
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.y = 0.05;
+      const shaft = new THREE.Mesh(
+        new THREE.BoxGeometry(0.35, 0.08, 1.55),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      shaft.position.set(0, 0.09, -0.25);
+      const tip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.68, 1.05, 3),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+      );
+      tip.rotation.x = Math.PI / 2;
+      tip.position.set(0, 0.11, 0.85);
+      arrowGrp.add(pad, shaft, tip);
+      grp.add(arrowGrp);
+      return grp;
+    }
+    if (kind === 'chalk_star') {
+      // CHALK Shape STAR: Glowing golden-white chalk star telegraph + explosion ring!
+      const outer = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.88, radius, 10),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+      );
+      outer.rotation.x = -Math.PI / 2;
+      outer.position.y = 0.06;
+      const starA = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.35, radius * 0.65, 5),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      );
+      starA.rotation.x = -Math.PI / 2;
+      starA.position.y = 0.08;
+      grp.add(outer, starA);
+      return grp;
+    }
+    if (kind === 'chalk_cross') {
+      // CHALK Shape CROSS: Giant red-white chalk X mark!
+      const barMat = new THREE.MeshBasicMaterial({ color: 0xfca5a5, transparent: true, opacity: 0.92 });
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.6, 0.10, 0.28), barMat);
+      b1.position.y = 0.08;
+      b1.rotation.y = Math.PI / 4;
+      const b2 = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.6, 0.10, 0.28), barMat);
+      b2.position.y = 0.08;
+      b2.rotation.y = -Math.PI / 4;
+      grp.add(b1, b2);
+      return grp;
+    }
+    if (kind === 'chalk_dust_cloud') {
+      // CHALK Charge Attack 「黒板消し」 billowing chalk dust cloud!
+      const base = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 28),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })
+      );
+      base.rotation.x = -Math.PI / 2;
+      base.position.y = 0.06;
+      grp.add(base);
+      const puffMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
+      for (let pi = 0; pi < 6; pi++) {
+        const ang = (pi / 6) * Math.PI * 2;
+        const dist = pi === 0 ? 0 : radius * 0.45;
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(pi === 0 ? 1.4 : 1.05, 10, 8), puffMat);
+        puff.position.set(Math.cos(ang) * dist, 0.95 + (pi % 2) * 0.45, Math.sin(ang) * dist);
+        grp.add(puff);
+      }
+      return grp;
+    }
+    if (kind === 'chalk_spike_prison') {
+      // Composite Shape 「トゲの牢獄」 (Circle + Triangle): golden-white cage + erupting internal spikes!
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.86, radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.07;
+      const cage = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius, 1.5, 24, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
+      );
+      cage.position.y = 0.75;
+      grp.add(ring, cage);
+      const spikeMat = new THREE.MeshToonMaterial({ color: 0xffffff, emissive: 0xfde047, emissiveIntensity: 0.65, gradientMap: this.tex.toonGradient });
+      for (let si = 0; si < 7; si++) {
+        const ang = (si / 6) * Math.PI * 2;
+        const rOff = si === 6 ? 0 : radius * 0.5;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.65, 5), spikeMat);
+        spike.position.set(Math.cos(ang) * rOff, 0.75, Math.sin(ang) * rOff);
+        grp.add(spike);
+      }
+      return grp;
+    }
+    if (kind === 'chalk_blast_guide') {
+      // Composite Shape 「爆発誘導」 (Arrow + Star): launch arrow + trajectory line + destination star blast marker!
+      const ang = Math.atan2(z.dirZ, z.dirX);
+      const arrowGrp = new THREE.Group();
+      arrowGrp.rotation.y = -ang + Math.PI / 2;
+      const pad = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 20),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
+      );
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.y = 0.05;
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 1.6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      shaft.position.set(0, 0.09, -0.2);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.15, 3), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      tip.rotation.x = Math.PI / 2;
+      tip.position.set(0, 0.11, 0.9);
+      arrowGrp.add(pad, shaft, tip);
+      grp.add(arrowGrp);
+      // Destination explosion star marker relative to z.x, z.z
+      const relX = (z.chalkTargetX ?? z.x + z.dirX * 5.5) - z.x;
+      const relZ = (z.chalkTargetZ ?? z.z + z.dirZ * 5.5) - z.z;
+      const blastRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.8, 3.6, 10),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+      );
+      blastRing.rotation.x = -Math.PI / 2;
+      blastRing.position.set(relX, 0.07, relZ);
+      const starCore = new THREE.Mesh(
+        new THREE.RingGeometry(0.8, 1.8, 5),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+      );
+      starCore.rotation.x = -Math.PI / 2;
+      starCore.position.set(relX, 0.09, relZ);
+      grp.add(blastRing, starCore);
+      return grp;
+    }
+    if (kind === 'chalk_siege_blast') {
+      // Composite Shape 「包囲爆発」 (Circle + Star): orange-white cage + concentric time-delay blast rings!
+      const outer = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.88, radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
+      );
+      outer.rotation.x = -Math.PI / 2;
+      outer.position.y = 0.07;
+      const inner = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.42, radius * 0.62, 10),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
+      );
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.y = 0.08;
+      const cage = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius, 1.35, 24, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false })
+      );
+      cage.position.y = 0.68;
+      grp.add(outer, inner, cage);
+      return grp;
+    }
+    if (kind === 'chalk_destroy_wall_aura') {
+      // Composite Shape 「破壊防壁」 (Square + Cross): pulsing red-white anti-construct aura ring + X
+      const aura = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.88, radius, 24),
+        new THREE.MeshBasicMaterial({ color: 0xf87171, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+      );
+      aura.rotation.x = -Math.PI / 2;
+      aura.position.y = 0.06;
+      const barMat = new THREE.MeshBasicMaterial({ color: 0xf87171, transparent: true, opacity: 0.85 });
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.1, 0.08, 0.22), barMat);
+      b1.position.y = 0.07;
+      b1.rotation.y = Math.PI / 4;
+      const b2 = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.1, 0.08, 0.22), barMat);
+      b2.position.y = 0.07;
+      b2.rotation.y = -Math.PI / 4;
+      grp.add(aura, b1, b2);
       return grp;
     }
     if (kind === 'anim_world') {

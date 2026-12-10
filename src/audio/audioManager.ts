@@ -352,7 +352,54 @@ export class AudioManager {
       case 'deckcase':
         this.playDuelDraw();
         break;
+      case 'kineticsneaker':
+        this.playKineticKick();
+        break;
+      case 'drinkbottle':
+        this.playDrinkFizz();
+        break;
+      case 'chalk':
+        this.playChalkDraw();
+        break;
+      case 'flipphone':
+        this.playRenMailSend();
+        break;
     }
+  }
+
+  public playChalkDraw(): void {
+    this.tone(720, 1280, 0.08, 'triangle', 0.16);
+    this.tone(1140, 860, 0.09, 'sine', 0.12);
+  }
+
+  public playChalkEraser(): void {
+    this.tone(240, 120, 0.16, 'sawtooth', 0.24);
+    this.tone(420, 180, 0.14, 'triangle', 0.18);
+  }
+
+  public playRenMailSend(): void {
+    this.tone(659.25, 987.77, 0.08, 'sine', 0.20);
+    this.tone(987.77, 1318.5, 0.12, 'triangle', 0.18);
+  }
+
+  public playRenRingtone(): void {
+    this.tone(783.99, 1046.5, 0.09, 'square', 0.16);
+    this.tone(1046.5, 1318.5, 0.12, 'sine', 0.18);
+  }
+
+  public playRenCrosstalk(): void {
+    this.tone(520, 920, 0.10, 'sawtooth', 0.18);
+    this.tone(880, 340, 0.14, 'square', 0.16);
+  }
+
+  public playDrinkFizz(): void {
+    this.tone(420, 1080, 0.10, 'sine', 0.20);
+    this.tone(760, 1520, 0.08, 'triangle', 0.14);
+  }
+
+  public playKineticKick(): void {
+    this.tone(180, 740, 0.09, 'sawtooth', 0.22);
+    this.tone(620, 1280, 0.07, 'triangle', 0.16);
   }
 
   public playCardFlick(): void {

@@ -111,6 +111,97 @@ class PhantomVesselApp {
         this.audio.playPickup();
         this.input.triggerDuelistEvolve();
       },
+      onSelectDrinkerDrink: (drink) => {
+        this.audio.playDrinkFizz();
+        this.input.triggerDrinkerSelectDrink(drink);
+      },
+      onSelectDrinkerMix: (drinkA, drinkB) => {
+        this.audio.playDrinkFizz();
+        this.input.triggerDrinkerSelectMix(drinkA, drinkB);
+      },
+      onClearDrinkerMix: () => {
+        this.audio.playClick();
+        this.input.triggerDrinkerClearMix();
+      },
+      onChalkCommitLine: (pts) => {
+        this.audio.playChalkDraw();
+        this.input.triggerChalkCommitLine(pts);
+      },
+      onChalkCommitShape: (spec) => {
+        this.audio.playChalkDraw();
+        this.input.triggerChalkCommitShape(spec);
+      },
+      onChalkSelectSlot: (idx) => {
+        this.audio.playClick();
+        const p = this.sim.getPlayer();
+        if (p && p.characterId === 'chalk' && p.chalkActiveSlot === idx) {
+          this.audio.playChalkDraw();
+          this.input.triggerChalkInstantSlot(idx);
+        } else {
+          this.input.triggerChalkSelectSlot(idx);
+        }
+      },
+      onChalkInstantSlot: (idx) => {
+        this.audio.playChalkDraw();
+        this.input.triggerChalkInstantSlot(idx);
+      },
+      onChalkUltCommit: (shapes) => {
+        this.audio.playChalkDraw();
+        this.input.triggerChalkUltCommit(shapes);
+      },
+      onChalkCancelDraw: () => {
+        this.audio.playClick();
+        this.input.triggerChalkCancelDraw();
+      },
+      onRenSelectTarget: (targetId) => {
+        this.audio.playClick();
+        this.input.triggerRenSelectTarget(targetId);
+      },
+      onRenSend: (targetId) => {
+        this.audio.playRenMailSend();
+        this.input.triggerRenSend(targetId);
+      },
+      onRenCrosstalk: (targetIds) => {
+        this.audio.playRenCrosstalk();
+        this.input.triggerRenCrosstalk(targetIds);
+      },
+      onReiSelectApp: (app) => {
+        this.audio.playSwitch();
+        this.input.triggerReiSelectApp(app);
+      },
+      onReiSelectSubApp: (app) => {
+        this.audio.playSwitch();
+        this.input.triggerReiSelectSubApp(app);
+      },
+      onReiSelectItemSlot: (slot) => {
+        this.audio.playClick();
+        this.input.triggerReiSelectItemSlot(slot);
+      },
+      onReiUseItemSlot: (slot) => {
+        this.audio.playPickup();
+        this.input.triggerReiUseItemSlot(slot);
+      },
+      onReiDiscardItemSlot: (slot) => {
+        this.audio.playClick();
+        this.input.triggerReiDiscardItemSlot(slot);
+      },
+      onReiPuzzleSwap: (idxA, idxB) => {
+        this.audio.playClick();
+        this.input.triggerReiPuzzleSwap(idxA, idxB);
+      },
+      onReiToggleAppMenu: () => {
+        this.audio.playClick();
+        this.input.triggerReiToggleAppMenu();
+      },
+      onReiToggleInvMenu: () => {
+        this.audio.playClick();
+        this.input.triggerReiToggleInvMenu();
+      },
+      onReiCloseMenus: () => {
+        this.audio.playClick();
+        this.input.triggerReiCloseMenus();
+      },
+      onRaycastGround: (ndcX, ndcY) => this.renderer3d.raycastGround(ndcX, ndcY),
       onSaveDataUpdated: (updated) => {
         this.audio.playClick();
         this.save = updated;
@@ -187,7 +278,7 @@ class PhantomVesselApp {
     const activeDeck =
       this.save.duelistDecks.find((d) => d.id === this.save.activeDuelistDeckId) ?? this.save.duelistDecks[0];
     if (activeDeck) {
-      this.sim.setPlayerLoadoutConfig(activeDeck, this.save.savedCards);
+      this.sim.setPlayerLoadoutConfig(activeDeck, this.save.savedCards, this.save.chalkNotebook);
     }
   }
 
@@ -623,6 +714,41 @@ class PhantomVesselApp {
           chemFormula: [] as ('red' | 'blue' | 'green')[],
           chemMenuTimer: 0,
           chemInLab: false,
+          drinkerActiveDrink: 'cola' as const,
+          drinkerActiveMix: null as [import('./types').DrinkKind, import('./types').DrinkKind] | null,
+          drinkerStock: 3,
+          drinkerMaxStock: 3,
+          drinkerRefillTimer: 8,
+          drinkerBuffLabel: '',
+          drinkerBuffTimer: 0,
+          drinkerRocketTimer: 0,
+          drinkerInFactory: false,
+          chalkAmount: 100,
+          chalkDrawMode: 'none' as const,
+          chalkActiveSlot: 0,
+          chalkStealthActive: false,
+          chalkInBlackboardWorld: false,
+          chalkUltOpenTimer: 0,
+          renAddressBookCount: 0,
+          renSelectedTargetId: null as string | null,
+          renConnectionTargetId: null as string | null,
+          renConnectionTimer: 0,
+          renGroupCallCount: 0,
+          renGroupCallTimer: 0,
+          renInConnectedWorld: false,
+          reiActiveApp: 'action' as const,
+          reiSubApp: null as import('./types').ReiGameApp | null,
+          reiComboCount: 0,
+          reiComboTimer: 0,
+          reiInventory: [] as import('./types').ReiInventoryItemKind[],
+          reiShieldHp: 0,
+          reiGameWorldApp: null as import('./types').ReiGameApp | null,
+          reiGameWorldTimer: 0,
+          reiAppMenuOpen: false,
+          reiInvMenuOpen: false,
+          reiPuzzleUiOpen: false,
+          reiRhythmLastRating: '',
+          reiBattery: 100,
           team: 0,
           resonanceGauge: 0,
           resonanceActive: false,
@@ -805,6 +931,41 @@ class PhantomVesselApp {
     h.state.player.chemFormula = [...p.chemFormula];
     h.state.player.chemMenuTimer = Math.round(p.chemMenuTimer * 10) / 10;
     h.state.player.chemInLab = p.chemInLab;
+    h.state.player.drinkerActiveDrink = p.drinkerActiveDrink;
+    h.state.player.drinkerActiveMix = p.drinkerActiveMix ? [p.drinkerActiveMix[0], p.drinkerActiveMix[1]] : null;
+    h.state.player.drinkerStock = p.drinkerStock;
+    h.state.player.drinkerMaxStock = p.drinkerMaxStock;
+    h.state.player.drinkerRefillTimer = Math.round(p.drinkerRefillTimer * 10) / 10;
+    h.state.player.drinkerBuffLabel = p.drinkerBuffLabel;
+    h.state.player.drinkerBuffTimer = Math.round(p.drinkerBuffTimer * 10) / 10;
+    h.state.player.drinkerRocketTimer = Math.round(p.drinkerRocketTimer * 10) / 10;
+    h.state.player.drinkerInFactory = p.drinkerInFactory;
+    h.state.player.chalkAmount = Math.round(p.chalkAmount);
+    h.state.player.chalkDrawMode = p.chalkDrawMode;
+    h.state.player.chalkActiveSlot = p.chalkActiveSlot;
+    h.state.player.chalkStealthActive = p.chalkStealthTimer > 0;
+    h.state.player.chalkInBlackboardWorld = p.chalkInBlackboardWorld;
+    h.state.player.chalkUltOpenTimer = Math.round(p.chalkUltOpenTimer * 10) / 10;
+    h.state.player.renAddressBookCount = p.renAddressBook.length;
+    h.state.player.renSelectedTargetId = p.renSelectedTargetId;
+    h.state.player.renConnectionTargetId = p.renConnectionTargetId;
+    h.state.player.renConnectionTimer = Math.round(p.renConnectionTimer * 10) / 10;
+    h.state.player.renGroupCallCount = p.renGroupCallTargetIds.length;
+    h.state.player.renGroupCallTimer = Math.round(p.renGroupCallTimer * 10) / 10;
+    h.state.player.renInConnectedWorld = p.renInConnectedWorld;
+    h.state.player.reiActiveApp = p.reiActiveApp;
+    h.state.player.reiSubApp = p.reiSubApp;
+    h.state.player.reiComboCount = p.reiComboCount;
+    h.state.player.reiComboTimer = Math.round(p.reiComboTimer * 10) / 10;
+    h.state.player.reiInventory = [...p.reiInventory];
+    h.state.player.reiShieldHp = Math.round(p.reiShieldHp);
+    h.state.player.reiGameWorldApp = p.reiGameWorldApp;
+    h.state.player.reiGameWorldTimer = Math.round(p.reiGameWorldTimer * 10) / 10;
+    h.state.player.reiAppMenuOpen = p.reiAppMenuOpen;
+    h.state.player.reiInvMenuOpen = p.reiInvMenuOpen;
+    h.state.player.reiPuzzleUiOpen = p.reiPuzzleUiOpen;
+    h.state.player.reiRhythmLastRating = p.reiRhythmLastRating;
+    h.state.player.reiBattery = Math.round(p.reiBattery);
     h.state.player.team = p.team;
     h.state.player.resonanceGauge = Math.round(p.resonanceGauge);
     const resZone = this.sim.getActiveResonanceForTeam(p.team);

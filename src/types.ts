@@ -1,5 +1,28 @@
-export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit' | 'toymousetrap' | 'redbutton' | 'slimejar' | 'blankcards' | 'deckcase';
-export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist' | 'mousetrap' | 'switch' | 'slime' | 'card_maker' | 'duelist';
+export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit' | 'toymousetrap' | 'redbutton' | 'slimejar' | 'blankcards' | 'deckcase' | 'kineticsneaker' | 'drinkbottle' | 'chalk' | 'flipphone';
+export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist' | 'mousetrap' | 'switch' | 'slime' | 'card_maker' | 'duelist' | 'strider' | 'drinker' | 'chalk' | 'ren';
+export type ChalkShapeKind = 'circle' | 'triangle' | 'square' | 'arrow' | 'star' | 'cross';
+export type ChalkCompositeKind = 'spike_prison' | 'blast_guide' | 'destroy_wall' | 'siege_blast';
+export type ChalkDrawMode = 'none' | 'line' | 'shape' | 'ult';
+export interface ChalkNotebookEntry {
+  id: string;
+  shape: ChalkShapeKind;
+  radius: number;
+  angle: number; // radians
+  label?: string;
+}
+export type ReiGameApp = 'action' | 'shooting' | 'rpg' | 'puzzle' | 'platformer' | 'rhythm';
+export type ReiInventoryItemKind = 'heal_potion' | 'speed_boots' | 'bomb' | 'shield' | 'power_up' | 'ct_recovery';
+export type ReiPuzzleColor = 'red' | 'blue' | 'yellow' | 'green';
+export type ReiRhythmRating = 'MISS' | 'GOOD' | 'PERFECT';
+export interface ChalkUltQueuedShape {
+  shape: ChalkShapeKind;
+  x: number;
+  z: number;
+  radius: number;
+  dirX: number;
+  dirZ: number;
+}
+export type DrinkKind = 'cola' | 'soda' | 'orange' | 'milk' | 'grape' | 'melon';
 export type AquariumCreatureKind = 'goldfish' | 'jellyfish' | 'octopus' | 'shark' | 'dolphin' | 'ray';
 export type ChemReagentKind = 'red' | 'blue' | 'green';
 export type MousetrapTrapKind = 'snare' | 'spring' | 'bomb_box' | 'pitfall' | 'fake_heal';
@@ -101,7 +124,7 @@ export interface CharacterAppearance {
   scaleX: number;
   scaleY: number;
   scaleZ: number;
-  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat' | 'prankster_hoodie' | 'gadget_vest' | 'slime_parka' | 'designer_apron' | 'duelist_coat';
+  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat' | 'prankster_hoodie' | 'gadget_vest' | 'slime_parka' | 'designer_apron' | 'duelist_coat' | 'aero_runner' | 'pop_soda' | 'school_chalk' | 'retro_flip';
 }
 
 export interface CharacterDef {
@@ -251,6 +274,7 @@ export interface FighterInput {
   skill1Pressed: boolean;
   skill2Pressed: boolean;
   ultPressed: boolean;
+  ultHeld?: boolean;
   releaseTogglePressed: boolean;
   parryPressed: boolean;
   switchSlot: number; // -1 = no switch, 0..N = switch for future multi-weapon characters
@@ -281,6 +305,41 @@ export interface FighterInput {
   duelistSelectHandIdx?: number;
   duelistFusePressed?: boolean;
   duelistEvolvePressed?: boolean;
+  skill1Held?: boolean;
+  skill2Held?: boolean;
+  drinkerSelectDrink?: DrinkKind | null;
+  drinkerSelectMix?: [DrinkKind, DrinkKind] | null;
+  drinkerClearMix?: boolean;
+  chalkCommitLine?: Array<{ x: number; z: number }> | null;
+  chalkCommitShape?: {
+    shape: ChalkShapeKind;
+    x: number;
+    z: number;
+    radius: number;
+    dirX: number;
+    dirZ: number;
+    isFreehand?: boolean;
+    composite?: ChalkCompositeKind | null;
+    compositeBaseShape?: ChalkShapeKind | null;
+  } | null;
+  chalkQuickShape?: ChalkShapeKind | null;
+  chalkSelectSlot?: number;
+  chalkInstantSlot?: number;
+  chalkUpdateNotebook?: ChalkNotebookEntry[] | null;
+  chalkUltCommit?: ChalkUltQueuedShape[] | null;
+  chalkCancelDraw?: boolean;
+  renSelectTargetId?: string | null;
+  renSendTargetId?: string | null;
+  renCrosstalkTargetIds?: string[] | null;
+  reiSelectApp?: ReiGameApp | null;
+  reiSelectSubApp?: ReiGameApp | null;
+  reiSelectItemSlot?: number;
+  reiUseItemSlot?: number;
+  reiDiscardItemSlot?: number;
+  reiPuzzleSwap?: [number, number] | null;
+  reiToggleAppMenu?: boolean;
+  reiToggleInvMenu?: boolean;
+  reiCloseMenus?: boolean;
   curveSpin?: number; // -1..1 for BOWLER Curve Shot left/right curve control
   aimTargetDist?: number;
   autoAimUsed?: boolean;
@@ -375,6 +434,7 @@ export interface FighterState {
   passiveBuffTimer: number;
   passiveReady: boolean;
   passiveProcCooldown: number;
+  paintMarkTimer: number;              // IROHA Skill 1 / Ult visible Paint Mark debuff
 
   // UNKNOWN-specific state (固有パッシブ「不適合」4状態)
   unknownState: UnknownPassiveState;
@@ -592,7 +652,7 @@ export interface FighterState {
   chemFormula: ChemReagentKind[];         // completed formula ready for Skill 2 (2 reagents, or 3 in Dream Lab)
   chemInLab: boolean;                     // true while inside own 6.5m 空想研究室 domain
   chemLastColorIdx: number;               // cycles normal attack reagent colors (0=red, 1=blue, 2=green)
-  chemChainQueue: Array<{ x: number; z: number; kind: ChemReagentKind }>; // queued chain reaction detonations
+  chemChainQueue: Array<{ x: number; z: number; kind: ChemReagentKind; level?: number }>; // queued chain reaction detonations
   chemChainTimer: number;                 // cadence timer between chain reaction detonations
 
   // MOUSETRAP-specific state (いたずら成功 / 仕掛け完了 / おとり / 連鎖トラップ / いたずら屋敷)
@@ -628,8 +688,9 @@ export interface FighterState {
   cardDraftEffect: CardEffectKind;
   cardDraftSecondaryEffect: CardEffectKind | null;
   cardDraftTrigger: CardTriggerKind;
-  cardDeck: CraftedCardDef[];             // up to 5 crafted custom cards in active hand
-  cardActiveIdx: number;                  // 0..4 selected card for Skill 2
+  cardDeck: CraftedCardDef[];             // up to 5 pre-made/saved crafted cards in active hand
+  cardTempSlot: CraftedCardDef | null;    // 1 temporary in-match instant crafted card slot (never overwrites saved cards)
+  cardActiveIdx: number;                  // -1 = temp slot, 0..4 = saved card slot for Skill 2
   cardPackQueue: CraftedCardDef[];        // queued booster pack casts (up to 5)
   cardPackTimer: number;
   cardInStudio: boolean;                  // true while inside own 7m カード開発室
@@ -642,6 +703,162 @@ export interface FighterState {
   duelistSelectedHandIdx: number;         // 0..4
   duelistLegendKind: DuelistLegendKind;   // configured legendary trump monster
   duelistInField: boolean;                // true while inside own 7.5m DUEL FIELD
+
+  // STRIDER-specific state (SPEED METER / DROP KICK / OVERBOOST / WALL KICK / FULL THROTTLE / OVERDRIVE ROAD)
+  striderSpeedMeter: number;              // 0..100 continuous running speed gauge
+  striderDropKickTimer: number;           // flying drop kick lunge timer
+  striderDropKickDirX: number;
+  striderDropKickDirZ: number;
+  striderDropKickHitIds: Set<string>;
+  striderOverboostTimer: number;          // Skill 1 straight-line 3x rush (0.8s / 1.15s in Road)
+  striderOverboostDirX: number;
+  striderOverboostDirZ: number;
+  striderOverboostHitIds: Set<string>;
+  striderWallKickTimer: number;           // Skill 2 moderate wall-kick mobility boost (0.6s, 2.0x, no damage)
+  striderWallKickDirX: number;
+  striderWallKickDirZ: number;
+  striderWallKickReady: boolean;          // true when a wall/obstacle/edge is within 2.5m
+  striderUltCharging: boolean;            // true while holding Ult to charge FULL THROTTLE
+  striderUltChargeTimer: number;          // 0..3.0s charge progress
+  striderFullThrottleTimer: number;       // active FULL THROTTLE remaining seconds
+  striderFullThrottleMaxTimer: number;    // initial duration for HUD bar
+  striderFullThrottleDirX: number;
+  striderFullThrottleDirZ: number;
+  striderFullThrottleSpeedMult: number;   // 2.4..3.5x rush speed multiplier
+  striderFullThrottleTickTimer: number;   // 0.5s periodic carry damage timer
+  striderCarriedIds: string[];            // enemies currently swept in front during FULL THROTTLE
+  striderInOverdriveRoad: boolean;        // true while OVERDRIVE ROAD is active / inside
+
+  // DRINKER-specific state (DRINK STOCK / SHAKE / DRINK CHANGE / DRINK TIME / SODA ROCKET / DRINK FACTORY)
+  drinkerActiveDrink: DrinkKind;          // currently selected base drink (cola..melon)
+  drinkerActiveMix: [DrinkKind, DrinkKind] | null; // active 2-drink mix during DRINK FACTORY
+  drinkerActiveColorHex: number;          // cached hex color of active drink/mix for VFX & reticle
+  drinkerStock: number;                   // current drink stock (0..3, or 0..5 during DRINK FACTORY)
+  drinkerMaxStock: number;                // 3 normally, 5 during DRINK FACTORY
+  drinkerRefillTimer: number;             // countdown to next +1 stock (8s normally, 4s in DRINK FACTORY)
+  drinkerDrinkMotionTimer: number;        // 0.6s drinking animation; applies buff at completion
+  drinkerDrinkPending: { drinkA: DrinkKind; drinkB: DrinkKind | null } | null;
+  drinkerBuffTimer: number;               // remaining seconds of active duration buff (max 8s)
+  drinkerBuffMaxTimer: number;
+  drinkerBuffLabel: string;               // e.g. 'COLA ATK+20%' or 'OVER SODA'
+  drinkerBuffIcon: string;
+  drinkerBuffColor: string;
+  drinkerBuffAtkMult: number;             // 1.0 default, e.g. 1.20 for COLA
+  drinkerBuffSpeedMult: number;           // 1.0 default, e.g. 1.30 for SODA
+  drinkerBuffDrMult: number;              // 1.0 default, e.g. 0.75 for MILK (-25% dmg taken)
+  drinkerBuffCdRateMult: number;          // 1.0 default, e.g. 1.25 for GRAPE (S1/S2 CD speed only)
+  drinkerBuffJumpBoost: number;           // 0 default, 1.0 for MELON SODA
+  drinkerWheelOpen: boolean;              // true while holding S1 to display radial drink wheel
+  drinkerS1HoldTimer: number;             // tracks S1 hold duration (short press cycles, >=0.22s opens wheel)
+  drinkerWasS1Held: boolean;
+  drinkerRocketTimer: number;             // >0 while riding giant SODA ROCKET (up to 6.0s)
+  drinkerRocketDirX: number;
+  drinkerRocketDirZ: number;
+  drinkerRocketContactCds: Record<string, number>; // per-target contact hit cooldown
+  drinkerRocketSprayTimer: number;        // rear soda spray tick timer
+  drinkerRocketSprayCds: Record<string, number>;   // per-target rear spray hit cooldown
+  drinkerInFactory: boolean;              // true while DRINK FACTORY is active
+  drinkerVendingDispenseTimer: number;    // dispense animation timer on the vending machine
+  drinkerVendingDispenseColor: number;
+  // Universal DRINKER debuff (MILK attack-down on any fighter, non-stacking)
+  drinkerAtkDownTimer: number;            // 2s enemy ATK reduction from MILK
+  drinkerAtkDownMult: number;             // 0.90 default (-10% ATK)
+
+  // CHALK-specific state (落書きノート / チョーク残量 / ここから先は通行禁止 / 落書き実体化 / 複合図形 / 黒板いっぱいの落書き / BLACKBOARD WORLD)
+  chalkAmount: number;                    // 0..100 passive chalk gauge (+5/sec regen)
+  chalkDrawMode: ChalkDrawMode;           // 'none' | 'line' | 'shape' | 'ult'
+  chalkSelectedQuickShape: ChalkShapeKind;// helper quick-select shape
+  chalkNotebook: ChalkNotebookEntry[];    // 6-slot saved Sketchbook shapes
+  chalkActiveSlot: number;                // 0..5 selected Sketchbook slot
+  chalkS1HoldTimer: number;               // tracks S1 hold (<0.4s instant line, >=0.4s freehand move-draw)
+  chalkWasS1Held: boolean;
+  chalkS1LongTriggered: boolean;
+  chalkS2HoldTimer: number;               // tracks S2 hold (<0.4s instant sketchbook, >=0.4s freehand shape/composite)
+  chalkWasS2Held: boolean;
+  chalkS2LongTriggered: boolean;
+  chalkBoardDrawTimer: number;            // >0 while clone soul "ボード" visually draws lines/shapes
+  chalkBoardTargetX: number;
+  chalkBoardTargetZ: number;
+  chalkBoardAttackCd: number;             // BLACKBOARD WORLD autonomous "ボード" attack cooldown
+  chalkStealthTimer: number;              // >0 while partially concealed by 黒板消し chalk dust cloud
+  chalkUltOpenTimer: number;              // up to 6.0s selection/drawing window for Ult blackboard
+  chalkUltQueue: ChalkUltQueuedShape[];   // sequential shapes waiting to materialize from Ult
+  chalkUltSpawnTimer: number;             // cadence timer between sequential Ult shapes
+  chalkInBlackboardWorld: boolean;        // true while BLACKBOARD WORLD is active
+  // Universal CHALK debuffs/immunities (on any fighter)
+  chalkMarkTimer: number;                 // 「白いチョークの印」: +10% damage from CHALK shape attacks (5s)
+  chalkCircleRootTimer: number;           // trapped inside a CHALK circle (max 2s)
+  chalkCircleRootId: string | null;       // zone ID of trapping circle
+  chalkCircleImmunityTimer: number;       // prevents infinite circle trapping
+  chalkArrowImmunityTimer: number;        // prevents infinite arrow bounce loops
+
+  // REN-specific state (アドレス帳 / CONNECTION / SEND / CROSSTALK / GROUP CALL / CONNECTED WORLD)
+  renAddressBook: string[];               // up to 7 unique registered fighter IDs (persists through KO)
+  renSelectedTargetId: string | null;     // currently selected target in address book
+  renConnectionTargetId: string | null;   // Skill 1 CONNECTION target
+  renConnectionTimer: number;             // remaining 8s connection duration
+  renS2HoldTimer: number;                 // tracks Skill 2 hold (>= 0.5s -> Crosstalk, tap -> Send)
+  renWasS2Held: boolean;
+  renS2Mode: 'send' | 'crosstalk';        // current HUD indicator mode
+  renGroupCallTargetIds: string[];        // up to 4 connected enemies for GROUP CALL
+  renGroupCallTimer: number;              // remaining 8s GROUP CALL duration
+  renInConnectedWorld: boolean;           // true while CONNECTED WORLD is active
+  renRivalBanterDone: boolean;            // REI vs REN match start banter flag
+  // Universal REN debuffs/immunities (on any fighter)
+  renCrosstalkRootTimer: number;          // 2s movement/dash root (can still attack/parry/non-move skill)
+  renCrosstalkRootImmunity: number;       // prevents infinite crosstalk root chains
+  renCrosstalkGroupId: string | null;     // links enemies rooted together by 大混線
+  renCrosstalkOwnerId: string | null;
+
+  // REI-specific state (GAME SYSTEM 2.0: COMBO CLOCK 2.0 / GAME SELECT / 6 APPS / ITEM INVENTORY / GAME WORLD 2.0 / DEBUG MODE)
+  reiActiveApp: ReiGameApp;
+  reiSubApp: ReiGameApp | null;           // second app during DEBUG MODE (imaginationReleased)
+  reiAppSwitchCd: number;                 // 2.0s shared app-switch cooldown
+  reiMorphAnimTimer: number;              // 0.45s weapon morph animation timer
+  reiComboCount: number;                  // COMBO CLOCK 2.0 current streak
+  reiComboTimer: number;                  // 5.0s decay timer
+  reiComboMilestones: number;             // bitmask: 1=15combo, 2=20combo, 4=30combo (once per streak)
+  reiComboGainCd: number;                 // prevents multi-hit/DoT spam inflating combo
+  reiComboLastAttackId: string;           // prevents same multi-hit attack inflating combo
+  reiChargeBonusReady: boolean;           // +25% next charge attack dmg from 20 combo
+  reiActionComboStep: number;             // 0, 1, 2 for ACTION 3-hit sword combo
+  reiActionComboResetTimer: number;
+  reiActionDashTimer: number;             // ACTION COMBO special rush
+  reiActionDashDirX: number;
+  reiActionDashDirZ: number;
+  reiActionDashHitsLeft: number;
+  reiActionDashHitTimer: number;
+  reiShieldHp: number;                    // non-stacking shield from RPG PROTECT MAGIC or SHIELD item
+  reiShieldTimer: number;
+  reiPuzzleColorIdx: number;              // 0..3 cycling red/blue/yellow/green
+  reiPuzzleUiOpen: boolean;               // compact mini puzzle swap UI open
+  reiPuzzleBoard: ReiPuzzleColor[];       // 6-tile mini puzzle bar
+  reiRhythmLastRating: ReiRhythmRating | '';
+  reiRhythmRatingTimer: number;
+  reiRhythmBurstLeft: number;             // remaining beats in RHYTHM BURST (up to 3)
+  reiRhythmBurstWindow: number;           // time window to input next beat
+  reiRhythmBurstHits: number;             // successful hits in current RHYTHM BURST
+  reiGroundPoundTimer: number;            // >0 while leaping/slamming with PLATFORMER GROUND POUND
+  reiGroundPoundEnhanced: boolean;        // boosted by PLATFORMER WORLD or PUZZLE CHAIN
+  reiInventory: ReiInventoryItemKind[];   // max 3 slots
+  reiSelectedItemSlot: number;            // 0..2
+  reiItemBoxTimer: number;                // 15s periodic item box timer
+  reiSpeedItemTimer: number;              // 6s +25% speed from SPEED BOOTS (non-stacking)
+  reiPowerItemTimer: number;              // 6s +20% atk from POWER UP (non-stacking)
+  reiS1HoldTimer: number;                 // tracks S1 hold (>=0.5s opens App Launcher)
+  reiWasS1Held: boolean;
+  reiS1LongTriggered: boolean;
+  reiS2HoldTimer: number;                 // tracks S2 hold (>=0.5s toggles Inventory)
+  reiWasS2Held: boolean;
+  reiS2LongTriggered: boolean;
+  reiAppMenuOpen: boolean;                // non-blocking Smartphone Game App Launcher
+  reiInvMenuOpen: boolean;                // non-blocking Smartphone Inventory Drawer
+  reiGameWorldApp: ReiGameApp | null;     // locked app for active GAME WORLD 2.0
+  reiGameWorldTimer: number;              // remaining 10s GAME WORLD 2.0 duration
+  reiActionWorldFollowCd: number;         // >=0.8s CD for ACTION WORLD sword follow-up
+  reiPuzzleJumpBoostTimer: number;        // PUZZLE+PLATFORMER chain jump boost
+  reiBattery: number;                     // 0..100% smartphone battery gauge
+  reiRivalBanterDone: boolean;
 
   // General Special Resonance active buff timers (capped, non-stacking)
   resonanceKind: SpecialResonanceKind | null;
@@ -666,6 +883,17 @@ export interface FighterState {
   stunTimer: number;
   stunImmunityTimer: number;           // prevents permanent stun-lock
   positionControlImmunityTimer: number; // prevents CLICK permanent drag/select lock
+  // Unified smooth pull (forced displacement) state
+  pullTimer: number;                   // remaining duration of active smooth pull (0 = none)
+  pullDuration: number;                // total duration of current smooth pull
+  pullStartX: number;                  // world X when smooth pull began
+  pullStartZ: number;                  // world Z when smooth pull began
+  pullGoalX: number;                   // destination X for smooth pull
+  pullGoalZ: number;                   // destination Z for smooth pull
+  pullLastT: number;                   // previous eased progress [0..1] for delta stepping
+  // Smooth velocity-based knockback state (glides & decelerates cleanly without fighting walk accel)
+  kbVx: number;
+  kbVz: number;
   kbRecentHits: number;                // diminishing returns counter for rapid knockbacks
   kbDiminishTimer: number;             // decays kbRecentHits
   slowTimer: number;
@@ -702,7 +930,7 @@ export interface ProjectileEntity {
   attackId: string;
   ownerId: string;
   weaponId: WeaponId;
-  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly' | 'aqua_shot' | 'aqua_burst' | 'aqua_shark' | 'aqua_whale' | 'crusher_drill' | 'crusher_stop_plug' | 'crusher_demo_arm' | 'chem_flask' | 'chem_heavy' | 'mousetrap_snap' | 'mousetrap_heavy' | 'switch_bolt' | 'switch_pulse' | 'switch_laser' | 'slime_grab' | 'card_blank' | 'card_proto' | 'card_custom' | 'duel_bolt' | 'duel_sacrifice' | 'duel_monster_shot';
+  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly' | 'aqua_shot' | 'aqua_burst' | 'aqua_shark' | 'aqua_whale' | 'crusher_drill' | 'crusher_stop_plug' | 'crusher_demo_arm' | 'chem_flask' | 'chem_heavy' | 'mousetrap_snap' | 'mousetrap_heavy' | 'switch_bolt' | 'switch_pulse' | 'switch_laser' | 'slime_grab' | 'card_blank' | 'card_proto' | 'card_custom' | 'duel_bolt' | 'duel_sacrifice' | 'duel_monster_shot' | 'drink_shot' | 'drink_blast' | 'soda_rocket_giant' | 'chalk_slash' | 'ren_signal' | 'ren_arrow' | 'ren_send_mail' | 'rei_slash_wave' | 'rei_laser' | 'rei_magic_bolt' | 'rei_block_shot' | 'rei_plat_shot' | 'rei_note_shot' | 'rei_turret_shot' | 'rei_bomb';
   x: number;
   y: number;
   z: number;
@@ -754,6 +982,17 @@ export interface ProjectileEntity {
   cardElement?: CardElementKind;
   cardEffect?: CardEffectKind;
   cardSecondaryEffect?: CardEffectKind;
+  drinkA?: DrinkKind;
+  drinkB?: DrinkKind | null;
+  drinkSecondaryColor?: number;
+  renTargetId?: string;
+  renIsHeal?: boolean;
+  renIgnoreWalls?: boolean;
+  reiPuzzleColor?: ReiPuzzleColor;
+  reiRhythmRating?: ReiRhythmRating;
+  reiSubProc?: boolean;
+  reiStormBatchId?: string;
+  reiDamageCap?: number;
 }
 
 export interface WallEntity {
@@ -777,6 +1016,8 @@ export interface WallEntity {
   machineStopTimer?: number;
   isMovingPlatform?: boolean;
   isConstBlock?: boolean;
+  isChalkWall?: boolean;
+  isChalkDestroyWall?: boolean;
   createdAt?: number;
   structBonusPct?: number;
   moveBaseX?: number;
@@ -791,7 +1032,7 @@ export interface WallEntity {
 export interface SummonEntity {
   id: string;
   ownerId: string;
-  kind: 'paint_creature' | 'unknown_soul' | 'mirror_clone' | 'prog_cpu' | 'cattia_giant_cat' | 'anim_afterimage' | 'const_turret' | 'bowling_pin' | 'aquarium_fish' | 'aquarium_jellyfish' | 'aquarium_octopus' | 'aquarium_ray' | 'mousetrap_decoy' | 'duel_monster' | 'duel_legend';
+  kind: 'paint_creature' | 'unknown_soul' | 'mirror_clone' | 'prog_cpu' | 'cattia_giant_cat' | 'anim_afterimage' | 'const_turret' | 'bowling_pin' | 'aquarium_fish' | 'aquarium_jellyfish' | 'aquarium_octopus' | 'aquarium_ray' | 'mousetrap_decoy' | 'duel_monster' | 'duel_legend' | 'rei_turret';
   x: number;
   z: number;
   vx: number;
@@ -806,6 +1047,7 @@ export interface SummonEntity {
   color: number;
   attackCooldown: number;
   telegraphTimer: number;
+  paintAttacksLeft?: number;
   machineStopTimer?: number;
   isUltClone?: boolean;
   mimicQueue?: Array<{ delay: number; dirX: number; dirZ: number; damage: number }>;
@@ -861,6 +1103,8 @@ export interface JumpPadEntity {
   maxLife: number;
   sourceZoneId?: string;
   isConstJumpPad?: boolean;
+  isReiJumpPad?: boolean;
+  ownerTeam?: number;
 }
 
 export interface TrackEntity {
@@ -879,7 +1123,25 @@ export interface TrackEntity {
 export interface ZoneEntity {
   id: string;
   ownerId: string;
-  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph' | 'crusher_factory' | 'crusher_disassemble' | 'crusher_ult_telegraph' | 'chem_trace' | 'chem_reaction' | 'chem_lab' | 'mousetrap_snare' | 'mousetrap_house' | 'mousetrap_pitfall' | 'mousetrap_spring' | 'mousetrap_bomb_box' | 'mousetrap_fake_heal' | 'switch_device' | 'switch_big_button' | 'switch_lab' | 'slime_trap' | 'slime_predation' | 'slime_pool' | 'card_trap' | 'card_delay_aoe' | 'card_studio' | 'duel_field';
+  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph' | 'crusher_factory' | 'crusher_disassemble' | 'crusher_ult_telegraph' | 'chem_trace' | 'chem_reaction' | 'chem_lab' | 'mousetrap_snare' | 'mousetrap_house' | 'mousetrap_pitfall' | 'mousetrap_spring' | 'mousetrap_bomb_box' | 'mousetrap_fake_heal' | 'switch_device' | 'switch_big_button' | 'switch_lab' | 'slime_trap' | 'slime_predation' | 'slime_pool' | 'card_trap' | 'card_delay_aoe' | 'card_studio' | 'duel_field' | 'strider_road' | 'drink_factory' | 'chalk_line' | 'chalk_circle' | 'chalk_triangle' | 'chalk_arrow' | 'chalk_star' | 'chalk_cross' | 'chalk_blackboard_world' | 'chalk_dust_cloud' | 'chalk_spike_prison' | 'chalk_blast_guide' | 'chalk_siege_blast' | 'chalk_destroy_wall_aura' | 'ren_connected_world' | 'rei_puzzle_block' | 'rei_area_magic' | 'rei_block_drop' | 'rei_rhythm_wave' | 'rei_rpg_heal' | 'rei_speed_pad';
+  reiApp?: ReiGameApp;
+  reiPuzzleColor?: ReiPuzzleColor;
+  reiMagicEnhanced?: boolean;
+  reiHealGiven?: Record<string, number>;
+  reiBurstDamage?: number;
+  reiSubProc?: boolean;
+  reiHitCooldowns?: Record<string, number>;
+  chalkPoints?: Array<{ x: number; z: number }>;
+  chalkHp?: number;
+  chalkMaxHp?: number;
+  chalkDamageScale?: number;
+  chalkHitCooldowns?: Record<string, number>;
+  chalkTriggered?: boolean;
+  chalkCompositeKind?: ChalkCompositeKind;
+  chalkPulseCount?: number;
+  chalkTargetX?: number;
+  chalkTargetZ?: number;
+  chalkEnhanced?: boolean;
   chemKind?: ChemReagentKind;
   trapArmedTimer?: number;
   trapLinked?: boolean;
@@ -894,6 +1156,7 @@ export interface ZoneEntity {
   switchTimerAccum?: number;
   switchRetriggerCd?: number;
   slimeEnhanced?: boolean;
+  chemLevel?: number;
   cardDef?: CraftedCardDef;
   x: number;
   z: number;
@@ -980,6 +1243,7 @@ export interface SaveData {
   savedCards: CraftedCardDef[];
   duelistDecks: SavedDuelistDeck[];
   activeDuelistDeckId: string;
+  chalkNotebook: ChalkNotebookEntry[];
 }
 
 export interface KillFeedEntry {
@@ -1092,6 +1356,41 @@ export interface GameHandle {
       chemFormula: ChemReagentKind[];
       chemMenuTimer: number;
       chemInLab: boolean;
+      drinkerActiveDrink: DrinkKind;
+      drinkerActiveMix: [DrinkKind, DrinkKind] | null;
+      drinkerStock: number;
+      drinkerMaxStock: number;
+      drinkerRefillTimer: number;
+      drinkerBuffLabel: string;
+      drinkerBuffTimer: number;
+      drinkerRocketTimer: number;
+      drinkerInFactory: boolean;
+      chalkAmount: number;
+      chalkDrawMode: ChalkDrawMode;
+      chalkActiveSlot: number;
+      chalkStealthActive: boolean;
+      chalkInBlackboardWorld: boolean;
+      chalkUltOpenTimer: number;
+      renAddressBookCount: number;
+      renSelectedTargetId: string | null;
+      renConnectionTargetId: string | null;
+      renConnectionTimer: number;
+      renGroupCallCount: number;
+      renGroupCallTimer: number;
+      renInConnectedWorld: boolean;
+      reiActiveApp: ReiGameApp;
+      reiSubApp: ReiGameApp | null;
+      reiComboCount: number;
+      reiComboTimer: number;
+      reiInventory: ReiInventoryItemKind[];
+      reiShieldHp: number;
+      reiGameWorldApp: ReiGameApp | null;
+      reiGameWorldTimer: number;
+      reiAppMenuOpen: boolean;
+      reiInvMenuOpen: boolean;
+      reiPuzzleUiOpen: boolean;
+      reiRhythmLastRating: string;
+      reiBattery: number;
       team: number;
       resonanceGauge: number;
       resonanceActive: boolean;

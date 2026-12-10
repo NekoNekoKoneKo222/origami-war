@@ -1298,5 +1298,214 @@ export function renderCharacterPortraitSVG(charId: CharacterId, compact = false)
           </g>
         </svg>
       `;
+
+    case 'strider':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="STRIDER portrait">
+          <defs>
+            <linearGradient id="bg-strider" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#061428"/>
+              <stop offset="55%" stop-color="#0e2a47"/>
+              <stop offset="100%" stop-color="#083344"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-strider)"/>
+          <!-- High-speed diagonal cyan & orange speed lines -->
+          <g stroke="#06b6d4" stroke-opacity="0.45" stroke-width="2.2" stroke-linecap="round">
+            <line x1="8" y1="42" x2="62" y2="28"/>
+            <line x1="112" y1="154" x2="174" y2="138"/>
+            <line x1="6" y1="128" x2="48" y2="116"/>
+          </g>
+          <g stroke="#f97316" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round">
+            <line x1="16" y1="54" x2="54" y2="44"/>
+            <line x1="124" y1="168" x2="172" y2="156"/>
+          </g>
+          <!-- Aerodynamic navy & electric cyan runner suit with kinetic orange V-stripes -->
+          <path d="M22 200 C28 140, 50 126, 90 126 C130 126, 152 140, 158 200 Z" fill="#0f172a" stroke="#06b6d4" stroke-width="2.6"/>
+          <path d="M52 128 L90 176 L128 128" fill="none" stroke="#f97316" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M64 128 L90 160 L116 128" fill="none" stroke="#22d3ee" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="18" rx="7" fill="#f5d4be"/>
+          <ellipse cx="90" cy="84" rx="30" ry="34" fill="#fbe1ce" stroke="#0f172a" stroke-width="2"/>
+          <!-- Wind-swept silver-white runner hair with cyan streak -->
+          <path d="M50 84 C52 44, 72 30, 96 32 C122 34, 134 52, 136 82 L120 66 L104 56 L86 68 L70 58 Z" fill="#e2e8f0" stroke="#06b6d4" stroke-width="1.6"/>
+          <!-- Aero visor headband resting on forehead -->
+          <rect x="61" y="57" width="58" height="11" rx="5.5" fill="#0f172a" stroke="#06b6d4" stroke-width="1.8"/>
+          <line x1="68" y1="62.5" x2="112" y2="62.5" stroke="#22d3ee" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Bright determined cyan eyes & energetic grin -->
+          <circle cx="76" cy="87" r="3.6" fill="#06b6d4"/>
+          <circle cx="104" cy="87" r="3.6" fill="#06b6d4"/>
+          <path d="M68 80 L83 82" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M112 80 L97 82" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M80 101 Q90 110 101 100" fill="none" stroke="#8c5a4c" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Sprint (streamlined cyan-orange speed spirit with trailing aero wings!) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#06b6d4" fill-opacity="0.32"/>
+            <path d="M-20 -4 L-6 -10 L-12 0 L-6 10 L-20 4 Z" fill="#f97316" fill-opacity="0.85"/>
+            <circle cx="2" cy="0" r="11" fill="#ecfeff" stroke="#06b6d4" stroke-width="2"/>
+            <path d="M-2 -2 L6 -2" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M0 4 Q4 7 8 4" fill="none" stroke="#f97316" stroke-width="1.8" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+
+    case 'drinker':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="DRINKER portrait">
+          <defs>
+            <linearGradient id="bg-drinker" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#07223a"/>
+              <stop offset="52%" stop-color="#0c4a6e"/>
+              <stop offset="100%" stop-color="#7c2d12"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-drinker)"/>
+          <!-- Pop carbonated fizz bubbles -->
+          <g fill="#ffffff" fill-opacity="0.28">
+            <circle cx="24" cy="40" r="7"/>
+            <circle cx="38" cy="24" r="4"/>
+            <circle cx="152" cy="148" r="9"/>
+            <circle cx="164" cy="128" r="4.5"/>
+            <circle cx="26" cy="156" r="6"/>
+          </g>
+          <g fill="#fde047" fill-opacity="0.22">
+            <circle cx="136" cy="170" r="6"/>
+            <circle cx="44" cy="176" r="5"/>
+          </g>
+          <!-- Pop colorful street hoodie with sky-blue, orange & lime panels -->
+          <path d="M22 200 C28 142, 52 128, 90 128 C128 128, 152 142, 158 200 Z" fill="#0ea5e9" stroke="#fef08a" stroke-width="2.6"/>
+          <path d="M26 172 L58 142 L52 200 L22 200 Z" fill="#f97316"/>
+          <path d="M154 172 L122 142 L128 200 L158 200 Z" fill="#22c55e"/>
+          <path d="M56 132 L90 170 L124 132 L114 120 L66 120 Z" fill="#fef08a" stroke="#f97316" stroke-width="2"/>
+          <!-- Mini colorful drink bottles clipped on chest strap -->
+          <rect x="66" y="168" width="9" height="18" rx="3" fill="#dc2626" stroke="#fff" stroke-width="1.2"/>
+          <rect x="79" y="168" width="9" height="18" rx="3" fill="#38bdf8" stroke="#fff" stroke-width="1.2"/>
+          <rect x="92" y="168" width="9" height="18" rx="3" fill="#a855f7" stroke="#fff" stroke-width="1.2"/>
+          <rect x="105" y="168" width="9" height="18" rx="3" fill="#22c55e" stroke="#fff" stroke-width="1.2"/>
+          <!-- Neck & Head -->
+          <rect x="80" y="114" width="20" height="18" rx="7" fill="#f6d8c5"/>
+          <ellipse cx="90" cy="85" rx="31" ry="34" fill="#fde5d4" stroke="#0f172a" stroke-width="2"/>
+          <!-- Cheerful tousled dark hair with pop cyan & orange highlights -->
+          <path d="M50 92 C48 46, 68 30, 92 30 C116 30, 134 46, 130 92 L118 68 L104 58 L92 74 L80 56 L64 68 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+          <path d="M62 46 Q88 34 114 48" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+          <!-- Pop backwards cap brim -->
+          <path d="M56 54 Q90 42 124 54 L118 62 Q90 52 62 62 Z" fill="#f97316" stroke="#fef08a" stroke-width="1.6"/>
+          <!-- Bright lively eyes & big cheerful smile -->
+          <circle cx="75" cy="87" r="4" fill="#0284c7"/>
+          <circle cx="76.5" cy="85.2" r="1.5" fill="#fff"/>
+          <circle cx="105" cy="87" r="4" fill="#ea580c"/>
+          <circle cx="106.5" cy="85.2" r="1.5" fill="#fff"/>
+          <path d="M79 101 Q90 112 101 101" fill="none" stroke="#7c5a4a" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Fizz (bubbly translucent soda spirit!) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#38bdf8" fill-opacity="0.34"/>
+            <circle cx="0" cy="0" r="11.5" fill="#e0f2fe" stroke="#38bdf8" stroke-width="2"/>
+            <circle cx="-11" cy="-12" r="3.5" fill="#fde047"/>
+            <circle cx="11" cy="-10" r="3" fill="#f97316"/>
+            <circle cx="0" cy="-16" r="2.6" fill="#22c55e"/>
+            <circle cx="-3.5" cy="-1" r="1.6" fill="#0f172a"/>
+            <circle cx="3.5" cy="-1" r="1.6" fill="#0f172a"/>
+            <path d="M-4 4 Q0 8 4 4" fill="none" stroke="#0f172a" stroke-width="1.6" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+
+    case 'chalk':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="CHALK portrait">
+          <defs>
+            <linearGradient id="bg-chalk" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#0f291e"/>
+              <stop offset="55%" stop-color="#1f4d3a"/>
+              <stop offset="100%" stop-color="#133326"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-chalk)"/>
+          <!-- Hand-drawn white chalk doodles on blackboard background -->
+          <g fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="28" cy="40" r="13"/>
+            <polygon points="154,142 140,168 168,168"/>
+            <path d="M18 156 L38 144 M32 142 L38 144 L34 151"/>
+            <polygon points="148,18 151,26 160,26 153,31 156,39 148,34 140,39 143,31 136,26 145,26"/>
+          </g>
+          <!-- School blazer uniform with chalk-dusted sleeves & white shirt collar -->
+          <path d="M22 200 C28 142, 52 128, 90 128 C128 128, 152 142, 158 200 Z" fill="#1b3a2e" stroke="#e2e8f0" stroke-width="2.4"/>
+          <path d="M62 132 L90 174 L118 132 L110 120 L70 120 Z" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.6"/>
+          <path d="M84 142 L90 178 L96 142 Z" fill="#14532d" stroke="#fef08a" stroke-width="1.2"/>
+          <!-- Chalk dust smudges on sleeves -->
+          <ellipse cx="40" cy="176" rx="12" ry="7" fill="#ffffff" fill-opacity="0.34"/>
+          <ellipse cx="140" cy="178" rx="11" ry="6" fill="#ffffff" fill-opacity="0.30"/>
+          <!-- Neck & Head -->
+          <rect x="80" y="114" width="20" height="18" rx="7" fill="#f6d8c5"/>
+          <ellipse cx="90" cy="85" rx="31" ry="34" fill="#fde5d4" stroke="#0f172a" stroke-width="2"/>
+          <!-- Tousled student dark hair with white chalk dust fleck -->
+          <path d="M52 92 C49 48, 68 32, 92 32 C116 32, 134 48, 128 92 L118 70 L105 60 L92 75 L79 58 L65 70 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+          <circle cx="72" cy="52" r="2.5" fill="#ffffff" fill-opacity="0.8"/>
+          <circle cx="108" cy="48" r="2" fill="#ffffff" fill-opacity="0.7"/>
+          <!-- Bright curious green-slate eyes & playful grin -->
+          <circle cx="75" cy="87" r="3.8" fill="#166534"/>
+          <circle cx="76.4" cy="85.4" r="1.4" fill="#fff"/>
+          <circle cx="105" cy="87" r="3.8" fill="#166534"/>
+          <circle cx="106.4" cy="85.4" r="1.4" fill="#fff"/>
+          <path d="M81 102 Q90 110 99 102" fill="none" stroke="#7c5a4a" stroke-width="2.2" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Board (chalkboard spirit with wooden frame & pointer) -->
+          <g transform="translate(144, 46)">
+            <circle cx="0" cy="0" r="18" fill="#ffffff" fill-opacity="0.22"/>
+            <rect x="-14" y="-12" width="28" height="22" rx="3" fill="#1f4d3a" stroke="#d97706" stroke-width="2.4"/>
+            <circle cx="-4.5" cy="-2" r="1.8" fill="#ffffff"/>
+            <circle cx="4.5" cy="-2" r="1.8" fill="#ffffff"/>
+            <path d="M-4 4 Q0 7 4 4" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>
+            <line x1="-18" y1="12" x2="-8" y2="2" stroke="#fef08a" stroke-width="2" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+
+    case 'ren':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="REN portrait">
+          <defs>
+            <linearGradient id="bg-ren" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#2b0916"/>
+              <stop offset="55%" stop-color="#58122b"/>
+              <stop offset="100%" stop-color="#1e3112"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-ren)"/>
+          <!-- Retro red & lime-green signal lines, arrows, and pixel mail icons -->
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 46 L42 46 L34 38 M42 46 L34 54" stroke="#84cc16" stroke-width="2.4" stroke-opacity="0.55"/>
+            <path d="M168 154 L138 154 L146 146 M138 154 L146 162" stroke="#fb7185" stroke-width="2.4" stroke-opacity="0.55"/>
+            <rect x="16" y="148" width="24" height="16" rx="2" stroke="#bef264" stroke-width="1.8" stroke-opacity="0.5"/>
+            <path d="M16 148 L28 157 L40 148" stroke="#bef264" stroke-width="1.5" stroke-opacity="0.5"/>
+          </g>
+          <!-- Heisei-retro red cardigan & lime-green ribbon/trim outfit -->
+          <path d="M22 200 C28 144, 52 130, 90 130 C128 130, 152 144, 158 200 Z" fill="#e11d48" stroke="#84cc16" stroke-width="2.6"/>
+          <path d="M60 132 L90 172 L120 132 L112 120 L68 120 Z" fill="#fff1f2" stroke="#f43f5e" stroke-width="1.8"/>
+          <path d="M78 148 L90 158 L102 148 L96 162 L90 156 L84 162 Z" fill="#84cc16" stroke="#ecfccb" stroke-width="1.4"/>
+          <!-- Neck & Head -->
+          <rect x="80" y="114" width="20" height="18" rx="7" fill="#fae0cc"/>
+          <ellipse cx="90" cy="85" rx="31" ry="34" fill="#fee8d8" stroke="#0f172a" stroke-width="2"/>
+          <!-- Energetic twin-clip bob hair with crimson & lime hairpins -->
+          <path d="M48 112 C46 54, 66 32, 90 32 C114 32, 134 54, 132 112 L120 98 C120 70, 110 58, 96 62 L88 74 L80 60 C68 62, 60 72, 60 98 Z" fill="#3b1224" stroke="#180812" stroke-width="2"/>
+          <rect x="110" y="54" width="14" height="5" rx="2.5" fill="#84cc16" stroke="#ecfccb" stroke-width="1" transform="rotate(18 117 56)"/>
+          <rect x="56" y="56" width="14" height="5" rx="2.5" fill="#f43f5e" stroke="#ffe4e6" stroke-width="1" transform="rotate(-18 63 58)"/>
+          <!-- Bright friendly eyes & cheerful smile -->
+          <circle cx="75" cy="87" r="4" fill="#e11d48"/>
+          <circle cx="76.5" cy="85.2" r="1.5" fill="#fff"/>
+          <circle cx="105" cy="87" r="4" fill="#65a30d"/>
+          <circle cx="106.5" cy="85.2" r="1.5" fill="#fff"/>
+          <path d="M80 101 Q90 111 100 101" fill="none" stroke="#8c5a4c" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Call (red & lime-green signal spirit with antenna waves) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#84cc16" fill-opacity="0.28"/>
+            <circle cx="0" cy="0" r="11.5" fill="#e11d48" stroke="#bef264" stroke-width="2"/>
+            <line x1="6" y1="-10" x2="11" y2="-18" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="11.5" cy="-19" r="2.6" fill="#84cc16"/>
+            <circle cx="-3.5" cy="-1" r="1.6" fill="#fff"/>
+            <circle cx="3.5" cy="-1" r="1.6" fill="#fff"/>
+            <path d="M-3.5 4 Q0 7.5 3.5 4" fill="none" stroke="#bef264" stroke-width="1.6" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
   }
 }

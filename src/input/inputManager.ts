@@ -1,5 +1,6 @@
-import { AimActionKind, AimPreviewState, AquariumCreatureKind, AutoAimTarget, CardEffectKind, CardElementKind, CardMethodKind, CardTriggerKind, ChemReagentKind, ClickDesktopAppKind, ClickMenuOption, ClickTaskOption, ConstBuildOption, CraftedCardDef, FighterInput, FighterState, MousetrapGimmickKind, MousetrapTrapKind, SwitchDeviceKind, SwitchLogicGate } from '../types';
+import { AimActionKind, AimPreviewState, AquariumCreatureKind, AutoAimTarget, CardEffectKind, CardElementKind, CardMethodKind, CardTriggerKind, ChalkCompositeKind, ChalkNotebookEntry, ChalkShapeKind, ChalkUltQueuedShape, ChemReagentKind, ClickDesktopAppKind, ClickMenuOption, ClickTaskOption, ConstBuildOption, CraftedCardDef, DrinkKind, FighterInput, FighterState, MousetrapGimmickKind, MousetrapTrapKind, ReiGameApp, SwitchDeviceKind, SwitchLogicGate } from '../types';
 import { WEAPONS } from '../data/weapons';
+import { REI_GAME_APPS, REI_GAME_APP_DEFS, REI_INVENTORY_ITEM_DEFS } from '../data/reiGames';
 import type { BattleSimulation } from '../sim/simulation';
 
 type AimableSkill = 'skill1' | 'skill2' | 'ult';
@@ -54,6 +55,39 @@ export class InputManager {
   private duelistSelectHandIdxQueued = -1;
   private duelistFuseQueued = false;
   private duelistEvolveQueued = false;
+  private drinkerSelectDrinkQueued: DrinkKind | null = null;
+  private drinkerSelectMixQueued: [DrinkKind, DrinkKind] | null = null;
+  private drinkerClearMixQueued = false;
+  private chalkCommitLineQueued: Array<{ x: number; z: number }> | null = null;
+  private chalkCommitShapeQueued: {
+    shape: ChalkShapeKind;
+    x: number;
+    z: number;
+    radius: number;
+    dirX: number;
+    dirZ: number;
+    isFreehand?: boolean;
+    composite?: ChalkCompositeKind | null;
+    compositeBaseShape?: ChalkShapeKind | null;
+  } | null = null;
+  private chalkQuickShapeQueued: ChalkShapeKind | null = null;
+  private chalkSelectSlotQueued = -1;
+  private chalkInstantSlotQueued = -1;
+  private chalkUpdateNotebookQueued: ChalkNotebookEntry[] | null = null;
+  private chalkUltCommitQueued: ChalkUltQueuedShape[] | null = null;
+  private chalkCancelDrawQueued = false;
+  private renSelectTargetQueued: string | null = null;
+  private renSendTargetQueued: string | null = null;
+  private renCrosstalkTargetsQueued: string[] | null = null;
+  private reiSelectAppQueued: ReiGameApp | null = null;
+  private reiSelectSubAppQueued: ReiGameApp | null = null;
+  private reiSelectItemSlotQueued = -1;
+  private reiUseItemSlotQueued = -1;
+  private reiDiscardItemSlotQueued = -1;
+  private reiPuzzleSwapQueued: [number, number] | null = null;
+  private reiToggleAppMenuQueued = false;
+  private reiToggleInvMenuQueued = false;
+  private reiCloseMenusQueued = false;
   private curveSpin = 0.5;
   private prevPadButtons: boolean[] = [];
 
@@ -315,42 +349,66 @@ export class InputManager {
         else if (locked) sub.textContent = '🔒ロック';
         else if (active) sub.textContent = 'ACTIVE';
         else if (player.skill1Cooldown > 0) sub.textContent = `${player.skill1Cooldown.toFixed(1)}s`;
+        else if (player.characterId === 'rei') sub.textContent = `${REI_GAME_APP_DEFS[player.reiActiveApp].icon}${REI_GAME_APP_DEFS[player.reiActiveApp].shortName}`;
         else sub.textContent = w.combat.skill1Name.slice(0, 5);
       }
     }
     if (this.btnS2) {
       const mirrorLocked = player.characterId === 'mirror' && !hasMirrorClone;
-      const locked = unknownSep || editorNoGlasses || mirrorLocked;
+      const striderNoWall = player.characterId === 'strider' && !player.striderWallKickReady;
+      const drinkerCost = player.drinkerActiveMix ? 2 : 1;
+      const drinkerNoStock = player.characterId === 'drinker' && player.drinkerStock < drinkerCost;
+      const reiNoItem = player.characterId === 'rei' && player.reiInventory.length === 0;
+      const locked = unknownSep || editorNoGlasses || mirrorLocked || striderNoWall || drinkerNoStock || reiNoItem;
       const active = sim ? sim.isSkill2Active(player) : player.skill2PendingCd;
       const ready = sim ? sim.canUseSkill2(player) : !locked && !active && player.skill2Cooldown <= 0;
+      const wallKickGlow = player.characterId === 'strider' && ready && player.striderWallKickReady;
       this.btnS2.classList.toggle('locked', locked);
       this.btnS2.classList.toggle('skill-active', active);
+      this.btnS2.classList.toggle('recast-ready', wallKickGlow);
       this.btnS2.classList.toggle('on-cd', !ready && !active);
       const sub = this.btnS2.querySelector('small');
       if (sub) {
         if (editorNoGlasses) sub.textContent = 'メガネ紛失';
         else if (unknownSep) sub.textContent = '🔒ロック';
         else if (mirrorLocked) sub.textContent = '鏡像なし';
+        else if (reiNoItem) sub.textContent = 'アイテム空';
+        else if (drinkerNoStock) sub.textContent = `残${player.drinkerStock}/${drinkerCost}本`;
+        else if (player.characterId === 'drinker' && player.drinkerDrinkMotionTimer > 0) sub.textContent = '飲用中…';
         else if (active) sub.textContent = 'ACTIVE';
         else if (player.skill2Cooldown > 0) sub.textContent = `${player.skill2Cooldown.toFixed(1)}s`;
+        else if (striderNoWall) sub.textContent = '壁が必要';
+        else if (wallKickGlow) sub.textContent = '壁蹴りOK!';
         else if (unknownPos) sub.textContent = '破壊突進';
+        else if (player.characterId === 'drinker') sub.textContent = `飲む(-${drinkerCost})`;
+        else if (player.characterId === 'rei') {
+          const item = player.reiInventory[player.reiSelectedItemSlot] ?? player.reiInventory[0];
+          sub.textContent = item ? `${REI_INVENTORY_ITEM_DEFS[item].icon}(${player.reiInventory.length}/3)` : '空';
+        }
         else sub.textContent = w.combat.skill2Name.slice(0, 5);
       }
     }
     if (this.btnUlt) {
       const locked = unknownSep || editorNoGlasses;
+      const striderCharging = player.characterId === 'strider' && player.striderUltCharging;
+      const drinkerRiding = player.characterId === 'drinker' && player.drinkerRocketTimer > 0;
       const active = sim ? sim.isUltActive(player) : player.ultPendingCd;
       const ready = sim ? sim.canUseUlt(player) : !locked && !active && player.ultCooldown <= 0 && player.ultGauge >= 100;
       this.btnUlt.classList.toggle('locked', locked);
-      this.btnUlt.classList.toggle('skill-active', active);
-      this.btnUlt.classList.toggle('on-cd', !ready && !active);
-      this.btnUlt.classList.toggle('ult-ready', ready);
+      this.btnUlt.classList.toggle('skill-active', active || striderCharging);
+      this.btnUlt.classList.toggle('recast-ready', drinkerRiding);
+      this.btnUlt.classList.toggle('on-cd', !ready && !active && !striderCharging && !drinkerRiding);
+      this.btnUlt.classList.toggle('ult-ready', ready || striderCharging || drinkerRiding);
       const sub = this.btnUlt.querySelector('small');
       if (sub) {
         if (editorNoGlasses) sub.textContent = 'メガネ紛失';
         else if (locked) sub.textContent = '🔒ロック';
+        else if (drinkerRiding) sub.textContent = `発射! ${player.drinkerRocketTimer.toFixed(1)}s`;
+        else if (striderCharging) sub.textContent = `溜め${player.striderUltChargeTimer.toFixed(1)}s`;
+        else if (player.characterId === 'strider' && player.striderFullThrottleTimer > 0) sub.textContent = `突進${player.striderFullThrottleTimer.toFixed(1)}s`;
         else if (active) sub.textContent = unknownPos ? `支配${player.unknownPossessedTimer.toFixed(0)}s` : 'ACTIVE';
         else if (player.ultCooldown > 0) sub.textContent = `CD ${player.ultCooldown.toFixed(1)}s`;
+        else if (player.characterId === 'strider' && ready) sub.textContent = '長押し!';
         else sub.textContent = ready ? '発動!' : `${Math.floor(player.ultGauge)}%`;
       }
     }
@@ -616,6 +674,24 @@ export class InputManager {
       resolvedDuelHand = this.clickMenuDigitQueued;
     }
 
+    let resolvedDrinkerDrink = this.drinkerSelectDrinkQueued;
+    if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'drinker' && !resolvedDrinkerDrink) {
+      const drinks: DrinkKind[] = ['cola', 'soda', 'orange', 'milk', 'grape', 'melon'];
+      if (this.clickMenuDigitQueued < drinks.length) {
+        resolvedDrinkerDrink = drinks[this.clickMenuDigitQueued];
+      }
+    }
+
+    let resolvedReiApp = this.reiSelectAppQueued;
+    let resolvedReiItemSlot = this.reiSelectItemSlotQueued;
+    if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'rei') {
+      if (player.reiInvMenuOpen && resolvedReiItemSlot < 0 && this.clickMenuDigitQueued < 3) {
+        resolvedReiItemSlot = this.clickMenuDigitQueued;
+      } else if (!resolvedReiApp && this.clickMenuDigitQueued < REI_GAME_APPS.length) {
+        resolvedReiApp = REI_GAME_APPS[this.clickMenuDigitQueued];
+      }
+    }
+
     const input: FighterInput = {
       moveX,
       moveZ,
@@ -624,8 +700,11 @@ export class InputManager {
       attackHeld,
       dashPressed: this.dashQueued,
       skill1Pressed: this.skill1Queued,
+      skill1Held: this.keys.has('KeyQ') || (this.skillPointerId !== null && this.activeSkillAim === 'skill1'),
       skill2Pressed: this.skill2Queued,
+      skill2Held: this.keys.has('KeyE') || (this.skillPointerId !== null && this.activeSkillAim === 'skill2'),
       ultPressed: this.ultQueued,
+      ultHeld: this.keys.has('KeyR') || (this.skillPointerId !== null && this.activeSkillAim === 'ult'),
       releaseTogglePressed: this.releaseToggleQueued,
       parryPressed: this.parryQueued,
       switchSlot: this.switchSlotQueued,
@@ -649,6 +728,29 @@ export class InputManager {
       duelistSelectHandIdx: resolvedDuelHand,
       duelistFusePressed: this.duelistFuseQueued,
       duelistEvolvePressed: this.duelistEvolveQueued,
+      drinkerSelectDrink: resolvedDrinkerDrink,
+      drinkerSelectMix: this.drinkerSelectMixQueued,
+      drinkerClearMix: this.drinkerClearMixQueued,
+      chalkCommitLine: this.chalkCommitLineQueued,
+      chalkCommitShape: this.chalkCommitShapeQueued,
+      chalkQuickShape: this.chalkQuickShapeQueued,
+      chalkSelectSlot: this.chalkSelectSlotQueued,
+      chalkInstantSlot: this.chalkInstantSlotQueued,
+      chalkUpdateNotebook: this.chalkUpdateNotebookQueued,
+      chalkUltCommit: this.chalkUltCommitQueued,
+      chalkCancelDraw: this.chalkCancelDrawQueued,
+      renSelectTargetId: this.renSelectTargetQueued,
+      renSendTargetId: this.renSendTargetQueued,
+      renCrosstalkTargetIds: this.renCrosstalkTargetsQueued,
+      reiSelectApp: resolvedReiApp,
+      reiSelectSubApp: this.reiSelectSubAppQueued,
+      reiSelectItemSlot: resolvedReiItemSlot >= 0 ? resolvedReiItemSlot : undefined,
+      reiUseItemSlot: this.reiUseItemSlotQueued >= 0 ? this.reiUseItemSlotQueued : undefined,
+      reiDiscardItemSlot: this.reiDiscardItemSlotQueued >= 0 ? this.reiDiscardItemSlotQueued : undefined,
+      reiPuzzleSwap: this.reiPuzzleSwapQueued,
+      reiToggleAppMenu: this.reiToggleAppMenuQueued,
+      reiToggleInvMenu: this.reiToggleInvMenuQueued,
+      reiCloseMenus: this.reiCloseMenusQueued,
       curveSpin: this.curveSpin,
       aimTargetDist,
       autoAimUsed,
@@ -682,6 +784,29 @@ export class InputManager {
     this.duelistSelectHandIdxQueued = -1;
     this.duelistFuseQueued = false;
     this.duelistEvolveQueued = false;
+    this.drinkerSelectDrinkQueued = null;
+    this.drinkerSelectMixQueued = null;
+    this.drinkerClearMixQueued = false;
+    this.chalkCommitLineQueued = null;
+    this.chalkCommitShapeQueued = null;
+    this.chalkQuickShapeQueued = null;
+    this.chalkSelectSlotQueued = -1;
+    this.chalkInstantSlotQueued = -1;
+    this.chalkUpdateNotebookQueued = null;
+    this.chalkUltCommitQueued = null;
+    this.chalkCancelDrawQueued = false;
+    this.renSelectTargetQueued = null;
+    this.renSendTargetQueued = null;
+    this.renCrosstalkTargetsQueued = null;
+    this.reiSelectAppQueued = null;
+    this.reiSelectSubAppQueued = null;
+    this.reiSelectItemSlotQueued = -1;
+    this.reiUseItemSlotQueued = -1;
+    this.reiDiscardItemSlotQueued = -1;
+    this.reiPuzzleSwapQueued = null;
+    this.reiToggleAppMenuQueued = false;
+    this.reiToggleInvMenuQueued = false;
+    this.reiCloseMenusQueued = false;
 
     return input;
   }
@@ -838,6 +963,108 @@ export class InputManager {
     this.duelistEvolveQueued = true;
   }
 
+  public triggerDrinkerSelectDrink(drink: DrinkKind): void {
+    this.drinkerSelectDrinkQueued = drink;
+  }
+
+  public triggerDrinkerSelectMix(drinkA: DrinkKind, drinkB: DrinkKind): void {
+    this.drinkerSelectMixQueued = [drinkA, drinkB];
+  }
+
+  public triggerDrinkerClearMix(): void {
+    this.drinkerClearMixQueued = true;
+  }
+
+  public triggerChalkCommitLine(points: Array<{ x: number; z: number }>): void {
+    this.chalkCommitLineQueued = points;
+  }
+
+  public triggerChalkCommitShape(spec: {
+    shape: ChalkShapeKind;
+    x: number;
+    z: number;
+    radius: number;
+    dirX: number;
+    dirZ: number;
+    isFreehand?: boolean;
+    composite?: ChalkCompositeKind | null;
+    compositeBaseShape?: ChalkShapeKind | null;
+  }): void {
+    this.chalkCommitShapeQueued = spec;
+  }
+
+  public triggerChalkQuickShape(shape: ChalkShapeKind): void {
+    this.chalkQuickShapeQueued = shape;
+  }
+
+  public triggerChalkSelectSlot(idx: number): void {
+    this.chalkSelectSlotQueued = idx;
+  }
+
+  public triggerChalkInstantSlot(idx: number): void {
+    this.chalkInstantSlotQueued = idx;
+  }
+
+  public triggerChalkUpdateNotebook(entries: ChalkNotebookEntry[]): void {
+    this.chalkUpdateNotebookQueued = entries;
+  }
+
+  public triggerChalkUltCommit(shapes: ChalkUltQueuedShape[]): void {
+    this.chalkUltCommitQueued = shapes;
+  }
+
+  public triggerChalkCancelDraw(): void {
+    this.chalkCancelDrawQueued = true;
+  }
+
+  public triggerRenSelectTarget(targetId: string): void {
+    this.renSelectTargetQueued = targetId;
+  }
+
+  public triggerRenSend(targetId: string): void {
+    this.renSendTargetQueued = targetId;
+  }
+
+  public triggerRenCrosstalk(targetIds: string[]): void {
+    this.renCrosstalkTargetsQueued = targetIds;
+  }
+
+  public triggerReiSelectApp(app: ReiGameApp): void {
+    this.reiSelectAppQueued = app;
+  }
+
+  public triggerReiSelectSubApp(app: ReiGameApp): void {
+    this.reiSelectSubAppQueued = app;
+  }
+
+  public triggerReiSelectItemSlot(slot: number): void {
+    this.reiSelectItemSlotQueued = slot;
+  }
+
+  public triggerReiUseItemSlot(slot: number): void {
+    this.reiUseItemSlotQueued = slot;
+  }
+
+  public triggerReiDiscardItemSlot(slot: number): void {
+    this.reiDiscardItemSlotQueued = slot;
+  }
+
+  public triggerReiPuzzleSwap(idxA: number, idxB: number): void {
+    this.reiPuzzleSwapQueued = [idxA, idxB];
+  }
+
+  public triggerReiToggleAppMenu(): void {
+    this.reiToggleAppMenuQueued = true;
+  }
+
+  public triggerReiToggleInvMenu(): void {
+    this.reiToggleInvMenuQueued = true;
+  }
+
+  public triggerReiCloseMenus(): void {
+    this.reiCloseMenusQueued = true;
+  }
+
   private bindKeyboardAndMouse(): void {
     window.addEventListener('keydown', (e) => {
       this.onUserGesture();
@@ -864,6 +1091,7 @@ export class InputManager {
         if (e.code === 'Digit1') {
           this.clickMenuDigitQueued = 0;
           this.constBuildChoiceQueued = 'turret';
+          this.chalkSelectSlotQueued = 0;
         }
         if (e.code === 'Digit7') {
           this.clickMenuDigitQueued = 6;
@@ -871,19 +1099,24 @@ export class InputManager {
         if (e.code === 'Digit2') {
           this.clickMenuDigitQueued = 1;
           this.constBuildChoiceQueued = 'jumppad';
+          this.chalkSelectSlotQueued = 1;
         }
         if (e.code === 'Digit3') {
           this.clickMenuDigitQueued = 2;
           this.constBuildChoiceQueued = 'shelter';
+          this.chalkSelectSlotQueued = 2;
         }
         if (e.code === 'Digit4') {
           this.clickMenuDigitQueued = 3;
+          this.chalkSelectSlotQueued = 3;
         }
         if (e.code === 'Digit5') {
           this.clickMenuDigitQueued = 4;
+          this.chalkSelectSlotQueued = 4;
         }
         if (e.code === 'Digit6') {
           this.clickMenuDigitQueued = 5;
+          this.chalkSelectSlotQueued = 5;
         }
         if (e.code === 'KeyX' || e.code === 'Digit0') {
           this.clickMenuDigitQueued = 9;
@@ -1066,6 +1299,10 @@ export class InputManager {
         }
         if (act === 's1' && btn.classList.contains('recast-ready')) {
           this.skill1Queued = true;
+          return;
+        }
+        if (act === 'ult' && btn.classList.contains('recast-ready')) {
+          this.ultQueued = true;
           return;
         }
         if (this.skillPointerId !== null) return;

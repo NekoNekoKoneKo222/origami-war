@@ -1,6 +1,6 @@
 import { CharacterDef, CharacterId, WeaponId } from '../types';
 
-export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist'];
+export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren'];
 
 export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   phone: 'rei',
@@ -28,6 +28,10 @@ export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   slimejar: 'slime',
   blankcards: 'card_maker',
   deckcase: 'duelist',
+  kineticsneaker: 'strider',
+  drinkbottle: 'drinker',
+  chalk: 'chalk',
+  flipphone: 'ren',
 };
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
@@ -36,8 +40,8 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     name: 'REI',
     jpName: 'レイ',
     codename: 'DREAMER-01',
-    role: '多機能・中距離アタッカー',
-    summary: 'クールで合理的な都市のゲーマー。デジタル弾・光剣・アイテム召喚を切り替え、隙のない中距離戦を組み立てる。',
+    role: 'ゲーム切替・コンボ・万能型',
+    summary: 'クールで合理的な都市のゲーマー。スマートフォンから6種類のゲームアプリを起動し、戦闘スタイルを自在に切り替えて戦う万能型。',
     personality: '冷静沈着で効率主義。無駄な動きを嫌うが、熱い読み合いでは内心楽しんでいる。',
     affinityNote: 'ゲーム好きのクローン魂「ピコ」とはプレイスタイルの波長が抜群。クールなREIとハイテンションなピコの温度差が名コンビ。',
     color: '#38bdf8',
@@ -45,13 +49,13 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     accentHex: 0x0ea5e9,
     weapons: ['phone'],
     passive: {
-      name: 'コンボクロック',
-      shortTag: '加速',
-      desc: 'スキル命中または敵KO時、空想力を12回復し3秒間移動速度が上昇する。',
+      name: 'COMBO CLOCK 2.0',
+      shortTag: 'コンボ加速',
+      desc: '連続命中でコンボ増加（5秒継続・アプリ切替維持）。5:移動+10% / 10:空想回復+20% / 15:S1CD-2s / 20:次チャージ+25% / 30:アイテム獲得。',
     },
-    normalDesc: 'デジタル弾を発射。空想解放時は3WAYデジタルバーストへ強化。',
-    chargeDesc: '貫通する3WAY強化デジタル弾（解放時は5WAY）を放つ。',
-    releaseDesc: 'ホログラム武装を展開し、通常弾3WAY化・光剣に斬撃波追加・アイテムボックス2個召喚。',
+    normalDesc: '起動中のゲームアプリに応じて変化（ACTION光剣3連撃8・8・14 / SHOOTING高速弾4 / RPG魔法弾7 / PUZZLE4色ブロック5 / PLATFORMERエネルギー弾4 / RHYTHM音符判定弾2・6・10）。',
+    chargeDesc: 'アプリ専用チャージ攻撃（POWER SLASH / LASER SHOT / AREA MAGIC / BLOCK DROP / GROUND POUND / RHYTHM BURST）。',
+    releaseDesc: '【DEBUG MODE — LIMIT BREAK】2種類のゲームアプリを同時起動！メインアプリの攻撃にサブアプリの連携効果（全15通り）が発動する。',
     appearance: {
       coatColor: 0x162038,
       accentColor: 0x38bdf8,
@@ -65,66 +69,66 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     banter: {
       lobby: [
         {
-          dreamerLine: '「最小手数で終わらせる。準備はいいか、ピコ。」',
-          soulLine: '「おっ、RTAチャートで行く感じ？ノッてきたぜ！」',
+          dreamerLine: '「最小手数で終わらせる。起動するアプリは決めたか、ピコ。」',
+          soulLine: '「おっ、6タイトル全部入ってるぜ！ 状況に合わせて切り替えていこうぜ！」',
         },
         {
-          dreamerLine: '「相手の動きはパターン化できる。焦るな。」',
-          soulLine: '「了解っ！でも隠しアイテム見つけたら寄り道させてな！」',
+          dreamerLine: '「相手の動きはパターン化できる。最適なジャンルで攻略する。」',
+          soulLine: '「了解っ！ コンボ稼いでアイテムボックスもガンガン開けようぜ！」',
         },
         {
-          dreamerLine: '「スマホの充電は満タン。空想リンクも安定してる。」',
+          dreamerLine: '「スマホの充電は満タン。ゲームシステム2.0、安定稼働中。」',
           soulLine: '「よしっ、この街ステージ、俺たちでハイスコア更新だ！」',
         },
       ],
       start: [
         {
-          dreamerLine: '「戦闘ログ開始。最短ルートで制圧する。」',
-          soulLine: '「ロード完了！コンボ繋いでいこうぜ、REI！」',
+          dreamerLine: '「戦闘ログ開始。最適アプリで最短攻略する。」',
+          soulLine: '「ロード完了！ コンボクロック繋いでいこうぜ、REI！」',
         },
         {
-          dreamerLine: '「周囲の地形確認よし。行くぞ。」',
-          soulLine: '「開幕ダッシュ決めるぜ！俺の操作感、最高だろ？」',
+          dreamerLine: '「周囲の地形確認よし。ゲームを起動する。」',
+          soulLine: '「開幕から飛ばすぜ！ 6ジャンル全部見せてやろうぜ！」',
         },
       ],
       skill: [
         {
-          dreamerLine: '「計算通り。ここで切る。」',
-          soulLine: '「ゲームブレード召喚！ヒット確認ヨシ！」',
+          dreamerLine: '「計算通り。アプリ固有コマンドを実行する。」',
+          soulLine: '「ナイスチョイス！ このジャンルなら有利取れるぜ！」',
         },
         {
-          dreamerLine: '「リソース投下。拾えるうちに拾え。」',
-          soulLine: '「アイテムボックス出現！当たりを引けよ〜！」',
+          dreamerLine: '「インベントリから展開。リソース管理は万全だ。」',
+          soulLine: '「アイテム発動！ さすがレイ、使いどころが完璧だな！」',
         },
       ],
       release: [
         {
-          dreamerLine: '「リミッター解除。空想解放、起動。」',
-          soulLine: '「オーバークロック全開！3WAY弾幕ぶっ放すぜ！」',
+          dreamerLine: '「全アプリ起動。限界を解除する。」',
+          soulLine: '「DEBUG MODE！ 全ゲーム攻略開始だ！」',
         },
       ],
       ult: [
         {
-          dreamerLine: '「空間を上書きする——GAME WORLD。」',
-          soulLine: '「ルールは俺たちが決める！ボーナスステージ開始だ！」',
+          dreamerLine: '「空間を上書きする——GAME WORLD 2.0。」',
+          soulLine: '「ルールは俺たちが決める！ ステージ展開だ！」',
         },
       ],
       ko: [
         {
           dreamerLine: '「ターゲット撃破。次へ移る。」',
-          soulLine: '「ナイスKO！コンボクロック加速中だぜ！」',
+          soulLine: '「ナイスKO！ コンボクロック加速中だぜ！」',
         },
       ],
       defeated: [
         {
-          dreamerLine: '「……読みを外したか。修正する。」',
-          soulLine: '「どんまいREI！5秒後にコンティニューだ！」',
+          dreamerLine: '「……読みを外したか。ビルドを見直す。」',
+          soulLine: '「どんまいREI！ 5秒後にコンティニューだ！」',
         },
       ],
       respawn: [
         {
           dreamerLine: '「再起動完了。敵の癖は把握した。」',
-          soulLine: '「リベンジマッチ開始！次はノーミスで行くぜ！」',
+          soulLine: '「リベンジマッチ開始！ 次はノーミスで行くぜ！」',
         },
       ],
     },
@@ -348,7 +352,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     },
     normalDesc: '鮮やかなインク弾を発射。空想解放時は着弾先付近に鈍足＆継続ダメージのペイント領域を生成。',
     chargeDesc: '5色の拡散インクスプラッシュを放つ（解放時は大きなペイント領域を生成）。',
-    releaseDesc: '虹色のインスピレーションを展開し、攻撃でペイント領域生成・壁強化・空想生物を2体同時召喚。',
+    releaseDesc: '虹色のインスピレーションを展開し、攻撃でペイント領域生成・ペイントマーク特効強化・爆発範囲拡大・空想生物を2体同時召喚。',
     appearance: {
       coatColor: 0x2e154c,
       accentColor: 0xc084fc,
@@ -1927,12 +1931,12 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     weapons: ['chemkit'],
     passive: {
       name: '薬品痕 — REAGENT TRACE',
-      shortTag: '設置＆連鎖起爆',
-      desc: '通常攻撃・チャージ攻撃の着弾地点に色付きの薬品痕（最大8個・12秒持続）を残す。薬品痕は色に応じた微効果を与え、必殺技「連鎖反応」の起爆点になる。',
+      shortTag: '最大6個・Lv3進化',
+      desc: '着弾地点に薬品痕（最大6個・20秒持続・超過時は最古を消去）を残す。同じ試薬を重ねるとLv.1→Lv.2→Lv.3に進化（赤:爆発/青:鈍足/緑:回復）し起爆威力が大幅上昇！',
     },
-    normalDesc: '【カラーフラスコ】色のついた空想薬品を中距離へ投擲（間隔0.55秒・13ダメ）。着弾時に飛沫と小さな薬品痕を残す。',
-    chargeDesc: '【濃縮試薬】着弾時に半径2.6mへ破裂し大きめの薬品痕を残す高濃度薬品球（24ダメ）。',
-    releaseDesc: '【空想研究室 — DREAM LAB】周囲6.5mを空想研究室へ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。3種類の薬品を同時に調合可能になり、より強力な3種複合反応と通常攻撃強化を発動！',
+    normalDesc: '【カラーフラスコ】高速・大判定の薬品弾を投擲（間隔0.48秒・14ダメ）。着弾時に小範囲飛沫＆薬品痕を生成・進化。',
+    chargeDesc: '【濃縮試薬】高速・大判定の高濃度薬品球（25ダメ）。着弾時に半径3.0mへ破裂し薬品痕を生成・進化。',
+    releaseDesc: '【空想研究室 — DREAM LAB】周囲6.5mを空想研究室へ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。3種同時調合・通常攻撃1.3倍・薬品痕拡大・化学反応＆連鎖速度アップ！',
     appearance: {
       coatColor: 0xf8fafc,
       accentColor: 0x84cc16,
@@ -2125,10 +2129,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     weapons: ['redbutton'],
     passive: {
       name: 'からくり回路網 — RELAY CIRCUIT',
-      shortTag: '回路連動＆回復',
-      desc: '最大6個（実験室中は8個）の装置を設置し回路接続で条件発動。回路経由で装置が発動するたび空想力+6回復＆2秒間移動速度+12%。',
+      shortTag: '自動回路接続',
+      desc: '設置した装置が近くの装置と自動で回路接続（最大6個／実験室8個・回路エディターで手動編集も可）。回路発動のたび空想力+6回復＆2秒間移動速度+12%。',
     },
-    normalDesc: '【スイッチ弾】小型のスイッチ型空想弾を中距離へ発射（間隔0.48秒・13ダメ）。',
+    normalDesc: '【スイッチ弾】高速なスイッチ型空想弾を中距離へ発射（間隔0.40秒・16ダメ・自衛ノックバック強化）。',
     chargeDesc: '【オーバーロードパルス】貫通する高電圧パルス（23ダメ）。通過した自分の装置を遠隔起動する！',
     releaseDesc: '【からくり実験室 — CLOCKWORK LAB】周囲7mを論理回路フィールドへ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。AND／OR／NOT／DELAY論理回路を切替可能＆装置上限8個！',
     appearance: {
@@ -2322,12 +2326,12 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     accentHex: 0xf59e0b,
     weapons: ['blankcards'],
     passive: {
-      name: 'カード制作 — CARD CRAFT',
-      shortTag: '制作Pt＆カード保存',
-      desc: '敵への攻撃命中で制作ポイント（0〜100）を獲得。制作ポイントを消費してバランス自動査定済みのオリジナルカードを制作・保存・共有できる！',
+      name: '制作力 — CRAFT POWER',
+      shortTag: '制作Pt→最大+8ダメ',
+      desc: '攻撃命中で制作Pt（0〜100）を獲得。制作Ptが高いほど攻撃ダメージが上昇（100Ptで最大+8ダメ）！被弾すると制作Ptが減少するハイリスク型。事前保存5枚＋試合中即席1枠のハイブリッド制作対応。',
     },
-    normalDesc: '【白紙カード投げ】鋭い白紙のカードを中距離へ飛ばす（間隔0.48秒・13ダメ・制作Pt+12）。',
-    chargeDesc: '【試作品 — PROTOTYPE】制作途中のカードから不安定な空想エネルギー（25ダメ＋ランダム属性効果）を放つ。',
+    normalDesc: '【白紙カード投げ】高速・大判定の白紙カードを飛ばす（間隔0.42秒・14ダメ・制作Pt+12）。',
+    chargeDesc: '【試作品 — PROTOTYPE】追尾軌道＆大判定の不安定カードエネルギー弾（26ダメ＋ランダム属性効果）を放つ。',
     releaseDesc: '【カード開発室 — CARD STUDIO】周囲7mをカード開発室へ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。追加効果を最大2種類まで組み合わせ可能＆制作ポイント獲得効率2倍！',
     appearance: {
       coatColor: 0x312e81,
@@ -2501,6 +2505,406 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
         {
           dreamerLine: '「デッキをシャッフルし直した！ ここから逆転劇の始まりだ！」',
           soulLine: '「まだ負けてない！ 次のドローがある！ 行くぞ！」',
+        },
+      ],
+    },
+  },
+
+  strider: {
+    id: 'strider',
+    name: 'STRIDER',
+    jpName: 'ストライダー',
+    codename: 'DREAMER-26',
+    role: '超高速機動力・突進・壁蹴り・巻き込み',
+    summary: '靴底の推進機構で街を駆け抜けるエアロランナーと、加速を愛するクローン魂「スプリント」のペア。走り続けるほど速度と蹴りのノックバックが増すSPEED METER、直線突進OVERBOOST、壁蹴り移動WALL KICK、長押しチャージのFULL THROTTLEで戦場を駆け抜ける。',
+    personality: '風を切る感覚とトップスピードの疾走を愛する爽やかなアスリート気質。止まることを嫌い、常に次の一歩へ踏み出す。',
+    affinityNote: 'コバルトネイビー＆エレクトリックシアン＆キネティックオレンジのエアロランニングスーツと発光推進シューズ。壁際でWALL KICKボタンが発光し、長押しチャージのFULL THROTTLEで敵をまとめて押し流せる！',
+    color: '#06b6d4',
+    colorHex: 0x06b6d4,
+    accentHex: 0xf97316,
+    weapons: ['kineticsneaker'],
+    passive: {
+      name: 'SPEED METER — スピードメーター',
+      shortTag: '連続走行で速度＆威力強化',
+      desc: '走り続けると速度ゲージ（0〜100%）が蓄積し、移動速度（最大+20%）と蹴り・突進の威力＆ノックバック力が段階的に上昇（上限あり）。立ち止まると徐々に減少する。',
+    },
+    normalDesc: '【キネティックキック】推進シューズの勢いを乗せた鋭い蹴り（間隔0.55秒・17〜20ダメ・滑らかノックバック／壁貫通なし）。',
+    chargeDesc: '【DROP KICK — ドロップキック】両足飛び蹴りで前方へ踏み込み高威力（26〜32ダメ）＆強ノックバックを叩き込む！着地時に短い硬直あり。',
+    releaseDesc: '【OVERDRIVE ROAD — オーバードライブ・ロード】足元に発光走行レーンを展開（初回15・毎秒5・最大12秒・解除後CD25秒）。移動速度1.22倍・加速＆旋回＆ノックバック強化・OVERBOOST延長・WALL KICK短縮・FULL THROTTLE最大7.5秒化！',
+    appearance: {
+      coatColor: 0x0f172a,
+      accentColor: 0x06b6d4,
+      secondaryColor: 0xf97316,
+      hairColor: 0xe2e8f0,
+      scaleX: 0.96,
+      scaleY: 1.03,
+      scaleZ: 0.96,
+      outfitStyle: 'aero_runner',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「推進ソールの出力チェック完了！ 今日はどこまでトップスピードを更新できるかな！」',
+          soulLine: '「止まるな、そのまま行け！ スタートラインから全開でぶっ飛ばすぞ！」',
+        },
+        {
+          dreamerLine: '「壁が見えたら蹴って加速、直線が開けたらOVERBOOST……コース取りが大事だね！」',
+          soulLine: '「ブレーキなんて最初から積んでない！ 風を切って駆け抜けろ！」',
+        },
+        {
+          dreamerLine: '「FULL THROTTLEのチャージ、溜めるほど長く走れるんだ。旋回ラインを決めよう！」',
+          soulLine: '「止まるな、そのまま行け！ 敵ごとまとめてゴールラインまで運んでやれ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「ソール点火、クラウチングよし……スタートダッシュ決めるよ！」',
+          soulLine: '「止まるな、そのまま行け！ 最初から最高速まで引き上げろ！」',
+        },
+        {
+          dreamerLine: '「まずは走り続けてSPEED METERを上げるよ！ ついてこれるかな？」',
+          soulLine: '「いい風だ！ この街全部が俺たちのトラックだぜ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「直線ブースト点火——OVERBOOST！！」',
+          soulLine: '「そのまま突き抜けろ！ 迷ったら加速だ！」',
+        },
+        {
+          dreamerLine: '「壁を蹴って軽快に跳ねる——WALL KICK！！」',
+          soulLine: '「ナイスステップ！ 壁蹴りの移動でポジションを取り直せ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「光の走行レーン展開——『OVERDRIVE ROAD』！！」',
+          soulLine: '「最高速リミッター解除だ！ 止まるな、そのまま行け！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「出力マックス、限界突破——『FULL THROTTLE』！！」',
+          soulLine: '「全員まとめて押し流せ！！ 止まるな、そのまま行け！！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「フィニッシュライン通過！ タイム更新だね！」',
+          soulLine: '「圧倒的なスピード差だ！ 次もノンストップで行くぞ！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うっ……コースアウトしちゃった……！」',
+          soulLine: '「止まるな、そのまま行け！ 5秒でピットアウトして逆転するぞ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「シューズ再点火完了！ もう一回トップスピードに乗せるよ！」',
+          soulLine: '「よし、リスタートだ！ 止まるな、そのまま行け！」',
+        },
+      ],
+    },
+  },
+
+  drinker: {
+    id: 'drinker',
+    name: 'DRINKER',
+    jpName: 'ドリンカー',
+    codename: 'DREAMER-27',
+    role: '自己強化・遠距離攻撃・戦闘スタイル切り替え',
+    summary: 'いろいろなジュースの飲み比べが大好きな少年と、元飲料開発者のクローン魂「フィズ」のペア。6種のドリンクを自在に切り替え、通常弾・SHAKEチャージ・DRINK TIMEの自己強化・巨大炭酸ボトル搭乗SODA ROCKET・自動販売機DRINK FACTORYによる全15種ミックスドリンクで戦況を塗り替える。',
+    personality: '好奇心旺盛でポップな味覚チャレンジャー。不思議な組み合わせのジュースを作るたびフィズにツッコまれつつも笑顔で飲み干す。',
+    affinityNote: 'ポップでカラフルなストリートコーデの腰に6色のドリンクボトルを装着。手元の透明な空想ボトルは選択中のドリンクに応じて液体の色と炭酸泡が変化する！',
+    color: '#38bdf8',
+    colorHex: 0x38bdf8,
+    accentHex: 0xf97316,
+    weapons: ['drinkbottle'],
+    passive: {
+      name: 'DRINK STOCK — ドリンクストック',
+      shortTag: '最大3本（解放中5本）自動補充',
+      desc: '最大3本（DRINK FACTORY中は5本）のドリンクを保持し、8秒（解放中4秒）ごとに1本補充。通常攻撃では消費せず、スキル2「DRINK TIME」で1本（ミックスドリンクは2本）消費して自己強化する。',
+    },
+    normalDesc: '【圧縮リキッドショット】ボトルから圧縮液体を発射（14ダメ・間隔0.48秒・射程12m・ストック消費なし）。選択中のドリンクやミックスに応じて弾の色・形状・特殊効果（爆発/強ノックバック/1回復/攻撃低下/鈍足/2回跳ね返り）が変化！',
+    chargeDesc: '【SHAKE — シェイク】攻撃長押し（最大1.5秒）でボトルを激しく振って炭酸圧を高め、離すと広範囲の高圧液体ブラストを噴射（最大32ダメ・射程＆判定拡大・ドリンク効果適用）。',
+    releaseDesc: '【DRINK FACTORY — ドリンクファクトリー】戦場に巨大な空想の自動販売機を設置（15秒）。ストック上限5本・補充間隔4秒になり、6種から2種を混ぜる全15通りの「ミックスドリンク」を作成＆使用可能！',
+    appearance: {
+      coatColor: 0x0ea5e9,
+      accentColor: 0xf97316,
+      secondaryColor: 0xfef08a,
+      hairColor: 0x1e293b,
+      scaleX: 0.96,
+      scaleY: 0.96,
+      scaleZ: 0.96,
+      outfitStyle: 'pop_soda',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「今日はコーラとメロンソーダ混ぜてみようかな！ 絶対おいしいよ！」',
+          soulLine: '「その組み合わせ、絶対おいしくないって！」',
+        },
+        {
+          dreamerLine: '「腰のボトル全6種類、炭酸バッチリ冷えてるよ！ 飲み比べスタートだ！」',
+          soulLine: '「レシピは忘れちまったけどな、新フレーバー開発なら任せろ！」',
+        },
+        {
+          dreamerLine: '「ピンチになったらオレンジ飲んで、攻める時はコーラだね！」',
+          soulLine: '「おう、ストック管理だけは忘れるなよ！ 空っぽじゃ飲めねぇからな！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「よーし、どの味から行こうかな！ 炭酸全開で行くよ、フィズ！」',
+          soulLine: '「まずは定番フレーバーで様子見だ！ 変な混ぜ方はあとにしてくれよ！」',
+        },
+        {
+          dreamerLine: '「ボトル振って圧力を高めて……シュワッと決めちゃおう！」',
+          soulLine: '「気泡のキレが最高だな！ 戦場じゅうに新味を届けてやろうぜ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「フレーバーチェンジ！ 次はこの味で行くよ！」',
+          soulLine: '「おっ、いいチョイスだ！ 弾の特性が変わったぞ！」',
+        },
+        {
+          dreamerLine: '「ごっくん……ぷはーっ！ パワーみなぎってきた！」',
+          soulLine: '「飲み干し完了！ 強化が効いてるうちに押し切れ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「空想解放——『DRINK FACTORY』！ 特製ミックス作っちゃおう！」',
+          soulLine: '「その組み合わせ、絶対おいしくないって！ ……でも威力は本物だな！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「炭酸MAX発射——『SODA ROCKET』！！ 乗ってけーっ！」',
+          soulLine: '「吹き出しすぎだバカヤロー！ そのまま敵陣へぶっ飛ばせ！！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「ごちそうさまでした！ 新レシピ大成功だね！」',
+          soulLine: '「スカッと爽快なフィニッシュだ！ もう1本開発するか！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うわっ、炭酸が抜けちゃった……！」',
+          soulLine: '「おいおい、振る力が足りなかったな！ 5秒後にキンキンに冷やして戻ろうぜ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「冷えたボトル補充完了！ まだまだ飲み比べは終わらないよ！」',
+          soulLine: '「よし、再仕込み完了だ！ 今度は絶妙なブレンドで勝つぞ！」',
+        },
+      ],
+    },
+  },
+
+  chalk: {
+    id: 'chalk',
+    name: 'CHALK',
+    jpName: 'チョーク',
+    codename: 'DREAMER-28',
+    role: '図形実体化・トラップ・戦場制御',
+    summary: '授業中に黒板へ絵を描くことが大好きな少年と、元教師のクローン魂「ボード」のペア。事前に図形を保存できる「落書きノート」と自由描画（複合図形）を使い分け、立ち止まらずに戦場を支配する。',
+    personality: '自由な発想でどこにでも落書きしてしまう無邪気な少年。教え好きなボードからいつも的確なアドバイスとツッコミを受けている。',
+    affinityNote: 'チョークの粉が付いた学生服と腰のチョークケースが特徴。手にした白いチョークは残量に応じて短くなり、能力使用時に白い粉が舞う。',
+    color: '#1f4d3a',
+    colorHex: 0x1f4d3a,
+    accentHex: 0xffffff,
+    weapons: ['chalk'],
+    passive: {
+      name: '落書きノート & チョーク残量',
+      shortTag: '保存6枠 / 残量0〜100',
+      desc: 'チョーク残量（0〜100・毎秒+5回復）を管理しつつ、描いた図形（形・大きさ・向き）を最大6個まで「落書きノート」に保存して試合へ持ち込める。戦闘中は瞬時に選択・実体化が可能！',
+    },
+    normalDesc: '【チョーク粉の斬撃】白いチョークを振って白い粉の斬撃を飛ばす（15ダメ・間隔0.5秒・射程9m・残量0でも使用可）。命中した敵に5秒間「白いチョークの印」を付け、図形攻撃ダメージ+10%！',
+    chargeDesc: '【黒板消し】最大1.2秒チャージで巨大な黒板消しを振り回す（最大32ダメ・敵設置物へ1.5倍）。攻撃地点にチョークの粉が舞い、短時間敵から姿が見えにくくなる隙に新しい図形を描ける！',
+    releaseDesc: '【BLACKBOARD WORLD】戦場の地面を巨大な黒板に変化させ、クローン魂「ボード」が実体化して共に戦う（12秒）。チョーク消費0・保存図形の連続発動・自由描画中はボードが周囲を攻撃＆被ダメ25%軽減・複合図形強化・設置上限増加！',
+    appearance: {
+      coatColor: 0x1f4d3a,
+      accentColor: 0xffffff,
+      secondaryColor: 0xfef08a,
+      hairColor: 0x1e293b,
+      scaleX: 0.96,
+      scaleY: 0.96,
+      scaleZ: 0.96,
+      outfitStyle: 'school_chalk',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「ねえボード、このアスファルトにも大きく星を描いちゃっていい？」',
+          soulLine: '「そこは黒板じゃないって！ ……まあ、戦場なら実体化してやるがな。」',
+        },
+        {
+          dreamerLine: '「矢印で敵を円の中へ飛ばして、その上から三角形のトゲ！ 完璧な図形コンボだよ！」',
+          soulLine: '「ほう、図形の組み合わせ方が上手くなったな！ チョーク残量だけは気を付けろよ。」',
+        },
+        {
+          dreamerLine: '「袖にチョークの粉がいっぱい付いちゃった……えへへ、気合い入ってる証拠！」',
+          soulLine: '「こらこら、授業中はちゃんとはたけよ。よし、図形実体化の準備は万端だ！」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「よーし、戦場ぜんぶに落書きしちゃうぞー！」',
+          soulLine: '「そこは黒板じゃないって！ でも描くなら綺麗に描けよ！」',
+        },
+        {
+          dreamerLine: '「白いチョーク満タン！ どんな図形から描こうかな！」',
+          soulLine: '「まずは通行禁止の線で敵の進路を絞るのが基本だ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「ここから先は通行禁止ーっ！」',
+          soulLine: '「よし、綺麗な線だ！ 敵をきっちり押し戻すぞ！」',
+        },
+        {
+          dreamerLine: '「えいっ、落書き実体化！」',
+          soulLine: '「いい形だ！ 続けてコンボに繋げてみろ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「地面ぜんぶが黒板になったよ！ 空想解放——『BLACKBOARD WORLD』！！」',
+          soulLine: '「これならいくら描いても叱らんぞ！ チョーク消費ゼロで描きまくれ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「巨大な黒板、出現！ 最大5個まで描き放題——『黒板いっぱいの落書き』！！」',
+          soulLine: '「順番にぜんぶ実体化させるぞ！ 授業の総まとめだ！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「やったあ！ 僕の図形コンボ、100点満点でしょ！」',
+          soulLine: '「うむ、花丸をあげよう！ 見事な戦場制御だったぞ！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うわっ、黒板消しで消されちゃったみたい……！」',
+          soulLine: '「そこは黒板じゃないって！ 5秒でチョークを補充して描き直すぞ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「新品の白いチョーク取り出したよ！ 今度はもっと上手く描くからね！」',
+          soulLine: '「復習バッチリだな。さあ、次の授業を始めよう！」',
+        },
+      ],
+    },
+  },
+
+  ren: {
+    id: 'ren',
+    name: 'REN',
+    jpName: 'レン',
+    codename: 'DREAMER-29',
+    role: '通信・対象登録・拘束・支援',
+    summary: '人と人とのつながりを大切にする明るく少しおせっかいな少女と、連絡好きなクローン魂「コール」のペア。赤色の折りたたみ式ガラケーで相手をアドレス帳に登録し、追尾回線CONNECTION・壁越しSEND・移動拘束CROSSTALK・ダメージ伝達GROUP CALLで戦場をつなぐ。',
+    personality: '誰とでもすぐに仲良くなろうとする元気な少女。アドレス帳を新しい友達で埋めるため、少し強引でも積極的に話しかける。',
+    affinityNote: 'カラフルなストラップが揺れる赤色の折りたたみ式ガラケーを愛用。REIのスマートフォンとは対になる存在で、戦場でもよく絡んでいる。',
+    color: '#e11d48',
+    colorHex: 0xe11d48,
+    accentHex: 0x84cc16,
+    weapons: ['flipphone'],
+    passive: {
+      name: 'アドレス帳',
+      shortTag: '最大7人登録（+3%/人 空想回復）',
+      desc: '攻撃命中した相手（チーム戦では味方も）をガラケーのアドレス帳に最大7人登録！1人につき空想力回復速度+3%。撃破されても維持され、登録済みの相手へSEND・CROSSTALK・GROUP CALLを発動可能。',
+    },
+    normalDesc: '【電気信号ショット】ガラケーを開閉して文字・矢印・ハートの電気信号を発射（14ダメ・間隔0.45秒・射程12m）。命中した敵をアドレス帳に登録。CONNECTION接続中は緩やかに追尾！',
+    chargeDesc: '【着信中】最大1.2秒チャージでアンテナから半径4mの電波パルスを放出（最大25ダメ）。命中した敵を外側へ吹き飛ばし、まとめてアドレス帳に登録！',
+    releaseDesc: '【CONNECTED WORLD】戦場を赤と黄緑の通信ネットワーク空間へ変化（12秒）。空想回復・追尾性能・SEND威力/回復量・最大接続距離が上昇し、混線が最大3人を同時拘束＆引き寄せる「大混線」へ進化！',
+    appearance: {
+      coatColor: 0xe11d48,
+      accentColor: 0x84cc16,
+      secondaryColor: 0xfef08a,
+      hairColor: 0x2b1620,
+      scaleX: 0.94,
+      scaleY: 0.95,
+      scaleZ: 0.94,
+      outfitStyle: 'retro_flip',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「ねえコール、今日もアドレス帳に新しい友達いっぱい登録しようね！」',
+          soulLine: '「離れていても、つながってるよ！ どんどん電波を飛ばしていこう！」',
+        },
+        {
+          dreamerLine: '「赤色のガラケー、開くときのパカッて音が最高なんだよね〜♪」',
+          soulLine: '「ストラップも揺れてるし、電波バリ3だよ！ いつでも送信OK！」',
+        },
+        {
+          dreamerLine: '「レイったらまたメール既読スルーしてるんだから！ 次会ったら絶対ツッコむよ！」',
+          soulLine: '「あはは、でもちゃんとつながってる証拠かもよ？」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「よしっ、みんなアドレス帳に登録しちゃうからねー！」',
+          soulLine: '「離れていても、つながってるよ！ まずは通常攻撃で連絡先ゲットだ！」',
+        },
+        {
+          dreamerLine: '「ガラケー開いて……通信開始！ ちゃんと返信してよね！」',
+          soulLine: '「電波状況良好！ 送信も混線もバッチリ使えるよ！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「えいっ、矢印でCONNECTION！ これで逃げられないよ！」',
+          soulLine: '「回線接続完了！ 電気信号が追尾するよ！」',
+        },
+        {
+          dreamerLine: '「メール送信！ 届いたかな〜？」',
+          soulLine: '「壁越しでもバッチリ届いたよ！」',
+        },
+        {
+          dreamerLine: '「回線が絡まっちゃった！？ 混線 — CROSSTALK！」',
+          soulLine: '「移動とダッシュを封じたよ！ 今がチャンス！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「一人じゃできないことだって、みんなとつながればできるんだから！」',
+          soulLine: '「全回線接続！ CONNECTED WORLD！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「みんなまとめて通話開始——『GROUP CALL』！！」',
+          soulLine: '「ダメージもみんなで共有だよ！ 離れていても、つながってるよ！」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「やったね！ また連絡してね〜！」',
+          soulLine: '「通話終了！ いいつながりだったよ！」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「あうっ、圏外になっちゃった……！」',
+          soulLine: '「大丈夫、アドレス帳は消えてないよ！ 5秒で再接続だ！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「電波復活！ バリ3で戻ってきたよー！」',
+          soulLine: '「離れていても、つながってるよ！ さあ仕切り直しだ！」',
         },
       ],
     },

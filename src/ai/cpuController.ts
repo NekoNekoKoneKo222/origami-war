@@ -1,6 +1,7 @@
-import { CpuDifficulty, FighterInput, FighterState } from '../types';
+import { ChalkShapeKind, ChalkUltQueuedShape, CpuDifficulty, FighterInput, FighterState, ReiGameApp } from '../types';
 import { BattleSimulation } from '../sim/simulation';
 import { WEAPONS } from '../data/weapons';
+import { evaluateReiRhythmTiming, pickDefaultReiSubApp } from '../data/reiGames';
 import { CITY_CROSSING_OBSTACLES } from '../data/mapCityCrossing';
 
 interface CpuBrainMemory {
@@ -161,7 +162,13 @@ export class CpuController {
     const dirZ = dz / dist;
 
     // Aim with difficulty-based precision (TAIL FEINT decoy briefly disrupts enemy auto-aim)
-    const decoyJitter = f.cattiaDecoyTimer > 0 ? Math.sin(sim.elapsed * 19.0 + f.z) * 0.72 : 0;
+    const targetStealthed = 'chalkStealthTimer' in target && Number(target.chalkStealthTimer) > 0;
+    const decoyJitter =
+      f.cattiaDecoyTimer > 0
+        ? Math.sin(sim.elapsed * 19.0 + f.z) * 0.72
+        : targetStealthed
+          ? Math.sin(sim.elapsed * 11.0 + target.x) * 0.55
+          : 0;
     const jitter = Math.sin(sim.elapsed * 3.7 + f.x) * cfg.aimJitter + decoyJitter;
     const baseAng = Math.atan2(dirZ, dirX) + jitter;
     out.aimX = Math.cos(baseAng);
@@ -811,6 +818,336 @@ export class CpuController {
             return out;
           }
         }
+      } else if (f.characterId === 'strider') {
+        // STRIDER AI: build SPEED METER by sprinting, WALL KICK off nearby walls, OVERBOOST straight rush, and charge FULL THROTTLE!
+        if (f.striderUltCharging) {
+          // Hold charge for ~1.2s..2.0s then release toward target
+          out.ultHeld = f.striderUltChargeTimer < (f.striderInOverdriveRoad ? 1.8 : 1.35) && dist < 18;
+          return out;
+        }
+        if (sim.canUseUlt(f) && !isStationary && dist >= 4.0 && dist <= 16.0 && Math.random() < cfg.skillRate * 0.55) {
+          out.ultHeld = true;
+          return out;
+        }
+        if (!isStationary && f.striderWallKickReady && sim.canUseSkill2(f) && dist >= 3.5 && Math.random() < cfg.skillRate * 0.72) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        if (!isStationary && sim.canUseSkill1(f) && dist >= 3.5 && dist <= 11.5 && Math.random() < cfg.skillRate * 0.65) {
+          out.skill1Pressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'drinker') {
+        // DRINKER AI: situational drink switching, DRINK TIME buffs, SODA ROCKET steering & launch, and DRINK FACTORY mixes!
+        if (f.drinkerRocketTimer > 0) {
+          // Steer rocket toward target; dismount & launch giant bottle if lined up close or < 0.7s left!
+          out.moveX = dx / (dist || 1);
+          out.moveZ = dz / (dist || 1);
+          if (dist < 6.5 && f.drinkerRocketTimer < 4.5 && Math.random() < 0.32) {
+            out.ultPressed = true;
+          }
+          return out;
+        }
+        const hpRatio = f.hp / Math.max(1, f.maxHp);
+        const enemyObj = sim.fighters.find((e) => e.alive && e.team !== f.team && Math.hypot(e.x - target.x, e.z - target.z) < 2.0);
+        const enemyCharging = Boolean(enemyObj && (enemyObj.isCharging || enemyObj.ultGauge >= 90));
+        const nearWall = sim.isNearWallForWallKick(f, 3.5);
+        if (f.drinkerInFactory && !f.drinkerActiveMix && f.drinkerStock >= 2) {
+          // Create situational Mix Drink during DRINK FACTORY!
+          if (hpRatio < 0.55) out.drinkerSelectMix = ['orange', 'milk']; // FRUIT MILK
+          else if (dist < 6.0) out.drinkerSelectMix = ['cola', 'soda']; // OVER SODA
+          else if (nearWall) out.drinkerSelectMix = ['cola', 'melon']; // JUMP COLA
+          else out.drinkerSelectMix = ['soda', 'grape']; // SPEED SQUASH
+        } else if (!f.drinkerInFactory && Math.random() < 0.35) {
+          // Choose best base drink for current combat situation
+          let desired: import('../types').DrinkKind = 'cola';
+          if (hpRatio < 0.52) desired = 'orange';
+          else if (enemyCharging && dist < 8.5) desired = 'milk';
+          else if (dist < 5.8) desired = 'cola';
+          else if (dist > 11.0) desired = 'soda';
+          else if (nearWall) desired = 'melon';
+          else if (f.skill2Cooldown > 1.5) desired = 'grape';
+          else desired = Math.random() < 0.5 ? 'cola' : 'grape';
+          if (f.drinkerActiveDrink !== desired) {
+            out.drinkerSelectDrink = desired;
+          }
+        }
+        // Drink when stock allows and either low HP (Orange/Fruit Milk) or no active duration buff
+        const stockCost = f.drinkerActiveMix ? 2 : 1;
+        const wantDrink = hpRatio < 0.58 || f.drinkerBuffTimer <= 0.5;
+        if (wantDrink && f.drinkerStock >= stockCost && sim.canUseSkill2(f) && Math.random() < cfg.skillRate * 0.72) {
+          out.skill2Pressed = true;
+          return out;
+        }
+        // Activate SODA ROCKET when Ult is ready at good engagement distance
+        if (!isStationary && sim.canUseUlt(f) && dist >= 4.5 && dist <= 15.0 && Math.random() < cfg.skillRate * 0.55) {
+          out.ultPressed = true;
+          return out;
+        }
+      } else if (f.characterId === 'chalk') {
+        // CHALK AI (Reworked): Uses Sketchbook instant-cast, S1 instant pushback line, and Freehand Composite Shapes!
+        const tx = target.x;
+        const tz = target.z;
+        const dirNormX = dx / (dist || 1);
+        const dirNormZ = dz / (dist || 1);
+
+        // If Ult Blackboard is open, commit a 5-shape Sketchbook combo around the target!
+        if (f.chalkDrawMode === 'ult') {
+          const nb = f.chalkNotebook;
+          const picks: ChalkUltQueuedShape[] = [];
+          const order: ChalkShapeKind[] = ['circle', 'triangle', 'star', 'arrow', 'cross'];
+          for (const want of order) {
+            const found = nb.find((e) => e.shape === want) ?? nb[picks.length % nb.length];
+            if (!found) continue;
+            picks.push({
+              shape: found.shape,
+              x: found.shape === 'arrow' ? f.x + dirNormX * 2.4 : tx,
+              z: found.shape === 'arrow' ? f.z + dirNormZ * 2.4 : tz,
+              radius: found.radius,
+              dirX: dirNormX,
+              dirZ: dirNormZ,
+            });
+          }
+          out.chalkUltCommit = picks.slice(0, 5);
+          return out;
+        }
+
+        if (sim.canUseUlt(f) && dist <= 13.0 && Math.random() < cfg.skillRate * 0.5) {
+          out.ultPressed = true;
+          return out;
+        }
+
+        const freeChalk = f.chalkInBlackboardWorld;
+        // Continue holding Skill 2 while entering freehand draw mode
+        if (f.chalkS2HoldTimer > 0 && f.chalkDrawMode !== 'shape') {
+          out.skill2Held = true;
+          return out;
+        }
+        // If already in freehand shape draw mode, commit a valid freehand/composite shape within 12m range
+        if (f.chalkDrawMode === 'shape') {
+          const clampDist = Math.min(10.5, dist);
+          const sx = f.x + dirNormX * clampDist;
+          const sz = f.z + dirNormZ * clampDist;
+          const enemyDep =
+            sim.walls.find((w) => w.ownerId !== f.id && Math.hypot(w.x - f.x, w.z - f.z) < 9.5) ??
+            sim.summons.find((s) => s.ownerId !== f.id && Math.hypot(s.x - f.x, s.z - f.z) < 9.5);
+          if (enemyDep && (freeChalk || f.chalkAmount >= 26)) {
+            out.chalkCommitShape = {
+              shape: 'cross',
+              x: enemyDep.x,
+              z: enemyDep.z,
+              radius: 2.4,
+              dirX: dirNormX,
+              dirZ: dirNormZ,
+              isFreehand: true,
+              composite: 'destroy_wall',
+              compositeBaseShape: 'square',
+            };
+          } else if (dist < 6.5 && (freeChalk || f.chalkAmount >= 32)) {
+            const useSpike = Math.random() < 0.55;
+            out.chalkCommitShape = {
+              shape: 'circle',
+              x: sx,
+              z: sz,
+              radius: 2.7,
+              dirX: dirNormX,
+              dirZ: dirNormZ,
+              isFreehand: true,
+              composite: useSpike ? 'spike_prison' : 'siege_blast',
+              compositeBaseShape: useSpike ? 'triangle' : 'star',
+            };
+          } else if (dist >= 5.0 && dist <= 9.5 && (freeChalk || f.chalkAmount >= 30)) {
+            out.chalkCommitShape = {
+              shape: 'arrow',
+              x: sx,
+              z: sz,
+              radius: 2.1,
+              dirX: dirNormX,
+              dirZ: dirNormZ,
+              isFreehand: true,
+              composite: 'blast_guide',
+              compositeBaseShape: 'star',
+            };
+          } else {
+            out.chalkCommitShape = {
+              shape: Math.random() < 0.5 ? 'star' : 'triangle',
+              x: sx,
+              z: sz,
+              radius: 2.8,
+              dirX: dirNormX,
+              dirZ: dirNormZ,
+              isFreehand: true,
+            };
+          }
+          return out;
+        }
+
+        // 1. Check nearby enemy deployables -> Sketchbook CROSS or hold S2 for Composite 破壊防壁
+        const enemyDeployable =
+          sim.walls.find((w) => w.ownerId !== f.id && Math.hypot(w.x - f.x, w.z - f.z) < 9.5) ??
+          sim.summons.find((s) => s.ownerId !== f.id && Math.hypot(s.x - f.x, s.z - f.z) < 9.5);
+        if (enemyDeployable && f.skill2Cooldown <= 0 && (freeChalk || f.chalkAmount >= 26) && Math.random() < cfg.skillRate * 0.65) {
+          if (Math.random() < 0.45) {
+            out.skill2Held = true;
+          } else {
+            const crossIdx = f.chalkNotebook.findIndex((e) => e.shape === 'cross');
+            out.chalkSelectSlot = crossIdx >= 0 ? crossIdx : 0;
+            out.aimTargetDist = Math.min(9.5, Math.hypot(enemyDeployable.x - f.x, enemyDeployable.z - f.z));
+            out.skill2Pressed = true;
+          }
+          return out;
+        }
+
+        // 2. Short-press Skill 1 instant frontal No-Entry Line when enemy approaches closely!
+        if (f.skill1Cooldown <= 0 && (freeChalk || f.chalkAmount >= 15) && dist <= 5.5 && Math.random() < cfg.skillRate * 0.55) {
+          out.skill1Pressed = true;
+          return out;
+        }
+
+        // 3. Skill 2: Mix of Sketchbook instant-cast and Freehand Composite Shapes!
+        if (f.skill2Cooldown <= 0 && Math.random() < cfg.skillRate * 0.68) {
+          const targetObj = sim.fighters.find((e) => e.alive && e.team !== f.team && Math.hypot(e.x - tx, e.z - tz) < 2.4);
+          const targetTrapped = Boolean(targetObj && targetObj.chalkCircleRootTimer > 0);
+          if (targetTrapped && (freeChalk || f.chalkAmount >= 24)) {
+            out.skill2Held = true;
+            return out;
+          } else if (dist < 6.5 && (freeChalk || f.chalkAmount >= 32) && Math.random() < 0.35) {
+            out.skill2Held = true;
+            return out;
+          } else if (dist >= 5.0 && dist <= 9.5 && (freeChalk || f.chalkAmount >= 30) && Math.random() < 0.25) {
+            out.skill2Held = true;
+            return out;
+          } else if (f.hp / Math.max(1, f.maxHp) < 0.45 && dist > 6.5 && (freeChalk || f.chalkAmount >= 25)) {
+            const sqIdx = f.chalkNotebook.findIndex((e) => e.shape === 'square');
+            if (sqIdx >= 0) {
+              out.chalkSelectSlot = sqIdx;
+              out.aimTargetDist = 2.4;
+              out.skill2Pressed = true;
+              return out;
+            }
+          } else if (dist <= 9.5 && (freeChalk || f.chalkAmount >= 20)) {
+            // Instant Sketchbook cast (select Circle when close, Triangle/Star at mid range)
+            const wantShape: ChalkShapeKind = dist < 5.5 ? 'circle' : f.chalkAmount >= 35 && Math.random() < 0.4 ? 'star' : 'triangle';
+            const idx = f.chalkNotebook.findIndex((e) => e.shape === wantShape);
+            out.chalkSelectSlot = idx >= 0 ? idx : 0;
+            out.aimTargetDist = Math.min(9.5, dist);
+            out.skill2Pressed = true;
+            return out;
+          }
+        }
+      } else if (f.characterId === 'ren') {
+        // REN AI: registers contacts, connects with Skill 1, heals injured allies with SEND, roots threats with CROSSTALK, chains GROUP CALL!
+        const maxRange = f.renInConnectedWorld ? 24.0 : 18.0;
+        // 1. Skill 1 CONNECTION arrow to lock homing & register contact
+        if (sim.canUseSkill1(f) && dist <= 14.5 && (!f.renConnectionTargetId || f.renConnectionTimer < 1.5) && Math.random() < cfg.skillRate * 0.65) {
+          out.skill1Pressed = true;
+          return out;
+        }
+        // 2. Ult GROUP CALL when 2+ registered enemies are in range (or 1v1 finisher)
+        const regEnemiesInRange = f.renAddressBook
+          .map((id) => sim.fighters.find((ft) => ft.id === id))
+          .filter((ft): ft is FighterState => Boolean(ft && ft.alive && ft.team !== f.team && Math.hypot(ft.x - f.x, ft.z - f.z) <= maxRange));
+        if (sim.canUseUlt(f) && (regEnemiesInRange.length >= 2 || (regEnemiesInRange.length === 1 && regEnemiesInRange[0].hp <= 65)) && Math.random() < cfg.skillRate * 0.55) {
+          out.ultPressed = true;
+          return out;
+        }
+        // 3. Skill 2: Heal injured ally via SEND, or CROSSTALK to root nearby enemy, or SEND to finish/poke enemy!
+        if (f.skill2Cooldown <= 0 && f.renAddressBook.length > 0 && Math.random() < cfg.skillRate * 0.65) {
+          const injuredAlly = f.renAddressBook
+            .map((id) => sim.fighters.find((ft) => ft.id === id))
+            .find((ft): ft is FighterState => Boolean(ft && ft.alive && ft.team === f.team && ft.hp / Math.max(1, ft.maxHp) < 0.65 && Math.hypot(ft.x - f.x, ft.z - f.z) <= maxRange));
+          if (injuredAlly) {
+            out.renSelectTargetId = injuredAlly.id;
+            out.renSendTargetId = injuredAlly.id;
+            return out;
+          }
+          if (regEnemiesInRange.length > 0) {
+            const closeEnemy = regEnemiesInRange.find((e) => Math.hypot(e.x - f.x, e.z - f.z) < 8.5 && e.renCrosstalkRootImmunity <= 0);
+            if (closeEnemy || (f.renInConnectedWorld && regEnemiesInRange.length >= 2)) {
+              const ids = f.renInConnectedWorld
+                ? regEnemiesInRange.slice(0, 3).map((e) => e.id)
+                : [closeEnemy ? closeEnemy.id : regEnemiesInRange[0].id];
+              out.renSelectTargetId = ids[0];
+              out.renCrosstalkTargetIds = ids;
+              return out;
+            }
+            const pokeTarget = regEnemiesInRange[0];
+            out.renSelectTargetId = pokeTarget.id;
+            out.renSendTargetId = pokeTarget.id;
+            return out;
+          }
+        }
+      } else if (f.characterId === 'rei') {
+        // REI GAME SYSTEM 2.0 CPU AI: smart 6-app switching, inventory use, difficulty-scaled rhythm timing, DEBUG MODE sub-app
+        const hpRatio = f.hp / Math.max(1, f.maxHp);
+        const nearbyEnemies = sim.fighters.filter(
+          (e) => e.alive && e.id !== f.id && e.team !== f.team && Math.hypot(e.x - f.x, e.z - f.z) <= 8.5
+        ).length;
+
+        // 1. Smart app switching (respects 2s switch CD + mem.switchTimer so CPU never spams switches!)
+        if (f.reiAppSwitchCd <= 0 && mem.switchTimer <= 0 && Math.random() < cfg.skillRate * 0.45) {
+          let desiredApp: ReiGameApp = f.reiActiveApp;
+          if (hpRatio < 0.48 && f.reiShieldTimer <= 0) {
+            desiredApp = 'rpg';
+          } else if (nearbyEnemies >= 2) {
+            desiredApp = 'puzzle';
+          } else if (dist < 4.8) {
+            desiredApp = 'action';
+          } else if (dist > 11.5) {
+            desiredApp = 'shooting';
+          } else if (dist > 8.5 && hpRatio < 0.65) {
+            desiredApp = 'platformer';
+          } else if (f.reiComboCount >= 3 && dist <= 9.5) {
+            desiredApp = 'rhythm';
+          } else {
+            desiredApp = dist < 7.0 ? 'action' : 'shooting';
+          }
+          if (desiredApp !== f.reiActiveApp) {
+            out.reiSelectApp = desiredApp;
+            mem.switchTimer = 3.8;
+            return out;
+          }
+        }
+
+        // 2. DEBUG MODE sub-app synergy
+        if (f.imaginationReleased && (!f.reiSubApp || f.reiSubApp === f.reiActiveApp)) {
+          out.reiSelectSubApp = pickDefaultReiSubApp(f.reiActiveApp);
+        }
+
+        // 3. Smart Inventory Item usage (respects 5s shared CD)
+        if (f.skill2Cooldown <= 0 && f.reiInventory.length > 0 && Math.random() < cfg.skillRate * 0.65) {
+          let useIdx = -1;
+          if (hpRatio < 0.68) useIdx = f.reiInventory.indexOf('heal_potion');
+          if (useIdx < 0 && hpRatio < 0.72 && f.reiShieldTimer <= 0) useIdx = f.reiInventory.indexOf('shield');
+          if (useIdx < 0 && dist <= 9.5) useIdx = f.reiInventory.indexOf('bomb');
+          if (useIdx < 0 && dist <= 8.0 && f.reiPowerItemTimer <= 0) useIdx = f.reiInventory.indexOf('power_up');
+          if (useIdx < 0 && f.skill1Cooldown >= 3.5) useIdx = f.reiInventory.indexOf('ct_recovery');
+          if (useIdx < 0 && f.reiSpeedItemTimer <= 0) useIdx = f.reiInventory.indexOf('speed_boots');
+          if (useIdx >= 0) {
+            out.reiUseItemSlot = useIdx;
+            return out;
+          }
+        }
+
+        // 4. App Special Attack (Skill 1 short press) — RHYTHM waits for beat based on difficulty!
+        if (sim.canUseSkill1(f) && Math.random() < cfg.skillRate * 0.55) {
+          if (f.reiActiveApp === 'rhythm') {
+            const rating = evaluateReiRhythmTiming(sim.elapsed);
+            const accTarget = this.difficulty === 'expert' ? 0.92 : this.difficulty === 'hard' ? 0.8 : this.difficulty === 'normal' ? 0.62 : 0.42;
+            if (dist <= 5.2 && (rating === 'PERFECT' || (rating === 'GOOD' && Math.random() < accTarget) || Math.random() < (1 - accTarget) * 0.25)) {
+              out.skill1Pressed = true;
+              return out;
+            }
+          } else if (f.reiActiveApp === 'rpg') {
+            if (f.reiShieldTimer <= 0 && (hpRatio < 0.78 || dist < 6.5)) {
+              out.skill1Pressed = true;
+              return out;
+            }
+          } else if (dist <= 11.0) {
+            out.skill1Pressed = true;
+            return out;
+          }
+        }
       } else if (f.imagination >= 30 && Math.random() < cfg.skillRate * 0.45) {
         if (f.skill1Cooldown <= 0 && dist < pref + 3.5) {
           out.skill1Pressed = true;
@@ -827,10 +1164,28 @@ export class CpuController {
     }
 
     // Normal / charge attack when in engagement range
+    const isConstTitan = f.characterId === 'construction' && f.constTitanTimer > 0;
     const effectiveRange =
-      f.characterId === 'null' ? (f.nullForm === 'shot' ? 12.5 : f.nullForm === 'blade' ? 4.4 : 3.4) : pref + 2.8;
-    const minImag = f.characterId === 'unknown' && f.unknownPossessedTimer > 0 ? 3 : wDef.combat.normalImagination;
-    if (dist <= effectiveRange && f.imagination >= minImag) {
+      f.characterId === 'null'
+        ? (f.nullForm === 'shot' ? 12.5 : f.nullForm === 'blade' ? 4.4 : 3.4)
+        : isConstTitan
+          ? 6.6
+          : pref + 2.8;
+    const minImag = isConstTitan
+      ? wDef.combat.chargeImagination
+      : f.characterId === 'unknown' && f.unknownPossessedTimer > 0
+        ? 3
+        : wDef.combat.normalImagination;
+    if (isConstTitan) {
+      if (f.isCharging) {
+        // Hold until full charge completes, then release to unleash Titan punch
+        out.attackHeld = f.chargeTimer < wDef.combat.chargeTime + 0.06;
+        mem.wantCharge = out.attackHeld;
+      } else if (dist <= effectiveRange && f.imagination >= minImag && f.attackCooldown <= 0) {
+        out.attackHeld = true;
+        mem.wantCharge = true;
+      }
+    } else if (dist <= effectiveRange && f.imagination >= minImag) {
       if (mem.wantCharge) {
         out.attackHeld = f.chargeTimer < wDef.combat.chargeTime + 0.05;
         if (!out.attackHeld) mem.wantCharge = false;

@@ -1,3 +1,23 @@
+# PHANTOM VESSEL v1.8.1 — GAME SYSTEM & CHALK REWORK (Online)
+
+最新の29キャラクター版に v1.4 の WebSocket 対戦を統合した更新版です。
+
+## 起動・公開
+
+- Windows: `START_HOST.bat` を実行し、http://localhost:4173/ を開く（Node.js 22 推奨）。
+- GitHub: `UPDATE_GITHUB.bat` を実行する。既存 main をバックアップブランチに保存してから更新する。Git for Windows と GitHub への認証が必要。
+- Render: **Web Service (Node)** を使用する。Build Command: `npm run prepare:host` / Start Command: `npm start` / Health Check: `/healthz`。Static Site ではオンライン対戦は動作しない。
+- コンパイル済みのクライアントとサーバーを含む。`npm run prepare:host` は npm パッケージの取得なしで動作する。描画には既存の Three.js CDN が必要。
+- ソース変更後は依存関係をインストールして `npm run build` を実行する。
+
+## 確認済み
+
+Node.js の WebSocket クライアントによる CHALK 対 REI の移動・差分同期・ノートの即時発動・アプリ選択・両者切断からの再接続、および DRINKER 対 REN + CPU 6体の移動・飲料選択・再接続。実際のブラウザ / iPad の描画と操作、全スキル、型チェック、Render 本番は未確認。
+
+---
+
+## 旧版の参考説明（以下の Static Site 公開手順はソロ専用。オンラインは上記の Web Service を使用）
+
 # PHANTOM VESSEL — 空想の器
 
 Three.js + TypeScript で作られた 3D アクションバトルゲームです。  
@@ -64,6 +84,3 @@ npm run preview
 ```
 
 ブラウザで `http://localhost:4173` を開くと動作確認できます。
-
-## v1.4 Online
-WebSocket rooms, server-authoritative combat, differential snapshots, client prediction, 180-second reconnect grace. Run `npm run prepare:host` then `npm start` (prebuilt). `npm run build` rebuilds with dependencies. Windows: `UPDATE_GITHUB.ps1` backs up and pushes to main.

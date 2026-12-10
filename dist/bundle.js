@@ -107,6 +107,98 @@ class PhantomVesselApp {
                 this.audio.playPickup();
                 this.input.triggerDuelistEvolve();
             },
+            onSelectDrinkerDrink: (drink) => {
+                this.audio.playDrinkFizz();
+                this.input.triggerDrinkerSelectDrink(drink);
+            },
+            onSelectDrinkerMix: (drinkA, drinkB) => {
+                this.audio.playDrinkFizz();
+                this.input.triggerDrinkerSelectMix(drinkA, drinkB);
+            },
+            onClearDrinkerMix: () => {
+                this.audio.playClick();
+                this.input.triggerDrinkerClearMix();
+            },
+            onChalkCommitLine: (pts) => {
+                this.audio.playChalkDraw();
+                this.input.triggerChalkCommitLine(pts);
+            },
+            onChalkCommitShape: (spec) => {
+                this.audio.playChalkDraw();
+                this.input.triggerChalkCommitShape(spec);
+            },
+            onChalkSelectSlot: (idx) => {
+                this.audio.playClick();
+                const p = this.sim.getPlayer();
+                if (p && p.characterId === 'chalk' && p.chalkActiveSlot === idx) {
+                    this.audio.playChalkDraw();
+                    this.input.triggerChalkInstantSlot(idx);
+                }
+                else {
+                    this.input.triggerChalkSelectSlot(idx);
+                }
+            },
+            onChalkInstantSlot: (idx) => {
+                this.audio.playChalkDraw();
+                this.input.triggerChalkInstantSlot(idx);
+            },
+            onChalkUltCommit: (shapes) => {
+                this.audio.playChalkDraw();
+                this.input.triggerChalkUltCommit(shapes);
+            },
+            onChalkCancelDraw: () => {
+                this.audio.playClick();
+                this.input.triggerChalkCancelDraw();
+            },
+            onRenSelectTarget: (targetId) => {
+                this.audio.playClick();
+                this.input.triggerRenSelectTarget(targetId);
+            },
+            onRenSend: (targetId) => {
+                this.audio.playRenMailSend();
+                this.input.triggerRenSend(targetId);
+            },
+            onRenCrosstalk: (targetIds) => {
+                this.audio.playRenCrosstalk();
+                this.input.triggerRenCrosstalk(targetIds);
+            },
+            onReiSelectApp: (app) => {
+                this.audio.playSwitch();
+                this.input.triggerReiSelectApp(app);
+            },
+            onReiSelectSubApp: (app) => {
+                this.audio.playSwitch();
+                this.input.triggerReiSelectSubApp(app);
+            },
+            onReiSelectItemSlot: (slot) => {
+                this.audio.playClick();
+                this.input.triggerReiSelectItemSlot(slot);
+            },
+            onReiUseItemSlot: (slot) => {
+                this.audio.playPickup();
+                this.input.triggerReiUseItemSlot(slot);
+            },
+            onReiDiscardItemSlot: (slot) => {
+                this.audio.playClick();
+                this.input.triggerReiDiscardItemSlot(slot);
+            },
+            onReiPuzzleSwap: (idxA, idxB) => {
+                this.audio.playClick();
+                this.input.triggerReiPuzzleSwap(idxA, idxB);
+            },
+            onReiToggleAppMenu: () => {
+                this.audio.playClick();
+                this.input.triggerReiToggleAppMenu();
+            },
+            onReiToggleInvMenu: () => {
+                this.audio.playClick();
+                this.input.triggerReiToggleInvMenu();
+            },
+            onReiCloseMenus: () => {
+                this.audio.playClick();
+                this.input.triggerReiCloseMenus();
+            },
+            onRaycastGround: (ndcX, ndcY) => this.renderer3d.raycastGround(ndcX, ndcY),
             onSaveDataUpdated: (updated) => {
                 this.audio.playClick();
                 this.save = updated;
@@ -172,7 +264,7 @@ class PhantomVesselApp {
     syncSimLoadoutConfig() {
         const activeDeck = this.save.duelistDecks.find((d) => d.id === this.save.activeDuelistDeckId) ?? this.save.duelistDecks[0];
         if (activeDeck) {
-            this.sim.setPlayerLoadoutConfig(activeDeck, this.save.savedCards);
+            this.sim.setPlayerLoadoutConfig(activeDeck, this.save.savedCards, this.save.chalkNotebook);
         }
     }
     wireSimEvents() {
@@ -597,6 +689,41 @@ class PhantomVesselApp {
                     chemFormula: [],
                     chemMenuTimer: 0,
                     chemInLab: false,
+                    drinkerActiveDrink: 'cola',
+                    drinkerActiveMix: null,
+                    drinkerStock: 3,
+                    drinkerMaxStock: 3,
+                    drinkerRefillTimer: 8,
+                    drinkerBuffLabel: '',
+                    drinkerBuffTimer: 0,
+                    drinkerRocketTimer: 0,
+                    drinkerInFactory: false,
+                    chalkAmount: 100,
+                    chalkDrawMode: 'none',
+                    chalkActiveSlot: 0,
+                    chalkStealthActive: false,
+                    chalkInBlackboardWorld: false,
+                    chalkUltOpenTimer: 0,
+                    renAddressBookCount: 0,
+                    renSelectedTargetId: null,
+                    renConnectionTargetId: null,
+                    renConnectionTimer: 0,
+                    renGroupCallCount: 0,
+                    renGroupCallTimer: 0,
+                    renInConnectedWorld: false,
+                    reiActiveApp: 'action',
+                    reiSubApp: null,
+                    reiComboCount: 0,
+                    reiComboTimer: 0,
+                    reiInventory: [],
+                    reiShieldHp: 0,
+                    reiGameWorldApp: null,
+                    reiGameWorldTimer: 0,
+                    reiAppMenuOpen: false,
+                    reiInvMenuOpen: false,
+                    reiPuzzleUiOpen: false,
+                    reiRhythmLastRating: '',
+                    reiBattery: 100,
                     team: 0,
                     resonanceGauge: 0,
                     resonanceActive: false,
@@ -770,6 +897,41 @@ class PhantomVesselApp {
         h.state.player.chemFormula = [...p.chemFormula];
         h.state.player.chemMenuTimer = Math.round(p.chemMenuTimer * 10) / 10;
         h.state.player.chemInLab = p.chemInLab;
+        h.state.player.drinkerActiveDrink = p.drinkerActiveDrink;
+        h.state.player.drinkerActiveMix = p.drinkerActiveMix ? [p.drinkerActiveMix[0], p.drinkerActiveMix[1]] : null;
+        h.state.player.drinkerStock = p.drinkerStock;
+        h.state.player.drinkerMaxStock = p.drinkerMaxStock;
+        h.state.player.drinkerRefillTimer = Math.round(p.drinkerRefillTimer * 10) / 10;
+        h.state.player.drinkerBuffLabel = p.drinkerBuffLabel;
+        h.state.player.drinkerBuffTimer = Math.round(p.drinkerBuffTimer * 10) / 10;
+        h.state.player.drinkerRocketTimer = Math.round(p.drinkerRocketTimer * 10) / 10;
+        h.state.player.drinkerInFactory = p.drinkerInFactory;
+        h.state.player.chalkAmount = Math.round(p.chalkAmount);
+        h.state.player.chalkDrawMode = p.chalkDrawMode;
+        h.state.player.chalkActiveSlot = p.chalkActiveSlot;
+        h.state.player.chalkStealthActive = p.chalkStealthTimer > 0;
+        h.state.player.chalkInBlackboardWorld = p.chalkInBlackboardWorld;
+        h.state.player.chalkUltOpenTimer = Math.round(p.chalkUltOpenTimer * 10) / 10;
+        h.state.player.renAddressBookCount = p.renAddressBook.length;
+        h.state.player.renSelectedTargetId = p.renSelectedTargetId;
+        h.state.player.renConnectionTargetId = p.renConnectionTargetId;
+        h.state.player.renConnectionTimer = Math.round(p.renConnectionTimer * 10) / 10;
+        h.state.player.renGroupCallCount = p.renGroupCallTargetIds.length;
+        h.state.player.renGroupCallTimer = Math.round(p.renGroupCallTimer * 10) / 10;
+        h.state.player.renInConnectedWorld = p.renInConnectedWorld;
+        h.state.player.reiActiveApp = p.reiActiveApp;
+        h.state.player.reiSubApp = p.reiSubApp;
+        h.state.player.reiComboCount = p.reiComboCount;
+        h.state.player.reiComboTimer = Math.round(p.reiComboTimer * 10) / 10;
+        h.state.player.reiInventory = [...p.reiInventory];
+        h.state.player.reiShieldHp = Math.round(p.reiShieldHp);
+        h.state.player.reiGameWorldApp = p.reiGameWorldApp;
+        h.state.player.reiGameWorldTimer = Math.round(p.reiGameWorldTimer * 10) / 10;
+        h.state.player.reiAppMenuOpen = p.reiAppMenuOpen;
+        h.state.player.reiInvMenuOpen = p.reiInvMenuOpen;
+        h.state.player.reiPuzzleUiOpen = p.reiPuzzleUiOpen;
+        h.state.player.reiRhythmLastRating = p.reiRhythmLastRating;
+        h.state.player.reiBattery = Math.round(p.reiBattery);
         h.state.player.team = p.team;
         h.state.player.resonanceGauge = Math.round(p.resonanceGauge);
         const resZone = this.sim.getActiveResonanceForTeam(p.team);
@@ -808,8 +970,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.PVOnline = void 0;
 // Online presentation only; the authoritative battle runs on the Node server.
 const PV_ARRAYS = ['fighters', 'projectiles', 'walls', 'summons', 'itemBoxes', 'jumpPads', 'tracks', 'zones', 'killFeed'];
-const PV_EDGES = ['dashPressed', 'skill1Pressed', 'skill2Pressed', 'ultPressed', 'releaseTogglePressed', 'parryPressed', 'cardCraftNow', 'duelistFusePressed', 'duelistEvolvePressed'];
-const PV_OPTIONS = ['chemMixChoice', 'clickMenuChoice', 'clickTaskChoice', 'clickDesktopApp', 'aquariumCreatureChoice', 'constBuildChoice', 'switchSlot', 'clickClipboardSelect', 'mousetrapTrapChoice', 'mousetrapGimmickChoice', 'switchDeviceChoice', 'switchLogicGateChoice', 'switchWirePair', 'cardCycleField', 'cardDraftPatch', 'cardLoadSaved', 'cardSelectIdx', 'duelistSelectHandIdx'];
+const PV_EDGES = ['dashPressed', 'skill1Pressed', 'skill2Pressed', 'ultPressed', 'releaseTogglePressed', 'parryPressed', 'cardCraftNow', 'duelistFusePressed', 'duelistEvolvePressed', 'drinkerClearMix', 'chalkCancelDraw', 'reiToggleAppMenu', 'reiToggleInvMenu', 'reiCloseMenus'];
+const PV_OPTIONS = ['chemMixChoice', 'clickMenuChoice', 'clickTaskChoice', 'clickDesktopApp', 'aquariumCreatureChoice', 'constBuildChoice', 'switchSlot', 'clickClipboardSelect', 'mousetrapTrapChoice', 'mousetrapGimmickChoice', 'switchDeviceChoice', 'switchLogicGateChoice', 'switchWirePair', 'cardCycleField', 'cardDraftPatch', 'cardLoadSaved', 'cardSelectIdx', 'duelistSelectHandIdx', 'drinkerSelectDrink', 'drinkerSelectMix', 'chalkCommitLine', 'chalkCommitShape', 'chalkQuickShape', 'chalkSelectSlot', 'chalkInstantSlot', 'chalkUpdateNotebook', 'chalkUltCommit', 'renSelectTargetId', 'renSendTargetId', 'renCrosstalkTargetIds', 'reiSelectApp', 'reiSelectSubApp', 'reiSelectItemSlot', 'reiUseItemSlot', 'reiDiscardItemSlot', 'reiPuzzleSwap'];
 class PVOnline {
     app;
     active = false;
@@ -913,7 +1075,7 @@ class PVOnline {
     }
     $(id) { return this.panel.querySelector('#' + id); }
     status(s) { this.$('pv-status').textContent = s; }
-    join(extra) { this.pending = { type: 'join', mode: this.app.save.mode === 'sandbox' ? 'duel' : this.app.save.mode, char: this.app.save.selectedCharacter, deck: this.app.save.duelistDecks.find((d) => d.id === this.app.save.activeDuelistDeckId), savedCards: this.app.save.savedCards.slice(0, 20), ...extra }; this.wants = true; if (!this.send(this.pending)) {
+    join(extra) { this.pending = { type: 'join', mode: this.app.save.mode === 'sandbox' ? 'duel' : this.app.save.mode, char: this.app.save.selectedCharacter, deck: this.app.save.duelistDecks.find((d) => d.id === this.app.save.activeDuelistDeckId), savedCards: this.app.save.savedCards.slice(0, 20), chalkNotebook: this.app.save.chalkNotebook, ...extra }; this.wants = true; if (!this.send(this.pending)) {
         this.status('接続中…');
         this.connect();
     }
@@ -1093,7 +1255,7 @@ class PVOnline {
         const i = this.input;
         const n = i ? Math.max(1, Math.hypot(i.moveX, i.moveZ)) : 1;
         const speed = this.app.sim.getOnlineMoveSpeed?.(f) ?? 9.2;
-        const canPredict = f.alive && !f.dashTimer && !f.stunTimer && !f.hitStopTimer && !this.app.paused;
+        const canPredict = f.alive && !f.dashTimer && !f.stunTimer && !f.hitStopTimer && !f.striderFullThrottleTimer && !f.striderOverboostTimer && !f.striderWallKickTimer && !f.drinkerRocketTimer && !f.renCrosstalkRootTimer && !f.chronosTimeStopTimer && !this.app.paused;
         const dx = canPredict && i ? i.moveX / n * speed * horizon : 0, dz = canPredict && i ? i.moveZ / n * speed * horizon : 0;
         if (!this.local || !canPredict || Math.hypot(this.local.x - f.x, this.local.z - f.z) > 3) {
             this.local = { x: f.x, z: f.z };
@@ -1121,7 +1283,7 @@ class PVOnline {
         if (i[k])
             this.queued[k] = true; for (const k of PV_OPTIONS)
         if (i[k] != null && i[k] !== -1)
-            this.queued[k] = k === 'cardDraftPatch' ? { ...this.queued[k], ...i[k] } : i[k]; const now = performance.now(), urgent = Object.keys(this.queued).length > 0 || !this.lastInput || i.attackHeld !== this.lastInput.attackHeld; const changed = !this.lastInput || ['moveX', 'moveZ', 'aimX', 'aimZ', 'curveSpin', 'aimTargetDist'].some(k => Math.abs((i[k] || 0) - (this.lastInput[k] || 0)) > .025); if (urgent || now - this.lastSent >= 150 || (changed && now - this.lastSent >= 33)) {
+            this.queued[k] = k === 'cardDraftPatch' ? { ...this.queued[k], ...i[k] } : i[k]; const now = performance.now(), urgent = Object.keys(this.queued).length > 0 || !this.lastInput || i.attackHeld !== this.lastInput.attackHeld || i.skill1Held !== this.lastInput.skill1Held || i.skill2Held !== this.lastInput.skill2Held || i.ultHeld !== this.lastInput.ultHeld; const changed = !this.lastInput || ['moveX', 'moveZ', 'aimX', 'aimZ', 'curveSpin', 'aimTargetDist'].some(k => Math.abs((i[k] || 0) - (this.lastInput[k] || 0)) > .025); if (urgent || now - this.lastSent >= 150 || (changed && now - this.lastSent >= 33)) {
         const seq = this.inputSeq + 1;
         if (this.send({ type: 'input', seq, input: { ...i, ...this.queued } })) {
             this.inputSeq = seq;
@@ -1164,7 +1326,7 @@ class PVOnline {
             if (!m)
                 continue;
             let pos = this.interp(m, now);
-            if (k === 'fighters' && f.id === this.id && this.local && f.alive && this.input && !this.app.paused && !f.dashTimer && !f.hitStopTimer && !f.stunTimer && now - this.lastState < 500) {
+            if (k === 'fighters' && f.id === this.id && this.local && f.alive && this.input && !this.app.paused && !f.dashTimer && !f.hitStopTimer && !f.stunTimer && !f.striderFullThrottleTimer && !f.striderOverboostTimer && !f.striderWallKickTimer && !f.drinkerRocketTimer && !f.renCrosstalkRootTimer && !f.chronosTimeStopTimer && now - this.lastState < 500) {
                 const i = this.input;
                 const n = Math.max(1, Math.hypot(i.moveX, i.moveZ));
                 const speed = this.app.sim.getOnlineMoveSpeed?.(f) ?? 9.2;
@@ -1225,6 +1387,9 @@ exports.computeNormalAttackInterval = computeNormalAttackInterval;
 const eventemitter3_1 = __importDefault(require("eventemitter3"));
 const weapons_1 = require("src/data/weapons.ts");
 const characters_1 = require("src/data/characters.ts");
+const drinks_1 = require("src/data/drinks.ts");
+const reiGames_1 = require("src/data/reiGames.ts");
+const chalkShapes_1 = require("src/sim/chalkShapes.ts");
 const mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
 const cardAndDeckSystem_1 = require("src/data/cardAndDeckSystem.ts");
 exports.FIXED_DT = 1 / 60;
@@ -1369,11 +1534,11 @@ function evaluateMusicBeat(elapsed, bpm, widened) {
 }
 function createFreshTitanParts() {
     return {
-        rightArm: { hp: 50, maxHp: 50, broken: false, repairTimer: 0 },
-        leftArm: { hp: 50, maxHp: 50, broken: false, repairTimer: 0 },
-        legs: { hp: 50, maxHp: 50, broken: false, repairTimer: 0 },
-        armor: { hp: 55, maxHp: 55, broken: false, repairTimer: 0 },
-        core: { hp: 65, maxHp: 65, broken: false, repairTimer: 0 },
+        rightArm: { hp: 25, maxHp: 25, broken: false, repairTimer: 0 },
+        leftArm: { hp: 25, maxHp: 25, broken: false, repairTimer: 0 },
+        legs: { hp: 25, maxHp: 25, broken: false, repairTimer: 0 },
+        armor: { hp: 28, maxHp: 28, broken: false, repairTimer: 0 },
+        core: { hp: 33, maxHp: 33, broken: false, repairTimer: 0 },
     };
 }
 function isMeleeArchetype(charId) {
@@ -1386,13 +1551,15 @@ function isMeleeArchetype(charId) {
         charId === 'construction' ||
         charId === 'chronos' ||
         charId === 'crusher' ||
-        charId === 'slime');
+        charId === 'slime' ||
+        charId === 'strider');
 }
 function isRangedNormalAttack(f) {
     if (f.characterId === 'null')
         return f.nullForm === 'shot';
-    return (f.characterId === 'rei' ||
-        f.characterId === 'iroha' ||
+    if (f.characterId === 'rei')
+        return f.reiActiveApp !== 'action';
+    return (f.characterId === 'iroha' ||
         f.characterId === 'rail' ||
         f.characterId === 'mirror' ||
         f.characterId === 'click' ||
@@ -1404,12 +1571,16 @@ function isRangedNormalAttack(f) {
         f.characterId === 'mousetrap' ||
         f.characterId === 'switch' ||
         f.characterId === 'card_maker' ||
-        f.characterId === 'duelist');
+        f.characterId === 'duelist' ||
+        f.characterId === 'drinker' ||
+        f.characterId === 'chalk' ||
+        f.characterId === 'ren');
 }
 function getFighterCombatArchetype(f) {
     switch (f.characterId) {
         case 'cattia':
         case 'editor':
+        case 'strider':
             return 'fast_melee';
         case 'unknown':
             return f.unknownPossessedTimer > 0 ? 'normal_melee' : 'fast_melee';
@@ -1425,6 +1596,7 @@ function getFighterCombatArchetype(f) {
         case 'null':
             return f.nullForm === 'blade' ? 'normal_melee' : f.nullForm === 'fist' ? 'heavy_melee' : 'ranged';
         case 'rei':
+            return f.reiActiveApp === 'action' ? 'normal_melee' : f.reiActiveApp === 'shooting' ? 'ranged' : 'mid_range';
         case 'iroha':
         case 'click':
         case 'musician':
@@ -1435,6 +1607,9 @@ function getFighterCombatArchetype(f) {
         case 'switch':
         case 'card_maker':
         case 'duelist':
+        case 'drinker':
+        case 'chalk':
+        case 'ren':
             return 'mid_range';
         case 'rail':
         case 'mirror':
@@ -1454,6 +1629,30 @@ function getOptimalRangeMultiplier(travelDist) {
     return 0.88 + ((travelDist - 2.0) / 2.0) * 0.12;
 }
 function computeNormalAttackInterval(f, postComboBonus = 0) {
+    // CHALK: 0.50s chalk dust slash interval
+    if (f.characterId === 'chalk') {
+        const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
+        const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+        return Math.max(0.38, (0.50 + postComboBonus) / (optMult * domSlow));
+    }
+    // REN: 0.45s electrical signal shot interval
+    if (f.characterId === 'ren') {
+        const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
+        const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+        return Math.max(0.34, (0.45 + postComboBonus) / (optMult * domSlow));
+    }
+    // DRINKER: 0.48s compressed liquid shot interval
+    if (f.characterId === 'drinker') {
+        const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
+        const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+        return Math.max(0.36, (0.48 + postComboBonus) / (optMult * domSlow));
+    }
+    // STRIDER: 0.55s kick interval
+    if (f.characterId === 'strider') {
+        const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
+        const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+        return Math.max(0.40, (0.55 + postComboBonus) / (optMult * domSlow));
+    }
     // CLICK Rework: crisp 0.32s LEFT CLICK normal attack interval (supports DOUBLE CLICK within 0.8s)
     if (f.characterId === 'click') {
         const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
@@ -1560,9 +1759,17 @@ class BattleSimulation extends eventemitter3_1.default {
     };
     playerDuelistDeck = (0, cardAndDeckSystem_1.createDefaultDuelistDeck)();
     playerSavedCards = [];
-    setPlayerLoadoutConfig(deck, savedCards) {
+    playerChalkNotebook = (0, chalkShapes_1.createDefaultChalkNotebook)();
+    setPlayerLoadoutConfig(deck, savedCards, chalkNotebook) {
         this.playerDuelistDeck = (0, cardAndDeckSystem_1.sanitizeDuelistDeck)(deck);
         this.playerSavedCards = savedCards.slice(0, 20).map((c) => (0, cardAndDeckSystem_1.validateAndNormalizeCard)(c));
+        if (chalkNotebook) {
+            this.playerChalkNotebook = (0, chalkShapes_1.sanitizeChalkNotebook)(chalkNotebook);
+            const player = this.fighters[0];
+            if (player && player.isPlayer && player.characterId === 'chalk') {
+                player.chalkNotebook = this.playerChalkNotebook.map((e) => ({ ...e }));
+            }
+        }
     }
     fighters = [];
     projectiles = [];
@@ -1577,8 +1784,10 @@ class BattleSimulation extends eventemitter3_1.default {
     nextAttackId = 1;
     nextFeedId = 1;
     quoteCooldown = 0;
+    reiBatchDamage = new Map();
     reset(mode, playerCharId = 'rei') {
         this.mode = mode;
+        this.reiBatchDamage.clear();
         this.sandboxSettings = {
             infiniteImagination: true,
             noCooldowns: false,
@@ -1882,6 +2091,7 @@ class BattleSimulation extends eventemitter3_1.default {
             passiveBuffTimer: 0,
             passiveReady: false,
             passiveProcCooldown: 0,
+            paintMarkTimer: 0,
             unknownState: 'NORMAL',
             unknownSeparatedTimer: 0,
             unknownPossessedTimer: 0,
@@ -2014,7 +2224,7 @@ class BattleSimulation extends eventemitter3_1.default {
             constMenuTimer: 0,
             constTitanTimer: 0,
             constTitanHp: 0,
-            constTitanMaxHp: 180,
+            constTitanMaxHp: 90,
             constTitanShieldTimer: 0,
             constTitanParts: createFreshTitanParts(),
             bowlerFrameThrow: 0,
@@ -2088,7 +2298,8 @@ class BattleSimulation extends eventemitter3_1.default {
             cardDraftEffect: 'knockback',
             cardDraftSecondaryEffect: null,
             cardDraftTrigger: 'instant',
-            cardDeck: isPlayer ? this.playerSavedCards.slice(0, 3).map((c) => ({ ...c })) : [],
+            cardDeck: isPlayer ? this.playerSavedCards.slice(0, 5).map((c) => ({ ...c })) : [],
+            cardTempSlot: null,
             cardActiveIdx: 0,
             cardPackQueue: [],
             cardPackTimer: 0,
@@ -2096,6 +2307,149 @@ class BattleSimulation extends eventemitter3_1.default {
             duelistMana: 5,
             ...this.buildInitialDuelistState(isPlayer),
             duelistInField: false,
+            striderSpeedMeter: 0,
+            striderDropKickTimer: 0,
+            striderDropKickDirX: 0,
+            striderDropKickDirZ: -1,
+            striderDropKickHitIds: new Set(),
+            striderOverboostTimer: 0,
+            striderOverboostDirX: 0,
+            striderOverboostDirZ: -1,
+            striderOverboostHitIds: new Set(),
+            striderWallKickTimer: 0,
+            striderWallKickDirX: 0,
+            striderWallKickDirZ: -1,
+            striderWallKickReady: false,
+            striderUltCharging: false,
+            striderUltChargeTimer: 0,
+            striderFullThrottleTimer: 0,
+            striderFullThrottleMaxTimer: 0,
+            striderFullThrottleDirX: 0,
+            striderFullThrottleDirZ: -1,
+            striderFullThrottleSpeedMult: 2.5,
+            striderFullThrottleTickTimer: 0,
+            striderCarriedIds: [],
+            striderInOverdriveRoad: false,
+            drinkerActiveDrink: 'cola',
+            drinkerActiveMix: null,
+            drinkerActiveColorHex: drinks_1.BASE_DRINKS.cola.colorHex,
+            drinkerStock: 3,
+            drinkerMaxStock: 3,
+            drinkerRefillTimer: 8.0,
+            drinkerDrinkMotionTimer: 0,
+            drinkerDrinkPending: null,
+            drinkerBuffTimer: 0,
+            drinkerBuffMaxTimer: 8.0,
+            drinkerBuffLabel: '',
+            drinkerBuffIcon: '',
+            drinkerBuffColor: '#38bdf8',
+            drinkerBuffAtkMult: 1.0,
+            drinkerBuffSpeedMult: 1.0,
+            drinkerBuffDrMult: 1.0,
+            drinkerBuffCdRateMult: 1.0,
+            drinkerBuffJumpBoost: 0,
+            drinkerWheelOpen: false,
+            drinkerS1HoldTimer: 0,
+            drinkerWasS1Held: false,
+            drinkerRocketTimer: 0,
+            drinkerRocketDirX: 0,
+            drinkerRocketDirZ: -1,
+            drinkerRocketContactCds: {},
+            drinkerRocketSprayTimer: 0,
+            drinkerRocketSprayCds: {},
+            drinkerInFactory: false,
+            drinkerVendingDispenseTimer: 0,
+            drinkerVendingDispenseColor: 0x38bdf8,
+            drinkerAtkDownTimer: 0,
+            drinkerAtkDownMult: 1.0,
+            chalkAmount: 100,
+            chalkDrawMode: 'none',
+            chalkSelectedQuickShape: 'circle',
+            chalkNotebook: (isPlayer ? this.playerChalkNotebook : (0, chalkShapes_1.createDefaultChalkNotebook)()).map((e) => ({ ...e })),
+            chalkActiveSlot: 0,
+            chalkS1HoldTimer: 0,
+            chalkWasS1Held: false,
+            chalkS1LongTriggered: false,
+            chalkS2HoldTimer: 0,
+            chalkWasS2Held: false,
+            chalkS2LongTriggered: false,
+            chalkBoardDrawTimer: 0,
+            chalkBoardTargetX: x,
+            chalkBoardTargetZ: z,
+            chalkBoardAttackCd: 0,
+            chalkStealthTimer: 0,
+            chalkUltOpenTimer: 0,
+            chalkUltQueue: [],
+            chalkUltSpawnTimer: 0,
+            chalkInBlackboardWorld: false,
+            chalkMarkTimer: 0,
+            chalkCircleRootTimer: 0,
+            chalkCircleRootId: null,
+            chalkCircleImmunityTimer: 0,
+            chalkArrowImmunityTimer: 0,
+            renAddressBook: [],
+            renSelectedTargetId: null,
+            renConnectionTargetId: null,
+            renConnectionTimer: 0,
+            renS2HoldTimer: 0,
+            renWasS2Held: false,
+            renS2Mode: 'send',
+            renGroupCallTargetIds: [],
+            renGroupCallTimer: 0,
+            renInConnectedWorld: false,
+            renRivalBanterDone: false,
+            renCrosstalkRootTimer: 0,
+            renCrosstalkRootImmunity: 0,
+            renCrosstalkGroupId: null,
+            renCrosstalkOwnerId: null,
+            reiActiveApp: 'action',
+            reiSubApp: null,
+            reiAppSwitchCd: 0,
+            reiMorphAnimTimer: 0,
+            reiComboCount: 0,
+            reiComboTimer: 0,
+            reiComboMilestones: 0,
+            reiComboGainCd: 0,
+            reiComboLastAttackId: '',
+            reiChargeBonusReady: false,
+            reiActionComboStep: 0,
+            reiActionComboResetTimer: 0,
+            reiActionDashTimer: 0,
+            reiActionDashDirX: 0,
+            reiActionDashDirZ: -1,
+            reiActionDashHitsLeft: 0,
+            reiActionDashHitTimer: 0,
+            reiShieldHp: 0,
+            reiShieldTimer: 0,
+            reiPuzzleColorIdx: 0,
+            reiPuzzleUiOpen: false,
+            reiPuzzleBoard: (0, reiGames_1.generateReiPuzzleBoard)(),
+            reiRhythmLastRating: '',
+            reiRhythmRatingTimer: 0,
+            reiRhythmBurstLeft: 0,
+            reiRhythmBurstWindow: 0,
+            reiRhythmBurstHits: 0,
+            reiGroundPoundTimer: 0,
+            reiGroundPoundEnhanced: false,
+            reiInventory: characterId === 'rei' ? [reiGames_1.REI_INVENTORY_ITEMS[Math.floor(Math.random() * reiGames_1.REI_INVENTORY_ITEMS.length)]] : [],
+            reiSelectedItemSlot: 0,
+            reiItemBoxTimer: 15.0,
+            reiSpeedItemTimer: 0,
+            reiPowerItemTimer: 0,
+            reiS1HoldTimer: 0,
+            reiWasS1Held: false,
+            reiS1LongTriggered: false,
+            reiS2HoldTimer: 0,
+            reiWasS2Held: false,
+            reiS2LongTriggered: false,
+            reiAppMenuOpen: false,
+            reiInvMenuOpen: false,
+            reiGameWorldApp: null,
+            reiGameWorldTimer: 0,
+            reiActionWorldFollowCd: 0,
+            reiPuzzleJumpBoostTimer: 0,
+            reiBattery: reiGames_1.REI_BATTERY_MAX,
+            reiRivalBanterDone: false,
             resonanceKind: null,
             resonanceBuffTimer: 0,
             resonanceProcCd: 0,
@@ -2114,6 +2468,15 @@ class BattleSimulation extends eventemitter3_1.default {
             stunTimer: 0,
             stunImmunityTimer: 0,
             positionControlImmunityTimer: 0,
+            pullTimer: 0,
+            pullDuration: 0,
+            pullStartX: 0,
+            pullStartZ: 0,
+            pullGoalX: 0,
+            pullGoalZ: 0,
+            pullLastT: 0,
+            kbVx: 0,
+            kbVz: 0,
             kbRecentHits: 0,
             kbDiminishTimer: 0,
             slowTimer: 0,
@@ -2161,6 +2524,9 @@ class BattleSimulation extends eventemitter3_1.default {
             const dz = other.z - shooter.z;
             const dist = Math.hypot(dx, dz);
             if (dist <= 0.05 || dist > maxRange)
+                continue;
+            // CHALK 「黒板消し」 chalk dust stealth conceals CHALK from distant enemy auto-aim
+            if (other.chalkStealthTimer > 0 && dist > 4.0)
                 continue;
             if (dist < bestScore) {
                 bestScore = dist;
@@ -2384,11 +2750,15 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.characterId === 'switch' ||
                 f.characterId === 'slime' ||
                 f.characterId === 'card_maker' ||
-                f.characterId === 'duelist'
+                f.characterId === 'duelist' ||
+                f.characterId === 'strider'
                 ? 25.0
                 : exports.RELEASE_COOLDOWN;
         // Clean up character-specific release zones/walls
-        if (f.characterId === 'unknown') {
+        if (f.characterId === 'rei') {
+            f.reiSubApp = null;
+        }
+        else if (f.characterId === 'unknown') {
             this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'dream_leak'));
         }
         else if (f.characterId === 'click') {
@@ -2480,6 +2850,34 @@ class BattleSimulation extends eventemitter3_1.default {
             f.releaseCooldown = 25.0;
             this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'duel_field'));
             f.duelistInField = false;
+        }
+        else if (f.characterId === 'strider') {
+            // OVERDRIVE ROAD ends: 25s CT & remove glowing speed lane
+            f.releaseCooldown = 25.0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'strider_road'));
+            f.striderInOverdriveRoad = false;
+        }
+        else if (f.characterId === 'drinker') {
+            // DRINK FACTORY ends: 25s CT, remove vending machine, restore stock cap to 3 & clear mix
+            f.releaseCooldown = 25.0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'drink_factory'));
+            f.drinkerInFactory = false;
+            f.drinkerMaxStock = 3;
+            f.drinkerStock = Math.min(3, f.drinkerStock);
+            f.drinkerActiveMix = null;
+            f.drinkerActiveColorHex = drinks_1.BASE_DRINKS[f.drinkerActiveDrink].colorHex;
+        }
+        else if (f.characterId === 'chalk') {
+            // BLACKBOARD WORLD ends
+            f.releaseCooldown = 25.0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chalk_blackboard_world'));
+            f.chalkInBlackboardWorld = false;
+        }
+        else if (f.characterId === 'ren') {
+            // CONNECTED WORLD ends
+            f.releaseCooldown = 25.0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'ren_connected_world'));
+            f.renInConnectedWorld = false;
         }
         const w = weapons_1.WEAPONS[f.weaponId];
         this.emit('release', {
@@ -2659,18 +3057,48 @@ class BattleSimulation extends eventemitter3_1.default {
                     f.recentHitAttackIds.delete(aid);
             }
         }
+        const drinkerS1S2Accel = f.characterId === 'drinker' && f.drinkerBuffTimer > 0 && f.drinkerBuffCdRateMult > 1
+            ? f.drinkerBuffCdRateMult
+            : 1.0;
         f.dashCooldown = Math.max(0, f.dashCooldown - dt * cdAccel);
         if (!f.skill1PendingCd) {
-            f.skill1Cooldown = Math.max(0, f.skill1Cooldown - dt * cdAccel);
+            f.skill1Cooldown = Math.max(0, f.skill1Cooldown - dt * cdAccel * drinkerS1S2Accel);
         }
         if (!f.skill2PendingCd && !(f.characterId === 'unknown' && f.unknownSeparatedTimer > 0)) {
             // OPTIMIZE itself is explicitly excluded from self cooldown acceleration
-            const s2Accel = f.characterId === 'programmer' ? studioAccel : cdAccel;
+            const s2Accel = f.characterId === 'programmer' ? studioAccel : cdAccel * drinkerS1S2Accel;
             f.skill2Cooldown = Math.max(0, f.skill2Cooldown - dt * s2Accel);
         }
         if (!f.ultPendingCd) {
             f.ultCooldown = Math.max(0, f.ultCooldown - dt);
         }
+        if (f.drinkerAtkDownTimer > 0) {
+            f.drinkerAtkDownTimer = Math.max(0, f.drinkerAtkDownTimer - dt);
+            if (f.drinkerAtkDownTimer <= 0)
+                f.drinkerAtkDownMult = 1.0;
+        }
+        if (f.chalkCircleRootTimer > 0) {
+            f.chalkCircleRootTimer = Math.max(0, f.chalkCircleRootTimer - dt);
+            if (f.chalkCircleRootTimer <= 0) {
+                f.chalkCircleRootId = null;
+                f.chalkCircleImmunityTimer = Math.max(f.chalkCircleImmunityTimer, 2.5);
+            }
+        }
+        f.chalkCircleImmunityTimer = Math.max(0, f.chalkCircleImmunityTimer - dt);
+        f.chalkArrowImmunityTimer = Math.max(0, f.chalkArrowImmunityTimer - dt);
+        f.chalkMarkTimer = Math.max(0, f.chalkMarkTimer - dt);
+        f.chalkStealthTimer = Math.max(0, f.chalkStealthTimer - dt);
+        f.chalkBoardDrawTimer = Math.max(0, f.chalkBoardDrawTimer - dt);
+        f.chalkBoardAttackCd = Math.max(0, f.chalkBoardAttackCd - dt);
+        if (f.renCrosstalkRootTimer > 0) {
+            f.renCrosstalkRootTimer = Math.max(0, f.renCrosstalkRootTimer - dt);
+            if (f.renCrosstalkRootTimer <= 0) {
+                f.renCrosstalkGroupId = null;
+                f.renCrosstalkOwnerId = null;
+                f.renCrosstalkRootImmunity = Math.max(f.renCrosstalkRootImmunity, 2.5);
+            }
+        }
+        f.renCrosstalkRootImmunity = Math.max(0, f.renCrosstalkRootImmunity - dt);
         f.switchCooldown = Math.max(0, f.switchCooldown - dt);
         f.releaseCooldown = Math.max(0, f.releaseCooldown - dt);
         f.universalParryCooldown = Math.max(0, f.universalParryCooldown - dt);
@@ -2978,8 +3406,8 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.chemChainTimer -= dt;
                 if (f.chemChainTimer <= 0) {
                     const next = f.chemChainQueue.shift();
-                    f.chemChainTimer = 0.18;
-                    this.detonateChemTrace(f, next.x, next.z, next.kind);
+                    f.chemChainTimer = f.chemInLab || f.imaginationReleased ? 0.13 : 0.18;
+                    this.detonateChemTrace(f, next.x, next.z, next.kind, next.level ?? 1);
                 }
             }
             f.chemInLab = false;
@@ -3097,6 +3525,504 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             f.passiveReady = f.slimeInPool;
         }
+        // STRIDER update: SPEED METER, WALL KICK 2.5m wall detection, OVERDRIVE ROAD flag, FULL THROTTLE hold-to-charge
+        if (f.characterId === 'strider') {
+            f.striderInOverdriveRoad = f.imaginationReleased;
+            const isRushing = f.striderOverboostTimer > 0 || f.striderWallKickTimer > 0 || f.striderFullThrottleTimer > 0;
+            const moveMag = Math.hypot(rawInp.moveX, rawInp.moveZ);
+            const isRunning = (moveMag > 0.15 && f.stunTimer <= 0 && f.chronosTimeStopTimer <= 0 && !f.striderUltCharging) || isRushing;
+            if (isRunning) {
+                const gainRate = f.striderInOverdriveRoad ? 38.0 : 24.0;
+                f.striderSpeedMeter = Math.min(100, f.striderSpeedMeter + gainRate * dt);
+            }
+            else {
+                const decayRate = f.striderUltCharging ? 8.0 : 18.0;
+                f.striderSpeedMeter = Math.max(0, f.striderSpeedMeter - decayRate * dt);
+            }
+            f.striderWallKickReady = this.isNearWallForWallKick(f, 2.5);
+            f.passiveReady = f.striderSpeedMeter >= 50 || f.striderWallKickReady;
+            // FULL THROTTLE hold-to-charge state machine (PC KeyR & iPad Ult button hold + release)
+            if (f.striderFullThrottleTimer <= 0) {
+                if (f.striderUltCharging) {
+                    if (f.stunTimer > 0 || f.chronosTimeStopTimer > 0 || !f.alive) {
+                        f.striderUltCharging = false;
+                        f.striderUltChargeTimer = 0;
+                    }
+                    else if (rawInp.ultHeld) {
+                        f.striderUltChargeTimer = Math.min(2.5, f.striderUltChargeTimer + dt);
+                    }
+                    else {
+                        // Released! Launch FULL THROTTLE with charged duration & speed!
+                        this.launchStriderFullThrottle(f);
+                    }
+                }
+                else if ((rawInp.ultHeld || rawInp.ultPressed) && this.canUseUlt(f)) {
+                    f.striderUltCharging = true;
+                    f.striderUltChargeTimer = 0;
+                    f.isCharging = false;
+                    f.chargeTimer = 0;
+                    if (!rawInp.ultHeld && rawInp.ultPressed) {
+                        // Quick tap without hold launches at minimum 2.0s duration
+                        this.launchStriderFullThrottle(f);
+                    }
+                }
+            }
+        }
+        // DRINKER update: DRINK STOCK passive, DRINK TIME completion, active buff timer, DRINK CHANGE wheel/tap, SODA ROCKET recast
+        if (f.characterId === 'drinker') {
+            f.drinkerInFactory = f.imaginationReleased;
+            f.drinkerMaxStock = f.drinkerInFactory ? 5 : 3;
+            if (f.drinkerStock > f.drinkerMaxStock)
+                f.drinkerStock = f.drinkerMaxStock;
+            const refillInterval = f.drinkerInFactory ? 4.0 : 8.0;
+            if (f.drinkerRefillTimer > refillInterval)
+                f.drinkerRefillTimer = refillInterval;
+            // Passive DRINK STOCK refill (independent of Grape CD buff!)
+            if (f.drinkerStock < f.drinkerMaxStock) {
+                f.drinkerRefillTimer -= dt;
+                if (f.drinkerRefillTimer <= 0) {
+                    f.drinkerStock = Math.min(f.drinkerMaxStock, f.drinkerStock + 1);
+                    f.drinkerRefillTimer = refillInterval;
+                    if (f.drinkerInFactory) {
+                        f.drinkerVendingDispenseTimer = 0.75;
+                        f.drinkerVendingDispenseColor = f.drinkerActiveColorHex;
+                    }
+                }
+            }
+            else {
+                f.drinkerRefillTimer = refillInterval;
+            }
+            if (f.drinkerVendingDispenseTimer > 0) {
+                f.drinkerVendingDispenseTimer = Math.max(0, f.drinkerVendingDispenseTimer - dt);
+            }
+            // Active duration buff countdown (only 1 duration buff active at a time)
+            if (f.drinkerBuffTimer > 0) {
+                f.drinkerBuffTimer = Math.max(0, f.drinkerBuffTimer - dt);
+                if (f.drinkerBuffTimer <= 0) {
+                    f.drinkerBuffLabel = '';
+                    f.drinkerBuffIcon = '';
+                    f.drinkerBuffAtkMult = 1.0;
+                    f.drinkerBuffSpeedMult = 1.0;
+                    f.drinkerBuffDrMult = 1.0;
+                    f.drinkerBuffCdRateMult = 1.0;
+                    f.drinkerBuffJumpBoost = 0;
+                }
+            }
+            // Drinking motion (0.6s) — applies buff at end of motion
+            if (f.drinkerDrinkMotionTimer > 0) {
+                f.drinkerDrinkMotionTimer = Math.max(0, f.drinkerDrinkMotionTimer - dt);
+                if (f.drinkerDrinkMotionTimer <= 0 && f.drinkerDrinkPending) {
+                    this.applyDrinkerDrinkEffect(f, f.drinkerDrinkPending.drinkA, f.drinkerDrinkPending.drinkB);
+                    f.drinkerDrinkPending = null;
+                }
+            }
+            // Direct drink / mix selection (from radial menu, mix UI, Digit 1-6, or CPU AI)
+            if (rawInp.drinkerSelectDrink) {
+                f.drinkerActiveDrink = rawInp.drinkerSelectDrink;
+                f.drinkerActiveMix = null;
+                f.drinkerActiveColorHex = drinks_1.BASE_DRINKS[f.drinkerActiveDrink].colorHex;
+                f.drinkerWheelOpen = false;
+            }
+            if (rawInp.drinkerClearMix) {
+                f.drinkerActiveMix = null;
+                f.drinkerActiveColorHex = drinks_1.BASE_DRINKS[f.drinkerActiveDrink].colorHex;
+            }
+            if (rawInp.drinkerSelectMix && f.drinkerInFactory) {
+                const [da, db] = rawInp.drinkerSelectMix;
+                if (da !== db) {
+                    f.drinkerActiveMix = [da, db];
+                    const prof = (0, drinks_1.resolveDrinkProfile)(da, db);
+                    f.drinkerActiveColorHex = prof.colorHex;
+                    f.drinkerVendingDispenseTimer = 0.85;
+                    f.drinkerVendingDispenseColor = prof.colorHex;
+                    f.drinkerWheelOpen = false;
+                }
+            }
+            // Skill 1 (DRINK CHANGE): hold >= 0.22s opens radial menu (movement allowed!), short press cycles next drink
+            if (f.drinkerRocketTimer <= 0 && f.stunTimer <= 0 && f.chronosTimeStopTimer <= 0) {
+                if (rawInp.skill1Held) {
+                    f.drinkerS1HoldTimer += dt;
+                    if (f.drinkerS1HoldTimer >= 0.22) {
+                        f.drinkerWheelOpen = true;
+                    }
+                    f.drinkerWasS1Held = true;
+                }
+                else if (f.drinkerWasS1Held) {
+                    if (f.drinkerS1HoldTimer < 0.22 && f.skill1Cooldown <= 0) {
+                        this.cycleDrinkerDrink(f);
+                    }
+                    f.drinkerS1HoldTimer = 0;
+                    f.drinkerWasS1Held = false;
+                    f.drinkerWheelOpen = false;
+                }
+                else if (rawInp.skill1Pressed && f.skill1Cooldown <= 0) {
+                    // Single-frame tap (e.g. CPU or quick touch tap)
+                    this.cycleDrinkerDrink(f);
+                }
+            }
+            else {
+                f.drinkerS1HoldTimer = 0;
+                f.drinkerWasS1Held = false;
+                f.drinkerWheelOpen = false;
+            }
+            // SODA ROCKET recast: press Ult again while riding to safely dismount & launch giant bottle!
+            if (f.drinkerRocketTimer > 0 && rawInp.ultPressed) {
+                this.dismountAndLaunchSodaRocket(f);
+            }
+            f.passiveReady = f.drinkerStock >= (f.drinkerActiveMix ? 2 : 1);
+        }
+        // CHALK update: Sketchbook (落書きノート), passive chalk regen, S1/S2 tap vs hold, autonomous Board in BLACKBOARD WORLD, Ult sequential spawning
+        if (f.characterId === 'chalk') {
+            f.chalkInBlackboardWorld = f.imaginationReleased;
+            f.chalkAmount = Math.min(100, f.chalkAmount + 5.0 * dt);
+            if (f.chalkInBlackboardWorld) {
+                f.chalkAmount = Math.min(100, f.chalkAmount + 5.0 * dt);
+            }
+            if (rawInp.chalkQuickShape) {
+                f.chalkSelectedQuickShape = rawInp.chalkQuickShape;
+            }
+            if (rawInp.chalkUpdateNotebook && rawInp.chalkUpdateNotebook.length > 0) {
+                f.chalkNotebook = (0, chalkShapes_1.sanitizeChalkNotebook)(rawInp.chalkUpdateNotebook);
+            }
+            if (typeof rawInp.chalkSelectSlot === 'number' && rawInp.chalkSelectSlot >= 0 && rawInp.chalkSelectSlot < f.chalkNotebook.length) {
+                f.chalkActiveSlot = rawInp.chalkSelectSlot;
+            }
+            const canActChalkSkills = f.alive &&
+                f.stunTimer <= 0 &&
+                f.chronosTimeStopTimer <= 0 &&
+                f.sealSkillTimer <= 0 &&
+                f.universalParryTimer <= 0 &&
+                f.universalParryRecoveryTimer <= 0;
+            if (typeof rawInp.chalkInstantSlot === 'number' && rawInp.chalkInstantSlot >= 0 && rawInp.chalkInstantSlot < f.chalkNotebook.length) {
+                f.chalkActiveSlot = rawInp.chalkInstantSlot;
+                if (canActChalkSkills) {
+                    this.executeChalkNotebookInstant(f, rawInp.aimTargetDist);
+                }
+            }
+            if (rawInp.chalkCancelDraw) {
+                if (f.chalkDrawMode === 'ult' && f.chalkUltOpenTimer > 0) {
+                    // Closing Ult blackboard early still finishes Ult cleanly
+                    f.chalkUltOpenTimer = 0;
+                    f.chalkDrawMode = 'none';
+                    if (f.chalkUltQueue.length === 0 && f.ultPendingCd) {
+                        f.ultPendingCd = false;
+                        f.ultCooldown = getWeaponUltCooldown('chalk');
+                    }
+                }
+                else {
+                    f.chalkDrawMode = 'none';
+                }
+            }
+            // Skill 1 (Q) & Skill 2 (E) Short (<0.4s) vs Long (>=0.4s) press state machines
+            if (canActChalkSkills) {
+                // Skill 1: Short press -> instant frontal No-Entry Line + pushback; Long press (>=0.4s) -> freehand move-draw (Board draws!)
+                if (rawInp.skill1Held) {
+                    f.chalkS1HoldTimer += dt;
+                    f.chalkWasS1Held = true;
+                    if (f.chalkS1HoldTimer >= 0.4 && !f.chalkS1LongTriggered) {
+                        f.chalkS1LongTriggered = true;
+                        if (f.chalkDrawMode === 'line') {
+                            f.chalkDrawMode = 'none';
+                        }
+                        else if (f.skill1Cooldown <= 0 && (f.chalkInBlackboardWorld || f.chalkAmount >= 15)) {
+                            f.chalkDrawMode = 'line';
+                            f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.8);
+                            f.chalkBoardTargetX = this.clampArena(f.x + f.facingX * 3.0);
+                            f.chalkBoardTargetZ = this.clampArena(f.z + f.facingZ * 3.0);
+                        }
+                    }
+                }
+                else if (f.chalkWasS1Held) {
+                    const wasLong = f.chalkS1LongTriggered || f.chalkS1HoldTimer >= 0.4;
+                    f.chalkS1HoldTimer = 0;
+                    f.chalkWasS1Held = false;
+                    f.chalkS1LongTriggered = false;
+                    if (!wasLong) {
+                        if (f.chalkDrawMode === 'line') {
+                            f.chalkDrawMode = 'none';
+                        }
+                        else if (this.canUseSkill1(f)) {
+                            this.executeChalkInstantLine(f);
+                        }
+                    }
+                }
+                else if (rawInp.skill1Pressed) {
+                    if (f.chalkDrawMode === 'line') {
+                        f.chalkDrawMode = 'none';
+                    }
+                    else if (this.canUseSkill1(f)) {
+                        this.executeChalkInstantLine(f);
+                    }
+                }
+                // Skill 2: Short press -> instant Sketchbook materialization (100% power); Long press (>=0.4s) -> Freehand Drawing Mode (125% power, 80% cost, Composite enabled!)
+                if (rawInp.skill2Held) {
+                    f.chalkS2HoldTimer += dt;
+                    f.chalkWasS2Held = true;
+                    if (f.chalkS2HoldTimer >= 0.4 && !f.chalkS2LongTriggered) {
+                        f.chalkS2LongTriggered = true;
+                        if (f.chalkDrawMode === 'shape') {
+                            f.chalkDrawMode = 'none';
+                        }
+                        else if (f.skill2Cooldown <= 0 && (f.chalkInBlackboardWorld || f.chalkAmount >= 12)) {
+                            f.chalkDrawMode = 'shape';
+                            f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.8);
+                            f.chalkBoardTargetX = this.clampArena(f.x + f.facingX * 3.5);
+                            f.chalkBoardTargetZ = this.clampArena(f.z + f.facingZ * 3.5);
+                        }
+                    }
+                }
+                else if (f.chalkWasS2Held) {
+                    const wasLong = f.chalkS2LongTriggered || f.chalkS2HoldTimer >= 0.4;
+                    f.chalkS2HoldTimer = 0;
+                    f.chalkWasS2Held = false;
+                    f.chalkS2LongTriggered = false;
+                    if (!wasLong) {
+                        if (f.chalkDrawMode === 'shape') {
+                            f.chalkDrawMode = 'none';
+                        }
+                        else if (this.canUseSkill2(f)) {
+                            this.executeChalkNotebookInstant(f, rawInp.aimTargetDist);
+                        }
+                    }
+                }
+                else if (rawInp.skill2Pressed) {
+                    if (f.chalkDrawMode === 'shape') {
+                        f.chalkDrawMode = 'none';
+                    }
+                    else if (this.canUseSkill2(f)) {
+                        this.executeChalkNotebookInstant(f, rawInp.aimTargetDist);
+                    }
+                }
+            }
+            else {
+                f.chalkS1HoldTimer = 0;
+                f.chalkWasS1Held = false;
+                f.chalkS1LongTriggered = false;
+                f.chalkS2HoldTimer = 0;
+                f.chalkWasS2Held = false;
+                f.chalkS2LongTriggered = false;
+                if (f.chalkDrawMode === 'line' || f.chalkDrawMode === 'shape') {
+                    f.chalkDrawMode = 'none';
+                }
+            }
+            // Keep Clone Soul "ボード" visually active while drawing
+            if (f.chalkDrawMode === 'line' || f.chalkDrawMode === 'shape' || f.chalkDrawMode === 'ult') {
+                f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.25);
+            }
+            // Commit Skill 1 freehand line (「ここから先は通行禁止」) — strictly requires freehand line mode & ability to act
+            if (rawInp.chalkCommitLine && rawInp.chalkCommitLine.length >= 2) {
+                if (canActChalkSkills && f.chalkDrawMode === 'line') {
+                    this.commitChalkLine(f, rawInp.chalkCommitLine, false);
+                }
+            }
+            // Commit Skill 2 recognized shape (「落書き実体化」) — strictly requires freehand shape mode & ability to act
+            if (rawInp.chalkCommitShape) {
+                if (canActChalkSkills && f.chalkDrawMode === 'shape') {
+                    this.commitChalkShape(f, rawInp.chalkCommitShape, false, false);
+                }
+            }
+            // Commit Ult blackboard shapes (「黒板いっぱいの落書き」)
+            const canActChalkUlt = f.alive && f.stunTimer <= 0 && f.chronosTimeStopTimer <= 0;
+            if (rawInp.chalkUltCommit && rawInp.chalkUltCommit.length > 0 && f.chalkDrawMode === 'ult' && canActChalkUlt) {
+                const capped = rawInp.chalkUltCommit.slice(0, 5).map((q) => {
+                    const safe = this.clampChalkPositionToSafeRange(f, q.x, q.z, 12.0, 0.5);
+                    return { ...q, x: safe.x, z: safe.z };
+                });
+                f.chalkUltQueue.push(...capped);
+                f.chalkUltSpawnTimer = 0.08;
+                f.chalkUltOpenTimer = 0;
+                f.chalkDrawMode = 'none';
+            }
+            // Tick Ult blackboard selection window (max 6s, CHALK moves freely!)
+            if (f.chalkDrawMode === 'ult' && f.chalkUltOpenTimer > 0) {
+                f.chalkUltOpenTimer = Math.max(0, f.chalkUltOpenTimer - dt);
+                if (f.chalkUltOpenTimer <= 0) {
+                    f.chalkDrawMode = 'none';
+                    if (f.chalkUltQueue.length === 0 && f.ultPendingCd) {
+                        f.ultPendingCd = false;
+                        f.ultCooldown = getWeaponUltCooldown('chalk');
+                    }
+                }
+            }
+            // Materialize queued Ult shapes sequentially (0 chalk cost, 85% dmg, Board draws each!)
+            if (f.chalkUltQueue.length > 0 && canActChalkUlt) {
+                f.chalkUltSpawnTimer -= dt;
+                if (f.chalkUltSpawnTimer <= 0) {
+                    const nextShape = f.chalkUltQueue.shift();
+                    if (nextShape) {
+                        f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.55);
+                        f.chalkBoardTargetX = nextShape.x;
+                        f.chalkBoardTargetZ = nextShape.z;
+                        this.commitChalkShape(f, nextShape, true, true);
+                    }
+                    f.chalkUltSpawnTimer = 0.38;
+                    if (f.chalkUltQueue.length === 0 && f.ultPendingCd) {
+                        f.ultPendingCd = false;
+                        f.ultCooldown = getWeaponUltCooldown('chalk');
+                    }
+                }
+            }
+            // BLACKBOARD WORLD: Materialized clone soul "ボード" fights alongside CHALK & protects during freehand drawing!
+            if (f.chalkInBlackboardWorld && f.chalkBoardAttackCd <= 0) {
+                const isFreehandDrawing = f.chalkDrawMode === 'line' || f.chalkDrawMode === 'shape';
+                const boardRange = isFreehandDrawing ? 9.5 : 8.5;
+                let nearestEnemy = null;
+                let bestDist = boardRange;
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const d = Math.hypot(other.x - f.x, other.z - f.z);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        nearestEnemy = other;
+                    }
+                }
+                if (nearestEnemy) {
+                    const bdx = nearestEnemy.x - f.x;
+                    const bdz = nearestEnemy.z - f.z;
+                    const bLen = Math.hypot(bdx, bdz) || 1;
+                    const bDmg = isFreehandDrawing ? 12 : 9;
+                    const bKb = isFreehandDrawing ? 7.5 : 4.5;
+                    f.chalkBoardAttackCd = isFreehandDrawing ? 0.65 : 1.05;
+                    f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.45);
+                    f.chalkBoardTargetX = nearestEnemy.x;
+                    f.chalkBoardTargetZ = nearestEnemy.z;
+                    const boardAtkId = `board_atk_${this.nextAttackId++}`;
+                    this.spawnProjectile(f, 'chalk_slash', bdx / bLen, bdz / bLen, 23.0, 0.44, bDmg, bKb, boardRange / 23.0, false, true, 0xfef08a, boardAtkId, false, 0, { deflectable: true, noUltCharge: true });
+                }
+            }
+            f.passiveReady = f.chalkAmount >= 15 || f.chalkInBlackboardWorld;
+        }
+        // REN update: Address Book, CONNECTION tether, Skill 2 Tap(SEND) / Hold(CROSSTALK), GROUP CALL, REI banter
+        if (f.characterId === 'ren') {
+            f.renInConnectedWorld = f.imaginationReleased;
+            // Team battle: automatically register allies into address book so REN can heal them with SEND!
+            if (this.mode === 'team_battle') {
+                for (const ally of this.fighters) {
+                    if (ally.id !== f.id && ally.team === f.team) {
+                        this.registerRenContact(f, ally.id);
+                    }
+                }
+            }
+            // Special REI vs REN match start banter!
+            if (!f.renRivalBanterDone && this.elapsed > 1.2) {
+                const rei = this.fighters.find((other) => other.characterId === 'rei' && other.id !== f.id);
+                if (rei) {
+                    f.renRivalBanterDone = true;
+                    rei.reiRivalBanterDone = true;
+                    this.emit('quote', {
+                        fighterId: f.id,
+                        dreamerName: 'REN × REI',
+                        dreamerLine: 'REN「ねえ！ またゲームばっかりやってる！」 / REI「今は攻略中だから。」',
+                        soulName: 'REN × ピコ',
+                        soulLine: 'REN「メールくらい返信してよ！」 / ピコ「レイ、そろそろ返信してやれよ。」',
+                        text: 'REN「ねえ！ またゲームばっかりやってる！」 / REI「今は攻略中だから。」',
+                        color: '#38bdf8',
+                    });
+                }
+                else {
+                    f.renRivalBanterDone = true;
+                }
+            }
+            // Target selection from HUD or CPU
+            if (rawInp.renSelectTargetId && f.renAddressBook.includes(rawInp.renSelectTargetId)) {
+                f.renSelectedTargetId = rawInp.renSelectTargetId;
+            }
+            if (!f.renSelectedTargetId || !f.renAddressBook.includes(f.renSelectedTargetId)) {
+                f.renSelectedTargetId = f.renAddressBook[0] ?? null;
+            }
+            const canActRenSkills = f.alive &&
+                f.stunTimer <= 0 &&
+                f.chronosTimeStopTimer <= 0 &&
+                f.sealSkillTimer <= 0 &&
+                f.universalParryTimer <= 0 &&
+                f.universalParryRecoveryTimer <= 0;
+            // Direct SEND / CROSSTALK triggers (from HUD tap or CPU AI) — only when able to act!
+            if (canActRenSkills) {
+                if (rawInp.renSendTargetId) {
+                    this.executeRenSend(f, rawInp.renSendTargetId);
+                }
+                else if (rawInp.renCrosstalkTargetIds && rawInp.renCrosstalkTargetIds.length > 0) {
+                    this.executeRenCrosstalk(f, rawInp.renCrosstalkTargetIds);
+                }
+            }
+            // Skill 2 Tap (<0.5s: SEND) vs Hold (>=0.5s: CROSSTALK) state machine — prevents firing both!
+            if (canActRenSkills) {
+                if (rawInp.skill2Held) {
+                    f.renS2HoldTimer += dt;
+                    f.renS2Mode = f.renS2HoldTimer >= 0.5 ? 'crosstalk' : 'send';
+                    f.renWasS2Held = true;
+                }
+                else if (f.renWasS2Held) {
+                    const heldDur = f.renS2HoldTimer;
+                    f.renS2HoldTimer = 0;
+                    f.renWasS2Held = false;
+                    if (f.skill2Cooldown <= 0) {
+                        if (heldDur >= 0.5) {
+                            this.executeRenCrosstalk(f, f.renSelectedTargetId ? [f.renSelectedTargetId] : []);
+                        }
+                        else {
+                            this.executeRenSend(f, f.renSelectedTargetId);
+                        }
+                    }
+                    f.renS2Mode = 'send';
+                }
+                else if (rawInp.skill2Pressed && f.skill2Cooldown <= 0) {
+                    // Single-frame tap (e.g., quick tap or gamepad) -> SEND
+                    this.executeRenSend(f, f.renSelectedTargetId);
+                }
+            }
+            else {
+                f.renS2HoldTimer = 0;
+                f.renWasS2Held = false;
+                f.renS2Mode = 'send';
+            }
+            // Update Skill 1 CONNECTION tether (breaks if target dies or exceeds 18m / 24m in CONNECTED WORLD)
+            if (f.renConnectionTimer > 0 && f.renConnectionTargetId) {
+                f.renConnectionTimer = Math.max(0, f.renConnectionTimer - dt);
+                const connTarget = this.fighters.find((ft) => ft.id === f.renConnectionTargetId);
+                const maxConnRange = f.renInConnectedWorld ? 24.0 : 18.0;
+                if (!connTarget || !connTarget.alive || Math.hypot(connTarget.x - f.x, connTarget.z - f.z) > maxConnRange) {
+                    f.renConnectionTimer = 0;
+                    f.renConnectionTargetId = null;
+                }
+            }
+            else if (f.renConnectionTimer <= 0) {
+                f.renConnectionTargetId = null;
+            }
+            // Update Ult GROUP CALL tether (8s, disconnects dead or out-of-range targets)
+            if (f.renGroupCallTimer > 0) {
+                f.renGroupCallTimer = Math.max(0, f.renGroupCallTimer - dt);
+                const maxGroupDist = f.renInConnectedWorld ? 28.0 : 22.0;
+                f.renGroupCallTargetIds = f.renGroupCallTargetIds.filter((tid) => {
+                    const t = this.fighters.find((ft) => ft.id === tid);
+                    return Boolean(t && t.alive && Math.hypot(t.x - f.x, t.z - f.z) <= maxGroupDist);
+                });
+                if (f.renGroupCallTimer <= 0 || f.renGroupCallTargetIds.length < 2) {
+                    f.renGroupCallTimer = 0;
+                    f.renGroupCallTargetIds = [];
+                }
+            }
+            f.passiveReady = f.renAddressBook.length > 0;
+        }
+        // REI GAME SYSTEM 2.0 update: COMBO CLOCK 2.0, Skill 1/2 short/long press, 6 Apps, Inventory, DEBUG MODE
+        if (f.characterId === 'rei') {
+            this.stepReiGameSystem2(f, rawInp, dt);
+        }
+        // Universal 大混線 (CONNECTED WORLD Crosstalk) elastic pull between linked rooted enemies
+        if (f.renCrosstalkRootTimer > 0 && f.renCrosstalkGroupId) {
+            for (const peer of this.fighters) {
+                if (peer.id === f.id || !peer.alive || peer.renCrosstalkGroupId !== f.renCrosstalkGroupId)
+                    continue;
+                const dx = peer.x - f.x;
+                const dz = peer.z - f.z;
+                const d = Math.hypot(dx, dz);
+                if (d > 4.2) {
+                    const pullStep = Math.min(d - 4.0, 5.5 * dt);
+                    this.stepFighterSafely(f, (dx / d) * pullStep, (dz / d) * pullStep);
+                }
+            }
+        }
         // CARD MAKER update: draft editor patches, field cycling, crafting, saved card loading, booster pack queue
         if (f.characterId === 'card_maker') {
             if (rawInp.cardDraftPatch) {
@@ -3128,8 +4054,13 @@ class BattleSimulation extends eventemitter3_1.default {
             if (rawInp.cardCraftNow && f.alive) {
                 this.craftCustomCard(f);
             }
-            if (rawInp.cardSelectIdx !== undefined && rawInp.cardSelectIdx >= 0 && rawInp.cardSelectIdx < f.cardDeck.length) {
-                f.cardActiveIdx = rawInp.cardSelectIdx;
+            if (rawInp.cardSelectIdx !== undefined) {
+                if (rawInp.cardSelectIdx === -1 && f.cardTempSlot) {
+                    f.cardActiveIdx = -1;
+                }
+                else if (rawInp.cardSelectIdx >= 0 && rawInp.cardSelectIdx < f.cardDeck.length) {
+                    f.cardActiveIdx = rawInp.cardSelectIdx;
+                }
             }
             if (f.cardPackQueue.length > 0) {
                 f.cardPackTimer -= dt;
@@ -3432,6 +4363,7 @@ class BattleSimulation extends eventemitter3_1.default {
         f.skillGlowTimer = Math.max(0, f.skillGlowTimer - dt);
         f.stunTimer = Math.max(0, f.stunTimer - dt);
         f.slowTimer = Math.max(0, f.slowTimer - dt);
+        f.paintMarkTimer = Math.max(0, f.paintMarkTimer - dt);
         if (f.slowTimer <= 0)
             f.slowFactor = 0.55;
         f.speedBuffTimer = Math.max(0, f.speedBuffTimer - dt);
@@ -3532,6 +4464,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.deactivateRelease(f, true);
             }
             else if (f.releaseCooldown <= 0 &&
+                (f.characterId !== 'rei' || f.reiBattery > 0) &&
                 f.imagination >=
                     (f.characterId === 'bowler' ||
                         f.characterId === 'chronos' ||
@@ -3541,7 +4474,9 @@ class BattleSimulation extends eventemitter3_1.default {
                         f.characterId === 'switch' ||
                         f.characterId === 'slime' ||
                         f.characterId === 'card_maker' ||
-                        f.characterId === 'duelist'
+                        f.characterId === 'duelist' ||
+                        f.characterId === 'strider' ||
+                        f.characterId === 'drinker'
                         ? 15
                         : exports.RELEASE_MIN_IMAG)) {
                 if (!(this.sandboxInfinite && f.isPlayer)) {
@@ -3553,13 +4488,15 @@ class BattleSimulation extends eventemitter3_1.default {
                         f.characterId === 'switch' ||
                         f.characterId === 'slime' ||
                         f.characterId === 'card_maker' ||
-                        f.characterId === 'duelist'
+                        f.characterId === 'duelist' ||
+                        f.characterId === 'strider' ||
+                        f.characterId === 'drinker'
                         ? 15
                         : exports.RELEASE_ACTIVATION_COST;
                     f.imagination = Math.max(0, f.imagination - actCost);
                 }
                 f.imaginationReleased = true;
-                f.releaseTimer = exports.RELEASE_MAX_DURATION;
+                f.releaseTimer = f.characterId === 'drinker' ? 15.0 : exports.RELEASE_MAX_DURATION;
                 f.skillGlowTimer = 1.0;
                 if (f.characterId === 'unknown') {
                     // Spawn DREAM LEAK 4m crimson-black domain following UNKNOWN
@@ -3913,6 +4850,101 @@ class BattleSimulation extends eventemitter3_1.default {
                     });
                     f.duelistInField = true;
                 }
+                else if (f.characterId === 'strider') {
+                    // OVERDRIVE ROAD (12s glowing speed lane following STRIDER: 1.3x speed, enhanced accel/turn/KB, extended OVERBOOST & FULL THROTTLE, shorter WALL KICK CD!)
+                    this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'strider_road'));
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        kind: 'strider_road',
+                        x: f.x,
+                        z: f.z,
+                        dirX: f.facingX,
+                        dirZ: f.facingZ,
+                        radius: 5.5,
+                        width: 3.4,
+                        depth: 13.0,
+                        life: exports.RELEASE_MAX_DURATION,
+                        maxLife: exports.RELEASE_MAX_DURATION,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: 0x06b6d4,
+                    });
+                    f.striderInOverdriveRoad = true;
+                }
+                else if (f.characterId === 'drinker') {
+                    // DRINK FACTORY (15s giant Dream Vending Machine: stock cap 5, refill 4s, unlocks all 15 Mix Drinks!)
+                    this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'drink_factory'));
+                    const vmPt = this.findSafePoint(f.x + f.facingX * 2.6, f.z + f.facingZ * 2.6, 1.3);
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        kind: 'drink_factory',
+                        x: vmPt.x,
+                        z: vmPt.z,
+                        dirX: -f.facingX,
+                        dirZ: -f.facingZ,
+                        radius: 4.5,
+                        life: 15.0,
+                        maxLife: 15.0,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: 0x38bdf8,
+                    });
+                    f.drinkerInFactory = true;
+                    f.drinkerMaxStock = 5;
+                    f.drinkerRefillTimer = Math.min(f.drinkerRefillTimer, 4.0);
+                    f.drinkerVendingDispenseTimer = 0.9;
+                    f.drinkerVendingDispenseColor = f.drinkerActiveColorHex;
+                }
+                else if (f.characterId === 'chalk') {
+                    // BLACKBOARD WORLD: turns ground into a giant blackboard! 0 chalk cost, higher shape cap, faster draw CD
+                    this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chalk_blackboard_world'));
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        kind: 'chalk_blackboard_world',
+                        x: f.x,
+                        z: f.z,
+                        dirX: 0,
+                        dirZ: 1,
+                        radius: 13.0,
+                        life: exports.RELEASE_MAX_DURATION,
+                        maxLife: exports.RELEASE_MAX_DURATION,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: 0x1f4d3a,
+                    });
+                    f.chalkInBlackboardWorld = true;
+                    f.chalkAmount = 100;
+                }
+                else if (f.characterId === 'ren') {
+                    // CONNECTED WORLD: turns battlefield into red & lime-green network! Boosts regen, homing, SEND, range, 大混線
+                    this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'ren_connected_world'));
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        kind: 'ren_connected_world',
+                        x: f.x,
+                        z: f.z,
+                        dirX: 0,
+                        dirZ: 1,
+                        radius: 13.5,
+                        life: exports.RELEASE_MAX_DURATION,
+                        maxLife: exports.RELEASE_MAX_DURATION,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: 0xe11d48,
+                    });
+                    f.renInConnectedWorld = true;
+                }
+                else if (f.characterId === 'rei') {
+                    // DEBUG MODE — LIMIT BREAK: dual-app simultaneous activation!
+                    if (!f.reiSubApp || f.reiSubApp === f.reiActiveApp) {
+                        f.reiSubApp = (0, reiGames_1.pickDefaultReiSubApp)(f.reiActiveApp);
+                    }
+                    f.reiMorphAnimTimer = 0.45;
+                }
                 this.emit('release', {
                     fighterId: f.id,
                     weaponId: f.weaponId,
@@ -3943,6 +4975,9 @@ class BattleSimulation extends eventemitter3_1.default {
             if (inIrohaAtelier && f.hp < f.maxHp) {
                 f.hp = Math.min(f.maxHp, f.hp + 2.5 * dt);
             }
+        }
+        else if (f.characterId === 'rei') {
+            f.passiveReady = f.reiComboCount >= 5;
         }
         else if (f.characterId === 'rail') {
             if (onTrack) {
@@ -4071,9 +5106,11 @@ class BattleSimulation extends eventemitter3_1.default {
             }
         }
         else {
+            const reiComboRegenMult = f.characterId === 'rei' && f.reiComboCount >= 10 ? 1.2 : 1.0;
             const imagRegen = (f.attackingFlag || f.isCharging ? 6.5 : 15.5) *
                 (inGameWorld ? 1.5 : 1.0) *
-                (inIrohaAtelier ? 1.55 : 1.0);
+                (inIrohaAtelier ? 1.55 : 1.0) *
+                reiComboRegenMult;
             f.imagination = Math.min(f.maxImagination, f.imagination + imagRegen * dt);
         }
         // HP natural regen (paused during & right after attacking or taking damage)
@@ -4162,6 +5199,31 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             return;
         }
+        else if (f.striderFullThrottleTimer > 0) {
+            // STRIDER Ultimate: 「FULL THROTTLE」 — 2..8s (12s in Overdrive Road) smooth-turning rush carrying enemies forward!
+            this.stepStriderFullThrottle(f, inp, dt);
+            return;
+        }
+        else if (f.striderOverboostTimer > 0) {
+            // STRIDER Skill 1: 「OVERBOOST」 — straight-line 3x rush (no turning, ends on wall collision, max 1 hit/enemy)
+            this.stepStriderOverboost(f, dt);
+            return;
+        }
+        else if (f.striderWallKickTimer > 0) {
+            // STRIDER Skill 2: 「WALL KICK」 — 0.6s 2.0x moderate wall-kick mobility boost (no damage, wall-safe, no infinite stacking)
+            this.stepStriderWallKick(f, inp, dt);
+            return;
+        }
+        else if (f.striderDropKickTimer > 0) {
+            // STRIDER Charge Attack: 「DROP KICK」 — flying double-foot kick lunge + short landing recovery
+            this.stepStriderDropKick(f, dt);
+            return;
+        }
+        else if (f.drinkerRocketTimer > 0) {
+            // DRINKER Ultimate: 「SODA ROCKET」 — up to 6s riding giant soda bottle at 2.5x speed with smooth steering
+            this.stepDrinkerSodaRocket(f, inp, dt);
+            return;
+        }
         else if (f.rideTimer > 0) {
             f.rideTimer -= dt;
             const rideSpeed = f.imaginationReleased ? 25.5 : 22.0;
@@ -4216,10 +5278,67 @@ class BattleSimulation extends eventemitter3_1.default {
             f.isCharging = false;
             f.chargeTimer = 0;
         }
+        else if (f.pullTimer > 0) {
+            // Unified smooth forced-pull interpolation with sub-stepped wall/obstacle collision
+            if (f.rideTimer > 0 || f.nullWingTimer > 0 || f.clickShieldTimer > 0) {
+                f.pullTimer = 0;
+                f.pullLastT = 0;
+            }
+            else {
+                f.pullTimer = Math.max(0, f.pullTimer - dt);
+                const dur = Math.max(0.05, f.pullDuration);
+                const u = Math.min(1, 1 - f.pullTimer / dur);
+                // Smooth ease-out cubic: starts briskly and settles cleanly without snapping
+                const eased = 1 - Math.pow(1 - u, 3);
+                const dEased = Math.max(0, eased - f.pullLastT);
+                f.pullLastT = eased;
+                const stepDx = (f.pullGoalX - f.pullStartX) * dEased;
+                const stepDz = (f.pullGoalZ - f.pullStartZ) * dEased;
+                const { blocked } = this.stepFighterSafely(f, stepDx, stepDz);
+                // Zero residual velocity so post-branch integration does not fight the smooth pull
+                f.vx = 0;
+                f.vz = 0;
+                f.kbVx = 0;
+                f.kbVz = 0;
+                f.isCharging = false;
+                f.chargeTimer = 0;
+                if (blocked || f.pullTimer <= 0) {
+                    f.pullTimer = 0;
+                    f.pullLastT = 0;
+                }
+            }
+        }
         else if (f.stunTimer > 0) {
-            // Stunned: damp velocity only
-            f.vx *= Math.pow(0.05, dt);
-            f.vz *= Math.pow(0.05, dt);
+            // Stunned: damp velocity while still allowing smooth environmental suction (e.g. SLIME Predation)
+            let suctionX = 0;
+            let suctionZ = 0;
+            if (f.invulnTimer <= 0 && f.clickShieldTimer <= 0) {
+                for (const lz of this.zones) {
+                    if (lz.kind !== 'slime_predation' || lz.ownerId === f.id)
+                        continue;
+                    const zOwner = this.fighters.find((ft) => ft.id === lz.ownerId);
+                    if (zOwner && zOwner.team === f.team)
+                        continue;
+                    const dx = lz.x - f.x;
+                    const dz = lz.z - f.z;
+                    const d = Math.hypot(dx, dz);
+                    if (d <= lz.radius + f.radius && d > 0.45) {
+                        const pullSpd = f.constTitanTimer > 0 ? 1.6 : 5.4;
+                        const centerEase = Math.min(1, (d - 0.45) / 0.75);
+                        suctionX += (dx / d) * pullSpd * centerEase;
+                        suctionZ += (dz / d) * pullSpd * centerEase;
+                    }
+                }
+            }
+            if (suctionX !== 0 || suctionZ !== 0) {
+                const accel = 12.0;
+                f.vx += (suctionX - f.vx) * Math.min(1, accel * dt);
+                f.vz += (suctionZ - f.vz) * Math.min(1, accel * dt);
+            }
+            else {
+                f.vx *= Math.pow(0.05, dt);
+                f.vz *= Math.pow(0.05, dt);
+            }
             f.isCharging = false;
             f.chargeTimer = 0;
         }
@@ -4263,7 +5382,7 @@ class BattleSimulation extends eventemitter3_1.default {
             if (f.characterId === 'construction' && f.constTitanTimer > 0 && f.constTitanParts.legs.broken) {
                 buffMult *= 0.6;
             }
-            // Ally inside MUSICIAN LIVE STAGE gains +10% move speed; AQUARIUM Water Stream gives +30% to self/allies & gentle push to enemies
+            // Ally inside MUSICIAN LIVE STAGE gains +10% move speed; AQUARIUM Water Stream gives +30% to self/allies & gentle push to enemies; SLIME Predation smoothly pulls enemies inward
             let streamPushX = 0;
             let streamPushZ = 0;
             for (const lz of this.zones) {
@@ -4292,6 +5411,22 @@ class BattleSimulation extends eventemitter3_1.default {
                         }
                     }
                 }
+                else if (lz.kind === 'slime_predation' && lz.ownerId !== f.id) {
+                    if (f.invulnTimer <= 0 && f.clickShieldTimer <= 0) {
+                        const zOwner = this.fighters.find((ft) => ft.id === lz.ownerId);
+                        if (!zOwner || zOwner.team !== f.team) {
+                            const dx = lz.x - f.x;
+                            const dz = lz.z - f.z;
+                            const d = Math.hypot(dx, dz);
+                            if (d <= lz.radius + f.radius && d > 0.45) {
+                                const pullSpd = f.constTitanTimer > 0 ? 1.6 : 5.4;
+                                const centerEase = Math.min(1, (d - 0.45) / 0.75);
+                                streamPushX += (dx / d) * pullSpd * centerEase;
+                                streamPushZ += (dz / d) * pullSpd * centerEase;
+                            }
+                        }
+                    }
+                }
             }
             if (f.resonanceKind === 'opening_op' && f.resonanceBuffTimer > 0)
                 buffMult *= 1.15;
@@ -4306,11 +5441,47 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             if (f.slimeInPool)
                 buffMult *= 1.28;
-            buffMult = Math.min(exports.MAX_MOVE_SPEED_BUFF_MULT, buffMult);
+            if (f.characterId === 'strider') {
+                // SPEED METER passive: up to +20% move speed; OVERDRIVE ROAD: 1.22x move speed (capped cleanly)
+                buffMult *= 1.0 + (f.striderSpeedMeter / 100) * 0.20;
+                if (f.striderInOverdriveRoad)
+                    buffMult *= 1.22;
+            }
+            if (f.characterId === 'drinker' && f.drinkerBuffTimer > 0) {
+                if (f.drinkerBuffSpeedMult > 1.0)
+                    buffMult *= f.drinkerBuffSpeedMult;
+                if (f.drinkerBuffJumpBoost > 0 && f.y > 0.05)
+                    buffMult *= 1.0 + 0.14 * f.drinkerBuffJumpBoost;
+            }
+            if (f.characterId === 'rei') {
+                if (f.reiComboCount >= 5)
+                    buffMult *= 1.1;
+                if (f.reiSpeedItemTimer > 0)
+                    buffMult *= 1.25;
+                if (f.reiGameWorldTimer > 0 && f.reiGameWorldApp === 'platformer')
+                    buffMult *= 1.2;
+                if (f.imaginationReleased && (f.reiActiveApp === 'platformer' || f.reiSubApp === 'platformer') && f.y > 0.05) {
+                    buffMult *= 1.12;
+                }
+            }
+            for (const spz of this.zones) {
+                if (spz.kind === 'rei_speed_pad' && Math.hypot(f.x - spz.x, f.z - spz.z) <= spz.radius) {
+                    const zOwner = this.fighters.find((ft) => ft.id === spz.ownerId);
+                    if (!zOwner || zOwner.team === f.team) {
+                        buffMult *= 1.2;
+                        break;
+                    }
+                }
+            }
+            buffMult = Math.min(f.characterId === 'strider' && f.striderInOverdriveRoad ? 1.50 : exports.MAX_MOVE_SPEED_BUFF_MULT, buffMult);
             // Compute slows WITHOUT unlimited stacking: take the strongest active slow, floored at MIN_SLOW_SPEED_MULT (0.50)
             let slowMult = 1.0;
             if (f.isCharging)
                 slowMult = Math.min(slowMult, 0.62);
+            if (f.characterId === 'strider' && f.striderUltCharging)
+                slowMult = Math.min(slowMult, 0.50);
+            if (f.characterId === 'drinker' && f.drinkerDrinkMotionTimer > 0)
+                slowMult = Math.min(slowMult, 0.55);
             if (f.rangedAttackSlowTimer > 0)
                 slowMult = Math.min(slowMult, exports.RANGED_ATTACK_SLOW_MULT);
             if (f.attackRecoveryTimer > 0)
@@ -4345,8 +5516,9 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             slowMult = Math.max(exports.MIN_SLOW_SPEED_MULT, slowMult);
             const speed = baseSpeed * buffMult * slowMult;
-            const targetVx = mx * speed + streamPushX;
-            const targetVz = mz * speed + streamPushZ;
+            const rootedByCrosstalk = f.renCrosstalkRootTimer > 0;
+            const targetVx = rootedByCrosstalk ? 0 : mx * speed + streamPushX;
+            const targetVz = rootedByCrosstalk ? 0 : mz * speed + streamPushZ;
             const accel = 16.0;
             f.vx += (targetVx - f.vx) * Math.min(1, accel * dt);
             f.vz += (targetVz - f.vz) * Math.min(1, accel * dt);
@@ -4363,8 +5535,8 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.isCharging = false;
                 f.chargeTimer = 0;
             }
-            // Dash / Dodge (never resets nextAttackAllowedTime!; blocked by DASH.exe seal)
-            else if (!lockedByParryRecovery && f.sealDashTimer <= 0 && inp.dashPressed && f.dashCooldown <= 0) {
+            // Dash / Dodge (never resets nextAttackAllowedTime!; blocked by DASH.exe seal or REN CROSSTALK root)
+            else if (!lockedByParryRecovery && !rootedByCrosstalk && f.sealDashTimer <= 0 && inp.dashPressed && f.dashCooldown <= 0) {
                 const dx = mLen > 0.1 ? mx / mLen : f.facingX;
                 const dz = mLen > 0.1 ? mz / mLen : f.facingZ;
                 f.dashDirX = dx;
@@ -4374,6 +5546,10 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.invulnTimer = Math.max(f.invulnTimer, 0.24);
                 f.isCharging = false;
                 f.chargeTimer = 0;
+                if (f.characterId === 'drinker' && f.drinkerBuffTimer > 0 && f.drinkerBuffJumpBoost > 0) {
+                    // MELON SODA drink buff: springy vertical leap & enhanced air mobility!
+                    f.vy = Math.max(f.vy, 7.6 * f.drinkerBuffJumpBoost);
+                }
                 if (f.characterId === 'rail') {
                     f.passiveBuffTimer = 2.2;
                     f.passiveReady = true;
@@ -4390,45 +5566,97 @@ class BattleSimulation extends eventemitter3_1.default {
                 const dashCol = unknownPossessed ? 0x991b1b : wDef.colorHex;
                 this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: dx, dirZ: dz, color: dashCol });
             }
-            // Ultimate (R)
-            else if (inp.ultPressed && this.canUseUlt(f)) {
+            // Ultimate (R) — STRIDER handles Ult via hold-to-charge state machine above
+            else if (f.characterId !== 'strider' && inp.ultPressed && this.canUseUlt(f)) {
                 this.executeUltimate(f);
             }
-            // Skill 1 (Q)
-            else if (inp.skill1Pressed && this.canUseSkill1(f)) {
+            // Skill 1 (Q) — DRINKER, REI & CHALK handle S1 hold/tap via their own state machines above
+            else if (f.characterId !== 'drinker' && f.characterId !== 'rei' && f.characterId !== 'chalk' && !f.striderUltCharging && inp.skill1Pressed && this.canUseSkill1(f)) {
                 this.executeSkill1(f);
             }
-            // Skill 2 (E)
-            else if (inp.skill2Pressed && this.canUseSkill2(f)) {
+            // Skill 2 (E) — REN, REI & CHALK handle S2 tap/hold via their own state machines above
+            else if (f.characterId !== 'ren' && f.characterId !== 'rei' && f.characterId !== 'chalk' && !f.striderUltCharging && inp.skill2Pressed && this.canUseSkill2(f)) {
                 this.executeSkill2(f);
             }
-            // Normal / Charge attack (Left Click / Hold; blocked by ATTACK.exe seal)
-            else if (!lockedByParryRecovery && f.universalParryTimer <= 0 && f.sealAttackTimer <= 0) {
+            // Normal / Charge attack (Left Click / Hold; blocked by ATTACK.exe seal or DRINKER drinking motion)
+            else if (!f.striderUltCharging &&
+                f.drinkerDrinkMotionTimer <= 0 &&
+                !lockedByParryRecovery &&
+                f.universalParryTimer <= 0 &&
+                f.sealAttackTimer <= 0) {
                 this.handleNormalAndChargeAttack(f, inp.attackHeld, dt);
             }
         }
         // Integrate vertical jump physics (from GAME WORLD jump pads or NULL wing flight or Gravity Bug)
+        const wasAirborne = f.y > 0.08;
         if (f.y > 0 || f.vy !== 0) {
             f.y += f.vy * dt;
             f.vy -= GRAVITY * dt;
             if (f.y <= 0) {
                 f.y = 0;
                 f.vy = 0;
+                if (wasAirborne && f.characterId === 'rei') {
+                    this.onReiLanded(f);
+                }
+            }
+        }
+        // Integrate smooth velocity-based knockback (sub-stepped wall-safe glide with exponential deceleration)
+        const kbSpeed = Math.hypot(f.kbVx, f.kbVz);
+        let moveControlScale = 1.0;
+        if (kbSpeed > 0.05) {
+            if (f.chronosTimeStopTimer > 0) {
+                // Paused while frozen in time
+            }
+            else if (f.rideTimer > 0 || f.nullWingTimer > 0 || f.clickShieldTimer > 0 || f.pullTimer > 0) {
+                f.kbVx = 0;
+                f.kbVz = 0;
+            }
+            else {
+                const kbStep = this.stepFighterSafely(f, f.kbVx * dt, f.kbVz * dt);
+                if (kbStep.hitX)
+                    f.kbVx *= 0.2;
+                if (kbStep.hitZ)
+                    f.kbVz *= 0.2;
+                if (kbStep.blocked) {
+                    f.kbVx *= 0.25;
+                    f.kbVz *= 0.25;
+                }
+                // Smooth exponential deceleration (glides cleanly over ~0.25-0.40s)
+                const kbDrag = Math.exp(-9.0 * dt);
+                f.kbVx *= kbDrag;
+                f.kbVz *= kbDrag;
+                if (Math.hypot(f.kbVx, f.kbVz) < 0.12) {
+                    f.kbVx = 0;
+                    f.kbVz = 0;
+                }
+                // Smoothly blend normal walk input back in as knockback decelerates
+                moveControlScale = kbSpeed > 4.0 ? 0.35 : 0.35 + 0.65 * (1 - kbSpeed / 4.0);
             }
         }
         // Integrate horizontal movement & collide with arena/obstacles/walls
-        f.x += f.vx * dt;
-        f.z += f.vz * dt;
+        f.x += f.vx * moveControlScale * dt;
+        f.z += f.vz * moveControlScale * dt;
         this.resolveFighterCollisions(f, f.nullWingTimer > 0);
     }
     handleNormalAndChargeAttack(f, attackHeld, dt) {
         const wDef = weapons_1.WEAPONS[f.weaponId];
         const isUnknownPossessed = f.characterId === 'unknown' && f.unknownPossessedTimer > 0;
+        const isConstTitan = f.characterId === 'construction' && f.constTitanTimer > 0;
         const normalCost = isUnknownPossessed ? 3 : getProgImagCost(f, wDef.combat.normalImagination);
         const chargeCost = isUnknownPossessed ? 12 : getProgImagCost(f, wDef.combat.chargeImagination);
+        const startCost = isConstTitan ? chargeCost : normalCost;
         const canAttackNow = this.elapsed >= f.nextAttackAllowedTime;
+        // REI RHYTHM BURST follow-up timing taps (up to 3 beats)
+        if (f.characterId === 'rei' && f.reiRhythmBurstLeft > 0) {
+            if (attackHeld && !f.wasAttackHeld) {
+                this.triggerReiRhythmBurstBeat(f);
+            }
+            f.wasAttackHeld = attackHeld;
+            return;
+        }
+        const effectiveChargeTime = f.characterId === 'rei' ? reiGames_1.REI_GAME_APP_DEFS[f.reiActiveApp].chargeTime : wDef.combat.chargeTime;
         if (attackHeld) {
-            if (!f.wasAttackHeld && canAttackNow) {
+            if (!f.wasAttackHeld && canAttackNow && f.imagination >= startCost) {
                 f.isCharging = true;
                 f.chargeTimer = 0;
             }
@@ -4437,16 +5665,20 @@ class BattleSimulation extends eventemitter3_1.default {
             }
         }
         else if (f.wasAttackHeld && f.isCharging) {
-            if (canAttackNow && f.chargeTimer >= wDef.combat.chargeTime && f.imagination >= chargeCost) {
+            const drinkerPartialCharge = (f.characterId === 'drinker' && f.chargeTimer >= 0.30) ||
+                ((f.characterId === 'chalk' || f.characterId === 'ren') && f.chargeTimer >= 0.35) ||
+                (f.characterId === 'rei' && f.chargeTimer >= 0.42);
+            const hasReiChargeBattery = f.characterId !== 'rei' || f.reiBattery >= reiGames_1.REI_BATTERY_COST_CHARGE;
+            if (canAttackNow && (f.chargeTimer >= effectiveChargeTime || drinkerPartialCharge) && f.imagination >= chargeCost && hasReiChargeBattery) {
                 this.executeChargeAttack(f);
             }
-            else if (canAttackNow && f.imagination >= normalCost) {
+            else if (!isConstTitan && canAttackNow && f.imagination >= normalCost && !(f.characterId === 'rei' && (f.chargeTimer >= effectiveChargeTime || drinkerPartialCharge) && !hasReiChargeBattery)) {
                 this.executeNormalAttack(f);
             }
             f.isCharging = false;
             f.chargeTimer = 0;
         }
-        if (attackHeld && !f.isCharging && canAttackNow && f.imagination >= normalCost) {
+        if (attackHeld && !f.isCharging && canAttackNow && f.imagination >= startCost) {
             f.isCharging = true;
             f.chargeTimer = 0;
         }
@@ -4482,7 +5714,9 @@ class BattleSimulation extends eventemitter3_1.default {
         else if (f.weaponId === 'catheadband' && f.cattiaComboStep % 3 === 2)
             postComboBonus = 0.1;
         // Immediately set nextAttackAllowedTime on trigger (never wait for animation end!)
-        const interval = computeNormalAttackInterval(f, postComboBonus);
+        const interval = f.characterId === 'rei'
+            ? reiGames_1.REI_GAME_APP_DEFS[f.reiActiveApp].attackInterval
+            : computeNormalAttackInterval(f, postComboBonus);
         f.nextAttackAllowedTime = this.elapsed + interval;
         f.attackCooldown = interval;
         const normalImagCost = isUnknownPossessed ? 3 : getProgImagCost(f, w.combat.normalImagination);
@@ -4525,19 +5759,7 @@ class BattleSimulation extends eventemitter3_1.default {
         };
         switch (f.weaponId) {
             case 'phone': {
-                if (rel) {
-                    // Released PHONE: 3-way multi-directional digital shots
-                    const dmg = Math.max(2, Math.round(w.combat.normalDamage * 0.85 * totalDmgMult));
-                    for (let bi = 0; bi < 3; bi++) {
-                        const off = (bi - 1) * 0.18;
-                        const a = baseAngle + off;
-                        this.spawnProjectile(f, 'digital_burst', Math.cos(a), Math.sin(a), 25 * rangedSpdMult, 0.36, dmg, 5.0, 0.85 * rangedRangeMult, false, true, 0x7dd3fc, `${attackId}_${bi}`, false, 0, { deflectable: true, applyOptimalRange: true });
-                    }
-                }
-                else {
-                    const dmg = Math.max(2, Math.round(w.combat.normalDamage * totalDmgMult));
-                    this.spawnProjectile(f, 'digital', f.facingX, f.facingZ, 24 * rangedSpdMult, 0.36, dmg, 5.5, 0.85 * rangedRangeMult, false, true, w.colorHex, attackId, false, 0, { deflectable: true, applyOptimalRange: true });
-                }
+                this.executeReiNormalAttack(f, attackId, baseAngle, fatigueMult);
                 break;
             }
             case 'umbrella': {
@@ -4940,7 +6162,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 const inTitan = f.constTitanTimer > 0;
                 const range = inTitan ? 5.4 : 4.2;
                 const arc = inTitan ? 2.2 : 1.9;
-                const baseDmg = inTitan ? (f.constTitanParts.rightArm.broken ? 16 : 32) : w.combat.normalDamage;
+                const baseDmg = inTitan ? (f.constTitanParts.rightArm.broken ? 13 : 26) : w.combat.normalDamage;
                 const dmg = Math.max(6, Math.round(baseDmg * fatigueMult));
                 const kb = inTitan ? 14.0 : 10.5;
                 this.applySafeForwardLunge(f, inTitan ? 0.45 : 0.3);
@@ -5041,13 +6263,13 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'chemkit': {
-                // CHEMIST Normal Attack: 「カラーフラスコ」 — colored mid-range reagent flask leaving a chem_trace puddle on impact!
+                // CHEMIST Normal Attack: 「カラーフラスコ」 — faster, larger hitbox, small AoE on impact & trace upgrade!
                 const palette = ['red', 'blue', 'green'];
                 const chemKind = f.chemFormula[0] ?? palette[f.chemLastColorIdx % 3];
                 f.chemLastColorIdx = (f.chemLastColorIdx + 1) % 3;
                 const col = this.getChemColor(chemKind);
-                const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult * (f.chemInLab ? 1.2 : 1.0)));
-                this.spawnProjectile(f, 'chem_flask', f.facingX, f.facingZ, 21.5 * rangedSpdMult, 0.44, dmg, 4.5, 0.56 * rangedRangeMult, false, true, col, attackId, false, 0, { deflectable: true, applyOptimalRange: true, chemKind });
+                const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult * (f.chemInLab ? 1.3 : 1.0)));
+                this.spawnProjectile(f, 'chem_flask', f.facingX, f.facingZ, 27.0 * rangedSpdMult, 0.6, dmg, 5.0, 0.6 * rangedRangeMult, false, true, col, attackId, false, 0, { deflectable: true, applyOptimalRange: true, chemKind });
                 break;
             }
             case 'toymousetrap': {
@@ -5058,9 +6280,9 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'redbutton': {
-                // SWITCH Normal Attack: 「スイッチ弾」
+                // SWITCH Normal Attack: 「スイッチ弾」 (buffed speed/size/KB for reliable self-defense)
                 const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult));
-                this.spawnProjectile(f, 'switch_bolt', f.facingX, f.facingZ, 22.0 * rangedSpdMult, 0.42, dmg, 4.5, 0.56 * rangedRangeMult, false, true, 0xef4444, attackId, false, 0, { deflectable: true, applyOptimalRange: true });
+                this.spawnProjectile(f, 'switch_bolt', f.facingX, f.facingZ, 25.5 * rangedSpdMult, 0.5, dmg, 6.5, 0.6 * rangedRangeMult, false, true, 0xef4444, attackId, false, 0, { deflectable: true, applyOptimalRange: true });
                 // SWITCH AND-gate in からくり実験室: attacking while an enemy is near a linked device triggers overcharged pulse!
                 if (f.imaginationReleased && f.switchLogicGate === 'AND') {
                     const enemyNearDev = this.zones.some((z) => z.ownerId === f.id &&
@@ -5087,15 +6309,76 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'blankcards': {
-                // CARD MAKER Normal Attack: 「白紙カード投げ」 — grants 制作Pt on hit
+                // CARD MAKER Normal Attack: 「白紙カード投げ」 — faster speed & larger hitbox for reliable hits & Craft Pt
                 const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult));
-                this.spawnProjectile(f, 'card_blank', f.facingX, f.facingZ, 22.5 * rangedSpdMult, 0.42, dmg, 4.2, 0.56 * rangedRangeMult, false, true, 0x6366f1, attackId, false, 0, { deflectable: true, applyOptimalRange: true });
+                this.spawnProjectile(f, 'card_blank', f.facingX, f.facingZ, 28.5 * rangedSpdMult, 0.62, dmg, 5.2, 0.64 * rangedRangeMult, false, true, 0x6366f1, attackId, false, 0, { deflectable: true, applyOptimalRange: true });
                 break;
             }
             case 'deckcase': {
                 // DUELIST Normal Attack: 「カードエネルギー弾」
                 const dmg = Math.max(4, Math.round(w.combat.normalDamage * totalDmgMult));
                 this.spawnProjectile(f, 'duel_bolt', f.facingX, f.facingZ, 22.5 * rangedSpdMult, 0.42, dmg, 4.2, 0.56 * rangedRangeMult, false, true, 0xeab308, attackId, false, 0, { deflectable: true, applyOptimalRange: true });
+                break;
+            }
+            case 'kineticsneaker': {
+                // STRIDER Normal Attack: 「キネティックキック」 (17..20 dmg by SPEED METER, 0.55s interval, smooth knockback)
+                const speedRatio = f.striderSpeedMeter / 100;
+                const baseDmg = 17 + Math.round(speedRatio * 3);
+                const dmg = Math.max(8, Math.round(baseDmg * totalDmgMult));
+                const roadKbMult = f.striderInOverdriveRoad ? 1.15 : 1.0;
+                const kbForce = (15.5 + speedRatio * 5.5) * roadKbMult;
+                this.applySafeForwardLunge(f, 0.38);
+                this.performMeleeArc(f, 3.45, 1.55, dmg, kbForce, 0x06b6d4, false, attackId);
+                break;
+            }
+            case 'drinkbottle': {
+                // DRINKER Normal Attack: Compressed liquid projectile (base DMG 14, interval 0.48s, range 12m, no stock consumed)
+                const dA = f.drinkerActiveMix ? f.drinkerActiveMix[0] : f.drinkerActiveDrink;
+                const dB = f.drinkerActiveMix ? f.drinkerActiveMix[1] : null;
+                const prof = (0, drinks_1.resolveDrinkProfile)(dA, dB);
+                const dmg = Math.max(6, Math.round(14 * fatigueMult));
+                const speed = 22.0;
+                const life = 12.0 / speed; // exact 12m range
+                const kb = 7.2 * prof.knockbackMult;
+                this.spawnProjectile(f, 'drink_shot', f.facingX, f.facingZ, speed, 0.42, dmg, kb, life, false, true, prof.colorHex, attackId, false, 0, {
+                    deflectable: true,
+                    bouncesLeft: prof.bounces,
+                    wallBounceable: prof.bounces > 0,
+                    drinkA: dA,
+                    drinkB: dB,
+                    drinkSecondaryColor: prof.secondaryHex,
+                });
+                break;
+            }
+            case 'chalk': {
+                // CHALK Normal Attack: White chalk dust slash (DMG 15, interval 0.5s, range 9m, works at 0 chalk!)
+                const dmg = Math.max(6, Math.round(15 * fatigueMult));
+                const speed = 20.0;
+                const life = 9.0 / speed; // exact 9m range
+                this.spawnProjectile(f, 'chalk_slash', f.facingX, f.facingZ, speed, 0.56, dmg, 6.8, life, false, true, 0xf8fafc, attackId, false, 0, { deflectable: true });
+                this.emit('slash', {
+                    x: f.x + f.facingX * 1.1,
+                    z: f.z + f.facingZ * 1.1,
+                    angle: Math.atan2(f.facingZ, f.facingX),
+                    radius: 1.9,
+                    arc: 1.5,
+                    color: 0xffffff,
+                    weaponId: 'chalk',
+                    isHeavy: false,
+                });
+                break;
+            }
+            case 'flipphone': {
+                // Flip phone Normal Attack: Electrical signal shot (DMG 14, interval 0.45s, range 12m, registers hit enemy, gently homes if CONNECTED!)
+                const dmg = Math.max(6, Math.round(w.combat.normalDamage * fatigueMult));
+                const speed = 23.0;
+                const life = 12.0 / speed; // exact 12m range
+                const hasConn = Boolean(f.renConnectionTargetId && f.renConnectionTimer > 0);
+                this.spawnProjectile(f, 'ren_signal', f.facingX, f.facingZ, speed, 0.42, dmg, 6.2, life, false, true, f.renInConnectedWorld ? 0x84cc16 : 0xe11d48, attackId, false, 0, {
+                    deflectable: true,
+                    homing: hasConn,
+                    renTargetId: hasConn ? f.renConnectionTargetId ?? undefined : undefined,
+                });
                 break;
             }
         }
@@ -5121,12 +6404,12 @@ class BattleSimulation extends eventemitter3_1.default {
         const baseAngle = Math.atan2(f.facingZ, f.facingX);
         switch (f.weaponId) {
             case 'chemkit': {
-                // CHEMIST Charge Attack: 「濃縮試薬」 — concentrated reagent orb bursting in 2.6m AoE + larger chem_trace
+                // CHEMIST Charge Attack: 「濃縮試薬」 — faster, larger hitbox, 3.0m AoE burst & trace upgrade!
                 const palette = ['red', 'blue', 'green'];
                 const chemKind = f.chemFormula[0] ?? palette[f.chemLastColorIdx % 3];
                 f.chemLastColorIdx = (f.chemLastColorIdx + 1) % 3;
                 const col = this.getChemColor(chemKind);
-                this.spawnProjectile(f, 'chem_heavy', f.facingX, f.facingZ, 18.5, 0.56, Math.round(w.combat.chargeDamage * (f.chemInLab ? 1.2 : 1.0)), 9.0, 0.58, false, true, col, attackId, false, 0, { deflectable: true, chemKind });
+                this.spawnProjectile(f, 'chem_heavy', f.facingX, f.facingZ, 24.5, 0.78, Math.round(w.combat.chargeDamage * (f.chemInLab ? 1.3 : 1.0)), 9.5, 0.62, false, true, col, attackId, false, 0, { deflectable: true, chemKind });
                 break;
             }
             case 'toymousetrap': {
@@ -5174,10 +6457,10 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'blankcards': {
-                // CARD MAKER Charge Attack: 「試作品 — PROTOTYPE」 — unstable card orb with random element effect
+                // CARD MAKER Charge Attack: 「試作品 — PROTOTYPE」 — faster, larger hitbox & tracking trajectory
                 const elems = ['fire', 'water', 'electric', 'ice'];
                 const el = elems[Math.floor(Math.random() * elems.length)];
-                this.spawnProjectile(f, 'card_proto', f.facingX, f.facingZ, 20.0, 0.54, w.combat.chargeDamage, 9.0, 0.58, false, true, this.getCardElementColor(el), attackId, false, 0, { deflectable: true, cardElement: el, cardEffect: el === 'ice' ? 'slow' : 'knockback' });
+                this.spawnProjectile(f, 'card_proto', f.facingX, f.facingZ, 26.5, 0.78, w.combat.chargeDamage, 9.5, 0.66, false, true, this.getCardElementColor(el), attackId, false, 0, { deflectable: true, homing: true, cardElement: el, cardEffect: el === 'ice' ? 'slow' : 'knockback' });
                 break;
             }
             case 'deckcase': {
@@ -5189,6 +6472,116 @@ class BattleSimulation extends eventemitter3_1.default {
                     f.duelistMana = Math.min(10, f.duelistMana + 2.0);
                 }
                 this.spawnProjectile(f, 'duel_sacrifice', f.facingX, f.facingZ, hasSac ? 25.0 : 21.0, hasSac ? 0.68 : 0.50, hasSac ? 36 : 22, hasSac ? 13.0 : 8.5, 0.60, hasSac, true, hasSac ? 0xdc2626 : 0xeab308, attackId, false, 0, { maxPierceHits: hasSac ? 3 : 1 });
+                break;
+            }
+            case 'kineticsneaker': {
+                // STRIDER Charge Attack: 「DROP KICK」 — flying double-foot kick lunge with high dmg, strong smooth KB, and short landing recovery!
+                f.striderDropKickTimer = 0.26;
+                f.striderDropKickDirX = f.facingX;
+                f.striderDropKickDirZ = f.facingZ;
+                f.striderDropKickHitIds.clear();
+                f.vy = Math.max(f.vy, 5.2);
+                this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 0xf97316 });
+                break;
+            }
+            case 'drinkbottle': {
+                // DRINKER Charge Attack: 「SHAKE」 — scales smoothly up to 1.5s charge (max DMG 32, wider hitbox, longer range 12..17m)
+                const chargeRatio = Math.max(0.15, Math.min(1.0, f.chargeTimer / 1.5));
+                const dA = f.drinkerActiveMix ? f.drinkerActiveMix[0] : f.drinkerActiveDrink;
+                const dB = f.drinkerActiveMix ? f.drinkerActiveMix[1] : null;
+                const prof = (0, drinks_1.resolveDrinkProfile)(dA, dB);
+                const dmg = Math.round(14 + 18 * chargeRatio); // 14..32
+                const range = 12.0 + 5.0 * chargeRatio; // 12m..17m
+                const radius = 0.62 + 0.36 * chargeRatio; // wider pressurized blast
+                const speed = 24.0;
+                const life = range / speed;
+                const kb = (10.5 + 4.5 * chargeRatio) * prof.knockbackMult;
+                this.spawnProjectile(f, 'drink_blast', f.facingX, f.facingZ, speed, radius, dmg, kb, life, chargeRatio >= 0.7, true, prof.colorHex, attackId, false, 0, {
+                    deflectable: false,
+                    maxPierceHits: chargeRatio >= 0.7 ? 3 : 1,
+                    bouncesLeft: prof.bounces,
+                    wallBounceable: prof.bounces > 0,
+                    drinkA: dA,
+                    drinkB: dB,
+                    drinkSecondaryColor: prof.secondaryHex,
+                });
+                this.emit('slash', {
+                    x: f.x + f.facingX * 1.1,
+                    z: f.z + f.facingZ * 1.1,
+                    angle: Math.atan2(f.facingZ, f.facingX),
+                    radius: 1.8 + chargeRatio * 1.2,
+                    arc: 1.4,
+                    color: prof.colorHex,
+                    weaponId: 'drinkbottle',
+                    isHeavy: chargeRatio >= 0.65,
+                });
+                break;
+            }
+            case 'chalk': {
+                // CHALK Charge Attack: 「黒板消し」 — giant blackboard eraser swing (max charge 1.2s, max DMG 32, 1.5x vs deployables + lingering chalk dust cloud!)
+                const chargeRatio = Math.max(0.25, Math.min(1.0, f.chargeTimer / 1.2));
+                const dmg = Math.round(14 + 18 * chargeRatio); // 14..32
+                const deployDmg = Math.round(dmg * 1.5); // 1.5x damage to enemy deployables/constructs/traps/chalk shapes
+                const radius = 3.2 + 0.9 * chargeRatio;
+                const cx = this.clampArena(f.x + f.facingX * 1.5);
+                const cz = this.clampArena(f.z + f.facingZ * 1.5);
+                this.performMeleeArc(f, radius, 2.35, dmg, 12.0 + 4.0 * chargeRatio, 0xf8fafc, true, attackId);
+                // Apply 1.5x durability damage to enemy deployables in swing arc!
+                this.damageEnemyDeployablesInRadius(f, cx, cz, radius, deployDmg);
+                // Spawn lingering chalk dust cloud (3.2s) that partially conceals CHALK so CHALK can draw new shapes safely!
+                this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chalk_dust_cloud'));
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'chalk_dust_cloud',
+                    x: cx,
+                    z: cz,
+                    dirX: 0,
+                    dirZ: 1,
+                    radius: 3.8,
+                    life: 3.2,
+                    maxLife: 3.2,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: 0xf8fafc,
+                });
+                f.chalkStealthTimer = Math.max(f.chalkStealthTimer, 1.6);
+                break;
+            }
+            case 'flipphone': {
+                // Charge Attack: 「着信中」 — 4m wide radio wave pulse (max charge 1.2s, max DMG 25, outward knockback + registers hit enemies!)
+                const chargeRatio = Math.max(0.25, Math.min(1.0, f.chargeTimer / 1.2));
+                const dmg = Math.max(1, Math.round(5 + 20 * chargeRatio)); // 10..25 (min charge 0.25 -> 10, max charge 1.0 -> 25)
+                const pulseRadius = 4.0;
+                this.emit('slash', {
+                    x: f.x,
+                    z: f.z,
+                    angle: 0,
+                    radius: pulseRadius,
+                    arc: Math.PI * 2,
+                    color: 0x84cc16,
+                    weaponId: 'flipphone',
+                    isHeavy: true,
+                });
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const dx = other.x - f.x;
+                    const dz = other.z - f.z;
+                    const d = Math.hypot(dx, dz);
+                    if (d <= pulseRadius + other.radius) {
+                        const len = d || 1;
+                        const kb = 12.0 + 4.5 * chargeRatio;
+                        const landed = this.applyDamage(other, f, dmg, (dx / len) * kb, (dz / len) * kb, 0xe11d48, true, {
+                            attackId,
+                            hitStopTier: 'heavy',
+                            isMelee: false,
+                        });
+                        if (landed) {
+                            this.registerRenContact(f, other.id);
+                        }
+                    }
+                }
                 break;
             }
             case 'toolbox': {
@@ -5204,11 +6597,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'phone': {
-                const offsets = rel ? [-0.32, -0.16, 0, 0.16, 0.32] : [-0.22, 0, 0.22];
-                for (const offset of offsets) {
-                    const a = baseAngle + offset;
-                    this.spawnProjectile(f, 'digital_burst', Math.cos(a), Math.sin(a), 26, 0.44, w.combat.chargeDamage, 8.0, 0.9, true, true, 0x7dd3fc, attackId, false);
-                }
+                this.executeReiChargeAttack(f, attackId, baseAngle);
                 break;
             }
             case 'umbrella': {
@@ -5367,7 +6756,11 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             case 'blocks': {
                 const inTitan = f.constTitanTimer > 0;
-                this.performMeleeArc(f, inTitan ? 5.8 : 4.8, 2.35, inTitan ? 42 : w.combat.chargeDamage, 15.5, 0xf97316, true, attackId, 'heavy');
+                const titanDmg = f.constTitanParts.rightArm.broken ? 17 : 34;
+                if (inTitan) {
+                    this.applySafeForwardLunge(f, 0.45);
+                }
+                this.performMeleeArc(f, inTitan ? 5.8 : 4.8, 2.35, inTitan ? titanDmg : w.combat.chargeDamage, 15.5, inTitan ? 0xfacc15 : 0xf97316, true, attackId, 'heavy');
                 this.emit('creative_sfx', { kind: 'block_build', isPlayer: f.isPlayer });
                 break;
             }
@@ -5442,6 +6835,16 @@ class BattleSimulation extends eventemitter3_1.default {
             else {
                 f.chemMenuTimer = 5.5;
                 f.chemMixBuffer = [];
+            }
+            return;
+        }
+        if (f.weaponId === 'chalk') {
+            // CHALK Skill 1 「ここから先は通行禁止」: toggles freehand line drawing mode (CD & chalk 15 consumed only on valid commit!)
+            if (f.chalkDrawMode === 'line') {
+                f.chalkDrawMode = 'none';
+            }
+            else if (f.chalkInBlackboardWorld || f.chalkAmount >= 15) {
+                f.chalkDrawMode = 'line';
             }
             return;
         }
@@ -5527,26 +6930,57 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'paintbrush': {
-                // Paint a solid barrier wall in front (when auto-aiming, place cleanly between player and target)
-                const wallDist = f.autoAimTargetDist !== null
-                    ? Math.max(2.0, Math.min(5.5, f.autoAimTargetDist - 1.2))
-                    : 3.8;
-                const wx = this.clampArena(f.x + f.facingX * wallDist);
-                const wz = this.clampArena(f.z + f.facingZ * wallDist);
-                const angle = Math.atan2(f.facingX, f.facingZ);
-                this.walls.push({
-                    id: `wall_${this.nextEntityId++}`,
+                // IROHA Skill 1: Paint explosion at target location applying visible Paint Mark + slow + lingering paint puddle
+                const targetDist = f.autoAimTargetDist !== null
+                    ? Math.max(2.0, Math.min(10.5, f.autoAimTargetDist))
+                    : 6.5;
+                const tx = this.clampArena(f.x + f.facingX * targetDist);
+                const tz = this.clampArena(f.z + f.facingZ * targetDist);
+                const radius = rel ? 4.4 : 3.5;
+                const dmg = rel ? 24 : 18;
+                const expAtkId = `iroha_s1_${this.nextAttackId++}`;
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const dist = Math.hypot(other.x - tx, other.z - tz);
+                    if (dist <= radius + other.radius) {
+                        const dx = other.x - tx;
+                        const dz = other.z - tz;
+                        const len = Math.hypot(dx, dz) || 1;
+                        this.applyDamage(other, f, dmg, (dx / len) * 8.5, (dz / len) * 8.5, 0xe879f9, true, {
+                            attackId: expAtkId,
+                            hitStopTier: 'normal',
+                        });
+                        other.slowTimer = Math.max(other.slowTimer, rel ? 3.2 : 2.5);
+                        other.slowFactor = Math.min(other.slowFactor, 0.55);
+                        other.paintMarkTimer = Math.max(other.paintMarkTimer, rel ? 6.0 : 5.0);
+                    }
+                }
+                // Leave a vibrant paint puddle at the blast site for Atelier passive & slow/DoT synergy
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
                     ownerId: f.id,
-                    x: wx,
-                    z: wz,
-                    angle,
-                    width: rel ? 6.0 : 4.8,
-                    depth: 0.9,
-                    hp: rel ? 95 : 75,
-                    maxHp: rel ? 95 : 75,
-                    life: 10.0,
-                    maxLife: 10.0,
-                    color: 0xc084fc,
+                    kind: 'paint_puddle',
+                    x: tx,
+                    z: tz,
+                    dirX: f.facingX,
+                    dirZ: f.facingZ,
+                    radius: rel ? 4.0 : 3.2,
+                    life: rel ? 5.0 : 4.0,
+                    maxLife: rel ? 5.0 : 4.0,
+                    tickTimer: 0.35,
+                    phase: 0,
+                    color: rel ? 0xf472b6 : 0xc084fc,
+                });
+                this.emit('hit', {
+                    x: tx,
+                    y: 0.9,
+                    z: tz,
+                    color: 0xe879f9,
+                    isHeavy: true,
+                    damage: dmg,
+                    targetId: f.id,
+                    attackerId: f.id,
                 });
                 break;
             }
@@ -5823,8 +7257,8 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             case 'blocks': {
                 if (f.constTitanTimer > 0) {
-                    // BLOCK TITAN Skill 1: Ground Slam Shockwave (radius 6.2m, 28 dmg — halved to 14 if leftArm broken)
-                    const slamDmg = f.constTitanParts.leftArm.broken ? 14 : 28;
+                    // BLOCK TITAN Skill 1: Ground Slam Shockwave (radius 6.2m, 22 dmg — halved to 11 if leftArm broken)
+                    const slamDmg = f.constTitanParts.leftArm.broken ? 11 : 22;
                     this.emit('slash', {
                         x: f.x,
                         z: f.z,
@@ -6285,6 +7719,10 @@ class BattleSimulation extends eventemitter3_1.default {
                     color: devCol,
                 };
                 this.zones.push(newZone);
+                // Passive 「からくり回路網」: automatically link newly placed device to nearby devices!
+                this.autoLinkSwitchDevice(f, newZone);
+                // Brief deployment agility boost so SWITCH isn't vulnerable while placing traps
+                f.speedBuffTimer = Math.max(f.speedBuffTimer, 1.2);
                 break;
             }
             case 'slimejar': {
@@ -6307,6 +7745,23 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
                 break;
             }
+            case 'kineticsneaker': {
+                // STRIDER Skill 1: 「OVERBOOST」 (CD 11s, Imag 20) — straight-line 2.65x rush (0.65s / 0.90s in OVERDRIVE ROAD)
+                f.striderOverboostTimer = f.striderInOverdriveRoad ? 0.90 : 0.65;
+                f.striderOverboostDirX = f.facingX;
+                f.striderOverboostDirZ = f.facingZ;
+                f.striderOverboostHitIds.clear();
+                f.striderSpeedMeter = Math.min(100, f.striderSpeedMeter + 25);
+                this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 0x06b6d4 });
+                break;
+            }
+            case 'flipphone': {
+                // REN Skill 1: 「矢印 — CONNECTION」 (DMG 18, CD 7s) — giant arrow signal connecting REN & target for 8s (max 18m / 24m in Release)
+                const speed = 25.0;
+                const life = 16.0 / speed;
+                this.spawnProjectile(f, 'ren_arrow', f.facingX, f.facingZ, speed, 0.78, 18, 8.5, life, false, true, 0x84cc16, attackId, false, 0, { deflectable: false });
+                break;
+            }
         }
     }
     executeSkill2(f) {
@@ -6318,6 +7773,27 @@ class BattleSimulation extends eventemitter3_1.default {
         if (f.weaponId === 'blocks' && f.constTitanTimer <= 0) {
             f.constMenuTimer = f.constMenuTimer > 0 ? 0 : 4.5;
             return;
+        }
+        // CHALK Skill 2 「落書き実体化」: toggles freehand shape drawing mode (CD & chalk consumed only on recognized commit!)
+        if (f.weaponId === 'chalk') {
+            if (f.chalkDrawMode === 'shape') {
+                f.chalkDrawMode = 'none';
+            }
+            else {
+                f.chalkDrawMode = 'shape';
+            }
+            return;
+        }
+        // STRIDER Skill 2 「WALL KICK」: requires a wall/obstacle/arena edge within 2.5m (never consumes CD/imagination without a wall)
+        if (f.weaponId === 'kineticsneaker' && !this.isNearWallForWallKick(f, 2.5)) {
+            return;
+        }
+        // DRINKER Skill 2 「DRINK TIME」: requires 1 stock (2 for Mix Drink) and not currently drinking
+        if (f.weaponId === 'drinkbottle') {
+            const stockCost = f.drinkerActiveMix ? 2 : 1;
+            if (f.drinkerStock < stockCost || f.drinkerDrinkMotionTimer > 0) {
+                return;
+            }
         }
         const isUnknownPos = f.characterId === 'unknown' && f.unknownPossessedTimer > 0;
         const s2Cost = isUnknownPos ? 20 : getEffectiveImagCost(f, w.combat.skill2Imagination);
@@ -6337,7 +7813,15 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         else {
             f.skill2PendingCd = false;
-            f.skill2Cooldown = f.weaponId === 'mouse' ? w.combat.skill2Cooldown : Math.max(exports.MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
+            if (f.weaponId === 'kineticsneaker' && f.striderInOverdriveRoad) {
+                f.skill2Cooldown = 7.5; // WALL KICK CD shortened during OVERDRIVE ROAD
+            }
+            else if (f.weaponId === 'drinkbottle') {
+                f.skill2Cooldown = 4.0; // DRINK TIME exact 4s cooldown
+            }
+            else {
+                f.skill2Cooldown = f.weaponId === 'mouse' ? w.combat.skill2Cooldown : Math.max(exports.MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
+            }
         }
         f.skillGlowTimer = 0.85;
         f.attackAnimTimer = 0.3;
@@ -6405,7 +7889,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'paintbrush': {
-                // Summon autonomous painted creature(s) — released spawns 2 autonomous creatures!
+                // Summon autonomous painted creature(s) — attacks 3 times then explodes! Released spawns 2!
                 const count = rel ? 2 : 1;
                 for (let i = 0; i < count; i++) {
                     const lateral = count === 2 ? (i === 0 ? -1.1 : 1.1) : 0;
@@ -6422,13 +7906,14 @@ class BattleSimulation extends eventemitter3_1.default {
                         facingX: f.facingX,
                         facingZ: f.facingZ,
                         radius: 0.85,
-                        hp: 40,
-                        maxHp: 40,
-                        life: rel ? 10.5 : 9.0,
-                        maxLife: rel ? 10.5 : 9.0,
+                        hp: 55,
+                        maxHp: 55,
+                        life: rel ? 12.0 : 10.5,
+                        maxLife: rel ? 12.0 : 10.5,
                         color: i === 0 ? 0xe879f9 : 0x38bdf8,
                         attackCooldown: 0,
                         telegraphTimer: 0,
+                        paintAttacksLeft: 3,
                     });
                 }
                 break;
@@ -6797,21 +8282,15 @@ class BattleSimulation extends eventemitter3_1.default {
                     });
                 }
                 else {
-                    // Auto-wire any trigger devices without targets to all actuator devices (cycle-safe!)
-                    const triggers = ownDevs.filter((d) => this.isSwitchTriggerDevice(d.switchDeviceKind ?? 'bomb'));
-                    const actuators = ownDevs.filter((d) => !this.isSwitchTriggerDevice(d.switchDeviceKind ?? 'bomb'));
-                    for (const tr of triggers) {
-                        if (!tr.switchTargets || tr.switchTargets.length === 0) {
-                            tr.switchTargets = actuators.map((a) => a.id);
-                        }
-                    }
+                    // Auto-wire all nearby devices & triggers to actuators (cycle-safe!)
                     for (const d of ownDevs) {
+                        this.autoLinkSwitchDevice(f, d);
                         d.switchLinked = true;
                         d.originX = f.x;
                         d.originZ = f.z;
                     }
                 }
-                this.triggerAllSwitchDevices(f, 1.0);
+                this.triggerAllSwitchDevices(f, 1.12);
                 break;
             }
             case 'slimejar': {
@@ -6846,8 +8325,10 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'blankcards': {
-                // CARD MAKER Skill 2: 「カード発動」 (CD 10.5s, Imag 20) — casts selected crafted card (or starter card)
-                const card = f.cardDeck[f.cardActiveIdx] ??
+                // CARD MAKER Skill 2: 「カード発動」 (CD 4s, Imag 14) — casts instant temp card or selected pre-made card
+                const card = (f.cardActiveIdx === -1 ? f.cardTempSlot : f.cardDeck[f.cardActiveIdx]) ??
+                    f.cardTempSlot ??
+                    f.cardDeck[0] ??
                     this.buildCraftedCardObject(f, f.cardDraftMethod, f.cardDraftElement, f.cardDraftEffect, f.cardDraftTrigger);
                 this.castCraftedCard(f, card, attackId, false);
                 break;
@@ -6855,6 +8336,28 @@ class BattleSimulation extends eventemitter3_1.default {
             case 'deckcase': {
                 // DUELIST Skill 2: 「召喚」 (CD 10.5s, Imag 18) — summons selected monster card from hand using Mana (Fusion/Evolution in DUEL FIELD!)
                 this.executeDuelistSummon(f);
+                break;
+            }
+            case 'kineticsneaker': {
+                // STRIDER Skill 2: 「WALL KICK」 — kicks off nearby wall within 2.5m for 0.6s of moderate 2.0x mobility boost (NO damage)
+                f.striderWallKickTimer = 0.6;
+                f.striderWallKickDirX = f.facingX;
+                f.striderWallKickDirZ = f.facingZ;
+                f.striderSpeedMeter = Math.min(100, f.striderSpeedMeter + 35);
+                f.vy = Math.max(f.vy, 3.2);
+                this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 0xf97316 });
+                break;
+            }
+            case 'drinkbottle': {
+                // DRINKER Skill 2: 「DRINK TIME」 — consume 1 stock (2 for Mix), 0.6s drinking motion (slow move allowed), apply buff at end!
+                const dA = f.drinkerActiveMix ? f.drinkerActiveMix[0] : f.drinkerActiveDrink;
+                const dB = f.drinkerActiveMix ? f.drinkerActiveMix[1] : null;
+                const stockCost = dB ? 2 : 1;
+                f.drinkerStock = Math.max(0, f.drinkerStock - stockCost);
+                f.drinkerDrinkMotionTimer = 0.6;
+                f.drinkerDrinkPending = { drinkA: dA, drinkB: dB };
+                f.isCharging = false;
+                f.chargeTimer = 0;
                 break;
             }
         }
@@ -6877,7 +8380,8 @@ class BattleSimulation extends eventemitter3_1.default {
             f.weaponId === 'headphones' ||
             f.weaponId === 'blocks' ||
             f.weaponId === 'bowling' ||
-            f.weaponId === 'pocketwatch';
+            f.weaponId === 'pocketwatch' ||
+            f.weaponId === 'drinkbottle';
         if (isDurationUlt) {
             f.ultPendingCd = true;
             f.ultCooldown = 0;
@@ -6887,7 +8391,10 @@ class BattleSimulation extends eventemitter3_1.default {
             f.ultCooldown = getWeaponUltCooldown(f.weaponId);
         }
         f.skillGlowTimer = 2.0;
-        f.invulnTimer = Math.max(f.invulnTimer, 0.8);
+        // DRINKER SODA ROCKET explicitly grants NO invincibility while riding!
+        if (f.weaponId !== 'drinkbottle') {
+            f.invulnTimer = Math.max(f.invulnTimer, 0.8);
+        }
         f.combatLockTimer = Math.max(f.combatLockTimer, 3.0);
         this.cameraShake = Math.max(this.cameraShake, 0.8);
         const ultAtkId = `ult_${this.nextAttackId++}`;
@@ -6904,45 +8411,7 @@ class BattleSimulation extends eventemitter3_1.default {
         this.emitBanter(f, 'ult', true);
         switch (f.weaponId) {
             case 'phone': {
-                // GAME WORLD: arena domain + 4 jump pads + 4 item boxes
-                this.zones.push({
-                    id: `zone_${this.nextEntityId++}`,
-                    ownerId: f.id,
-                    kind: 'game_world',
-                    x: f.x,
-                    z: f.z,
-                    dirX: 0,
-                    dirZ: 1,
-                    radius: 13.0,
-                    life: 11.0,
-                    maxLife: 11.0,
-                    tickTimer: 0,
-                    phase: 0,
-                    color: 0x38bdf8,
-                });
-                for (let i = 0; i < 4; i++) {
-                    const a = (i * Math.PI) / 2 + 0.4;
-                    this.jumpPads.push({
-                        id: `pad_${this.nextEntityId++}`,
-                        ownerId: f.id,
-                        x: this.clampArena(f.x + Math.cos(a) * 6.5),
-                        z: this.clampArena(f.z + Math.sin(a) * 6.5),
-                        radius: 1.4,
-                        life: 11.0,
-                        maxLife: 11.0,
-                    });
-                    const a2 = a + Math.PI / 4;
-                    this.itemBoxes.push({
-                        id: `box_${this.nextEntityId++}`,
-                        ownerId: f.id,
-                        x: this.clampArena(f.x + Math.cos(a2) * 8.5),
-                        z: this.clampArena(f.z + Math.sin(a2) * 8.5),
-                        radius: 1.0,
-                        effect: i % 2 === 0 ? 'heal' : 'bomb',
-                        life: 11.0,
-                        maxLife: 11.0,
-                    });
-                }
+                this.executeReiGameWorld2(f);
                 break;
             }
             case 'umbrella': {
@@ -7040,13 +8509,14 @@ class BattleSimulation extends eventemitter3_1.default {
                         facingX: Math.cos(a + 0.5),
                         facingZ: Math.sin(a + 0.5),
                         radius: 0.9,
-                        hp: 45,
-                        maxHp: 45,
-                        life: 10.0,
-                        maxLife: 10.0,
+                        hp: 55,
+                        maxHp: 55,
+                        life: 10.5,
+                        maxLife: 10.5,
                         color: i === 0 ? 0xe879f9 : i === 1 ? 0x38bdf8 : 0xfbbf24,
                         attackCooldown: 0,
                         telegraphTimer: 0,
+                        paintAttacksLeft: 3,
                     });
                 }
                 break;
@@ -7263,11 +8733,11 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'blocks': {
-                // CONSTRUCTION Ult: 「巨大建築 — BLOCK TITAN」 (20s rideable giant block robot, independent HP 180, 5 destructible/repairable parts)
+                // CONSTRUCTION Ult: 「巨大建築 — BLOCK TITAN」 (20s rideable giant block robot, independent HP 90, 5 destructible/repairable parts)
                 f.constMenuTimer = 0;
                 f.constTitanTimer = 20.0;
-                f.constTitanMaxHp = 180;
-                f.constTitanHp = 180;
+                f.constTitanMaxHp = 90;
+                f.constTitanHp = 90;
                 f.constTitanShieldTimer = 0;
                 f.constTitanParts = createFreshTitanParts();
                 this.emit('slash', {
@@ -7383,30 +8853,41 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'chemkit': {
-                // CHEMIST Ultimate: 「連鎖反応 — CHAIN REACTION」 (CD 35s) — sequentially detonates all own chem_trace zones across the arena!
+                // CHEMIST Ultimate: 「連鎖反応 — CHAIN REACTION」 (CD 35s) — prioritizes reagent traces near enemies (spawns extra if <3)!
                 const ownTraces = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'chem_trace');
                 this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chem_trace'));
-                if (ownTraces.length > 0) {
-                    f.chemChainQueue = ownTraces.slice(0, 8).map((z) => ({
-                        x: z.x,
-                        z: z.z,
-                        kind: z.chemKind ?? 'red',
-                    }));
-                }
-                else {
-                    // If no traces on field yet, spawn 3 instant chain nodes ahead of CHEMIST!
+                const enemies = this.fighters.filter((ft) => ft.alive && ft.id !== f.id && ft.team !== f.team);
+                const sortedTraces = [...ownTraces].sort((a, b) => {
+                    const da = enemies.length > 0 ? Math.min(...enemies.map((e) => Math.hypot(e.x - a.x, e.z - a.z))) : 99;
+                    const db = enemies.length > 0 ? Math.min(...enemies.map((e) => Math.hypot(e.x - b.x, e.z - b.z))) : 99;
+                    return da - db;
+                });
+                f.chemChainQueue = sortedTraces.slice(0, 6).map((z) => ({
+                    x: z.x,
+                    z: z.z,
+                    kind: z.chemKind ?? 'red',
+                    level: z.chemLevel ?? 1,
+                }));
+                // If fewer than 3 traces exist, spawn extra chain nodes near nearest enemy (or ahead of CHEMIST)
+                if (f.chemChainQueue.length < 3) {
                     const kinds = ['red', 'blue', 'green'];
-                    f.chemChainQueue = [0, 1, 2].map((idx) => {
-                        const ang = Math.atan2(f.facingZ, f.facingX) + (idx - 1) * 0.55;
-                        const d = 4.2 + idx * 1.4;
-                        return {
-                            x: this.clampArena(f.x + Math.cos(ang) * d),
-                            z: this.clampArena(f.z + Math.sin(ang) * d),
-                            kind: kinds[idx],
-                        };
-                    });
+                    const anchor = enemies.length > 0
+                        ? [...enemies].sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0]
+                        : null;
+                    while (f.chemChainQueue.length < 3) {
+                        const idx = f.chemChainQueue.length;
+                        const ang = Math.atan2(f.facingZ, f.facingX) + (idx - 1) * 0.65;
+                        const bx = anchor ? anchor.x + Math.cos(ang) * (idx === 0 ? 0.5 : 2.4) : f.x + Math.cos(ang) * (4.2 + idx * 1.3);
+                        const bz = anchor ? anchor.z + Math.sin(ang) * (idx === 0 ? 0.5 : 2.4) : f.z + Math.sin(ang) * (4.2 + idx * 1.3);
+                        f.chemChainQueue.push({
+                            x: this.clampArena(bx),
+                            z: this.clampArena(bz),
+                            kind: kinds[idx % 3],
+                            level: f.chemInLab || f.imaginationReleased ? 2 : 1,
+                        });
+                    }
                 }
-                f.chemChainTimer = 0.05;
+                f.chemChainTimer = 0.08;
                 break;
             }
             case 'toymousetrap': {
@@ -7544,10 +9025,18 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'blankcards': {
-                // CARD MAKER Ultimate: 「新カードパック — BOOSTER PACK」 (CD 35s) — fires up to 5 crafted cards sequentially at 0.72x combo power!
-                const pack = f.cardDeck.slice(0, 5).map((c) => ({
+                // CARD MAKER Ultimate: 「新カードパック — BOOSTER PACK」 (CD 35s) — fires up to 5 crafted cards in sequence with escalating combo synergy!
+                const sourceCards = [];
+                if (f.cardTempSlot)
+                    sourceCards.push(f.cardTempSlot);
+                for (const c of f.cardDeck) {
+                    if (sourceCards.length < 5)
+                        sourceCards.push(c);
+                }
+                const comboMults = [0.74, 0.82, 0.9, 0.98, 1.1];
+                const pack = sourceCards.map((c, idx) => ({
                     ...c,
-                    power: Math.max(10, Math.round(c.power * 0.72)),
+                    power: Math.max(10, Math.round(c.power * (comboMults[idx] ?? 0.9))),
                 }));
                 const promoMethods = ['line', 'aoe', 'homing', 'line', 'aoe'];
                 const promoElems = ['fire', 'ice', 'electric', 'water', 'fire'];
@@ -7555,7 +9044,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 while (pack.length < 5) {
                     const idx = pack.length;
                     const base = this.buildCraftedCardObject(f, promoMethods[idx], promoElems[idx], promoEffects[idx], 'instant');
-                    pack.push({ ...base, power: Math.max(10, Math.round(base.power * 0.72)) });
+                    pack.push({ ...base, power: Math.max(10, Math.round(base.power * (comboMults[idx] ?? 0.9))) });
                 }
                 f.cardPackQueue = pack;
                 f.cardPackTimer = 0.05;
@@ -7592,6 +9081,92 @@ class BattleSimulation extends eventemitter3_1.default {
                     attackCooldown: 0.4,
                     telegraphTimer: 0,
                 });
+                break;
+            }
+            case 'drinkbottle': {
+                // DRINKER Ultimate: 「SODA ROCKET」 — mount giant soda bottle for up to 6.0s at 2.5x speed (NO invincibility!)
+                f.drinkerRocketTimer = 6.0;
+                f.drinkerRocketDirX = f.facingX;
+                f.drinkerRocketDirZ = f.facingZ;
+                f.drinkerRocketContactCds = {};
+                f.drinkerRocketSprayTimer = 0.12;
+                f.drinkerRocketSprayCds = {};
+                f.isCharging = false;
+                f.chargeTimer = 0;
+                f.drinkerDrinkMotionTimer = 0;
+                f.drinkerDrinkPending = null;
+                f.drinkerWheelOpen = false;
+                break;
+            }
+            case 'chalk': {
+                // CHALK Ultimate: 「黒板いっぱいの落書き」 — opens 6s giant blackboard for up to 5 free shapes at 75% DMG!
+                f.chalkDrawMode = 'ult';
+                f.chalkUltOpenTimer = 6.0;
+                f.chalkUltQueue = [];
+                f.chalkUltSpawnTimer = 0;
+                break;
+            }
+            case 'flipphone': {
+                // Flip phone Ultimate: 「GROUP CALL」 — connects up to 4 registered enemies for 8s (30% dmg relay, no recursion).
+                // 1v1 fallback: if fewer than 2 alive enemies can be connected, deals direct special signal damage (25 DMG)!
+                const maxDist = f.renInConnectedWorld ? 28.0 : 22.0;
+                const regEnemies = f.renAddressBook
+                    .map((id) => this.fighters.find((ft) => ft.id === id))
+                    .filter((ft) => Boolean(ft && ft.alive && ft.id !== f.id && ft.team !== f.team && Math.hypot(ft.x - f.x, ft.z - f.z) <= maxDist));
+                // If fewer than 2 registered enemies, also check nearby alive enemies in range for 1v1 fallback
+                if (regEnemies.length >= 2) {
+                    f.renGroupCallTargetIds = regEnemies.slice(0, 4).map((e) => e.id);
+                    f.renGroupCallTimer = 8.0;
+                    for (const e of regEnemies.slice(0, 4)) {
+                        this.emit('slash', {
+                            x: e.x,
+                            z: e.z,
+                            angle: 0,
+                            radius: 1.8,
+                            arc: Math.PI * 2,
+                            color: 0x84cc16,
+                            weaponId: 'flipphone',
+                            isHeavy: true,
+                        });
+                    }
+                }
+                else {
+                    // 1v1 fallback: direct special communication signal to registered enemy or nearest enemy
+                    let soloTarget = regEnemies[0] ?? null;
+                    if (!soloTarget) {
+                        let bestD = 999;
+                        for (const cand of this.fighters) {
+                            if (!cand.alive || cand.id === f.id || cand.team === f.team)
+                                continue;
+                            const d = Math.hypot(cand.x - f.x, cand.z - f.z);
+                            if (d < bestD) {
+                                bestD = d;
+                                soloTarget = cand;
+                            }
+                        }
+                    }
+                    if (soloTarget) {
+                        this.registerRenContact(f, soloTarget.id);
+                        const dx = soloTarget.x - f.x;
+                        const dz = soloTarget.z - f.z;
+                        const dl = Math.hypot(dx, dz) || 1;
+                        this.applyDamage(soloTarget, f, 25, (dx / dl) * 12.5, (dz / dl) * 12.5, 0xe11d48, true, {
+                            attackId: ultAtkId,
+                            hitStopTier: 'ult',
+                            noUltCharge: true,
+                        });
+                        this.emit('slash', {
+                            x: soloTarget.x,
+                            z: soloTarget.z,
+                            angle: 0,
+                            radius: 2.8,
+                            arc: Math.PI * 2,
+                            color: 0xe11d48,
+                            weaponId: 'flipphone',
+                            isHeavy: true,
+                        });
+                    }
+                }
                 break;
             }
         }
@@ -7833,6 +9408,20 @@ class BattleSimulation extends eventemitter3_1.default {
                         this.spawnChemTrace(chemOwner, p.x, p.z, p.chemKind ?? 'red', p.kind === 'chem_heavy' ? 2.2 : 1.65);
                     }
                 }
+                else if (p.kind === 'soda_rocket_giant') {
+                    const rOwner = this.fighters.find((ft) => ft.id === p.ownerId) ?? null;
+                    this.detonateSodaRocketBottle(rOwner, p.x, p.z);
+                }
+                else if (p.kind === 'rei_block_shot') {
+                    const rOwner = this.fighters.find((ft) => ft.id === p.ownerId);
+                    if (rOwner && rOwner.alive) {
+                        this.spawnReiPuzzleBlock(rOwner, p.x, p.z, p.reiPuzzleColor ?? 'blue', Boolean(p.reiSubProc));
+                    }
+                }
+                else if (p.kind === 'rei_bomb') {
+                    const rOwner = this.fighters.find((ft) => ft.id === p.ownerId) ?? null;
+                    this.detonateReiBomb(rOwner, p.x, p.z);
+                }
                 this.projectiles.splice(i, 1);
                 continue;
             }
@@ -7851,16 +9440,24 @@ class BattleSimulation extends eventemitter3_1.default {
                 p.spinAngle = (p.spinAngle ?? 0) + (spd / Math.max(0.3, p.radius)) * dt;
             }
             if (p.homing) {
-                const ownerTeam = this.fighters.find((ft) => ft.id === p.ownerId)?.team;
+                const ownerFighter = this.fighters.find((ft) => ft.id === p.ownerId);
+                const ownerTeam = ownerFighter?.team;
                 let bestT = null;
-                let bestD = 14.0;
-                for (const cand of this.fighters) {
-                    if (!cand.alive || cand.id === p.ownerId || (ownerTeam !== undefined && cand.team === ownerTeam) || p.hitIds.has(cand.id))
-                        continue;
-                    const d = Math.hypot(cand.x - p.x, cand.z - p.z);
-                    if (d < bestD && d > 0.1) {
-                        bestD = d;
-                        bestT = cand;
+                if (p.renTargetId) {
+                    const explicit = this.fighters.find((ft) => ft.id === p.renTargetId && ft.alive);
+                    if (explicit)
+                        bestT = explicit;
+                }
+                if (!bestT && !p.renIsHeal) {
+                    let bestD = 14.0;
+                    for (const cand of this.fighters) {
+                        if (!cand.alive || cand.id === p.ownerId || (ownerTeam !== undefined && cand.team === ownerTeam) || p.hitIds.has(cand.id))
+                            continue;
+                        const d = Math.hypot(cand.x - p.x, cand.z - p.z);
+                        if (d < bestD && d > 0.1) {
+                            bestD = d;
+                            bestT = cand;
+                        }
                     }
                 }
                 if (bestT) {
@@ -7872,7 +9469,14 @@ class BattleSimulation extends eventemitter3_1.default {
                         diff -= Math.PI * 2;
                     while (diff < -Math.PI)
                         diff += Math.PI * 2;
-                    const maxTurn = 6.2 * dt;
+                    const turnRate = p.kind === 'ren_send_mail'
+                        ? 16.0
+                        : p.kind === 'ren_signal'
+                            ? ownerFighter?.renInConnectedWorld
+                                ? 5.6
+                                : 3.1
+                            : 6.2;
+                    const maxTurn = turnRate * dt;
                     const newA = curA + Math.max(-maxTurn, Math.min(maxTurn, diff));
                     p.vx = Math.cos(newA) * spd;
                     p.vz = Math.sin(newA) * spd;
@@ -7885,6 +9489,16 @@ class BattleSimulation extends eventemitter3_1.default {
             const prevZ = p.z;
             p.x += p.vx * dt;
             p.z += p.vz * dt;
+            // REN SEND heal mail to ally (ignores walls and heals target ally on arrival)
+            if (p.kind === 'ren_send_mail' && p.renIsHeal && p.renTargetId) {
+                const allyTarget = this.fighters.find((ft) => ft.id === p.renTargetId && ft.alive);
+                if (allyTarget && Math.hypot(allyTarget.x - p.x, allyTarget.z - p.z) <= allyTarget.radius + p.radius + 0.5) {
+                    allyTarget.hp = Math.min(allyTarget.maxHp, allyTarget.hp + p.damage);
+                    this.emit('pickup', { x: allyTarget.x, z: allyTarget.z, effect: 'heal' });
+                    this.projectiles.splice(i, 1);
+                    continue;
+                }
+            }
             // CATTIA Tail Feint: stop and linger visibly once maxTravelDist (12m) is reached so recast leap remains available for 2s
             if (p.kind === 'cat_feint' && p.maxTravelDist !== undefined && p.spawnX !== undefined && p.spawnZ !== undefined) {
                 const dx = p.x - p.spawnX;
@@ -7939,8 +9553,8 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.projectiles.splice(i, 1);
                 continue;
             }
-            // Static obstacle collision (bowling balls stop on walls normally, or bounce if wallBounceable & bouncesLeft > 0)
-            if (p.kind !== 'giant_train' && p.kind !== 'aqua_whale' && p.kind !== 'car' && p.kind !== 'cut_rock' && !p.isBowlerUltBall) {
+            // Static obstacle collision (bowling balls stop on walls normally, or bounce if wallBounceable & bouncesLeft > 0; REN SEND ignores walls!)
+            if (!p.renIgnoreWalls && p.kind !== 'giant_train' && p.kind !== 'aqua_whale' && p.kind !== 'car' && p.kind !== 'cut_rock' && !p.isBowlerUltBall) {
                 if (!this.isPointInEditorCut(p.x, p.z) && this.pointHitsStaticObstacle(p.x, p.z, p.radius * 0.6)) {
                     if (p.kind === 'cat_feint') {
                         p.x = prevX;
@@ -7959,10 +9573,17 @@ class BattleSimulation extends eventemitter3_1.default {
                             p.vz = -p.vz;
                         p.x = prevX;
                         p.z = prevZ;
-                        p.hitIds.clear();
+                        // MELON SODA: same enemy can only be hit once per projectile even after bouncing!
+                        if (p.kind !== 'drink_shot' && p.kind !== 'drink_blast') {
+                            p.hitIds.clear();
+                        }
                         this.emit('reflect', { x: p.x, z: p.z, color: p.color });
                     }
                     else {
+                        if (p.kind === 'soda_rocket_giant') {
+                            const rOwner = this.fighters.find((ft) => ft.id === p.ownerId) ?? null;
+                            this.detonateSodaRocketBottle(rOwner, p.x, p.z);
+                        }
                         this.projectiles.splice(i, 1);
                         continue;
                     }
@@ -7974,18 +9595,24 @@ class BattleSimulation extends eventemitter3_1.default {
                 if (wall.ownerId === p.ownerId)
                     continue;
                 if (this.pointHitsWall(p.x, p.z, p.radius, wall)) {
-                    if (isBowlingBall && wall.isConstBlock && (p.bouncesLeft ?? 0) > 0) {
-                        // BOWLER × CONSTRUCTION bounce!
+                    if ((isBowlingBall && wall.isConstBlock && (p.bouncesLeft ?? 0) > 0) || ((p.kind === 'drink_shot' || p.kind === 'drink_blast') && p.wallBounceable && (p.bouncesLeft ?? 0) > 0)) {
                         p.bouncesLeft = (p.bouncesLeft ?? 1) - 1;
                         p.vx = -p.vx;
                         p.vz = -p.vz;
                         p.x = prevX;
                         p.z = prevZ;
-                        p.hitIds.clear();
-                        this.emit('reflect', { x: p.x, z: p.z, color: 0xf97316 });
+                        if (p.kind !== 'drink_shot' && p.kind !== 'drink_blast') {
+                            p.hitIds.clear();
+                        }
+                        this.emit('reflect', { x: p.x, z: p.z, color: p.color });
                         break;
                     }
                     const pOwnerWall = this.fighters.find((ft) => ft.id === p.ownerId) ?? null;
+                    if (p.kind === 'soda_rocket_giant') {
+                        this.detonateSodaRocketBottle(pOwnerWall, p.x, p.z);
+                        destroyed = true;
+                        break;
+                    }
                     const wallDmg = Math.round(p.damage * (p.structDmgMult ?? 1.0));
                     if (p.kind === 'crusher_stop_plug' && wall.isDesktopWindow) {
                         wall.machineStopTimer = Math.max(wall.machineStopTimer ?? 0, 2.0);
@@ -8204,6 +9831,31 @@ class BattleSimulation extends eventemitter3_1.default {
                             projDmg = Math.max(2, Math.round(projDmg * 0.45));
                         }
                     }
+                    if (p.reiStormBatchId && p.reiDamageCap) {
+                        const batchKey = `${p.reiStormBatchId}_${f.id}`;
+                        const used = this.reiBatchDamage.get(batchKey) ?? 0;
+                        const remain = Math.max(0, p.reiDamageCap - used);
+                        if (remain <= 0) {
+                            p.hitIds.add(f.id);
+                            if (!p.pierce) {
+                                this.projectiles.splice(i, 1);
+                                break;
+                            }
+                            continue;
+                        }
+                        projDmg = Math.min(projDmg, remain);
+                        this.reiBatchDamage.set(batchKey, used + projDmg);
+                    }
+                    if (p.kind === 'rei_bomb') {
+                        this.detonateReiBomb(owner, p.x, p.z);
+                        this.projectiles.splice(i, 1);
+                        break;
+                    }
+                    if (p.kind === 'soda_rocket_giant') {
+                        this.detonateSodaRocketBottle(owner, p.x, p.z);
+                        destroyed = true;
+                        break;
+                    }
                     const landed = this.applyDamage(f, owner, projDmg, (p.vx / vLen) * p.knockback, (p.vz / vLen) * p.knockback, p.color, isHeavy, {
                         attackId: p.attackId,
                         hitStopTier,
@@ -8214,6 +9866,58 @@ class BattleSimulation extends eventemitter3_1.default {
                         titanPartDmgMult: p.titanPartDmgMult,
                     });
                     if (landed) {
+                        if (p.kind === 'chalk_slash') {
+                            // CHALK Normal Attack 「白いチョークの印」: +10% damage from CHALK shape attacks for 5s!
+                            f.chalkMarkTimer = Math.max(f.chalkMarkTimer, 5.0);
+                        }
+                        if ((p.kind === 'drink_shot' || p.kind === 'drink_blast') && p.drinkA) {
+                            const prof = (0, drinks_1.resolveDrinkProfile)(p.drinkA, p.drinkB ?? null);
+                            // ORANGE: heal self +1 HP on hit (capped at maxHp)
+                            if (prof.healOnHit > 0 && owner && owner.alive) {
+                                owner.hp = Math.min(owner.maxHp, owner.hp + prof.healOnHit);
+                            }
+                            // MILK: enemy ATK down for 2s (non-stacking)
+                            if (prof.enemyAtkDownPct > 0 && prof.enemyAtkDownDur > 0) {
+                                f.drinkerAtkDownTimer = Math.max(f.drinkerAtkDownTimer, prof.enemyAtkDownDur);
+                                f.drinkerAtkDownMult = Math.min(f.drinkerAtkDownMult, 1.0 - prof.enemyAtkDownPct);
+                            }
+                            // GRAPE: enemy Move Speed slow for 2s (non-stacking)
+                            if (prof.enemySlowPct > 0 && prof.enemySlowDur > 0) {
+                                f.slowTimer = Math.max(f.slowTimer, prof.enemySlowDur);
+                                f.slowFactor = Math.min(f.slowFactor, 1.0 - prof.enemySlowPct);
+                            }
+                            // COLA: small carbonated explosion on hit!
+                            if (prof.explosionRadius > 0) {
+                                const expId = `cola_exp_${this.nextAttackId++}`;
+                                this.emit('slash', {
+                                    x: p.x,
+                                    z: p.z,
+                                    angle: 0,
+                                    radius: prof.explosionRadius,
+                                    arc: Math.PI * 2,
+                                    color: prof.colorHex,
+                                    weaponId: 'drinkbottle',
+                                    isHeavy: p.kind === 'drink_blast',
+                                });
+                                for (const other of this.fighters) {
+                                    if (!other.alive || other.id === p.ownerId)
+                                        continue;
+                                    if (owner && other.team === owner.team)
+                                        continue;
+                                    const od = Math.hypot(other.x - p.x, other.z - p.z);
+                                    if (od <= prof.explosionRadius + other.radius) {
+                                        const odx = (other.x - p.x) / (od || 1);
+                                        const odz = (other.z - p.z) / (od || 1);
+                                        const splashDmg = other.id === f.id ? Math.max(2, prof.explosionBonusDmg) : Math.max(4, prof.explosionBonusDmg + 4);
+                                        this.applyDamage(other, owner, splashDmg, odx * 6.5, odz * 6.5, prof.colorHex, false, {
+                                            attackId: expId,
+                                            hitStopTier: 'light',
+                                            isMelee: false,
+                                        });
+                                    }
+                                }
+                            }
+                        }
                         if (p.kind === 'crusher_stop_plug' && targetIsTitan) {
                             // 「緊急停止」: halts BLOCK TITAN special attacks for 2.0s!
                             f.crusherMachineStopTimer = Math.max(f.crusherMachineStopTimer, 2.0);
@@ -8287,6 +9991,45 @@ class BattleSimulation extends eventemitter3_1.default {
                     if (landed && owner && owner.characterId === 'aquarium' && (p.kind === 'aqua_shot' || p.kind === 'aqua_burst' || p.kind === 'aqua_shark')) {
                         this.addAquariumFish(owner, 1);
                     }
+                    // REI 2.0: PUZZLE block shot spawns color block on hit; DEBUG MODE SHOOTING+RPG / SHOOTING+PUZZLE triggers (no recursion)
+                    if (owner && owner.characterId === 'rei') {
+                        if (p.kind === 'rei_block_shot') {
+                            this.spawnReiPuzzleBlock(owner, f.x, f.z, p.reiPuzzleColor ?? 'blue', Boolean(p.reiSubProc));
+                        }
+                        if (landed && !p.reiSubProc && owner.imaginationReleased && owner.reiSubApp) {
+                            const main = owner.reiActiveApp;
+                            const sub = owner.reiSubApp;
+                            const isShootingShot = p.kind === 'digital' || p.kind === 'digital_burst' || p.kind === 'rei_laser';
+                            if (isShootingShot && (main === 'shooting' || sub === 'shooting')) {
+                                if (sub === 'rpg' || main === 'rpg') {
+                                    // SHOOTING + RPG: small magic circle at impact (<=50% power = 10 dmg)
+                                    this.zones.push({
+                                        id: `zone_${this.nextEntityId++}`,
+                                        ownerId: owner.id,
+                                        kind: 'rei_area_magic',
+                                        x: f.x,
+                                        z: f.z,
+                                        dirX: 0,
+                                        dirZ: 1,
+                                        radius: 2.1,
+                                        life: 0.45,
+                                        maxLife: 0.45,
+                                        tickTimer: 0,
+                                        phase: 0,
+                                        color: 0xa78bfa,
+                                        reiBurstDamage: 10,
+                                        reiSubProc: true,
+                                    });
+                                }
+                                else if (sub === 'puzzle' || main === 'puzzle') {
+                                    // SHOOTING + PUZZLE: spawn puzzle block at impact
+                                    const pcol = reiGames_1.REI_PUZZLE_COLORS[owner.reiPuzzleColorIdx % 4];
+                                    owner.reiPuzzleColorIdx = (owner.reiPuzzleColorIdx + 1) % 4;
+                                    this.spawnReiPuzzleBlock(owner, f.x, f.z, pcol, true);
+                                }
+                            }
+                        }
+                    }
                     // AQUARIUM Charge 「アクアバースト」: 2.2m radius water splash AoE on hit
                     if (p.kind === 'aqua_burst') {
                         this.emit('slash', {
@@ -8312,32 +10055,33 @@ class BattleSimulation extends eventemitter3_1.default {
                             }
                         }
                     }
-                    // CHEMIST Normal/Charge: leave colorful reagent trace on hit + 2.6m splash on Charge
+                    // CHEMIST Normal/Charge: spawn/upgrade reagent trace + small AoE on Normal (1.9m) & 3.0m AoE on Charge
                     if (owner && (p.kind === 'chem_flask' || p.kind === 'chem_heavy')) {
                         const cKind = p.chemKind ?? 'red';
-                        this.spawnChemTrace(owner, p.x, p.z, cKind, p.kind === 'chem_heavy' ? 2.2 : 1.65);
-                        if (p.kind === 'chem_heavy') {
-                            this.emit('slash', {
-                                x: p.x,
-                                z: p.z,
-                                angle: 0,
-                                radius: 2.6,
-                                arc: Math.PI * 2,
-                                color: p.color,
-                                weaponId: 'chemkit',
-                                isHeavy: true,
-                            });
-                            for (const near of this.fighters) {
-                                if (!near.alive || near.id === p.ownerId || near.id === f.id || near.team === owner.team)
-                                    continue;
-                                const nd = Math.hypot(near.x - p.x, near.z - p.z);
-                                if (nd <= 2.6 + near.radius) {
-                                    const nl = nd || 1;
-                                    this.applyDamage(near, owner, Math.round(p.damage * 0.75), ((near.x - p.x) / nl) * 8.0, ((near.z - p.z) / nl) * 8.0, p.color, true, {
-                                        attackId: `${p.attackId}_chem_aoe`,
-                                        hitStopTier: 'normal',
-                                    });
-                                }
+                        const isHeavyFlask = p.kind === 'chem_heavy';
+                        this.spawnChemTrace(owner, p.x, p.z, cKind, isHeavyFlask ? 2.2 : 1.75);
+                        const splashRad = isHeavyFlask ? 3.0 : 1.9;
+                        const splashMult = isHeavyFlask ? 0.78 : 0.55;
+                        this.emit('slash', {
+                            x: p.x,
+                            z: p.z,
+                            angle: 0,
+                            radius: splashRad,
+                            arc: Math.PI * 2,
+                            color: p.color,
+                            weaponId: 'chemkit',
+                            isHeavy: isHeavyFlask,
+                        });
+                        for (const near of this.fighters) {
+                            if (!near.alive || near.id === p.ownerId || near.id === f.id || near.team === owner.team)
+                                continue;
+                            const nd = Math.hypot(near.x - p.x, near.z - p.z);
+                            if (nd <= splashRad + near.radius) {
+                                const nl = nd || 1;
+                                this.applyDamage(near, owner, Math.round(p.damage * splashMult), ((near.x - p.x) / nl) * (isHeavyFlask ? 8.5 : 4.5), ((near.z - p.z) / nl) * (isHeavyFlask ? 8.5 : 4.5), p.color, isHeavyFlask, {
+                                    attackId: `${p.attackId}_chem_aoe`,
+                                    hitStopTier: isHeavyFlask ? 'normal' : 'light',
+                                });
                             }
                         }
                     }
@@ -8467,6 +10211,32 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.explodeMousetrapDecoy(owner, s);
                     this.summons.splice(i, 1);
                     continue;
+                }
+                continue;
+            }
+            if (s.kind === 'rei_turret') {
+                // REI SHOOTING WORLD destructible digital turret (6 dmg, 0.9s interval)
+                s.attackCooldown = Math.max(0, s.attackCooldown - dt);
+                if (s.attackCooldown <= 0 && this.projectiles.length < 64) {
+                    let bestT = null;
+                    let bestD = 16.5;
+                    for (const cand of this.fighters) {
+                        if (!cand.alive || cand.id === owner.id || cand.team === owner.team)
+                            continue;
+                        const d = Math.hypot(cand.x - s.x, cand.z - s.z);
+                        if (d < bestD) {
+                            bestD = d;
+                            bestT = cand;
+                        }
+                    }
+                    if (bestT) {
+                        s.attackCooldown = 0.9;
+                        const dx = (bestT.x - s.x) / (bestD || 1);
+                        const dz = (bestT.z - s.z) / (bestD || 1);
+                        s.facingX = dx;
+                        s.facingZ = dz;
+                        this.spawnProjectile(owner, 'rei_turret_shot', dx, dz, 25.0, 0.3, 6, 2.5, 0.72, false, true, 0x22d3ee, `rei_turret_${this.nextAttackId++}`, false, 0, { noUltCharge: true, reiSubProc: true }, { x: s.x, z: s.z });
+                    }
                 }
                 continue;
             }
@@ -8754,7 +10524,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             if (s.kind === 'aquarium_octopus') {
-                // Sky Aquarium OCTOPUS: pulls nearby enemies within 4.5m toward center + deals 12 dmg once
+                // Sky Aquarium OCTOPUS: smoothly pulls nearby enemies within 4.5m toward center + deals 12 dmg once
                 if (s.attackCooldown <= 0) {
                     s.attackCooldown = 9.0;
                     for (const f of this.fighters) {
@@ -8764,15 +10534,24 @@ class BattleSimulation extends eventemitter3_1.default {
                         const dz = s.z - f.z;
                         const d = Math.hypot(dx, dz);
                         if (d <= 4.5 + f.radius && d > 0.2) {
-                            const pull = Math.min(2.5, d - 0.6);
-                            const safe = this.findSafePoint(f.x + (dx / d) * pull, f.z + (dz / d) * pull, f.radius);
-                            f.x = safe.x;
-                            f.z = safe.z;
-                            this.resolveFighterCollisions(f, false);
-                            this.applyDamage(f, owner, 12, (dx / d) * 4.5, (dz / d) * 4.5, 0xfb923c, false, {
+                            const landed = this.applyDamage(f, owner, 12, 0, 0, 0xfb923c, false, {
                                 attackId: `aoct_${s.id}`,
                                 hitStopTier: 'normal',
                             });
+                            if (landed) {
+                                const basePull = Math.min(2.5, Math.max(0, d - 0.6));
+                                const pullDist = f.constTitanTimer > 0 ? basePull * 0.35 : basePull;
+                                if (pullDist > 0.1) {
+                                    const goalX = this.clampArena(f.x + (dx / d) * pullDist);
+                                    const goalZ = this.clampArena(f.z + (dz / d) * pullDist);
+                                    this.startSmoothPull(f, goalX, goalZ, {
+                                        duration: Math.max(0.22, Math.min(0.32, 0.18 + pullDist * 0.045)),
+                                        ignoreTitan: true,
+                                        immunityDuration: 1.2,
+                                        afterHit: true,
+                                    });
+                                }
+                            }
                         }
                     }
                     this.emit('slash', { x: s.x, z: s.z, angle: 0, radius: 4.4, arc: Math.PI * 2, color: 0xfb923c, weaponId: 'fishbowl', isHeavy: false });
@@ -8861,7 +10640,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     if (s.attackCooldown <= 0) {
                         const sandboxBoost = owner.resonanceKind === 'sandbox_game' && owner.resonanceBuffTimer > 0 ? 0.82 : 1.0;
                         s.attackCooldown = 1.4 * sandboxBoost;
-                        this.spawnProjectile(owner, 'const_turret_shot', s.facingX, s.facingZ, 21.0, 0.75, 11, 4.0, 0.38, false, true, 0xfacc15, `turret_${s.id}_${this.nextAttackId++}`, false, 0, { noUltCharge: true }, { x: s.x, z: s.z });
+                        this.spawnProjectile(owner, 'const_turret_shot', s.facingX, s.facingZ, 21.0, 0.75, 9, 4.0, 0.38, false, true, 0xfacc15, `turret_${s.id}_${this.nextAttackId++}`, false, 0, { noUltCharge: true }, { x: s.x, z: s.z });
                     }
                 }
                 continue;
@@ -9134,15 +10913,16 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
                 continue;
             }
-            // Default: paint_creature chases nearest enemy and explodes on contact
+            // Default: paint_creature chases nearest enemy (preferring Paint Marked targets), attacks 3 times, then explodes in AoE!
             let nearest = null;
-            let bestDist = 999;
+            let bestScore = 999;
             for (const f of this.fighters) {
-                if (!f.alive || f.id === s.ownerId)
+                if (!f.alive || f.id === s.ownerId || (owner && f.team === owner.team))
                     continue;
                 const d = Math.hypot(f.x - s.x, f.z - s.z);
-                if (d < bestDist) {
-                    bestDist = d;
+                const score = f.paintMarkTimer > 0 && d <= 16.0 ? d - 4.5 : d;
+                if (score < bestScore) {
+                    bestScore = score;
                     nearest = f;
                 }
             }
@@ -9150,21 +10930,80 @@ class BattleSimulation extends eventemitter3_1.default {
                 const dx = nearest.x - s.x;
                 const dz = nearest.z - s.z;
                 const len = Math.hypot(dx, dz) || 1;
-                const speed = 10.5;
+                const speed = 11.2;
                 s.vx = (dx / len) * speed;
                 s.vz = (dz / len) * speed;
                 s.facingX = dx / len;
                 s.facingZ = dz / len;
-                s.x = this.clampArena(s.x + s.vx * dt);
-                s.z = this.clampArena(s.z + s.vz * dt);
-                if (bestDist <= s.radius + nearest.radius + 0.35) {
-                    this.applyDamage(nearest, owner, 24, (dx / len) * 11, (dz / len) * 11, s.color, true, {
-                        attackId: `sum_${s.id}`,
-                        hitStopTier: 'normal',
-                        isMelee: false,
+                if (len > s.radius + nearest.radius + 0.35) {
+                    s.x = this.clampArena(s.x + s.vx * dt);
+                    s.z = this.clampArena(s.z + s.vz * dt);
+                }
+                if (len <= s.radius + nearest.radius + 0.75 && s.attackCooldown <= 0) {
+                    const hitsLeft = (s.paintAttacksLeft ?? 3) - 1;
+                    s.paintAttacksLeft = hitsLeft;
+                    s.attackCooldown = 0.72;
+                    const isRel = Boolean(owner?.imaginationReleased);
+                    const biteDmg = isRel ? 14 : 11;
+                    this.applyDamage(nearest, owner, biteDmg, (dx / len) * 6.5, (dz / len) * 6.5, s.color, false, {
+                        attackId: `sum_${s.id}_${hitsLeft}`,
+                        hitStopTier: 'light',
+                        isMelee: true,
                         noUltCharge: true,
                     });
-                    this.summons.splice(i, 1);
+                    if (hitsLeft <= 0) {
+                        // Final 3rd attack triggers AoE paint explosion!
+                        const expRadius = isRel ? 4.2 : 3.4;
+                        const expDmg = isRel ? 26 : 20;
+                        const expAtkId = `sum_exp_${s.id}`;
+                        for (const other of this.fighters) {
+                            if (!other.alive || other.id === s.ownerId || (owner && other.team === owner.team))
+                                continue;
+                            const ed = Math.hypot(other.x - s.x, other.z - s.z);
+                            if (ed <= expRadius + other.radius) {
+                                const edx = other.x - s.x;
+                                const edz = other.z - s.z;
+                                const elen = Math.hypot(edx, edz) || 1;
+                                this.applyDamage(other, owner, expDmg, (edx / elen) * 11.5, (edz / elen) * 11.5, s.color, true, {
+                                    attackId: expAtkId,
+                                    hitStopTier: 'normal',
+                                    isMelee: false,
+                                    noUltCharge: true,
+                                });
+                                other.slowTimer = Math.max(other.slowTimer, isRel ? 2.2 : 1.5);
+                                if (isRel)
+                                    other.paintMarkTimer = Math.max(other.paintMarkTimer, 4.0);
+                            }
+                        }
+                        if (isRel && owner) {
+                            this.zones.push({
+                                id: `zone_${this.nextEntityId++}`,
+                                ownerId: owner.id,
+                                kind: 'paint_puddle',
+                                x: s.x,
+                                z: s.z,
+                                dirX: s.facingX,
+                                dirZ: s.facingZ,
+                                radius: 3.0,
+                                life: 3.8,
+                                maxLife: 3.8,
+                                tickTimer: 0.3,
+                                phase: 0,
+                                color: s.color,
+                            });
+                        }
+                        this.emit('hit', {
+                            x: s.x,
+                            y: 0.85,
+                            z: s.z,
+                            color: s.color,
+                            isHeavy: true,
+                            damage: expDmg,
+                            targetId: nearest.id,
+                            attackerId: s.ownerId,
+                        });
+                        this.summons.splice(i, 1);
+                    }
                 }
             }
         }
@@ -9311,11 +11150,32 @@ class BattleSimulation extends eventemitter3_1.default {
             for (const f of this.fighters) {
                 if (!f.alive || f.y > 0.5)
                     continue;
+                if (p.isReiJumpPad && p.ownerTeam !== undefined && f.team !== p.ownerTeam)
+                    continue;
                 if (Math.hypot(f.x - p.x, f.z - p.z) <= p.radius) {
-                    f.vy = 13.5 * launchMult;
-                    f.vx += f.facingX * 10 * launchMult;
-                    f.vz += f.facingZ * 10 * launchMult;
+                    const puzzleBoost = f.characterId === 'rei' && f.reiPuzzleJumpBoostTimer > 0 ? 1.2 : 1.0;
+                    f.vy = 13.5 * launchMult * puzzleBoost;
+                    // Moderate horizontal boost clamped cleanly by collision resolver so jump pads never clip walls/bounds
+                    f.vx += f.facingX * 8.5 * launchMult;
+                    f.vz += f.facingZ * 8.5 * launchMult;
                     f.speedBuffTimer = Math.max(f.speedBuffTimer, 1.5);
+                    if (f.characterId === 'rei' && f.imaginationReleased && f.reiSubApp) {
+                        const hasRpg = f.reiActiveApp === 'rpg' || f.reiSubApp === 'rpg';
+                        const hasPlat = f.reiActiveApp === 'platformer' || f.reiSubApp === 'platformer';
+                        const hasRhy = f.reiActiveApp === 'rhythm' || f.reiSubApp === 'rhythm';
+                        if (hasRpg && hasPlat) {
+                            // RPG + PLATFORMER: brief magic shield after using jump pad (no stacking)
+                            f.reiShieldHp = Math.max(f.reiShieldHp, 15);
+                            f.reiShieldTimer = Math.max(f.reiShieldTimer, 2.5);
+                        }
+                        if (hasPlat && hasRhy) {
+                            // PLATFORMER + RHYTHM: beat-timed jump emits shockwave
+                            const r = (0, reiGames_1.evaluateReiRhythmTiming)(this.elapsed);
+                            if (r !== 'MISS') {
+                                this.triggerReiBeatShockwave(f, f.x, f.z, r === 'PERFECT' ? 12 : 8, 3.0, true);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -9332,6 +11192,21 @@ class BattleSimulation extends eventemitter3_1.default {
             const z = this.zones[i];
             z.life -= dt;
             if (z.life <= 0) {
+                if (z.kind === 'rei_area_magic') {
+                    this.detonateReiAreaMagic(z);
+                    this.zones.splice(i, 1);
+                    continue;
+                }
+                if (z.kind === 'rei_block_drop') {
+                    this.detonateReiBlockDrop(z);
+                    this.zones.splice(i, 1);
+                    continue;
+                }
+                if (z.kind === 'rei_rhythm_wave') {
+                    this.detonateReiRhythmWave(z);
+                    this.zones.splice(i, 1);
+                    continue;
+                }
                 if (z.kind === 'editor_cut_zone') {
                     this.zones.splice(i, 1);
                     this.pushFightersOutOfRestoredCut(z);
@@ -9475,6 +11350,18 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
                 z.x = owner.x;
                 z.z = owner.z;
+                z.life = owner.releaseTimer;
+                continue;
+            }
+            else if (z.kind === 'strider_road') {
+                if (!owner || !owner.alive || !owner.imaginationReleased) {
+                    this.zones.splice(i, 1);
+                    continue;
+                }
+                z.x = owner.x;
+                z.z = owner.z;
+                z.dirX = owner.facingX;
+                z.dirZ = owner.facingZ;
                 z.life = owner.releaseTimer;
                 continue;
             }
@@ -9669,23 +11556,7 @@ class BattleSimulation extends eventemitter3_1.default {
             else if (z.kind === 'slime_predation') {
                 if (!owner)
                     continue;
-                // Pull nearby enemies smoothly inward (wall-safe; reduced pull on giant robots), then burst!
-                for (const ft of this.fighters) {
-                    if (!ft.alive || ft.id === owner.id || ft.team === owner.team)
-                        continue;
-                    const dx = z.x - ft.x;
-                    const dz = z.z - ft.z;
-                    const d = Math.hypot(dx, dz);
-                    if (d <= z.radius + ft.radius && d > 0.6) {
-                        const pullSpd = ft.constTitanTimer > 0 ? 1.6 : 5.4;
-                        const stepX = ft.x + (dx / d) * pullSpd * dt;
-                        const stepZ = ft.z + (dz / d) * pullSpd * dt;
-                        if (!this.pointHitsStaticObstacle(stepX, stepZ, ft.radius * 0.85)) {
-                            ft.x = this.clampArena(stepX);
-                            ft.z = this.clampArena(stepZ);
-                        }
-                    }
-                }
+                // Continuous smooth inward suction is applied via velocity in updateFighter (wall-safe & jitter-free); burst at end!
                 if (z.life <= dt * 1.5) {
                     const atkId = `pred_${this.nextAttackId++}`;
                     this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: z.radius, arc: Math.PI * 2, color: 0xf472b6, weaponId: 'slimejar', isHeavy: true });
@@ -9737,6 +11608,10 @@ class BattleSimulation extends eventemitter3_1.default {
                 if (z.tickTimer >= 1.0 && owner) {
                     z.tickTimer = 0;
                     const kind = z.chemKind ?? 'red';
+                    const lv = Math.max(1, Math.min(3, z.chemLevel ?? 1));
+                    const redTickDmg = lv === 3 ? 10 : lv === 2 ? 7 : 4;
+                    const greenTickHeal = lv === 3 ? 10 : lv === 2 ? 7 : 4;
+                    const blueSlowFac = lv === 3 ? 0.52 : lv === 2 ? 0.65 : 0.78;
                     for (const ft of this.fighters) {
                         if (!ft.alive)
                             continue;
@@ -9744,20 +11619,20 @@ class BattleSimulation extends eventemitter3_1.default {
                             continue;
                         if (kind === 'green') {
                             if (ft.team === owner.team) {
-                                ft.hp = Math.min(ft.maxHp, ft.hp + 4);
+                                ft.hp = Math.min(ft.maxHp, ft.hp + greenTickHeal);
                             }
                         }
                         else if (ft.id !== owner.id && ft.team !== owner.team) {
                             if (kind === 'red') {
-                                this.applyDamage(ft, owner, 4, 0, 0, z.color, false, {
+                                this.applyDamage(ft, owner, redTickDmg, 0, 0, z.color, false, {
                                     attackId: `ctrace_${z.id}_${Math.floor(this.elapsed)}`,
                                     hitStopTier: 'light',
                                     noUltCharge: true,
                                 });
                             }
                             else {
-                                ft.slowTimer = Math.max(ft.slowTimer, 1.1);
-                                ft.slowFactor = Math.min(ft.slowFactor, 0.78);
+                                ft.slowTimer = Math.max(ft.slowTimer, 1.25);
+                                ft.slowFactor = Math.min(ft.slowFactor, blueSlowFac);
                             }
                         }
                     }
@@ -10187,26 +12062,33 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
             }
-            else if (z.kind === 'paint_puddle') {
+            else if (z.kind === 'paint_puddle' || z.kind === 'paint_world') {
+                const isWorld = z.kind === 'paint_world';
+                const isRel = Boolean(owner?.imaginationReleased);
                 z.tickTimer -= dt;
                 for (const f of this.fighters) {
-                    if (!f.alive || f.id === z.ownerId)
+                    if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
                         continue;
                     if (Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
-                        f.slowTimer = Math.max(f.slowTimer, 0.45);
+                        f.slowTimer = Math.max(f.slowTimer, isWorld ? 0.55 : 0.45);
+                        if (isWorld) {
+                            f.paintMarkTimer = Math.max(f.paintMarkTimer, 1.5);
+                        }
                     }
                 }
                 if (z.tickTimer <= 0) {
                     z.tickTimer = 0.65;
+                    const dotDmg = isWorld ? (isRel ? 10 : 8) : 6;
                     const tickAtkId = `paint_${z.id}_${Math.floor(this.elapsed * 2)}`;
                     for (const f of this.fighters) {
-                        if (!f.alive || f.id === z.ownerId)
+                        if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
                             continue;
                         if (Math.hypot(f.x - z.x, f.z - z.z) <= z.radius) {
-                            this.applyDamage(f, owner, 6, 0, 0, z.color, false, {
+                            this.applyDamage(f, owner, dotDmg, 0, 0, z.color, false, {
                                 attackId: tickAtkId,
                                 hitStopTier: 'light',
                                 unparryable: true,
+                                noUltCharge: isWorld,
                             });
                         }
                     }
@@ -10215,7 +12097,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         if (!s || s.ownerId === z.ownerId || s.kind !== 'unknown_soul')
                             continue;
                         if (Math.hypot(s.x - z.x, s.z - z.z) <= z.radius + s.radius) {
-                            this.damageSummon(s, owner, 6, z.color, false);
+                            this.damageSummon(s, owner, dotDmg, z.color, false);
                         }
                     }
                 }
@@ -10329,6 +12211,83 @@ class BattleSimulation extends eventemitter3_1.default {
                             });
                         }
                     }
+                }
+            }
+            else if (z.kind === 'rei_rpg_heal') {
+                // RPG WORLD heal point: heals self and allies up to 25 HP total per fighter
+                z.tickTimer -= dt;
+                if (z.tickTimer <= 0) {
+                    z.tickTimer = 0.5;
+                    if (!z.reiHealGiven)
+                        z.reiHealGiven = {};
+                    for (const ally of this.fighters) {
+                        if (!ally.alive || (owner && ally.team !== owner.team))
+                            continue;
+                        if (Math.hypot(ally.x - z.x, ally.z - z.z) <= z.radius + ally.radius) {
+                            const given = z.reiHealGiven[ally.id] ?? 0;
+                            if (given < 25 && ally.hp < ally.maxHp) {
+                                const amt = Math.min(5, 25 - given, ally.maxHp - ally.hp);
+                                if (amt > 0) {
+                                    ally.hp += amt;
+                                    z.reiHealGiven[ally.id] = given + amt;
+                                    this.emit('pickup', { x: ally.x, z: ally.z, effect: 'heal' });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else if (z.kind === 'game_world' && z.reiApp) {
+                // REI GAME WORLD 2.0 per-app periodic effects (locked to z.reiApp)
+                z.tickTimer -= dt;
+                if (z.reiApp === 'puzzle' && z.tickTimer <= 0 && owner && owner.alive) {
+                    z.tickTimer = 1.25;
+                    const curBlocks = this.zones.filter((bz) => bz.ownerId === owner.id && bz.kind === 'rei_puzzle_block').length;
+                    if (curBlocks < 20) {
+                        const ang = Math.random() * Math.PI * 2;
+                        const dist = 2.0 + Math.random() * (z.radius - 2.5);
+                        const pt = this.findSafePoint(z.x + Math.cos(ang) * dist, z.z + Math.sin(ang) * dist, 0.8);
+                        const col = reiGames_1.REI_PUZZLE_COLORS[z.phase % 4];
+                        z.phase++;
+                        this.zones.push({
+                            id: `zone_${this.nextEntityId++}`,
+                            ownerId: owner.id,
+                            kind: 'rei_block_drop',
+                            x: pt.x,
+                            z: pt.z,
+                            dirX: 0,
+                            dirZ: 1,
+                            radius: 2.2,
+                            life: 0.6,
+                            maxLife: 0.6,
+                            tickTimer: 0,
+                            phase: 0,
+                            color: reiGames_1.REI_PUZZLE_COLOR_HEX[col],
+                            reiPuzzleColor: col,
+                            reiBurstDamage: 16,
+                            reiSubProc: true,
+                        });
+                    }
+                }
+                else if (z.reiApp === 'rhythm' && z.tickTimer <= 0 && owner && owner.alive) {
+                    z.tickTimer = reiGames_1.REI_RHYTHM_BEAT_PERIOD * 2; // telegraphed beat shockwave every 1.2s
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: owner.id,
+                        kind: 'rei_rhythm_wave',
+                        x: z.x,
+                        z: z.z,
+                        dirX: 0,
+                        dirZ: 1,
+                        radius: Math.min(z.radius, 8.5),
+                        life: 0.35,
+                        maxLife: 0.35,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: 0xf472b6,
+                        reiBurstDamage: 8,
+                        reiSubProc: true,
+                    });
                 }
             }
             else if (z.kind === 'prog_game_world') {
@@ -10659,6 +12618,435 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
             }
+            else if (z.kind === 'chalk_blackboard_world' || z.kind === 'ren_connected_world') {
+                if (!owner || !owner.alive || !owner.imaginationReleased) {
+                    this.zones.splice(i, 1);
+                    continue;
+                }
+                z.x = owner.x;
+                z.z = owner.z;
+            }
+            else if (z.kind === 'chalk_line') {
+                // CHALK Skill 1: 「ここから先は通行禁止」 — enemies crossing take 18 DMG and are smoothly pushed back; allies/self pass freely
+                if ((z.chalkHp ?? 45) <= 0) {
+                    this.zones.splice(i, 1);
+                    continue;
+                }
+                const pts = z.chalkPoints;
+                if (!pts || pts.length < 2) {
+                    this.zones.splice(i, 1);
+                    continue;
+                }
+                if (!z.chalkHitCooldowns)
+                    z.chalkHitCooldowns = {};
+                for (const k of Object.keys(z.chalkHitCooldowns)) {
+                    z.chalkHitCooldowns[k] -= dt;
+                    if (z.chalkHitCooldowns[k] <= 0)
+                        delete z.chalkHitCooldowns[k];
+                }
+                const dmgScale = z.chalkDamageScale ?? 1.0;
+                for (const f of this.fighters) {
+                    if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                        continue;
+                    if ((z.chalkHitCooldowns[f.id] ?? 0) > 0)
+                        continue;
+                    // Find closest point on polyline segments
+                    let minD = Infinity;
+                    let closestX = f.x;
+                    let closestZ = f.z;
+                    for (let si = 0; si < pts.length - 1; si++) {
+                        const a = pts[si];
+                        const b = pts[si + 1];
+                        const abx = b.x - a.x;
+                        const abz = b.z - a.z;
+                        const abLen2 = abx * abx + abz * abz;
+                        const t = abLen2 > 1e-5 ? Math.max(0, Math.min(1, ((f.x - a.x) * abx + (f.z - a.z) * abz) / abLen2)) : 0;
+                        const px = a.x + abx * t;
+                        const pz = a.z + abz * t;
+                        const d = Math.hypot(f.x - px, f.z - pz);
+                        if (d < minD) {
+                            minD = d;
+                            closestX = px;
+                            closestZ = pz;
+                        }
+                    }
+                    if (minD <= f.radius + 0.45) {
+                        z.chalkHitCooldowns[f.id] = 0.7;
+                        // Push back smoothly in the direction away from the line (opposite entry direction, no teleport!)
+                        let pushX = f.x - closestX;
+                        let pushZ = f.z - closestZ;
+                        const pLen = Math.hypot(pushX, pushZ);
+                        if (pLen > 0.05) {
+                            pushX /= pLen;
+                            pushZ /= pLen;
+                        }
+                        else if (Math.hypot(f.vx, f.vz) > 0.2) {
+                            const vl = Math.hypot(f.vx, f.vz);
+                            pushX = -f.vx / vl;
+                            pushZ = -f.vz / vl;
+                        }
+                        else {
+                            pushX = -f.facingX;
+                            pushZ = -f.facingZ;
+                        }
+                        this.applyDamage(f, owner, Math.round(18 * dmgScale), pushX * 13.5, pushZ * 13.5, 0xf8fafc, false, {
+                            attackId: `chalk_line_${z.id}_${Math.floor(this.elapsed * 10)}`,
+                            hitStopTier: 'light',
+                            isChalkShape: true,
+                        });
+                    }
+                }
+            }
+            else if (z.kind === 'chalk_dust_cloud') {
+                // CHALK Charge Attack 「黒板消し」 lingering chalk dust cloud: partially conceals CHALK inside!
+                if (owner && owner.alive && Math.hypot(owner.x - z.x, owner.z - z.z) <= z.radius + 0.6) {
+                    owner.chalkStealthTimer = Math.max(owner.chalkStealthTimer, 0.65);
+                }
+            }
+            else if (z.kind === 'chalk_spike_prison') {
+                // Composite Shape 「トゲの牢獄」 (Circle + Triangle): traps enemies inside + erupts internal spikes twice!
+                if ((z.chalkHp ?? 55) <= 0) {
+                    for (const f of this.fighters) {
+                        if (f.chalkCircleRootId === z.id) {
+                            f.chalkCircleRootId = null;
+                            f.chalkCircleRootTimer = 0;
+                            f.chalkCircleImmunityTimer = Math.max(f.chalkCircleImmunityTimer, 2.5);
+                        }
+                    }
+                    this.zones.splice(i, 1);
+                    continue;
+                }
+                for (const f of this.fighters) {
+                    if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                        continue;
+                    const dx = f.x - z.x;
+                    const dz = f.z - z.z;
+                    const d = Math.hypot(dx, dz);
+                    if (f.chalkCircleRootId === z.id) {
+                        const maxR = Math.max(0.4, z.radius - f.radius * 0.6);
+                        if (d > maxR) {
+                            const nx = dx / (d || 1);
+                            const nz = dz / (d || 1);
+                            f.x = this.clampArena(z.x + nx * maxR);
+                            f.z = this.clampArena(z.z + nz * maxR);
+                            f.vx *= 0.25;
+                            f.vz *= 0.25;
+                        }
+                    }
+                    else if (d <= z.radius && f.chalkCircleImmunityTimer <= 0 && f.chalkCircleRootTimer <= 0) {
+                        f.chalkCircleRootId = z.id;
+                        f.chalkCircleRootTimer = Math.min(2.2, z.life);
+                    }
+                }
+                // Erupt spikes twice inside the circle (at 0.45s and 1.25s)
+                const elapsedLife = z.maxLife - z.life;
+                const pulsesDone = z.chalkPulseCount ?? 0;
+                const nextPulseAt = pulsesDone === 0 ? 0.45 : pulsesDone === 1 ? 1.25 : 99;
+                if (elapsedLife >= nextPulseAt) {
+                    z.chalkPulseCount = pulsesDone + 1;
+                    const dmg = Math.round(26 * (z.chalkDamageScale ?? 1.25));
+                    const atkId = `chalk_sp_${z.id}_${pulsesDone}`;
+                    this.emit('slash', {
+                        x: z.x,
+                        z: z.z,
+                        angle: 0,
+                        radius: z.radius,
+                        arc: Math.PI * 2,
+                        color: 0xfde047,
+                        weaponId: 'chalk',
+                        isHeavy: true,
+                    });
+                    for (const f of this.fighters) {
+                        if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                            continue;
+                        const dx = f.x - z.x;
+                        const dz = f.z - z.z;
+                        const d = Math.hypot(dx, dz);
+                        if (d <= z.radius + f.radius * 0.6) {
+                            const len = d || 1;
+                            this.applyDamage(f, owner, dmg, (dx / len) * 6.0, (dz / len) * 6.0, 0xfde047, true, {
+                                attackId: atkId,
+                                hitStopTier: 'normal',
+                                isChalkShape: true,
+                            });
+                        }
+                    }
+                }
+            }
+            else if (z.kind === 'chalk_blast_guide') {
+                // Composite Shape 「爆発誘導」 (Arrow + Star): launches enemies along arrow into the linked star explosion point!
+                const tx = z.chalkTargetX ?? this.clampArena(z.x + z.dirX * 5.5);
+                const tz = z.chalkTargetZ ?? this.clampArena(z.z + z.dirZ * 5.5);
+                if (!z.chalkTriggered) {
+                    for (const f of this.fighters) {
+                        if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                            continue;
+                        if (f.chalkArrowImmunityTimer > 0)
+                            continue;
+                        const d = Math.hypot(f.x - z.x, f.z - z.z);
+                        if (d <= z.radius + f.radius * 0.5) {
+                            f.chalkArrowImmunityTimer = 1.6;
+                            this.startSmoothPull(f, tx, tz, { duration: 0.30 });
+                            this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: z.dirX, dirZ: z.dirZ, color: 0x38bdf8 });
+                            z.telegraphTimer = Math.min(z.telegraphTimer ?? 1.8, 0.34);
+                        }
+                    }
+                    if ((z.telegraphTimer ?? 0) > 0) {
+                        z.telegraphTimer = Math.max(0, (z.telegraphTimer ?? 0) - dt);
+                    }
+                    if ((z.telegraphTimer ?? 0) <= 0) {
+                        z.chalkTriggered = true;
+                        const blastRad = z.chalkEnhanced ? 4.1 : 3.6;
+                        const dmg = Math.round(42 * (z.chalkDamageScale ?? 1.25));
+                        const atkId = `chalk_bg_${z.id}`;
+                        this.emit('slash', {
+                            x: tx,
+                            z: tz,
+                            angle: 0,
+                            radius: blastRad,
+                            arc: Math.PI * 2,
+                            color: 0x38bdf8,
+                            weaponId: 'chalk',
+                            isHeavy: true,
+                        });
+                        this.cameraShake = Math.max(this.cameraShake, 0.38);
+                        for (const f of this.fighters) {
+                            if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                                continue;
+                            const dx = f.x - tx;
+                            const dz = f.z - tz;
+                            const d = Math.hypot(dx, dz);
+                            if (d <= blastRad + f.radius) {
+                                const len = d || 1;
+                                this.applyDamage(f, owner, dmg, (dx / len) * 14.0, (dz / len) * 14.0, 0xfde047, true, {
+                                    attackId: atkId,
+                                    hitStopTier: 'heavy',
+                                    isChalkShape: true,
+                                });
+                            }
+                        }
+                        z.life = Math.min(z.life, 0.35);
+                    }
+                }
+            }
+            else if (z.kind === 'chalk_siege_blast') {
+                // Composite Shape 「包囲爆発」 (Circle + Star): traps inside + 3 staggered time-delay explosions!
+                if ((z.chalkHp ?? 50) <= 0) {
+                    for (const f of this.fighters) {
+                        if (f.chalkCircleRootId === z.id) {
+                            f.chalkCircleRootId = null;
+                            f.chalkCircleRootTimer = 0;
+                            f.chalkCircleImmunityTimer = Math.max(f.chalkCircleImmunityTimer, 2.5);
+                        }
+                    }
+                    this.zones.splice(i, 1);
+                    continue;
+                }
+                for (const f of this.fighters) {
+                    if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                        continue;
+                    const dx = f.x - z.x;
+                    const dz = f.z - z.z;
+                    const d = Math.hypot(dx, dz);
+                    if (f.chalkCircleRootId === z.id) {
+                        const maxR = Math.max(0.4, z.radius - f.radius * 0.6);
+                        if (d > maxR) {
+                            const nx = dx / (d || 1);
+                            const nz = dz / (d || 1);
+                            f.x = this.clampArena(z.x + nx * maxR);
+                            f.z = this.clampArena(z.z + nz * maxR);
+                            f.vx *= 0.25;
+                            f.vz *= 0.25;
+                        }
+                    }
+                    else if (d <= z.radius && f.chalkCircleImmunityTimer <= 0 && f.chalkCircleRootTimer <= 0) {
+                        f.chalkCircleRootId = z.id;
+                        f.chalkCircleRootTimer = Math.min(2.2, z.life);
+                    }
+                }
+                const elapsedLife = z.maxLife - z.life;
+                const pulsesDone = z.chalkPulseCount ?? 0;
+                const schedule = [0.55, 1.10, 1.65];
+                if (pulsesDone < schedule.length && elapsedLife >= schedule[pulsesDone]) {
+                    z.chalkPulseCount = pulsesDone + 1;
+                    const dmg = Math.round(20 * (z.chalkDamageScale ?? 1.25));
+                    const atkId = `chalk_sb_${z.id}_${pulsesDone}`;
+                    this.emit('slash', {
+                        x: z.x,
+                        z: z.z,
+                        angle: 0,
+                        radius: z.radius,
+                        arc: Math.PI * 2,
+                        color: 0xfb923c,
+                        weaponId: 'chalk',
+                        isHeavy: pulsesDone === 2,
+                    });
+                    if (pulsesDone === 2)
+                        this.cameraShake = Math.max(this.cameraShake, 0.30);
+                    for (const f of this.fighters) {
+                        if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                            continue;
+                        const dx = f.x - z.x;
+                        const dz = f.z - z.z;
+                        const d = Math.hypot(dx, dz);
+                        if (d <= z.radius + f.radius * 0.6) {
+                            const len = d || 1;
+                            const kb = pulsesDone === 2 ? 11.0 : 4.5;
+                            this.applyDamage(f, owner, dmg, (dx / len) * kb, (dz / len) * kb, 0xfb923c, pulsesDone === 2, {
+                                attackId: atkId,
+                                hitStopTier: pulsesDone === 2 ? 'heavy' : 'light',
+                                isChalkShape: true,
+                            });
+                        }
+                    }
+                }
+            }
+            else if (z.kind === 'chalk_destroy_wall_aura') {
+                // Composite Shape 「破壊防壁」 (Square + Cross): periodically pulses anti-deployable shockwaves!
+                z.tickTimer += dt;
+                if (z.tickTimer >= 2.0) {
+                    z.tickTimer = 0;
+                    if (owner && owner.alive) {
+                        const pulseDmg = Math.round(30 * (z.chalkDamageScale ?? 1.25));
+                        this.damageEnemyDeployablesInRadius(owner, z.x, z.z, z.radius, pulseDmg);
+                        this.emit('slash', {
+                            x: z.x,
+                            z: z.z,
+                            angle: 0,
+                            radius: z.radius,
+                            arc: Math.PI * 2,
+                            color: 0xf87171,
+                            weaponId: 'chalk',
+                            isHeavy: false,
+                        });
+                    }
+                }
+            }
+            else if (z.kind === 'chalk_circle') {
+                // CHALK Shape CIRCLE: traps enemies inside for 2s (can still attack/parry/destroy boundary; respects immunity!)
+                if ((z.chalkHp ?? 40) <= 0) {
+                    for (const f of this.fighters) {
+                        if (f.chalkCircleRootId === z.id) {
+                            f.chalkCircleRootId = null;
+                            f.chalkCircleRootTimer = 0;
+                            f.chalkCircleImmunityTimer = Math.max(f.chalkCircleImmunityTimer, 2.5);
+                        }
+                    }
+                    this.zones.splice(i, 1);
+                    continue;
+                }
+                for (const f of this.fighters) {
+                    if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                        continue;
+                    const dx = f.x - z.x;
+                    const dz = f.z - z.z;
+                    const d = Math.hypot(dx, dz);
+                    if (f.chalkCircleRootId === z.id) {
+                        // Keep enemy smoothly inside the circle boundary (never teleports outside walls)
+                        const maxR = Math.max(0.4, z.radius - f.radius * 0.6);
+                        if (d > maxR) {
+                            const nx = dx / (d || 1);
+                            const nz = dz / (d || 1);
+                            f.x = this.clampArena(z.x + nx * maxR);
+                            f.z = this.clampArena(z.z + nz * maxR);
+                            f.vx *= 0.25;
+                            f.vz *= 0.25;
+                        }
+                    }
+                    else if (d <= z.radius && f.chalkCircleImmunityTimer <= 0 && f.chalkCircleRootTimer <= 0) {
+                        f.chalkCircleRootId = z.id;
+                        f.chalkCircleRootTimer = Math.min(2.0, z.life);
+                    }
+                }
+            }
+            else if (z.kind === 'chalk_triangle') {
+                // CHALK Shape TRIANGLE: chalk spikes erupt after 0.5s telegraph (28 DMG * scale)
+                if (!z.chalkTriggered && (z.telegraphTimer ?? 0) > 0) {
+                    z.telegraphTimer = Math.max(0, (z.telegraphTimer ?? 0) - dt);
+                }
+                if (!z.chalkTriggered && (z.telegraphTimer ?? 0) <= 0) {
+                    z.chalkTriggered = true;
+                    const dmg = Math.round(28 * (z.chalkDamageScale ?? 1.0));
+                    const atkId = `chalk_tri_${z.id}`;
+                    this.emit('slash', {
+                        x: z.x,
+                        z: z.z,
+                        angle: 0,
+                        radius: z.radius,
+                        arc: Math.PI * 2,
+                        color: 0xfef08a,
+                        weaponId: 'chalk',
+                        isHeavy: true,
+                    });
+                    for (const f of this.fighters) {
+                        if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                            continue;
+                        const dx = f.x - z.x;
+                        const dz = f.z - z.z;
+                        const d = Math.hypot(dx, dz);
+                        if (d <= z.radius + f.radius) {
+                            const len = d || 1;
+                            this.applyDamage(f, owner, dmg, (dx / len) * 10.5, (dz / len) * 10.5, 0xfef08a, true, {
+                                attackId: atkId,
+                                hitStopTier: 'normal',
+                                isChalkShape: true,
+                            });
+                        }
+                    }
+                }
+            }
+            else if (z.kind === 'chalk_arrow') {
+                // CHALK Shape ARROW: smoothly launches touching characters ~5m in arrow direction (allies/self/enemies; immunity prevents infinite loops!)
+                for (const f of this.fighters) {
+                    if (!f.alive || f.chalkArrowImmunityTimer > 0)
+                        continue;
+                    const d = Math.hypot(f.x - z.x, f.z - z.z);
+                    if (d <= z.radius + f.radius * 0.4) {
+                        f.chalkArrowImmunityTimer = 1.25;
+                        const goalX = this.clampArena(f.x + z.dirX * 5.0);
+                        const goalZ = this.clampArena(f.z + z.dirZ * 5.0);
+                        this.startSmoothPull(f, goalX, goalZ, { duration: 0.28 });
+                        this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: z.dirX, dirZ: z.dirZ, color: 0x7dd3fc });
+                    }
+                }
+            }
+            else if (z.kind === 'chalk_star') {
+                // CHALK Shape STAR: explodes after 0.8s telegraph (34 DMG * scale, radius 3.5m)
+                if (!z.chalkTriggered && (z.telegraphTimer ?? 0) > 0) {
+                    z.telegraphTimer = Math.max(0, (z.telegraphTimer ?? 0) - dt);
+                }
+                if (!z.chalkTriggered && (z.telegraphTimer ?? 0) <= 0) {
+                    z.chalkTriggered = true;
+                    const dmg = Math.round(34 * (z.chalkDamageScale ?? 1.0));
+                    const atkId = `chalk_star_${z.id}`;
+                    this.emit('slash', {
+                        x: z.x,
+                        z: z.z,
+                        angle: 0,
+                        radius: z.radius,
+                        arc: Math.PI * 2,
+                        color: 0xfde047,
+                        weaponId: 'chalk',
+                        isHeavy: true,
+                    });
+                    this.cameraShake = Math.max(this.cameraShake, 0.35);
+                    for (const f of this.fighters) {
+                        if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                            continue;
+                        const dx = f.x - z.x;
+                        const dz = f.z - z.z;
+                        const d = Math.hypot(dx, dz);
+                        if (d <= z.radius + f.radius) {
+                            const len = d || 1;
+                            this.applyDamage(f, owner, dmg, (dx / len) * 14.5, (dz / len) * 14.5, 0xfde047, true, {
+                                attackId: atkId,
+                                hitStopTier: 'heavy',
+                                isChalkShape: true,
+                            });
+                        }
+                    }
+                }
+            }
         }
     }
     cleanupProgGameWorld(zoneId, owner, emitBanner) {
@@ -10761,8 +13149,7 @@ class BattleSimulation extends eventemitter3_1.default {
             const dx = attacker.x - target.x;
             const dz = attacker.z - target.z;
             const len = Math.hypot(dx, dz) || 1;
-            attacker.vx += (dx / len) * 14;
-            attacker.vz += (dz / len) * 14;
+            this.applySmoothKnockback(attacker, (dx / len) * 14, (dz / len) * 14, { applyResist: false });
             target.invulnTimer = 0.25;
             this.emitUmbrellaReleasedShockwave(target);
             this.triggerShigurePassive(target);
@@ -10852,6 +13239,15 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         if (target.chronosTimeStopTimer > 0)
             drMult *= 0.5;
+        if (target.characterId === 'drinker' && target.drinkerBuffTimer > 0 && target.drinkerBuffDrMult < 1.0) {
+            drMult *= target.drinkerBuffDrMult;
+        }
+        // CHALK 「BLACKBOARD WORLD」: 25% damage reduction while in Freehand Drawing Mode (not invincible!)
+        if (target.characterId === 'chalk' &&
+            target.chalkInBlackboardWorld &&
+            (target.chalkDrawMode === 'line' || target.chalkDrawMode === 'shape')) {
+            drMult *= 0.75;
+        }
         // BLOCK TITAN innate armor plating (15% DR while armor part is intact)
         const targetIsTitan = target.characterId === 'construction' && target.constTitanTimer > 0 && target.constTitanHp > 0;
         if (targetIsTitan && !target.constTitanParts.armor.broken) {
@@ -10877,14 +13273,42 @@ class BattleSimulation extends eventemitter3_1.default {
             vulnMult *= 1.15;
         if (target.inDreamLeakZone)
             vulnMult *= 1.2;
+        if (attacker && attacker.characterId === 'iroha' && target.paintMarkTimer > 0) {
+            vulnMult *= attacker.imaginationReleased ? 1.35 : 1.25;
+        }
+        // CHALK 「白いチョークの印」: +10% damage from CHALK's shape attacks!
+        if (attacker && attacker.characterId === 'chalk' && opts?.isChalkShape && target.chalkMarkTimer > 0) {
+            vulnMult *= 1.10;
+        }
         if (target.bugHitboxTimer > 0)
             vulnMult *= target.bugHitboxMult;
         if (target.crusherDefDownTimer > 0)
             vulnMult *= 1.25;
         if (targetIsTitan && target.constTitanParts.armor.broken)
             vulnMult *= 1.25;
-        const finalDamage = Math.max(1, Math.round(damage * effectiveDr * vulnMult * crusherBonusMult));
+        let drinkerAtkMult = 1.0;
+        if (attacker && attacker.characterId === 'drinker' && attacker.drinkerBuffTimer > 0 && attacker.drinkerBuffAtkMult > 1.0) {
+            drinkerAtkMult *= attacker.drinkerBuffAtkMult;
+        }
+        if (attacker && attacker.drinkerAtkDownTimer > 0) {
+            drinkerAtkMult *= attacker.drinkerAtkDownMult;
+        }
+        if (attacker && attacker.characterId === 'rei') {
+            if (attacker.reiPowerItemTimer > 0)
+                drinkerAtkMult *= 1.2;
+            if (attacker.reiGameWorldTimer > 0 && attacker.reiGameWorldApp === 'rpg' && attacker.reiActiveApp === 'rpg') {
+                drinkerAtkMult *= 1.15;
+            }
+        }
+        const craftPowerBonus = attacker && attacker.characterId === 'card_maker'
+            ? Math.round((Math.max(0, Math.min(100, attacker.cardCraftPoints)) / 100) * 8)
+            : 0;
+        const finalDamage = Math.max(1, Math.round((damage + craftPowerBonus) * drinkerAtkMult * effectiveDr * vulnMult * crusherBonusMult));
         target.recentHitAttackIds.set(attackId, this.elapsed);
+        // CARD MAKER Passive 「制作力」: taking damage reduces Craft Pt!
+        if (target.characterId === 'card_maker' && finalDamage > 0) {
+            target.cardCraftPoints = Math.max(0, target.cardCraftPoints - Math.min(18, Math.round(finalDamage * 0.45)));
+        }
         // BLOCK TITAN independent robot durability absorbs damage before pilot HP (no full heal on transform!)
         if (targetIsTitan) {
             target.constTitanHp = Math.max(0, target.constTitanHp - finalDamage);
@@ -10911,20 +13335,26 @@ class BattleSimulation extends eventemitter3_1.default {
             }
         }
         else {
-            target.hp = Math.max(0, target.hp - finalDamage);
+            let hpDmg = finalDamage;
+            if (target.characterId === 'rei' && target.reiShieldTimer > 0 && target.reiShieldHp > 0) {
+                const absorbed = Math.min(target.reiShieldHp, hpDmg);
+                target.reiShieldHp = Math.max(0, target.reiShieldHp - absorbed);
+                hpDmg -= absorbed;
+                if (target.reiShieldHp <= 0) {
+                    target.reiShieldTimer = 0;
+                }
+            }
+            if (hpDmg > 0) {
+                target.hp = Math.max(0, target.hp - hpDmg);
+            }
         }
-        // Apply melee +20% knockback resistance & rapid-hit knockback diminishing returns (prevents permanent KB lock)
-        let kbMult = isMeleeArchetype(target.characterId) ? exports.MELEE_KB_RESIST_MULT : 1.0;
-        if (Math.hypot(kbX, kbZ) > 0.5) {
-            const diminish = Math.max(0.4, 1.0 - target.kbRecentHits * 0.2);
-            kbMult *= diminish;
-            target.kbRecentHits = Math.min(4, target.kbRecentHits + 1);
-            target.kbDiminishTimer = 1.5;
-        }
-        target.vx += kbX * kbMult;
-        target.vz += kbZ * kbMult;
+        // Apply smooth velocity-based knockback (with melee/Titan resistance & rapid-hit diminishing returns)
+        const isSharedDmg = Boolean(opts?.noRelay || opts?.isSharedDamage);
+        this.applySmoothKnockback(target, kbX, kbZ, { applyResist: true });
         target.flashTimer = 0.16;
-        target.invulnTimer = isHeavy ? 0.26 : 0.14;
+        if (!isSharedDmg) {
+            target.invulnTimer = isHeavy ? 0.26 : 0.14;
+        }
         target.combatLockTimer = Math.max(target.combatLockTimer, 3.0);
         this.addUltGauge(target, finalDamage * 0.45);
         if (target.characterId === 'programmer' &&
@@ -10985,9 +13415,8 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.addUltGauge(attacker, finalDamage * 0.75);
             }
             attacker.combatLockTimer = Math.max(attacker.combatLockTimer, 2.0);
-            if (attacker.characterId === 'rei' &&
-                (attackId.startsWith('s1_') || attackId.startsWith('s2_') || attackId.startsWith('bomb_'))) {
-                this.triggerReiPassive(attacker);
+            if (attacker.characterId === 'rei') {
+                this.registerReiComboHit(attacker, attackId);
             }
             // Special Resonance 「ゲーム実況 — LET'S PLAY」 engagement on hits inside/during active Game World
             if ((attacker.characterId === 'programmer' || attacker.characterId === 'editor') && this.hasResonancePartner(attacker)) {
@@ -11022,6 +13451,48 @@ class BattleSimulation extends eventemitter3_1.default {
             targetId: target.id,
             attackerId: attacker?.id ?? '',
         });
+        // REN Ultimate 「GROUP CALL」: propagate 30% of landed damage to other connected enemies (non-recursive!)
+        if (!isSharedDmg && finalDamage > 0) {
+            for (const ren of this.fighters) {
+                if (!ren.alive ||
+                    ren.characterId !== 'ren' ||
+                    ren.renGroupCallTimer <= 0 ||
+                    ren.renGroupCallTargetIds.length < 2) {
+                    continue;
+                }
+                const connectedIds = ren.renGroupCallTargetIds.slice(0, 4);
+                if (!connectedIds.includes(target.id))
+                    continue;
+                // Only propagate among REN's enemies (never allies or self)
+                if (target.id === ren.id || target.team === ren.team)
+                    continue;
+                const maxGroupDist = ren.renInConnectedWorld ? 28.0 : 22.0;
+                if (Math.hypot(target.x - ren.x, target.z - ren.z) > maxGroupDist)
+                    continue;
+                const sharedDmg = Math.max(1, Math.round(finalDamage * 0.3));
+                const seen = new Set([target.id]);
+                for (const linkedId of connectedIds) {
+                    if (seen.has(linkedId))
+                        continue;
+                    seen.add(linkedId);
+                    const linked = this.fighters.find((ft) => ft.id === linkedId);
+                    if (!linked || !linked.alive)
+                        continue;
+                    if (linked.id === ren.id || linked.team === ren.team)
+                        continue;
+                    if (Math.hypot(linked.x - ren.x, linked.z - ren.z) > maxGroupDist)
+                        continue;
+                    this.applyDamage(linked, ren, sharedDmg, 0, 0, 0x84cc16, false, {
+                        attackId: `ren_gcall_${attackId}_${linked.id}`,
+                        hitStopTier: 'light',
+                        unparryable: true,
+                        noUltCharge: true,
+                        noRelay: true,
+                        isSharedDamage: true,
+                    });
+                }
+            }
+        }
         if (target.hp <= 0) {
             this.handleKO(target, attacker);
         }
@@ -11118,6 +13589,40 @@ class BattleSimulation extends eventemitter3_1.default {
         victim.cardPackTimer = 0;
         victim.cardInStudio = false;
         victim.duelistInField = false;
+        victim.striderSpeedMeter = 0;
+        victim.striderDropKickTimer = 0;
+        victim.striderDropKickHitIds.clear();
+        victim.striderOverboostTimer = 0;
+        victim.striderOverboostHitIds.clear();
+        victim.striderWallKickTimer = 0;
+        victim.striderWallKickReady = false;
+        victim.striderUltCharging = false;
+        victim.striderUltChargeTimer = 0;
+        victim.striderFullThrottleTimer = 0;
+        victim.striderFullThrottleMaxTimer = 0;
+        victim.striderCarriedIds = [];
+        victim.striderInOverdriveRoad = false;
+        victim.drinkerDrinkMotionTimer = 0;
+        victim.drinkerDrinkPending = null;
+        victim.drinkerBuffTimer = 0;
+        victim.drinkerBuffLabel = '';
+        victim.drinkerBuffIcon = '';
+        victim.drinkerBuffAtkMult = 1.0;
+        victim.drinkerBuffSpeedMult = 1.0;
+        victim.drinkerBuffDrMult = 1.0;
+        victim.drinkerBuffCdRateMult = 1.0;
+        victim.drinkerBuffJumpBoost = 0;
+        victim.drinkerWheelOpen = false;
+        victim.drinkerS1HoldTimer = 0;
+        victim.drinkerWasS1Held = false;
+        victim.drinkerRocketTimer = 0;
+        victim.drinkerInFactory = false;
+        victim.drinkerMaxStock = 3;
+        victim.drinkerStock = Math.min(3, victim.drinkerStock);
+        victim.drinkerActiveMix = null;
+        victim.drinkerAtkDownTimer = 0;
+        victim.drinkerAtkDownMult = 1.0;
+        this.zones = this.zones.filter((z) => !(z.ownerId === victim.id && z.kind === 'drink_factory'));
         this.projectiles = this.projectiles.filter((pr) => !(pr.ownerId === victim.id && pr.kind === 'cat_feint'));
         if (victim.characterId === 'cattia') {
             // Cat Clone Soul NEVER vanishes on KO — it snuggles beside CATTIA!
@@ -11172,6 +13677,11 @@ class BattleSimulation extends eventemitter3_1.default {
         victim.universalParryTimer = 0;
         victim.universalParryRecoveryTimer = 0;
         victim.hitStopTimer = 0;
+        victim.pullTimer = 0;
+        victim.pullDuration = 0;
+        victim.pullLastT = 0;
+        victim.kbVx = 0;
+        victim.kbVz = 0;
         victim.rideTimer = 0;
         victim.animOverdriveTimer = 0;
         victim.musicClimaxTimer = 0;
@@ -11187,9 +13697,6 @@ class BattleSimulation extends eventemitter3_1.default {
         if (resolvedKiller && resolvedKiller.id !== victim.id) {
             resolvedKiller.kos++;
             this.addUltGauge(resolvedKiller, 18);
-            if (resolvedKiller.characterId === 'rei') {
-                this.triggerReiPassive(resolvedKiller);
-            }
             if (resolvedKiller.characterId === 'editor') {
                 const lowHpComeback = resolvedKiller.hp / resolvedKiller.maxHp < 0.4 ? 5 : 0;
                 this.awardEditorEngagement(resolvedKiller, 5, lowHpComeback);
@@ -11219,8 +13726,70 @@ class BattleSimulation extends eventemitter3_1.default {
             this.emitBanter(victim, 'defeated', true);
         }
         else if (resolvedKiller?.isPlayer) {
-            this.emitBanter(resolvedKiller, 'ko', false);
+            if (resolvedKiller.characterId === 'ren' && victim.characterId === 'rei') {
+                this.emitCustomBanter(resolvedKiller, '「これで私のこと、ちょっとは覚えてくれた？」', '「次は普通にメールしようね……。」', '#e11d48', true);
+            }
+            else {
+                this.emitBanter(resolvedKiller, 'ko', false);
+            }
         }
+        // Clean up temporary CHALK/REN/REI combat timers on KO (NOTE: REN's renAddressBook intentionally persists through KO!)
+        victim.chalkDrawMode = 'none';
+        victim.chalkUltOpenTimer = 0;
+        victim.chalkUltQueue = [];
+        victim.chalkInBlackboardWorld = false;
+        victim.chalkS1HoldTimer = 0;
+        victim.chalkWasS1Held = false;
+        victim.chalkS1LongTriggered = false;
+        victim.chalkS2HoldTimer = 0;
+        victim.chalkWasS2Held = false;
+        victim.chalkS2LongTriggered = false;
+        victim.chalkBoardDrawTimer = 0;
+        victim.chalkStealthTimer = 0;
+        victim.chalkMarkTimer = 0;
+        victim.chalkCircleRootTimer = 0;
+        victim.chalkCircleRootId = null;
+        victim.renConnectionTargetId = null;
+        // REI 2.0 KO reset: reset combo streak, menus, active states, sub-app
+        victim.reiComboCount = 0;
+        victim.reiComboTimer = 0;
+        victim.reiComboMilestones = 0;
+        victim.reiChargeBonusReady = false;
+        victim.reiSubApp = null;
+        victim.reiAppMenuOpen = false;
+        victim.reiInvMenuOpen = false;
+        victim.reiPuzzleUiOpen = false;
+        victim.reiActionDashTimer = 0;
+        victim.reiActionDashHitsLeft = 0;
+        victim.reiGroundPoundTimer = 0;
+        victim.reiRhythmBurstLeft = 0;
+        victim.reiShieldHp = 0;
+        victim.reiShieldTimer = 0;
+        victim.reiS1HoldTimer = 0;
+        victim.reiWasS1Held = false;
+        victim.reiS1LongTriggered = false;
+        victim.reiS2HoldTimer = 0;
+        victim.reiWasS2Held = false;
+        victim.reiS2LongTriggered = false;
+        victim.renConnectionTimer = 0;
+        victim.renS2HoldTimer = 0;
+        victim.renWasS2Held = false;
+        victim.renGroupCallTargetIds = [];
+        victim.renGroupCallTimer = 0;
+        for (const other of this.fighters) {
+            if (other.renGroupCallTargetIds.length > 0 && other.renGroupCallTargetIds.includes(victim.id)) {
+                other.renGroupCallTargetIds = other.renGroupCallTargetIds.filter((id) => id !== victim.id);
+                if (other.renGroupCallTargetIds.length < 2) {
+                    other.renGroupCallTargetIds = [];
+                    other.renGroupCallTimer = 0;
+                }
+            }
+        }
+        victim.renInConnectedWorld = false;
+        victim.renCrosstalkRootTimer = 0;
+        victim.renCrosstalkGroupId = null;
+        victim.renCrosstalkOwnerId = null;
+        this.zones = this.zones.filter((z) => !(z.ownerId === victim.id && (z.kind === 'chalk_blackboard_world' || z.kind === 'ren_connected_world')));
     }
     respawnFighter(f) {
         let spawnX = mapCityCrossing_1.CITY_CROSSING_SPAWNS[0].x;
@@ -11261,11 +13830,17 @@ class BattleSimulation extends eventemitter3_1.default {
         f.vz = 0;
         f.vy = 0;
         f.hp = f.maxHp;
+        f.reiBattery = reiGames_1.REI_BATTERY_MAX;
         f.imagination = f.maxImagination;
         f.invulnTimer = 2.0;
         f.stunTimer = 0;
         f.stunImmunityTimer = 0;
         f.positionControlImmunityTimer = 0;
+        f.pullTimer = 0;
+        f.pullDuration = 0;
+        f.pullLastT = 0;
+        f.kbVx = 0;
+        f.kbVz = 0;
         f.kbRecentHits = 0;
         f.kbDiminishTimer = 0;
         f.slowTimer = 0;
@@ -11514,28 +14089,45 @@ class BattleSimulation extends eventemitter3_1.default {
                     target.clickShieldTimer > 0 ||
                     target.positionControlImmunityTimer > 0;
                 if (!immune) {
-                    target.positionControlImmunityTimer = 2.5;
                     const dx = f.x - target.x;
                     const dz = f.z - target.z;
                     const dist = Math.hypot(dx, dz) || 1;
-                    const pullDist = Math.min(4.0, Math.max(0.8, dist - 1.4));
+                    const basePullDist = Math.min(4.0, Math.max(0.8, dist - 1.4));
+                    const pullDist = target.constTitanTimer > 0 ? basePullDist * 0.45 : basePullDist;
                     const rawX = target.x + (dx / dist) * pullDist;
                     const rawZ = target.z + (dz / dist) * pullDist;
-                    const hitWall = this.pointHitsStaticObstacle(rawX, rawZ, target.radius) ||
-                        this.pointHitsAnyEnemyWall(rawX, rawZ, target.radius, target.id) ||
-                        Math.abs(rawX) > mapCityCrossing_1.ARENA_HALF_SIZE - target.radius ||
-                        Math.abs(rawZ) > mapCityCrossing_1.ARENA_HALF_SIZE - target.radius;
-                    const dest = this.findSafePoint(rawX, rawZ, target.radius);
-                    target.x = dest.x;
-                    target.z = dest.z;
+                    let hitWall = false;
+                    const checkSteps = 8;
+                    for (let s = 1; s <= checkSteps; s++) {
+                        const frac = s / checkSteps;
+                        const sx = target.x + (dx / dist) * pullDist * frac;
+                        const sz = target.z + (dz / dist) * pullDist * frac;
+                        if (Math.abs(sx) > mapCityCrossing_1.ARENA_HALF_SIZE - target.radius ||
+                            Math.abs(sz) > mapCityCrossing_1.ARENA_HALF_SIZE - target.radius ||
+                            (!this.isPointInEditorCut(sx, sz) &&
+                                (this.pointHitsStaticObstacle(sx, sz, target.radius) ||
+                                    this.pointHitsAnyEnemyWall(sx, sz, target.radius, target.id)))) {
+                            hitWall = true;
+                            break;
+                        }
+                    }
                     const dmg = 10 + (hitWall ? 8 : 0);
-                    this.applyDamage(target, f, dmg, (dx / dist) * 6, (dz / dist) * 6, hitWall ? 0xfacc15 : 0x22d3ee, hitWall, {
+                    const landed = this.applyDamage(target, f, dmg, 0, 0, hitWall ? 0xfacc15 : 0x22d3ee, hitWall, {
                         attackId: atkId,
                         hitStopTier: hitWall ? 'normal' : 'light',
                     });
+                    if (landed) {
+                        this.startSmoothPull(target, rawX, rawZ, {
+                            duration: Math.max(0.24, Math.min(0.36, 0.18 + pullDist * 0.042)),
+                            ignoreTitan: true,
+                            ignorePositionControlImmunity: true,
+                            immunityDuration: 2.5,
+                            afterHit: true,
+                        });
+                    }
                     this.emit('slash', {
-                        x: dest.x,
-                        z: dest.z,
+                        x: this.clampArena(rawX),
+                        z: this.clampArena(rawZ),
                         angle: Math.atan2(dz, dx),
                         radius: 2.2,
                         arc: Math.PI * 2,
@@ -11954,14 +14546,1163 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         return { x, z };
     }
-    triggerReiPassive(f) {
-        if (f.characterId !== 'rei' || f.passiveProcCooldown > 0)
+    // =========================================================================
+    // REI — GAME SYSTEM 2.0 (COMBO CLOCK 2.0 / 6 GAME APPS / INVENTORY / GAME WORLD 2.0 / DEBUG MODE)
+    // =========================================================================
+    registerReiComboHit(f, attackId) {
+        if (f.characterId !== 'rei' || !f.alive)
             return;
-        f.passiveProcCooldown = 0.8;
-        f.passiveBuffTimer = 3.0;
-        f.speedBuffTimer = Math.max(f.speedBuffTimer, 3.0);
-        f.imagination = Math.min(f.maxImagination, f.imagination + 12);
-        f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.35);
+        // Prevent multi-hit / DoT / sub-app / turret spam from inflating combo
+        if (attackId.startsWith('rei_sub_') ||
+            attackId.startsWith('rei_turret_') ||
+            attackId.startsWith('rei_rwave_') ||
+            attackId.startsWith('rei_aw_')) {
+            return;
+        }
+        const baseAttackKey = attackId.replace(/_\d+$/, '');
+        if (f.reiComboGainCd > 0 && baseAttackKey === f.reiComboLastAttackId)
+            return;
+        if (f.reiComboGainCd > 0.08)
+            return;
+        f.reiComboLastAttackId = baseAttackKey;
+        f.reiComboGainCd = 0.18;
+        f.reiComboCount++;
+        f.reiComboTimer = 5.0;
+        f.passiveBuffTimer = Math.max(f.passiveBuffTimer, 5.0);
+        // 15 COMBO (once per streak): -2s Skill 1 remaining CD
+        if (f.reiComboCount >= 15 && (f.reiComboMilestones & 1) === 0) {
+            f.reiComboMilestones |= 1;
+            f.skill1Cooldown = Math.max(0, f.skill1Cooldown - 2.0);
+            f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.35);
+        }
+        // 20 COMBO (once per streak): +25% next charge attack damage
+        if (f.reiComboCount >= 20 && (f.reiComboMilestones & 2) === 0) {
+            f.reiComboMilestones |= 2;
+            f.reiChargeBonusReady = true;
+            f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.4);
+        }
+        // 30 COMBO (once per streak): bonus item box
+        if (f.reiComboCount >= 30 && (f.reiComboMilestones & 4) === 0) {
+            f.reiComboMilestones |= 4;
+            this.grantReiRandomItem(f);
+            f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.45);
+        }
+    }
+    grantReiRandomItem(f) {
+        if (f.reiInventory.length >= 3)
+            return;
+        const item = reiGames_1.REI_INVENTORY_ITEMS[Math.floor(Math.random() * reiGames_1.REI_INVENTORY_ITEMS.length)];
+        f.reiInventory.push(item);
+        if (f.reiSelectedItemSlot >= f.reiInventory.length) {
+            f.reiSelectedItemSlot = Math.max(0, f.reiInventory.length - 1);
+        }
+        this.emit('pickup', { x: f.x, z: f.z, effect: 'speed' });
+    }
+    switchReiApp(f, app) {
+        if (f.reiActiveApp === app || f.reiAppSwitchCd > 0)
+            return false;
+        if (f.reiBattery < reiGames_1.REI_BATTERY_COST_APP_SWITCH)
+            return false;
+        f.reiBattery = Math.max(0, f.reiBattery - reiGames_1.REI_BATTERY_COST_APP_SWITCH);
+        f.reiActiveApp = app;
+        f.reiAppSwitchCd = 2.0; // 2s shared switch limit; never resets attack/skill/ult CDs or combo!
+        f.reiMorphAnimTimer = 0.45;
+        if (f.reiSubApp === app) {
+            f.reiSubApp = (0, reiGames_1.pickDefaultReiSubApp)(app);
+        }
+        f.reiAppMenuOpen = false;
+        f.reiPuzzleUiOpen = false;
+        this.emit('switch', { fighterId: f.id, weaponId: 'phone' });
+        return true;
+    }
+    stepReiGameSystem2(f, rawInp, dt) {
+        // Smartphone BATTERY system (0..100%): Dual-app DEBUG MODE drains 4%/s; non-attacking recharges +5%/s
+        if (f.alive) {
+            const dualAppActive = f.imaginationReleased && f.reiSubApp !== null;
+            const isAttacking = f.attackAnimTimer > 0 ||
+                f.isCharging ||
+                f.reiActionDashTimer > 0 ||
+                f.reiGroundPoundTimer > 0 ||
+                f.reiRhythmBurstLeft > 0;
+            if (dualAppActive) {
+                f.reiBattery = Math.max(0, f.reiBattery - reiGames_1.REI_BATTERY_DRAIN_DEBUG_PER_SEC * dt);
+                if (f.reiBattery <= 0) {
+                    this.deactivateRelease(f, false);
+                }
+            }
+            else if (!isAttacking) {
+                f.reiBattery = Math.min(reiGames_1.REI_BATTERY_MAX, f.reiBattery + reiGames_1.REI_BATTERY_RECHARGE_PER_SEC * dt);
+            }
+        }
+        // Decrement timers
+        if (f.reiAppSwitchCd > 0)
+            f.reiAppSwitchCd = Math.max(0, f.reiAppSwitchCd - dt);
+        if (f.reiMorphAnimTimer > 0)
+            f.reiMorphAnimTimer = Math.max(0, f.reiMorphAnimTimer - dt);
+        if (f.reiComboGainCd > 0)
+            f.reiComboGainCd = Math.max(0, f.reiComboGainCd - dt);
+        if (f.reiActionComboResetTimer > 0) {
+            f.reiActionComboResetTimer = Math.max(0, f.reiActionComboResetTimer - dt);
+            if (f.reiActionComboResetTimer <= 0)
+                f.reiActionComboStep = 0;
+        }
+        if (f.reiShieldTimer > 0) {
+            f.reiShieldTimer = Math.max(0, f.reiShieldTimer - dt);
+            if (f.reiShieldTimer <= 0)
+                f.reiShieldHp = 0;
+        }
+        else {
+            f.reiShieldHp = 0;
+        }
+        if (f.reiRhythmRatingTimer > 0) {
+            f.reiRhythmRatingTimer = Math.max(0, f.reiRhythmRatingTimer - dt);
+            if (f.reiRhythmRatingTimer <= 0)
+                f.reiRhythmLastRating = '';
+        }
+        if (f.reiSpeedItemTimer > 0)
+            f.reiSpeedItemTimer = Math.max(0, f.reiSpeedItemTimer - dt);
+        if (f.reiPowerItemTimer > 0)
+            f.reiPowerItemTimer = Math.max(0, f.reiPowerItemTimer - dt);
+        if (f.reiActionWorldFollowCd > 0)
+            f.reiActionWorldFollowCd = Math.max(0, f.reiActionWorldFollowCd - dt);
+        if (f.reiPuzzleJumpBoostTimer > 0)
+            f.reiPuzzleJumpBoostTimer = Math.max(0, f.reiPuzzleJumpBoostTimer - dt);
+        // GAME WORLD 2.0 timer (locked to reiGameWorldApp)
+        if (f.reiGameWorldTimer > 0) {
+            f.reiGameWorldTimer = Math.max(0, f.reiGameWorldTimer - dt);
+            if (f.reiGameWorldTimer <= 0) {
+                f.reiGameWorldApp = null;
+            }
+        }
+        // COMBO CLOCK 2.0 5-second timeout
+        if (f.reiComboTimer > 0) {
+            f.reiComboTimer = Math.max(0, f.reiComboTimer - dt);
+            if (f.reiComboTimer <= 0) {
+                f.reiComboCount = 0;
+                f.reiComboMilestones = 0;
+                f.reiChargeBonusReady = false;
+            }
+        }
+        // Periodic 15s item box generation (never accelerated by items; capped at 3 slots)
+        f.reiItemBoxTimer -= dt;
+        if (f.reiItemBoxTimer <= 0) {
+            f.reiItemBoxTimer = 15.0;
+            this.grantReiRandomItem(f);
+        }
+        // UI menu toggles & selections (non-pausing, never blocks movement!)
+        if (rawInp.reiCloseMenus) {
+            f.reiAppMenuOpen = false;
+            f.reiInvMenuOpen = false;
+            f.reiPuzzleUiOpen = false;
+        }
+        if (rawInp.reiToggleAppMenu) {
+            f.reiAppMenuOpen = !f.reiAppMenuOpen;
+            if (f.reiAppMenuOpen)
+                f.reiInvMenuOpen = false;
+        }
+        if (rawInp.reiToggleInvMenu) {
+            f.reiInvMenuOpen = !f.reiInvMenuOpen;
+            if (f.reiInvMenuOpen)
+                f.reiAppMenuOpen = false;
+        }
+        if (rawInp.reiSelectApp) {
+            this.switchReiApp(f, rawInp.reiSelectApp);
+        }
+        if (rawInp.reiSelectSubApp && f.imaginationReleased && rawInp.reiSelectSubApp !== f.reiActiveApp) {
+            f.reiSubApp = rawInp.reiSelectSubApp;
+            f.reiMorphAnimTimer = 0.35;
+            f.reiAppMenuOpen = false;
+        }
+        if (rawInp.reiSelectItemSlot !== undefined && rawInp.reiSelectItemSlot >= 0 && rawInp.reiSelectItemSlot < f.reiInventory.length) {
+            f.reiSelectedItemSlot = rawInp.reiSelectItemSlot;
+        }
+        if (rawInp.reiDiscardItemSlot !== undefined && rawInp.reiDiscardItemSlot >= 0 && rawInp.reiDiscardItemSlot < f.reiInventory.length) {
+            f.reiInventory.splice(rawInp.reiDiscardItemSlot, 1);
+            f.reiSelectedItemSlot = Math.max(0, Math.min(f.reiSelectedItemSlot, f.reiInventory.length - 1));
+        }
+        const canActSkills = f.alive &&
+            f.stunTimer <= 0 &&
+            f.chronosTimeStopTimer <= 0 &&
+            f.sealSkillTimer <= 0 &&
+            f.universalParryTimer <= 0 &&
+            f.universalParryRecoveryTimer <= 0;
+        if (rawInp.reiUseItemSlot !== undefined && rawInp.reiUseItemSlot >= 0 && rawInp.reiUseItemSlot < f.reiInventory.length) {
+            if (canActSkills) {
+                f.reiSelectedItemSlot = rawInp.reiUseItemSlot;
+                this.useReiInventoryItem(f);
+            }
+        }
+        if (rawInp.reiPuzzleSwap && f.reiPuzzleUiOpen) {
+            this.handleReiPuzzleSwap(f, rawInp.reiPuzzleSwap[0], rawInp.reiPuzzleSwap[1]);
+        }
+        // Skill 1 Short (<0.5s: App Special) vs Long (>=0.5s: App Launcher) — prevents misfire on release!
+        if (canActSkills) {
+            if (rawInp.skill1Held) {
+                f.reiS1HoldTimer += dt;
+                f.reiWasS1Held = true;
+                if (f.reiS1HoldTimer >= 0.5 && !f.reiS1LongTriggered) {
+                    f.reiS1LongTriggered = true;
+                    f.reiAppMenuOpen = !f.reiAppMenuOpen;
+                    if (f.reiAppMenuOpen)
+                        f.reiInvMenuOpen = false;
+                }
+            }
+            else if (f.reiWasS1Held) {
+                const wasLong = f.reiS1LongTriggered || f.reiS1HoldTimer >= 0.5;
+                f.reiS1HoldTimer = 0;
+                f.reiWasS1Held = false;
+                f.reiS1LongTriggered = false;
+                if (!wasLong && this.canUseSkill1(f)) {
+                    this.executeReiAppSpecial(f);
+                }
+            }
+            else if (rawInp.skill1Pressed && this.canUseSkill1(f)) {
+                this.executeReiAppSpecial(f);
+            }
+            // Skill 2 Short (<0.5s: Use Selected Item) vs Long (>=0.5s: Inventory Drawer)
+            if (rawInp.skill2Held) {
+                f.reiS2HoldTimer += dt;
+                f.reiWasS2Held = true;
+                if (f.reiS2HoldTimer >= 0.5 && !f.reiS2LongTriggered) {
+                    f.reiS2LongTriggered = true;
+                    f.reiInvMenuOpen = !f.reiInvMenuOpen;
+                    if (f.reiInvMenuOpen)
+                        f.reiAppMenuOpen = false;
+                }
+            }
+            else if (f.reiWasS2Held) {
+                const wasLong = f.reiS2LongTriggered || f.reiS2HoldTimer >= 0.5;
+                f.reiS2HoldTimer = 0;
+                f.reiWasS2Held = false;
+                f.reiS2LongTriggered = false;
+                if (!wasLong && this.canUseSkill2(f)) {
+                    this.useReiInventoryItem(f);
+                }
+            }
+            else if (rawInp.skill2Pressed && this.canUseSkill2(f)) {
+                this.useReiInventoryItem(f);
+            }
+        }
+        else {
+            f.reiS1HoldTimer = 0;
+            f.reiWasS1Held = false;
+            f.reiS1LongTriggered = false;
+            f.reiS2HoldTimer = 0;
+            f.reiWasS2Held = false;
+            f.reiS2LongTriggered = false;
+        }
+        // ACTION COMBO special dash-in 3-hit state (wall-safe, no long stun)
+        if (f.reiActionDashTimer > 0) {
+            f.reiActionDashTimer = Math.max(0, f.reiActionDashTimer - dt);
+            const stepDist = 17.0 * dt;
+            this.stepFighterSafely(f, f.reiActionDashDirX * stepDist, f.reiActionDashDirZ * stepDist);
+            f.reiActionDashHitTimer -= dt;
+            if (f.reiActionDashHitsLeft > 0 && f.reiActionDashHitTimer <= 0) {
+                const hitIdx = 3 - f.reiActionDashHitsLeft;
+                f.reiActionDashHitsLeft--;
+                f.reiActionDashHitTimer = 0.11;
+                const atkId = `s1_rei_act_${this.nextAttackId++}`;
+                const rangeBoost = f.reiGameWorldTimer > 0 && f.reiGameWorldApp === 'action' ? 1.3 : 1.0;
+                this.performMeleeArc(f, 3.9 * rangeBoost, 2.1, 12, // 12 x 3 = 36 total damage
+                hitIdx === 2 ? 10.0 : 3.5, 0x38bdf8, hitIdx === 2, atkId, hitIdx === 2 ? 'normal' : 'light', 0, false, true);
+            }
+        }
+        // RHYTHM BURST 3-beat timing window
+        if (f.reiRhythmBurstLeft > 0) {
+            f.reiRhythmBurstWindow -= dt;
+            if (f.reiRhythmBurstWindow <= 0) {
+                // Auto-expire burst cleanly
+                f.reiRhythmBurstLeft = 0;
+                f.reiRhythmBurstHits = 0;
+            }
+        }
+        // PLATFORMER GROUND POUND active timer (safety fallback if already on ground)
+        if (f.reiGroundPoundTimer > 0) {
+            f.reiGroundPoundTimer = Math.max(0, f.reiGroundPoundTimer - dt);
+            if (f.reiGroundPoundTimer <= 0 && f.y <= 0.12) {
+                this.onReiLanded(f);
+            }
+        }
+    }
+    executeReiNormalAttack(f, attackId, baseAngle, fatigueMult) {
+        const app = f.reiActiveApp;
+        const def = reiGames_1.REI_GAME_APP_DEFS[app];
+        const inActionWorld = f.reiGameWorldTimer > 0 && f.reiGameWorldApp === 'action';
+        const hasDebug = f.imaginationReleased && f.reiSubApp !== null && f.reiSubApp !== app;
+        const sub = hasDebug ? f.reiSubApp : null;
+        if (app === 'action') {
+            // Digital Sword 3-hit combo: 8 / 8 / 14 (3rd hit knockback)
+            const step = f.reiActionComboStep % 3;
+            f.reiActionComboStep = (step + 1) % 3;
+            f.reiActionComboResetTimer = 1.6;
+            const baseDmg = step === 2 ? def.normalDmg + 6 : def.normalDmg;
+            const dmg = Math.max(1, Math.round(baseDmg * fatigueMult));
+            // ACTION weakness: short melee range only
+            const range = (inActionWorld ? 4.2 : 3.3) * (sub === 'platformer' && f.y > 0.1 ? 1.2 : 1.0);
+            this.applySafeForwardLunge(f, sub === 'platformer' && f.y > 0.1 ? 0.85 : 0.45);
+            const hits = this.performMeleeArc(f, range, step === 2 ? 2.25 : 1.65, dmg, step === 2 ? 13.5 : 5.5, def.colorHex, step === 2, attackId, step === 2 ? 'heavy' : 'normal', 0, false, true);
+            if (inActionWorld && f.reiActionWorldFollowCd <= 0) {
+                f.reiActionWorldFollowCd = 0.85;
+                this.performMeleeArc(f, range + 0.9, 2.3, 8, 4.0, 0x7dd3fc, false, `rei_aw_${this.nextAttackId++}`, 'light', 0, false, false);
+            }
+            if (sub) {
+                this.applyReiDebugSubAttack(f, app, sub, baseAngle, hits > 0);
+            }
+        }
+        else if (app === 'shooting') {
+            // Digital Blaster: 4 dmg, 0.35s interval, 16m range
+            const airBoost = sub === 'platformer' && f.y > 0.1 ? 1.18 : 1.0;
+            const spd = 27.0 * airBoost;
+            const life = 16.0 / spd;
+            const dmg = Math.max(1, Math.round(def.normalDmg * fatigueMult));
+            this.spawnProjectile(f, 'digital', f.facingX, f.facingZ, spd, 0.34, dmg, 4.0, life, false, true, def.colorHex, attackId, false, 0, { deflectable: true });
+            if (sub) {
+                this.applyReiDebugSubAttack(f, app, sub, baseAngle, false);
+            }
+        }
+        else if (app === 'rpg') {
+            // Magic Wand: 7 dmg, 0.78s interval (RPG weakness: slower attack speed), 12m range
+            const spd = 20.0;
+            const life = 12.0 / spd;
+            const rhythmBoost = sub === 'rhythm' && (0, reiGames_1.evaluateReiRhythmTiming)(this.elapsed) === 'PERFECT' ? 1.25 : 1.0;
+            const dmg = Math.max(1, Math.round(def.normalDmg * fatigueMult * rhythmBoost));
+            this.spawnProjectile(f, 'rei_magic_bolt', f.facingX, f.facingZ, spd, 0.42, dmg, 5.5, life, false, true, def.colorHex, attackId, false, 0, { deflectable: true });
+            if (sub) {
+                this.applyReiDebugSubAttack(f, app, sub, baseAngle, false);
+            }
+        }
+        else if (app === 'puzzle') {
+            // 4-Color Digital Block Shot: 5 dmg, 0.5s interval, spawns block on hit/expiry
+            const pcol = reiGames_1.REI_PUZZLE_COLORS[f.reiPuzzleColorIdx % 4];
+            f.reiPuzzleColorIdx = (f.reiPuzzleColorIdx + 1) % 4;
+            const spd = 20.0;
+            const life = 11.0 / spd;
+            const dmg = Math.max(1, Math.round(def.normalDmg * fatigueMult));
+            this.spawnProjectile(f, 'rei_block_shot', f.facingX, f.facingZ, spd, 0.42, dmg, 4.5, life, false, true, reiGames_1.REI_PUZZLE_COLOR_HEX[pcol], attackId, false, 0, { deflectable: true, reiPuzzleColor: pcol });
+            if (sub) {
+                this.applyReiDebugSubAttack(f, app, sub, baseAngle, false);
+            }
+        }
+        else if (app === 'platformer') {
+            // Small Energy Shot: 3 dmg (PLATFORMER weakness: lower attack power), 0.4s interval
+            const inPlatWorld = f.reiGameWorldTimer > 0 && f.reiGameWorldApp === 'platformer';
+            const airBonus = f.y > 0.1 && inPlatWorld ? 1.2 : 1.0;
+            const spd = 23.0;
+            const life = 12.5 / spd;
+            const dmg = Math.max(1, Math.round(def.normalDmg * fatigueMult * airBonus));
+            this.spawnProjectile(f, 'rei_plat_shot', f.facingX, f.facingZ, spd, 0.34, dmg, 4.5, life, false, true, def.colorHex, attackId, false, 0, { deflectable: true });
+            if (sub) {
+                this.applyReiDebugSubAttack(f, app, sub, baseAngle, false);
+            }
+        }
+        else if (app === 'rhythm') {
+            // Rhythm Note Shot: MISS 1 (+slight recovery) / GOOD 6 / PERFECT 10, 0.5s interval
+            const rating = (0, reiGames_1.evaluateReiRhythmTiming)(this.elapsed);
+            f.reiRhythmLastRating = rating;
+            f.reiRhythmRatingTimer = 0.85;
+            const baseDmg = rating === 'PERFECT' ? def.normalDmg + 4 : rating === 'GOOD' ? def.normalDmg : 1;
+            const dmg = Math.max(1, Math.round(baseDmg * fatigueMult));
+            if (rating === 'MISS') {
+                // RHYTHM weakness: missing timing deals low damage and leaves a slight recovery opening
+                f.attackRecoveryTimer = Math.max(f.attackRecoveryTimer, 0.32);
+                f.nextAttackAllowedTime = Math.max(f.nextAttackAllowedTime, this.elapsed + def.attackInterval + 0.2);
+            }
+            const col = rating === 'PERFECT' ? 0xfacc15 : rating === 'GOOD' ? 0xf472b6 : 0x94a3b8;
+            this.spawnProjectile(f, 'rei_note_shot', f.facingX, f.facingZ, 23.0, rating === 'PERFECT' ? 0.46 : 0.36, dmg, rating === 'PERFECT' ? 7.5 : 4.0, 0.65, false, true, col, attackId, false, 0, { deflectable: true, reiRhythmRating: rating });
+            this.emit('creative_sfx', { kind: 'music_note', rating: rating === 'MISS' ? 'NORMAL' : rating, isPlayer: f.isPlayer });
+            // RHYTHM WORLD: PERFECT judgment triggers extra 10-dmg shockwave!
+            if (rating === 'PERFECT' && f.reiGameWorldTimer > 0 && f.reiGameWorldApp === 'rhythm') {
+                this.triggerReiBeatShockwave(f, f.x, f.z, 10, 4.6, true);
+            }
+            if (sub) {
+                this.applyReiDebugSubAttack(f, app, sub, baseAngle, rating === 'PERFECT');
+            }
+        }
+    }
+    executeReiChargeAttack(f, attackId, baseAngle) {
+        if (f.reiBattery < reiGames_1.REI_BATTERY_COST_CHARGE)
+            return;
+        f.reiBattery = Math.max(0, f.reiBattery - reiGames_1.REI_BATTERY_COST_CHARGE);
+        const app = f.reiActiveApp;
+        const def = reiGames_1.REI_GAME_APP_DEFS[app];
+        const ratio = Math.max(0.55, Math.min(1.0, f.chargeTimer / Math.max(0.2, def.chargeTime)));
+        const comboMult = f.reiChargeBonusReady ? 1.25 : 1.0;
+        f.reiChargeBonusReady = false;
+        const hasDebug = f.imaginationReleased && f.reiSubApp !== null && f.reiSubApp !== app;
+        const sub = hasDebug ? f.reiSubApp : null;
+        if (app === 'action') {
+            // POWER SLASH: short-range digital slash wave (5m max — ACTION weakness: no long-range poke), max 34 dmg
+            const dmg = Math.round(34 * ratio * comboMult);
+            const spd = 22.0;
+            this.spawnProjectile(f, 'rei_slash_wave', f.facingX, f.facingZ, spd, 1.15, dmg, 11.0, 5.0 / spd, true, true, 0x38bdf8, attackId, false, 0, { deflectable: false });
+            if (sub)
+                this.applyReiDebugSubAttack(f, app, sub, baseAngle, true);
+        }
+        else if (app === 'shooting') {
+            // LASER SHOT: piercing enemies, blocked by walls, max 30 dmg, 20m range
+            const dmg = Math.round(30 * ratio * comboMult);
+            const spd = 38.0;
+            this.spawnProjectile(f, 'rei_laser', f.facingX, f.facingZ, spd, 0.55, dmg, 8.5, 20.0 / spd, true, false, 0x22d3ee, attackId, false, 0, { deflectable: false });
+            if (sub)
+                this.applyReiDebugSubAttack(f, app, sub, baseAngle, false);
+        }
+        else if (app === 'rpg') {
+            // AREA MAGIC: 0.5s telegraph, 3.5m radius (4.4m in RPG WORLD), max 32 dmg
+            const inRpgWorld = f.reiGameWorldTimer > 0 && f.reiGameWorldApp === 'rpg';
+            const dist = this.resolveCastDist(f, 7.5, 2.0, 12.0);
+            const tx = this.clampArena(f.x + f.facingX * dist);
+            const tz = this.clampArena(f.z + f.facingZ * dist);
+            const rhythmBoost = sub === 'rhythm' && (0, reiGames_1.evaluateReiRhythmTiming)(this.elapsed) === 'PERFECT' ? 1.2 : 1.0;
+            this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'rei_area_magic',
+                x: tx,
+                z: tz,
+                dirX: f.facingX,
+                dirZ: f.facingZ,
+                radius: inRpgWorld ? 4.4 : 3.5,
+                life: 0.5,
+                maxLife: 0.5,
+                tickTimer: 0,
+                phase: 0,
+                color: 0xa78bfa,
+                reiBurstDamage: Math.round(32 * ratio * comboMult * rhythmBoost),
+            });
+            if (sub)
+                this.applyReiDebugSubAttack(f, app, sub, baseAngle, false);
+        }
+        else if (app === 'puzzle') {
+            // BLOCK DROP: 0.85s telegraph (PUZZLE weakness: longer setup delay), 2.5m radius, max 28 dmg + spawns block
+            const dist = this.resolveCastDist(f, 7.0, 2.0, 11.0);
+            const tx = this.clampArena(f.x + f.facingX * dist);
+            const tz = this.clampArena(f.z + f.facingZ * dist);
+            const pcol = reiGames_1.REI_PUZZLE_COLORS[f.reiPuzzleColorIdx % 4];
+            f.reiPuzzleColorIdx = (f.reiPuzzleColorIdx + 1) % 4;
+            this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'rei_block_drop',
+                x: tx,
+                z: tz,
+                dirX: 0,
+                dirZ: 1,
+                radius: 2.5,
+                life: 0.85,
+                maxLife: 0.85,
+                tickTimer: 0,
+                phase: 0,
+                color: reiGames_1.REI_PUZZLE_COLOR_HEX[pcol],
+                reiPuzzleColor: pcol,
+                reiBurstDamage: Math.round(28 * ratio * comboMult),
+            });
+            if (sub)
+                this.applyReiDebugSubAttack(f, app, sub, baseAngle, false);
+        }
+        else if (app === 'platformer') {
+            // GROUND POUND: leap up & slam 3m AoE (max 22 dmg — PLATFORMER weakness: lower attack power)
+            const inPlatWorld = f.reiGameWorldTimer > 0 && f.reiGameWorldApp === 'platformer';
+            f.reiGroundPoundEnhanced = inPlatWorld || f.reiPuzzleJumpBoostTimer > 0 || comboMult > 1.0;
+            f.vy = f.y > 0.4 ? Math.min(f.vy, -14.0) : 10.5;
+            f.vx += f.facingX * 7.5;
+            f.vz += f.facingZ * 7.5;
+            f.reiGroundPoundTimer = 0.85;
+            if (sub)
+                this.applyReiDebugSubAttack(f, app, sub, baseAngle, false);
+        }
+        else if (app === 'rhythm') {
+            // RHYTHM BURST: up to 3 timing inputs, max total 36 dmg (fires 1st beat immediately + 2 follow-up inputs)
+            f.reiRhythmBurstLeft = 3;
+            f.reiRhythmBurstWindow = 2.4;
+            f.reiRhythmBurstHits = 0;
+            this.triggerReiRhythmBurstBeat(f, comboMult);
+            if (sub)
+                this.applyReiDebugSubAttack(f, app, sub, baseAngle, true);
+        }
+    }
+    triggerReiRhythmBurstBeat(f, dmgMult = 1.0) {
+        if (f.reiRhythmBurstLeft <= 0)
+            return;
+        f.reiRhythmBurstLeft--;
+        f.reiRhythmBurstWindow = f.reiRhythmBurstLeft > 0 ? 1.1 : 0;
+        const rating = (0, reiGames_1.evaluateReiRhythmTiming)(this.elapsed);
+        f.reiRhythmLastRating = rating;
+        f.reiRhythmRatingTimer = 0.85;
+        if (rating !== 'MISS') {
+            f.reiRhythmBurstHits++;
+        }
+        else {
+            f.attackRecoveryTimer = Math.max(f.attackRecoveryTimer, 0.28);
+        }
+        // Max 3 beats x 12 = 36 total damage; MISS drops to 2
+        const beatDmg = Math.round((rating === 'PERFECT' ? 12 : rating === 'GOOD' ? 9 : 2) * dmgMult);
+        const col = rating === 'PERFECT' ? 0xfacc15 : rating === 'GOOD' ? 0xf472b6 : 0x94a3b8;
+        this.spawnProjectile(f, 'rei_note_shot', f.facingX, f.facingZ, 25.0, 0.48, beatDmg, 5.5, 0.62, false, true, col, `rei_rburst_${this.nextAttackId++}`, false, 0, { deflectable: true, reiRhythmRating: rating });
+        this.emit('creative_sfx', { kind: 'music_note', rating: rating === 'MISS' ? 'NORMAL' : rating, isPlayer: f.isPlayer });
+        if (rating === 'PERFECT' && f.reiGameWorldTimer > 0 && f.reiGameWorldApp === 'rhythm') {
+            this.triggerReiBeatShockwave(f, f.x, f.z, 10, 4.6, true);
+        }
+    }
+    executeReiAppSpecial(f) {
+        const app = f.reiActiveApp;
+        const def = reiGames_1.REI_GAME_APP_DEFS[app];
+        if (f.reiBattery < reiGames_1.REI_BATTERY_COST_SKILL1)
+            return;
+        const cost = getEffectiveImagCost(f, weapons_1.WEAPONS.phone.combat.skill1Imagination);
+        if (f.imagination < cost)
+            return;
+        f.reiBattery = Math.max(0, f.reiBattery - reiGames_1.REI_BATTERY_COST_SKILL1);
+        f.imagination = Math.max(0, f.imagination - cost);
+        f.skill1Cooldown = this.sandboxSettings.noCooldowns ? 0.5 : def.specialCd;
+        f.skillGlowTimer = 0.45;
+        f.combatLockTimer = Math.max(f.combatLockTimer, 2.2);
+        this.emit('skill', { fighterId: f.id, weaponId: 'phone', slot: 1, x: f.x, z: f.z, color: def.colorHex });
+        if (f.isPlayer && Math.random() < 0.65) {
+            this.emitBanter(f, 'skill', false, 0);
+        }
+        if (app === 'action') {
+            // ACTION COMBO: dash-in 3-hit sword combo (36 total dmg, 8s CD, wall-safe)
+            f.reiActionDashDirX = f.facingX;
+            f.reiActionDashDirZ = f.facingZ;
+            f.reiActionDashTimer = 0.34;
+            f.reiActionDashHitsLeft = 3;
+            f.reiActionDashHitTimer = 0.02;
+        }
+        else if (app === 'shooting') {
+            // BULLET STORM: 9-shot fan, 7 dmg each, max 28 dmg per target, 9s CD
+            const baseAngle = Math.atan2(f.facingZ, f.facingX);
+            const batchId = `rei_storm_${this.nextAttackId++}`;
+            for (let i = 0; i < 9; i++) {
+                const off = (i - 4) * 0.12;
+                const a = baseAngle + off;
+                this.spawnProjectile(f, 'digital_burst', Math.cos(a), Math.sin(a), 26.0, 0.32, 7, 3.0, 0.62, false, true, 0x22d3ee, `${batchId}_${i}`, false, 0, { deflectable: true, reiStormBatchId: batchId, reiDamageCap: 28 });
+            }
+        }
+        else if (app === 'rpg') {
+            // PROTECT MAGIC: 35 shield for 5s (no stacking, preserved across app switch)
+            f.reiShieldHp = Math.max(f.reiShieldHp, 35);
+            f.reiShieldTimer = Math.max(f.reiShieldTimer, 5.0);
+        }
+        else if (app === 'puzzle') {
+            // PUZZLE CHAIN: open mini puzzle UI (for human) or auto-trigger chain (for CPU)
+            // PUZZLE weakness: requires brief setup/cast delay
+            f.attackRecoveryTimer = Math.max(f.attackRecoveryTimer, 0.35);
+            f.reiPuzzleBoard = (0, reiGames_1.generateReiPuzzleBoard)();
+            if (f.isPlayer) {
+                f.reiPuzzleUiOpen = true;
+            }
+            else {
+                // CPU immediately swaps the guaranteed match on board[0..1]
+                this.handleReiPuzzleSwap(f, 0, 1);
+            }
+        }
+        else if (app === 'platformer') {
+            // JUMP PLATFORM: place jump pad (max 2 pads, 10s duration, 7s CD, self+allies, wall-safe)
+            const dist = this.resolveCastDist(f, 3.8, 1.5, 6.5);
+            const pt = this.findSafePoint(f.x + f.facingX * dist, f.z + f.facingZ * dist, 1.1);
+            const existing = this.jumpPads.filter((p) => p.ownerId === f.id && p.isReiJumpPad && !p.sourceZoneId);
+            if (existing.length >= 2) {
+                const oldest = existing[0];
+                const idx = this.jumpPads.indexOf(oldest);
+                if (idx >= 0)
+                    this.jumpPads.splice(idx, 1);
+            }
+            this.jumpPads.push({
+                id: `pad_${this.nextEntityId++}`,
+                ownerId: f.id,
+                x: pt.x,
+                z: pt.z,
+                radius: 1.35,
+                life: 10.0,
+                maxLife: 10.0,
+                isReiJumpPad: true,
+                ownerTeam: f.team,
+            });
+        }
+        else if (app === 'rhythm') {
+            // PERFECT BEAT: timing shockwave (MISS 6 + recovery / GOOD 24 / PERFECT 36, 8s CD)
+            const rating = (0, reiGames_1.evaluateReiRhythmTiming)(this.elapsed);
+            f.reiRhythmLastRating = rating;
+            f.reiRhythmRatingTimer = 1.0;
+            const dmg = rating === 'PERFECT' ? 36 : rating === 'GOOD' ? 24 : 6;
+            const rad = rating === 'PERFECT' ? 5.2 : rating === 'GOOD' ? 4.3 : 3.2;
+            if (rating === 'MISS') {
+                f.attackRecoveryTimer = Math.max(f.attackRecoveryTimer, 0.35);
+            }
+            this.triggerReiBeatShockwave(f, f.x, f.z, dmg, rad, false);
+            this.emit('creative_sfx', { kind: 'music_note', rating: rating === 'MISS' ? 'NORMAL' : rating, isPlayer: f.isPlayer });
+            if (rating === 'PERFECT' && f.reiGameWorldTimer > 0 && f.reiGameWorldApp === 'rhythm') {
+                this.triggerReiBeatShockwave(f, f.x, f.z, 10, 5.5, true);
+            }
+        }
+    }
+    useReiInventoryItem(f) {
+        if (!f.alive ||
+            f.stunTimer > 0 ||
+            f.chronosTimeStopTimer > 0 ||
+            f.sealSkillTimer > 0 ||
+            f.universalParryTimer > 0 ||
+            f.universalParryRecoveryTimer > 0 ||
+            f.reiInventory.length === 0 ||
+            f.skill2Cooldown > 0 ||
+            f.reiBattery < reiGames_1.REI_BATTERY_COST_ITEM) {
+            return;
+        }
+        const slot = Math.max(0, Math.min(f.reiSelectedItemSlot, f.reiInventory.length - 1));
+        const item = f.reiInventory[slot];
+        if (!item)
+            return;
+        f.reiBattery = Math.max(0, f.reiBattery - reiGames_1.REI_BATTERY_COST_ITEM);
+        f.reiInventory.splice(slot, 1);
+        f.reiSelectedItemSlot = Math.max(0, Math.min(slot, f.reiInventory.length - 1));
+        f.skill2Cooldown = this.sandboxSettings.noCooldowns ? 0.5 : 5.0; // 5s shared item CD
+        f.skillGlowTimer = 0.35;
+        const def = reiGames_1.REI_INVENTORY_ITEM_DEFS[item];
+        this.emit('skill', { fighterId: f.id, weaponId: 'phone', slot: 2, x: f.x, z: f.z, color: def.colorHex });
+        if (f.isPlayer && Math.random() < 0.65) {
+            this.emitBanter(f, 'skill', false, 1);
+        }
+        if (item === 'heal_potion') {
+            f.hp = Math.min(f.maxHp, f.hp + 25);
+            this.emit('pickup', { x: f.x, z: f.z, effect: 'heal' });
+        }
+        else if (item === 'speed_boots') {
+            f.reiSpeedItemTimer = 6.0; // non-stacking refresh
+            this.emit('pickup', { x: f.x, z: f.z, effect: 'speed' });
+        }
+        else if (item === 'bomb') {
+            // Throw digital bomb to target point (28 dmg, 3m radius)
+            const dist = this.resolveCastDist(f, 7.5, 2.0, 11.0);
+            const spd = 22.0;
+            this.spawnProjectile(f, 'rei_bomb', f.facingX, f.facingZ, spd, 0.5, 28, 11.0, dist / spd, false, false, 0xf97316, `rei_bomb_${this.nextAttackId++}`, false);
+        }
+        else if (item === 'shield') {
+            // Non-stacking 30 shield for 5s
+            f.reiShieldHp = Math.max(f.reiShieldHp, 30);
+            f.reiShieldTimer = Math.max(f.reiShieldTimer, 5.0);
+        }
+        else if (item === 'power_up') {
+            f.reiPowerItemTimer = 6.0; // non-stacking refresh
+        }
+        else if (item === 'ct_recovery') {
+            // Reduces Skill 1 remaining CD by 4s (never affects Ult CD or item box timer)
+            f.skill1Cooldown = Math.max(0, f.skill1Cooldown - 4.0);
+        }
+    }
+    executeReiGameWorld2(f) {
+        f.reiBattery = Math.max(0, f.reiBattery - reiGames_1.REI_BATTERY_COST_ULT);
+        // Only 1 GAME WORLD active per REI; locked to active app at cast; 10s duration; 40s CD
+        const app = f.reiActiveApp;
+        const def = reiGames_1.REI_GAME_APP_DEFS[app];
+        this.zones = this.zones.filter((z) => !(z.ownerId === f.id && (z.kind === 'game_world' || z.kind === 'rei_rpg_heal' || z.kind === 'rei_speed_pad')));
+        this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.kind === 'rei_turret'));
+        f.reiGameWorldApp = app;
+        f.reiGameWorldTimer = 10.0;
+        f.ultCooldown = this.sandboxSettings.noCooldowns ? 1.0 : 40.0;
+        const worldZoneId = `zone_${this.nextEntityId++}`;
+        this.zones.push({
+            id: worldZoneId,
+            ownerId: f.id,
+            kind: 'game_world',
+            x: f.x,
+            z: f.z,
+            dirX: 0,
+            dirZ: 1,
+            radius: 13.0,
+            life: 10.0,
+            maxLife: 10.0,
+            tickTimer: 0.6,
+            phase: 0,
+            color: def.colorHex,
+            reiApp: app,
+        });
+        if (app === 'shooting') {
+            // Up to 3 destructible digital turrets
+            for (let i = 0; i < 3; i++) {
+                const a = (i / 3) * Math.PI * 2 + 0.3;
+                const pt = this.findSafePoint(f.x + Math.cos(a) * 4.2, f.z + Math.sin(a) * 4.2, 0.7);
+                this.summons.push({
+                    id: `summon_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'rei_turret',
+                    x: pt.x,
+                    z: pt.z,
+                    vx: 0,
+                    vz: 0,
+                    facingX: f.facingX,
+                    facingZ: f.facingZ,
+                    radius: 0.7,
+                    hp: 55,
+                    maxHp: 55,
+                    life: 10.0,
+                    maxLife: 10.0,
+                    color: 0x22d3ee,
+                    attackCooldown: 0.35 + i * 0.2,
+                    telegraphTimer: 0,
+                    sourceZoneId: worldZoneId,
+                });
+            }
+        }
+        else if (app === 'rpg') {
+            // RPG WORLD heal point (up to 25 HP total per ally)
+            this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'rei_rpg_heal',
+                x: f.x,
+                z: f.z,
+                dirX: 0,
+                dirZ: 1,
+                radius: 3.4,
+                life: 10.0,
+                maxLife: 10.0,
+                tickTimer: 0.2,
+                phase: 0,
+                color: 0x34d399,
+                reiHealGiven: {},
+                sourceZoneId: worldZoneId,
+            });
+        }
+        else if (app === 'platformer') {
+            // PLATFORMER WORLD: 3 jump pads + 2 speed boost pads (wall-safe)
+            for (let i = 0; i < 3; i++) {
+                const a = (i / 3) * Math.PI * 2;
+                const pt = this.findSafePoint(f.x + Math.cos(a) * 5.2, f.z + Math.sin(a) * 5.2, 1.1);
+                this.jumpPads.push({
+                    id: `pad_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    x: pt.x,
+                    z: pt.z,
+                    radius: 1.4,
+                    life: 10.0,
+                    maxLife: 10.0,
+                    sourceZoneId: worldZoneId,
+                    isReiJumpPad: true,
+                    ownerTeam: f.team,
+                });
+            }
+            for (let i = 0; i < 2; i++) {
+                const a = i * Math.PI + Math.PI / 2;
+                const pt = this.findSafePoint(f.x + Math.cos(a) * 3.8, f.z + Math.sin(a) * 3.8, 1.2);
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'rei_speed_pad',
+                    x: pt.x,
+                    z: pt.z,
+                    dirX: f.facingX,
+                    dirZ: f.facingZ,
+                    radius: 2.2,
+                    life: 10.0,
+                    maxLife: 10.0,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: 0x34d399,
+                    sourceZoneId: worldZoneId,
+                });
+            }
+        }
+    }
+    spawnReiPuzzleBlock(owner, x, z, color, isSubProc = false) {
+        const inPuzzleWorld = owner.reiGameWorldTimer > 0 && owner.reiGameWorldApp === 'puzzle';
+        const maxBlocks = inPuzzleWorld ? 20 : 12;
+        const existing = this.zones.filter((z0) => z0.ownerId === owner.id && z0.kind === 'rei_puzzle_block');
+        if (existing.length >= maxBlocks) {
+            const oldest = existing[0];
+            const idx = this.zones.indexOf(oldest);
+            if (idx >= 0)
+                this.zones.splice(idx, 1);
+        }
+        const pt = this.findSafePoint(x, z, 0.55);
+        const hasMagicBlock = owner.imaginationReleased &&
+            ((owner.reiActiveApp === 'rpg' && owner.reiSubApp === 'puzzle') ||
+                (owner.reiActiveApp === 'puzzle' && owner.reiSubApp === 'rpg'));
+        this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: owner.id,
+            kind: 'rei_puzzle_block',
+            x: pt.x,
+            z: pt.z,
+            dirX: 0,
+            dirZ: 1,
+            radius: 0.9,
+            life: 15.0,
+            maxLife: 15.0,
+            tickTimer: 0,
+            phase: 0,
+            color: reiGames_1.REI_PUZZLE_COLOR_HEX[color],
+            reiPuzzleColor: color,
+            reiMagicEnhanced: hasMagicBlock,
+            reiSubProc: isSubProc,
+        });
+        // Event-driven 3-match chain check (max 5 chains, 45 dmg cap/target, no infinite chains!)
+        this.resolveReiPuzzleChains(owner, color);
+    }
+    resolveReiPuzzleChains(owner, triggerColor, forcedBonusChain = 0) {
+        const batchId = `rei_pchain_${this.nextAttackId++}`;
+        let chainCount = forcedBonusChain;
+        const maxChains = 5;
+        for (let step = 0; step < maxChains; step++) {
+            const blocks = this.zones.filter((z) => z.ownerId === owner.id && z.kind === 'rei_puzzle_block');
+            const colorsToCheck = step === 0 && triggerColor ? [triggerColor] : reiGames_1.REI_PUZZLE_COLORS;
+            let matchedGroup = null;
+            for (const col of colorsToCheck) {
+                const same = blocks.filter((b) => b.reiPuzzleColor === col);
+                if (same.length < 3)
+                    continue;
+                // BFS connected component within 3.2m adjacency
+                const visited = new Set();
+                for (const seed of same) {
+                    if (visited.has(seed.id))
+                        continue;
+                    const comp = [];
+                    const queue = [seed];
+                    visited.add(seed.id);
+                    while (queue.length > 0) {
+                        const cur = queue.shift();
+                        comp.push(cur);
+                        for (const other of same) {
+                            if (visited.has(other.id))
+                                continue;
+                            if (Math.hypot(other.x - cur.x, other.z - cur.z) <= 3.4) {
+                                visited.add(other.id);
+                                queue.push(other);
+                            }
+                        }
+                    }
+                    if (comp.length >= 3) {
+                        matchedGroup = comp;
+                        break;
+                    }
+                }
+                if (matchedGroup)
+                    break;
+            }
+            if (!matchedGroup)
+                break;
+            chainCount++;
+            const chainDmg = chainCount === 1 ? 14 : chainCount === 2 ? 18 : 22;
+            const removeIds = new Set(matchedGroup.map((b) => b.id));
+            this.zones = this.zones.filter((z) => !removeIds.has(z.id));
+            let cx = 0;
+            let cz = 0;
+            let anyMagic = false;
+            for (const b of matchedGroup) {
+                cx += b.x;
+                cz += b.z;
+                if (b.reiMagicEnhanced)
+                    anyMagic = true;
+            }
+            cx /= matchedGroup.length;
+            cz /= matchedGroup.length;
+            const blastRad = anyMagic ? 3.5 : 2.9;
+            this.emit('slash', {
+                x: cx,
+                z: cz,
+                angle: 0,
+                radius: blastRad,
+                arc: Math.PI * 2,
+                color: matchedGroup[0].color,
+                weaponId: 'phone',
+                isHeavy: chainCount >= 2,
+            });
+            for (const other of this.fighters) {
+                if (!other.alive || other.id === owner.id || other.team === owner.team)
+                    continue;
+                const d = Math.hypot(other.x - cx, other.z - cz);
+                if (d <= blastRad + other.radius) {
+                    const capKey = `${batchId}_${other.id}`;
+                    const used = this.reiBatchDamage.get(capKey) ?? 0;
+                    const remain = Math.max(0, 45 - used);
+                    if (remain <= 0)
+                        continue;
+                    const deal = Math.min(chainDmg + (anyMagic ? 3 : 0), remain);
+                    this.reiBatchDamage.set(capKey, used + deal);
+                    const dl = d || 1;
+                    this.applyDamage(other, owner, deal, ((other.x - cx) / dl) * 8.5, ((other.z - cz) / dl) * 8.5, matchedGroup[0].color, chainCount >= 2, {
+                        attackId: `${batchId}_c${chainCount}_${other.id}`,
+                        hitStopTier: chainCount >= 2 ? 'normal' : 'light',
+                    });
+                    if (anyMagic) {
+                        other.slowTimer = Math.max(other.slowTimer, 1.5);
+                        other.slowFactor = Math.min(other.slowFactor, 0.78);
+                    }
+                }
+            }
+            // PUZZLE + PLATFORMER: chain explosion boosts REI's jump!
+            if (owner.imaginationReleased &&
+                ((owner.reiActiveApp === 'puzzle' && owner.reiSubApp === 'platformer') ||
+                    (owner.reiActiveApp === 'platformer' && owner.reiSubApp === 'puzzle'))) {
+                owner.reiPuzzleJumpBoostTimer = 4.0;
+                if (owner.y <= 0.1)
+                    owner.vy = Math.max(owner.vy, 10.0);
+            }
+        }
+    }
+    handleReiPuzzleSwap(f, idxA, idxB) {
+        if (idxA < 0 || idxB < 0 || idxA >= f.reiPuzzleBoard.length || idxB >= f.reiPuzzleBoard.length || idxA === idxB)
+            return;
+        const tmp = f.reiPuzzleBoard[idxA];
+        f.reiPuzzleBoard[idxA] = f.reiPuzzleBoard[idxB];
+        f.reiPuzzleBoard[idxB] = tmp;
+        // Check for 3+ contiguous matching colors in the mini puzzle bar
+        let matchedColor = null;
+        for (let i = 0; i <= f.reiPuzzleBoard.length - 3; i++) {
+            const c = f.reiPuzzleBoard[i];
+            if (f.reiPuzzleBoard[i + 1] === c && f.reiPuzzleBoard[i + 2] === c) {
+                matchedColor = c;
+                break;
+            }
+        }
+        if (!matchedColor)
+            return;
+        f.reiPuzzleUiOpen = false;
+        // Detonate all battlefield blocks of matchedColor (and trigger chain!)
+        const matchingBlocks = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'rei_puzzle_block' && z.reiPuzzleColor === matchedColor);
+        const batchId = `rei_pui_${this.nextAttackId++}`;
+        if (matchingBlocks.length > 0) {
+            const ids = new Set(matchingBlocks.map((b) => b.id));
+            this.zones = this.zones.filter((z) => !ids.has(z.id));
+            for (let bi = 0; bi < matchingBlocks.length; bi++) {
+                const b = matchingBlocks[bi];
+                const dmg = bi === 0 ? 14 : bi === 1 ? 18 : 22;
+                this.emit('slash', {
+                    x: b.x,
+                    z: b.z,
+                    angle: 0,
+                    radius: 3.1,
+                    arc: Math.PI * 2,
+                    color: b.color,
+                    weaponId: 'phone',
+                    isHeavy: true,
+                });
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const d = Math.hypot(other.x - b.x, other.z - b.z);
+                    if (d <= 3.1 + other.radius) {
+                        const capKey = `${batchId}_${other.id}`;
+                        const used = this.reiBatchDamage.get(capKey) ?? 0;
+                        const remain = Math.max(0, 45 - used);
+                        if (remain <= 0)
+                            continue;
+                        const deal = Math.min(dmg, remain);
+                        this.reiBatchDamage.set(capKey, used + deal);
+                        this.applyDamage(other, f, deal, 0, 0, b.color, true, {
+                            attackId: `${batchId}_${bi}_${other.id}`,
+                            hitStopTier: 'normal',
+                        });
+                    }
+                }
+            }
+        }
+        else {
+            // If no blocks of that color on field yet, detonate an immediate 1-chain puzzle burst ahead of REI
+            const tx = this.clampArena(f.x + f.facingX * 4.5);
+            const tz = this.clampArena(f.z + f.facingZ * 4.5);
+            const colHex = reiGames_1.REI_PUZZLE_COLOR_HEX[matchedColor];
+            this.emit('slash', { x: tx, z: tz, angle: 0, radius: 3.0, arc: Math.PI * 2, color: colHex, weaponId: 'phone', isHeavy: true });
+            for (const other of this.fighters) {
+                if (!other.alive || other.id === f.id || other.team === f.team)
+                    continue;
+                if (Math.hypot(other.x - tx, other.z - tz) <= 3.0 + other.radius) {
+                    this.applyDamage(other, f, 14, 0, 0, colHex, false, { attackId: `${batchId}_fb_${other.id}`, hitStopTier: 'normal' });
+                }
+            }
+        }
+        this.resolveReiPuzzleChains(f, undefined, 1);
+    }
+    detonateReiAreaMagic(z) {
+        const owner = this.fighters.find((ft) => ft.id === z.ownerId) ?? null;
+        if (!owner)
+            return;
+        const dmg = z.reiBurstDamage ?? 28;
+        const atkId = z.reiSubProc ? `rei_sub_am_${this.nextAttackId++}` : `rei_am_${this.nextAttackId++}`;
+        this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: z.radius, arc: Math.PI * 2, color: z.color, weaponId: 'phone', isHeavy: !z.reiSubProc });
+        for (const other of this.fighters) {
+            if (!other.alive || other.id === owner.id || other.team === owner.team)
+                continue;
+            const d = Math.hypot(other.x - z.x, other.z - z.z);
+            if (d <= z.radius + other.radius) {
+                const dl = d || 1;
+                this.applyDamage(other, owner, dmg, ((other.x - z.x) / dl) * 9.0, ((other.z - z.z) / dl) * 9.0, z.color, !z.reiSubProc, {
+                    attackId: atkId,
+                    hitStopTier: z.reiSubProc ? 'light' : 'heavy',
+                    noUltCharge: Boolean(z.reiSubProc),
+                });
+            }
+        }
+    }
+    detonateReiBlockDrop(z) {
+        const owner = this.fighters.find((ft) => ft.id === z.ownerId) ?? null;
+        if (!owner)
+            return;
+        const dmg = z.reiBurstDamage ?? 24;
+        const atkId = z.reiSubProc ? `rei_sub_bd_${this.nextAttackId++}` : `rei_bd_${this.nextAttackId++}`;
+        this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: z.radius, arc: Math.PI * 2, color: z.color, weaponId: 'phone', isHeavy: true });
+        for (const other of this.fighters) {
+            if (!other.alive || other.id === owner.id || other.team === owner.team)
+                continue;
+            const d = Math.hypot(other.x - z.x, other.z - z.z);
+            if (d <= z.radius + other.radius) {
+                const dl = d || 1;
+                this.applyDamage(other, owner, dmg, ((other.x - z.x) / dl) * 10.0, ((other.z - z.z) / dl) * 10.0, z.color, true, {
+                    attackId: atkId,
+                    hitStopTier: 'normal',
+                    noUltCharge: Boolean(z.reiSubProc),
+                });
+            }
+        }
+        if (owner.alive) {
+            this.spawnReiPuzzleBlock(owner, z.x, z.z, z.reiPuzzleColor ?? 'yellow', Boolean(z.reiSubProc));
+        }
+    }
+    detonateReiRhythmWave(z) {
+        const owner = this.fighters.find((ft) => ft.id === z.ownerId) ?? null;
+        if (!owner)
+            return;
+        const dmg = z.reiBurstDamage ?? 8;
+        this.triggerReiBeatShockwave(owner, z.x, z.z, dmg, z.radius, true);
+    }
+    triggerReiBeatShockwave(owner, x, z, damage, radius, isSubOrWorld) {
+        const atkId = isSubOrWorld ? `rei_rwave_${this.nextAttackId++}` : `s1_rei_beat_${this.nextAttackId++}`;
+        this.emit('slash', {
+            x,
+            z,
+            angle: 0,
+            radius,
+            arc: Math.PI * 2,
+            color: 0xf472b6,
+            weaponId: 'phone',
+            isHeavy: !isSubOrWorld,
+        });
+        for (const other of this.fighters) {
+            if (!other.alive || other.id === owner.id || other.team === owner.team)
+                continue;
+            const d = Math.hypot(other.x - x, other.z - z);
+            if (d <= radius + other.radius) {
+                const dl = d || 1;
+                this.applyDamage(other, owner, damage, ((other.x - x) / dl) * (isSubOrWorld ? 6.0 : 11.5), ((other.z - z) / dl) * (isSubOrWorld ? 6.0 : 11.5), 0xf472b6, !isSubOrWorld, {
+                    attackId: atkId,
+                    hitStopTier: isSubOrWorld ? 'light' : 'heavy',
+                    noUltCharge: isSubOrWorld,
+                });
+            }
+        }
+    }
+    detonateReiBomb(owner, x, z) {
+        const atkId = `s2_rei_bomb_${this.nextAttackId++}`;
+        this.emit('slash', { x, z, angle: 0, radius: 3.0, arc: Math.PI * 2, color: 0xf97316, weaponId: 'phone', isHeavy: true });
+        for (const other of this.fighters) {
+            if (!other.alive || (owner && (other.id === owner.id || other.team === owner.team)))
+                continue;
+            const d = Math.hypot(other.x - x, other.z - z);
+            if (d <= 3.0 + other.radius) {
+                const dl = d || 1;
+                this.applyDamage(other, owner, 28, ((other.x - x) / dl) * 13.0, ((other.z - z) / dl) * 13.0, 0xf97316, true, {
+                    attackId: atkId,
+                    hitStopTier: 'heavy',
+                });
+            }
+        }
+    }
+    onReiLanded(f) {
+        // PLATFORMER Charge Attack: GROUND POUND 3m slam (max 22 dmg — PLATFORMER lower attack power weakness)
+        if (f.reiGroundPoundTimer > 0) {
+            f.reiGroundPoundTimer = 0;
+            const dmg = f.reiGroundPoundEnhanced ? 22 : 18;
+            const rad = f.reiGroundPoundEnhanced ? 3.5 : 3.0;
+            f.reiGroundPoundEnhanced = false;
+            const atkId = `rei_gp_${this.nextAttackId++}`;
+            this.emit('slash', { x: f.x, z: f.z, angle: 0, radius: rad, arc: Math.PI * 2, color: 0x34d399, weaponId: 'phone', isHeavy: true });
+            this.cameraShake = Math.max(this.cameraShake, 0.32);
+            for (const other of this.fighters) {
+                if (!other.alive || other.id === f.id || other.team === f.team)
+                    continue;
+                const d = Math.hypot(other.x - f.x, other.z - f.z);
+                if (d <= rad + other.radius) {
+                    const dl = d || 1;
+                    this.applyDamage(other, f, dmg, ((other.x - f.x) / dl) * 13.0, ((other.z - f.z) / dl) * 13.0, 0x34d399, true, {
+                        attackId: atkId,
+                        hitStopTier: 'heavy',
+                    });
+                }
+            }
+        }
+        // DEBUG MODE PLATFORMER + RHYTHM: beat-timed landing emits shockwave
+        if (f.imaginationReleased && f.reiSubApp) {
+            const hasPlat = f.reiActiveApp === 'platformer' || f.reiSubApp === 'platformer';
+            const hasRhy = f.reiActiveApp === 'rhythm' || f.reiSubApp === 'rhythm';
+            if (hasPlat && hasRhy && (0, reiGames_1.evaluateReiRhythmTiming)(this.elapsed) !== 'MISS') {
+                this.triggerReiBeatShockwave(f, f.x, f.z, 10, 3.0, true);
+            }
+        }
+    }
+    /**
+     * DEBUG MODE — LIMIT BREAK: executes the Sub-App synergy effect for all 15 unique app pairs.
+     * Strictly capped at <=50% original power and tagged with reiSubProc=true to prevent recursion/infinite combos.
+     */
+    applyReiDebugSubAttack(f, main, sub, baseAngle, hitOrPerfect) {
+        if (main === sub)
+            return;
+        const subId = `rei_sub_${this.nextAttackId++}`;
+        const has = (a, b) => (main === a && sub === b) || (main === b && sub === a);
+        if (has('action', 'shooting')) {
+            // ACTION + SHOOTING: slash also fires a 50%-power digital bullet (6 dmg)
+            this.spawnProjectile(f, 'digital', f.facingX, f.facingZ, 26.0, 0.3, 6, 3.0, 0.55, false, true, 0x22d3ee, subId, false, 0, {
+                noUltCharge: true,
+                reiSubProc: true,
+            });
+        }
+        else if (has('action', 'rpg')) {
+            // ACTION + RPG: magic-infused blade adds magic energy slash wave (7 dmg)
+            this.spawnProjectile(f, 'rei_magic_bolt', f.facingX, f.facingZ, 20.0, 0.45, 7, 3.5, 0.35, true, true, 0xa78bfa, subId, false, 0, {
+                noUltCharge: true,
+                reiSubProc: true,
+            });
+        }
+        else if (has('action', 'puzzle')) {
+            // ACTION + PUZZLE: spawn puzzle block at slash impact point
+            if (hitOrPerfect) {
+                const col = reiGames_1.REI_PUZZLE_COLORS[f.reiPuzzleColorIdx % 4];
+                f.reiPuzzleColorIdx = (f.reiPuzzleColorIdx + 1) % 4;
+                this.spawnReiPuzzleBlock(f, f.x + f.facingX * 2.8, f.z + f.facingZ * 2.8, col, true);
+            }
+        }
+        else if (has('action', 'platformer')) {
+            // ACTION + PLATFORMER: aerial hop + agile slash
+            if (f.y <= 0.1)
+                f.vy = Math.max(f.vy, 7.2);
+        }
+        else if (has('action', 'rhythm')) {
+            // ACTION + RHYTHM: beat-timed slash emits 8-dmg follow-up shockwave
+            if ((0, reiGames_1.evaluateReiRhythmTiming)(this.elapsed) !== 'MISS') {
+                this.triggerReiBeatShockwave(f, f.x + f.facingX * 2.0, f.z + f.facingZ * 2.0, 8, 2.8, true);
+            }
+        }
+        else if (has('shooting', 'rhythm')) {
+            // SHOOTING + RHYTHM: PERFECT timing fires an extra digital shot (6 dmg)
+            if ((0, reiGames_1.evaluateReiRhythmTiming)(this.elapsed) === 'PERFECT') {
+                const a = baseAngle + 0.14;
+                this.spawnProjectile(f, 'digital', Math.cos(a), Math.sin(a), 27.0, 0.3, 6, 3.0, 0.55, false, true, 0xfacc15, subId, false, 0, {
+                    noUltCharge: true,
+                    reiSubProc: true,
+                });
+            }
+        }
+        else if (has('puzzle', 'rhythm')) {
+            // PUZZLE + RHYTHM: successful rhythm input assists puzzle chain resolution
+            if ((0, reiGames_1.evaluateReiRhythmTiming)(this.elapsed) !== 'MISS') {
+                this.resolveReiPuzzleChains(f);
+            }
+        }
+        // Note: SHOOTING+RPG & SHOOTING+PUZZLE trigger on projectile hit in updateProjectiles;
+        // SHOOTING+PLATFORMER boosts air shot speed & mobility;
+        // RPG+PUZZLE imbues puzzle blocks with magic slow/bonus;
+        // RPG+PLATFORMER grants magic shield on jump pad use;
+        // RPG+RHYTHM boosts magic damage on PERFECT timing;
+        // PUZZLE+PLATFORMER boosts jump on puzzle chain;
+        // PLATFORMER+RHYTHM triggers shockwave on beat-timed jump/landing.
     }
     triggerShigurePassive(f) {
         if (f.characterId !== 'shigure' || f.passiveProcCooldown > 0)
@@ -12933,6 +16674,10 @@ class BattleSimulation extends eventemitter3_1.default {
             return f.clickMenuTimer > 0;
         if (f.weaponId === 'catheadband')
             return this.canRecastCattiaFeint(f);
+        if (f.weaponId === 'kineticsneaker')
+            return f.striderOverboostTimer > 0;
+        if (f.weaponId === 'chalk')
+            return f.chalkDrawMode === 'line';
         return false;
     }
     isSkill2Active(f) {
@@ -12952,9 +16697,17 @@ class BattleSimulation extends eventemitter3_1.default {
             return f.musicBpmTimer > 0;
         if (f.weaponId === 'blocks')
             return f.constTitanShieldTimer > 0;
+        if (f.weaponId === 'kineticsneaker')
+            return f.striderWallKickTimer > 0;
+        if (f.weaponId === 'drinkbottle')
+            return f.drinkerDrinkMotionTimer > 0;
+        if (f.weaponId === 'chalk')
+            return f.chalkDrawMode === 'shape';
         return false;
     }
     isUltActive(f) {
+        if (f.weaponId === 'phone')
+            return f.reiGameWorldTimer > 0;
         if (f.weaponId === 'enigma')
             return f.unknownPossessedTimer > 0;
         if (f.weaponId === 'eraser')
@@ -12977,6 +16730,14 @@ class BattleSimulation extends eventemitter3_1.default {
             return f.bowlerUltTimer > 0;
         if (f.weaponId === 'pocketwatch')
             return this.zones.some((z) => z.ownerId === f.id && z.kind === 'chronos_clock_break');
+        if (f.weaponId === 'kineticsneaker')
+            return f.striderFullThrottleTimer > 0 || f.striderUltCharging;
+        if (f.weaponId === 'drinkbottle')
+            return f.drinkerRocketTimer > 0;
+        if (f.weaponId === 'chalk')
+            return f.chalkDrawMode === 'ult' || f.chalkUltQueue.length > 0;
+        if (f.weaponId === 'flipphone')
+            return f.renGroupCallTimer > 0;
         return false;
     }
     canUseSkill1(f) {
@@ -12986,12 +16747,18 @@ class BattleSimulation extends eventemitter3_1.default {
             return false;
         if (this.canRecastCattiaFeint(f))
             return true;
-        // CLICK Skill 1 Context Menu can be toggled/closed while open
+        // CLICK Skill 1 Context Menu / CHEMIST / CHALK draw mode can be toggled/closed while open
         if (f.weaponId === 'mouse' && f.clickMenuTimer > 0)
             return true;
         if (f.weaponId === 'chemkit' && f.chemMenuTimer > 0)
             return true;
+        if (f.weaponId === 'chalk' && f.chalkDrawMode === 'line')
+            return true;
         if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0)
+            return false;
+        if (f.characterId === 'rei' && f.reiBattery < reiGames_1.REI_BATTERY_COST_SKILL1)
+            return false;
+        if (f.characterId === 'chalk' && !f.chalkInBlackboardWorld && f.chalkAmount < 15)
             return false;
         if (f.characterId === 'unknown' && f.unknownSeparatedTimer > 0)
             return false;
@@ -13009,7 +16776,15 @@ class BattleSimulation extends eventemitter3_1.default {
             return false;
         if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.sealSkillTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0)
             return false;
+        if (f.weaponId === 'chalk' && f.chalkDrawMode === 'shape')
+            return true;
         if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0)
+            return false;
+        if (f.characterId === 'rei' && (f.reiInventory.length === 0 || f.reiBattery < reiGames_1.REI_BATTERY_COST_ITEM))
+            return false;
+        if (f.characterId === 'chalk' && !f.chalkInBlackboardWorld && f.chalkAmount < 12)
+            return false;
+        if (f.characterId === 'ren' && f.renAddressBook.length === 0)
             return false;
         if (f.characterId === 'unknown' && f.unknownSeparatedTimer > 0)
             return false;
@@ -13019,8 +16794,17 @@ class BattleSimulation extends eventemitter3_1.default {
             return false;
         if (f.characterId === 'mirror' && this.findBestMirrorClone(f) === null)
             return false;
-        // CONSTRUCTION can always open/close the build menu when off CD
+        if (f.characterId === 'strider' && !this.isNearWallForWallKick(f, 2.5))
+            return false;
+        if (f.characterId === 'drinker') {
+            const stockCost = f.drinkerActiveMix ? 2 : 1;
+            if (f.drinkerStock < stockCost || f.drinkerDrinkMotionTimer > 0)
+                return false;
+        }
+        // CONSTRUCTION & CHALK can always open/close their menu/draw mode when off CD
         if (f.characterId === 'construction' && f.constTitanTimer <= 0)
+            return true;
+        if (f.characterId === 'chalk')
             return true;
         const isUnknownPos = f.characterId === 'unknown' && f.unknownPossessedTimer > 0;
         const cost = isUnknownPos ? 20 : getEffectiveImagCost(f, weapons_1.WEAPONS[f.weaponId].combat.skill2Imagination);
@@ -13036,6 +16820,8 @@ class BattleSimulation extends eventemitter3_1.default {
         if (f.ultPendingCd || this.isUltActive(f) || f.ultCooldown > 0)
             return false;
         if (f.ultGauge < 100)
+            return false;
+        if (f.characterId === 'rei' && f.reiBattery < reiGames_1.REI_BATTERY_COST_ULT)
             return false;
         if (f.characterId === 'unknown' && (f.unknownSeparatedTimer > 0 || f.unknownPossessedTimer > 0))
             return false;
@@ -13238,27 +17024,41 @@ class BattleSimulation extends eventemitter3_1.default {
     getChemColor(kind) {
         return kind === 'red' ? 0xef4444 : kind === 'blue' ? 0x22d3ee : 0x84cc16;
     }
-    spawnChemTrace(owner, x, z, kind, baseRad = 1.65) {
+    spawnChemTrace(owner, x, z, kind, baseRad = 1.75) {
+        const cx = this.clampArena(x);
+        const cz = this.clampArena(z);
         const ownTraces = this.zones.filter((zn) => zn.ownerId === owner.id && zn.kind === 'chem_trace');
-        if (ownTraces.length >= 8) {
+        // Throwing the same reagent type onto an existing trace upgrades it (Lv.1 -> Lv.2 -> Lv.3) instead of placing a new one!
+        const existing = ownTraces.find((zn) => (zn.chemKind ?? 'red') === kind && Math.hypot(zn.x - cx, zn.z - cz) <= zn.radius + 1.15);
+        if (existing) {
+            const nextLv = Math.min(3, (existing.chemLevel ?? 1) + 1);
+            existing.chemLevel = nextLv;
+            existing.life = 20.0;
+            existing.maxLife = 20.0;
+            const labMult = owner.chemInLab || owner.imaginationReleased ? 1.3 : 1.0;
+            existing.radius = Math.min(3.8, (baseRad + (nextLv - 1) * 0.4) * labMult);
+            return;
+        }
+        if (ownTraces.length >= 6) {
             const oldest = ownTraces[0];
             const idx = this.zones.indexOf(oldest);
             if (idx >= 0)
                 this.zones.splice(idx, 1);
         }
-        const rad = owner.chemInLab ? baseRad * 1.2 : baseRad;
+        const rad = (owner.chemInLab || owner.imaginationReleased ? baseRad * 1.3 : baseRad);
         this.zones.push({
             id: `zone_${this.nextEntityId++}`,
             ownerId: owner.id,
             kind: 'chem_trace',
             chemKind: kind,
-            x: this.clampArena(x),
-            z: this.clampArena(z),
+            chemLevel: 1,
+            x: cx,
+            z: cz,
             dirX: 0,
             dirZ: 1,
             radius: rad,
-            life: 12.0,
-            maxLife: 12.0,
+            life: 20.0,
+            maxLife: 20.0,
             tickTimer: 0,
             phase: 0,
             color: this.getChemColor(kind),
@@ -13429,11 +17229,26 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        // Skill 2 「化学反応」 also detonates existing reagent traces within reaction range with level scaling!
+        const nearbyTraces = this.zones.filter((zn) => zn.ownerId === f.id && zn.kind === 'chem_trace' && Math.hypot(zn.x - tx, zn.z - tz) <= rad + 2.0);
+        if (nearbyTraces.length > 0) {
+            const detIds = new Set(nearbyTraces.map((zn) => zn.id));
+            this.zones = this.zones.filter((zn) => !detIds.has(zn.id));
+            for (const tr of nearbyTraces) {
+                this.detonateChemTrace(f, tr.x, tr.z, tr.chemKind ?? 'red', tr.chemLevel ?? 1);
+            }
+        }
+        // Faster Skill 2 reaction rotation while inside Dream Lab
+        if (f.chemInLab || f.imaginationReleased) {
+            f.skill2Cooldown = Math.max(exports.MIN_SKILL_COOLDOWN, f.skill2Cooldown * 0.8);
+        }
         this.cameraShake = Math.max(this.cameraShake, isTriple ? 0.42 : 0.25);
     }
-    detonateChemTrace(owner, x, z, kind) {
+    detonateChemTrace(owner, x, z, kind, level = 1) {
+        const lv = Math.max(1, Math.min(3, level));
+        const lvMult = lv === 3 ? 1.75 : lv === 2 ? 1.35 : 1.0;
         const col = this.getChemColor(kind);
-        const rad = 4.2;
+        const rad = (4.0 + (lv - 1) * 0.65) * (owner.chemInLab || owner.imaginationReleased ? 1.15 : 1.0);
         const atkId = `cchain_${this.nextAttackId++}`;
         this.zones.push({
             id: `zone_${this.nextEntityId++}`,
@@ -13461,23 +17276,25 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             if (ft.team === owner.team) {
                 if (kind === 'green') {
-                    ft.hp = Math.min(ft.maxHp, ft.hp + 18);
+                    ft.hp = Math.min(ft.maxHp, ft.hp + Math.round(16 * lvMult));
                 }
             }
             else {
                 const len = d || 1;
-                const landed = this.applyDamage(ft, owner, 36, (dx / len) * 13.0, (dz / len) * 13.0, col, true, {
+                const baseDetDmg = kind === 'red' ? 34 : kind === 'blue' ? 24 : 18;
+                const detDmg = Math.round(baseDetDmg * lvMult);
+                const landed = this.applyDamage(ft, owner, detDmg, (dx / len) * (11.5 + lv * 1.5), (dz / len) * (11.5 + lv * 1.5), col, true, {
                     attackId: atkId,
-                    hitStopTier: 'heavy',
+                    hitStopTier: lv >= 3 ? 'ult' : 'heavy',
                     noUltCharge: true,
                 });
                 if (landed && kind === 'blue') {
-                    ft.slowTimer = Math.max(ft.slowTimer, 2.5);
-                    ft.slowFactor = Math.min(ft.slowFactor, 0.6);
+                    ft.slowTimer = Math.max(ft.slowTimer, 2.0 + lv * 0.6);
+                    ft.slowFactor = Math.min(ft.slowFactor, lv === 3 ? 0.45 : lv === 2 ? 0.55 : 0.65);
                 }
             }
         }
-        this.cameraShake = Math.max(this.cameraShake, 0.28);
+        this.cameraShake = Math.max(this.cameraShake, 0.24 + lv * 0.06);
     }
     // ===================== MOUSETRAP HELPERS =====================
     grantMousetrapMindStack(owner) {
@@ -13768,6 +17585,34 @@ class BattleSimulation extends eventemitter3_1.default {
         from.switchLinked = true;
         to.switchLinked = true;
     }
+    /** Passive 「からくり回路網」: auto-link newly placed device to nearby own devices (cycle-safe). */
+    autoLinkSwitchDevice(owner, newDev) {
+        const isNewTrigger = this.isSwitchTriggerDevice(newDev.switchDeviceKind ?? 'bomb');
+        const ownDevs = this.zones.filter((z) => z.ownerId === owner.id && z.kind === 'switch_device' && z.id !== newDev.id);
+        const linkRange = owner.imaginationReleased ? 14.0 : 11.5;
+        for (const other of ownDevs) {
+            const dist = Math.hypot(other.x - newDev.x, other.z - newDev.z);
+            if (dist > linkRange)
+                continue;
+            const isOtherTrigger = this.isSwitchTriggerDevice(other.switchDeviceKind ?? 'bomb');
+            if (isNewTrigger && !isOtherTrigger) {
+                if (!newDev.switchTargets?.includes(other.id)) {
+                    this.toggleSwitchWire(owner, newDev.id, other.id);
+                }
+            }
+            else if (!isNewTrigger && isOtherTrigger) {
+                if (!other.switchTargets?.includes(newDev.id)) {
+                    this.toggleSwitchWire(owner, other.id, newDev.id);
+                }
+            }
+            else if (!isNewTrigger && !isOtherTrigger && dist <= 9.5) {
+                // Chain-link nearby actuators so triggering one cascades across the trap cluster
+                if (!other.switchTargets?.includes(newDev.id) && !newDev.switchTargets?.includes(other.id)) {
+                    this.toggleSwitchWire(owner, other.id, newDev.id);
+                }
+            }
+        }
+    }
     fireSwitchTriggerNode(owner, trigger, powerMult) {
         const gate = owner.imaginationReleased ? owner.switchLogicGate : 'OR';
         if (gate === 'DELAY') {
@@ -13907,19 +17752,146 @@ class BattleSimulation extends eventemitter3_1.default {
         target.slimeStickyStacks = Math.min(3, target.slimeStickyStacks + amount);
         target.slimeStickyTimer = 5.0;
     }
-    pullFighterSafely(target, goalX, goalZ) {
-        const steps = 10;
-        const dx = (goalX - target.x) / steps;
-        const dz = (goalZ - target.z) / steps;
-        for (let i = 0; i < steps; i++) {
-            const nx = this.clampArena(target.x + dx);
-            const nz = this.clampArena(target.z + dz);
-            if (this.pointHitsStaticObstacle(nx, nz, target.radius * 0.9) || this.pointHitsAnyEnemyWall(nx, nz, target.radius * 0.9, target.id)) {
-                break;
+    /**
+     * Sub-stepped wall- and obstacle-safe displacement used by both smooth pull and
+     * smooth knockback so fighters slide cleanly along corners and never clip walls or leave the arena.
+     */
+    stepFighterSafely(f, stepDx, stepDz) {
+        const stepDist = Math.hypot(stepDx, stepDz);
+        if (stepDist < 1e-6)
+            return { hitX: false, hitZ: false, blocked: false };
+        const subSteps = Math.max(1, Math.min(8, Math.ceil(stepDist / 0.25)));
+        const subDx = stepDx / subSteps;
+        const subDz = stepDz / subSteps;
+        let hitX = false;
+        let hitZ = false;
+        let blocked = false;
+        const limit = mapCityCrossing_1.ARENA_HALF_SIZE - f.radius;
+        for (let si = 0; si < subSteps; si++) {
+            const rawNx = f.x + subDx;
+            const rawNz = f.z + subDz;
+            if (Math.abs(rawNx) > limit)
+                hitX = true;
+            if (Math.abs(rawNz) > limit)
+                hitZ = true;
+            const nx = Math.max(-limit, Math.min(limit, rawNx));
+            const nz = Math.max(-limit, Math.min(limit, rawNz));
+            const inCut = this.isPointInEditorCut(nx, nz);
+            const hitObs = !inCut &&
+                (this.pointHitsStaticObstacle(nx, nz, f.radius * 0.9) ||
+                    this.pointHitsAnyEnemyWall(nx, nz, f.radius * 0.9, f.id));
+            if (hitObs) {
+                const tryX = Math.max(-limit, Math.min(limit, f.x + subDx));
+                const tryZ = Math.max(-limit, Math.min(limit, f.z + subDz));
+                const xOk = Math.abs(subDx) > 0.001 &&
+                    !this.pointHitsStaticObstacle(tryX, f.z, f.radius * 0.9) &&
+                    !this.pointHitsAnyEnemyWall(tryX, f.z, f.radius * 0.9, f.id);
+                const zOk = Math.abs(subDz) > 0.001 &&
+                    !this.pointHitsStaticObstacle(f.x, tryZ, f.radius * 0.9) &&
+                    !this.pointHitsAnyEnemyWall(f.x, tryZ, f.radius * 0.9, f.id);
+                if (xOk) {
+                    f.x = tryX;
+                    hitZ = true;
+                }
+                else if (zOk) {
+                    f.z = tryZ;
+                    hitX = true;
+                }
+                else {
+                    hitX = true;
+                    hitZ = true;
+                    blocked = true;
+                    break;
+                }
             }
-            target.x = nx;
-            target.z = nz;
+            else {
+                f.x = nx;
+                f.z = nz;
+            }
         }
+        return { hitX, hitZ, blocked };
+    }
+    /**
+     * Applies smooth velocity-based knockback on a dedicated velocity channel (kbVx/kbVz)
+     * that glides and decelerates smoothly over fixed 60Hz ticks with wall-safe sub-stepping.
+     */
+    applySmoothKnockback(target, kbX, kbZ, opts) {
+        if (!target.alive)
+            return;
+        if (target.rideTimer > 0 || target.nullWingTimer > 0 || target.clickShieldTimer > 0)
+            return;
+        const rawMag = Math.hypot(kbX, kbZ);
+        if (rawMag <= 0.1)
+            return;
+        let kbMult = 1.0;
+        if (opts?.applyResist !== false) {
+            if (isMeleeArchetype(target.characterId))
+                kbMult *= exports.MELEE_KB_RESIST_MULT;
+            if (target.characterId === 'rei' && target.reiActiveApp === 'shooting')
+                kbMult *= 1.35;
+            if (target.constTitanTimer > 0)
+                kbMult *= 0.45;
+            if (rawMag > 0.5) {
+                const diminish = Math.max(0.4, 1.0 - target.kbRecentHits * 0.2);
+                kbMult *= diminish;
+                target.kbRecentHits = Math.min(4, target.kbRecentHits + 1);
+                target.kbDiminishTimer = 1.5;
+            }
+        }
+        target.kbVx += kbX * kbMult;
+        target.kbVz += kbZ * kbMult;
+        const maxKbSpeed = 26.0;
+        const newSpeed = Math.hypot(target.kbVx, target.kbVz);
+        if (newSpeed > maxKbSpeed) {
+            const s = maxKbSpeed / newSpeed;
+            target.kbVx *= s;
+            target.kbVz *= s;
+        }
+    }
+    /**
+     * Starts a unified smooth forced-pull toward (goalX, goalZ) over fixed 60Hz ticks
+     * instead of teleporting the target in a single frame. Respects invulnerability,
+     * position-control immunity, and BLOCK TITAN resistance, with per-frame wall collision.
+     */
+    startSmoothPull(target, goalX, goalZ, opts) {
+        if (!target.alive)
+            return false;
+        if ((!opts?.afterHit && target.invulnTimer > 0) ||
+            target.rideTimer > 0 ||
+            target.nullWingTimer > 0 ||
+            target.clickShieldTimer > 0) {
+            return false;
+        }
+        if (!opts?.ignoreTitan && target.constTitanTimer > 0)
+            return false;
+        if (!opts?.ignorePositionControlImmunity && target.positionControlImmunityTimer > 0)
+            return false;
+        const clampedX = this.clampArena(goalX);
+        const clampedZ = this.clampArena(goalZ);
+        const dist = Math.hypot(clampedX - target.x, clampedZ - target.z);
+        if (dist < 0.08)
+            return false;
+        const duration = opts?.duration ?? Math.max(0.22, Math.min(0.45, 0.18 + dist * 0.022));
+        target.pullStartX = target.x;
+        target.pullStartZ = target.z;
+        target.pullGoalX = clampedX;
+        target.pullGoalZ = clampedZ;
+        target.pullDuration = duration;
+        target.pullTimer = duration;
+        target.pullLastT = 0;
+        target.isCharging = false;
+        target.chargeTimer = 0;
+        target.vx = 0;
+        target.vz = 0;
+        target.kbVx = 0;
+        target.kbVz = 0;
+        if (opts?.immunityDuration && opts.immunityDuration > 0) {
+            target.positionControlImmunityTimer = Math.max(target.positionControlImmunityTimer, opts.immunityDuration);
+        }
+        return true;
+    }
+    pullFighterSafely(target, goalX, goalZ, duration) {
+        this.startSmoothPull(target, goalX, goalZ, { duration, afterHit: true });
     }
     // ===================== CARD MAKER HELPERS =====================
     getCardElementColor(el) {
@@ -13975,11 +17947,10 @@ class BattleSimulation extends eventemitter3_1.default {
         const secEff = studioBonus ? f.cardDraftSecondaryEffect : null;
         const bal = (0, cardAndDeckSystem_1.calculateCardBalance)(f.cardDraftMethod, f.cardDraftElement, f.cardDraftEffect, f.cardDraftTrigger, secEff, f.cardCraftPoints, studioBonus);
         const card = this.buildCraftedCardObject(f, f.cardDraftMethod, f.cardDraftElement, f.cardDraftEffect, f.cardDraftTrigger, f.cardDraftName, secEff);
-        if (f.cardDeck.length >= 5)
-            f.cardDeck.shift();
-        f.cardDeck.push(card);
-        f.cardActiveIdx = f.cardDeck.length - 1;
-        f.cardCraftPoints = Math.max(0, f.cardCraftPoints - Math.min(f.cardCraftPoints, Math.round(bal.craftPoints * 0.55)));
+        // Hybrid crafting: in-match crafting writes to the 1 temporary instant slot (never overwrites saved pre-made cards!)
+        f.cardTempSlot = card;
+        f.cardActiveIdx = -1;
+        f.cardCraftPoints = Math.max(0, f.cardCraftPoints - Math.min(f.cardCraftPoints, Math.round(bal.craftPoints * 0.45)));
         this.emit('card_crafted', { fighterId: f.id, isPlayer: f.isPlayer, card });
     }
     castCraftedCard(f, card, attackId, isUltPack) {
@@ -14091,8 +18062,7 @@ class BattleSimulation extends eventemitter3_1.default {
             const dx = target.x - owner.x;
             const dz = target.z - owner.z;
             const d = Math.hypot(dx, dz) || 1;
-            target.vx += (dx / d) * 10.0;
-            target.vz += (dz / d) * 10.0;
+            this.applySmoothKnockback(target, (dx / d) * 10.0, (dz / d) * 10.0, { applyResist: true });
         }
     }
     // ===================== DUELIST HELPERS =====================
@@ -14272,6 +18242,1479 @@ class BattleSimulation extends eventemitter3_1.default {
             telegraphTimer: 0,
         });
     }
+    // ===================== STRIDER HELPERS =====================
+    isNearWallForWallKick(f, range = 2.5) {
+        const edgeLimit = mapCityCrossing_1.ARENA_HALF_SIZE - f.radius - range;
+        if (Math.abs(f.x) >= edgeLimit || Math.abs(f.z) >= edgeLimit)
+            return true;
+        if (!this.isPointInEditorCut(f.x, f.z)) {
+            if (this.pointHitsStaticObstacle(f.x, f.z, f.radius + range))
+                return true;
+            for (const w of this.walls) {
+                if (this.pointHitsWall(f.x, f.z, f.radius + range, w))
+                    return true;
+            }
+        }
+        return false;
+    }
+    /** Estimates inward surface normal when (nx, nz) collides with arena edge, static obstacle, or wall. */
+    computeWallCollisionNormal(f, nx, nz) {
+        const limit = mapCityCrossing_1.ARENA_HALF_SIZE - f.radius;
+        if (nx > limit)
+            return { nx: -1, nz: 0 };
+        if (nx < -limit)
+            return { nx: 1, nz: 0 };
+        if (nz > limit)
+            return { nx: 0, nz: -1 };
+        if (nz < -limit)
+            return { nx: 0, nz: 1 };
+        if (!this.isPointInEditorCut(nx, nz)) {
+            for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+                const halfW = ob.w * 0.5;
+                const halfD = ob.d * 0.5;
+                const cx = Math.max(ob.x - halfW, Math.min(nx, ob.x + halfW));
+                const cz = Math.max(ob.z - halfD, Math.min(nz, ob.z + halfD));
+                const dx = nx - cx;
+                const dz = nz - cz;
+                const dSq = dx * dx + dz * dz;
+                if (dSq < (f.radius * 0.92) * (f.radius * 0.92)) {
+                    const d = Math.sqrt(dSq);
+                    if (d > 0.001)
+                        return { nx: dx / d, nz: dz / d };
+                    const relX = nx - ob.x;
+                    const relZ = nz - ob.z;
+                    if (Math.abs(relX) / halfW > Math.abs(relZ) / halfD) {
+                        return { nx: relX >= 0 ? 1 : -1, nz: 0 };
+                    }
+                    return { nx: 0, nz: relZ >= 0 ? 1 : -1 };
+                }
+            }
+            for (const w of this.walls) {
+                if (w.ownerId === f.id)
+                    continue;
+                if (this.pointHitsWall(nx, nz, f.radius * 0.92, w)) {
+                    const dx = nx - w.x;
+                    const dz = nz - w.z;
+                    const d = Math.hypot(dx, dz) || 1;
+                    return { nx: dx / d, nz: dz / d };
+                }
+            }
+        }
+        return null;
+    }
+    launchStriderFullThrottle(f) {
+        const w = weapons_1.WEAPONS[f.weaponId];
+        const chargeRatio = Math.max(0, Math.min(1, f.striderUltChargeTimer / 2.5));
+        const maxDur = f.striderInOverdriveRoad ? 7.5 : 5.5;
+        const duration = 2.0 + chargeRatio * (maxDur - 2.0);
+        const speedMult = 2.2 + chargeRatio * 0.9; // 2.2x .. 3.1x
+        f.striderUltCharging = false;
+        f.striderUltChargeTimer = 0;
+        f.ultGauge = 0;
+        f.ultPendingCd = true;
+        f.ultCooldown = 0;
+        f.striderFullThrottleTimer = duration;
+        f.striderFullThrottleMaxTimer = duration;
+        f.striderFullThrottleDirX = f.facingX;
+        f.striderFullThrottleDirZ = f.facingZ;
+        f.striderFullThrottleSpeedMult = speedMult;
+        f.striderFullThrottleTickTimer = 0.5;
+        f.striderCarriedIds = [];
+        f.striderSpeedMeter = 100;
+        f.skillGlowTimer = 2.0;
+        f.invulnTimer = Math.max(f.invulnTimer, 0.35);
+        f.combatLockTimer = Math.max(f.combatLockTimer, 3.0);
+        this.cameraShake = Math.max(this.cameraShake, 0.55);
+        this.emit('ult', {
+            fighterName: f.name,
+            soulName: w.soul.name,
+            ultName: w.combat.ultName,
+            weaponName: w.name,
+            color: w.color,
+            isPlayer: f.isPlayer,
+            x: f.x,
+            z: f.z,
+        });
+        if (f.isPlayer) {
+            this.emitBanter(f, 'ult', true);
+        }
+    }
+    finishStriderFullThrottle(f, crashedHeadOn) {
+        const dirX = f.striderFullThrottleDirX;
+        const dirZ = f.striderFullThrottleDirZ;
+        const roadKbMult = f.striderInOverdriveRoad ? 1.15 : 1.0;
+        const finishAtkId = `sft_end_${this.nextAttackId++}`;
+        for (const cid of f.striderCarriedIds) {
+            const target = this.fighters.find((ft) => ft.id === cid && ft.alive);
+            if (!target)
+                continue;
+            this.applyDamage(target, f, 16, dirX * 19.0 * roadKbMult, dirZ * 19.0 * roadKbMult, 0xf97316, true, {
+                attackId: finishAtkId,
+                hitStopTier: 'heavy',
+                noUltCharge: true,
+            });
+        }
+        this.emit('slash', {
+            x: f.x + dirX * 1.1,
+            z: f.z + dirZ * 1.1,
+            angle: Math.atan2(dirZ, dirX),
+            radius: crashedHeadOn ? 3.8 : 3.2,
+            arc: Math.PI * 2,
+            color: crashedHeadOn ? 0xf97316 : 0x06b6d4,
+            weaponId: 'kineticsneaker',
+            isHeavy: true,
+        });
+        this.cameraShake = Math.max(this.cameraShake, crashedHeadOn ? 0.55 : 0.32);
+        f.striderCarriedIds = [];
+        f.striderFullThrottleTimer = 0;
+        f.striderFullThrottleMaxTimer = 0;
+        f.ultPendingCd = false;
+        f.ultCooldown = getWeaponUltCooldown('kineticsneaker');
+        f.vx = 0;
+        f.vz = 0;
+        if (crashedHeadOn) {
+            f.attackRecoveryTimer = Math.max(f.attackRecoveryTimer, 0.35);
+        }
+    }
+    stepStriderFullThrottle(f, inp, dt) {
+        const wDef = weapons_1.WEAPONS[f.weaponId];
+        f.striderFullThrottleTimer = Math.max(0, f.striderFullThrottleTimer - dt);
+        // Smooth steering via WASD / left stick (speed-dependent turn radius, never snaps 180°)
+        const mLen = Math.hypot(inp.moveX, inp.moveZ);
+        if (mLen > 0.15) {
+            const desX = inp.moveX / mLen;
+            const desZ = inp.moveZ / mLen;
+            const curA = Math.atan2(f.striderFullThrottleDirZ, f.striderFullThrottleDirX);
+            const desA = Math.atan2(desZ, desX);
+            let diff = desA - curA;
+            while (diff > Math.PI)
+                diff -= Math.PI * 2;
+            while (diff < -Math.PI)
+                diff += Math.PI * 2;
+            // Faster speed = wider turning radius; OVERDRIVE ROAD improves turn agility
+            const speedNorm = Math.max(0, Math.min(1, (f.striderFullThrottleSpeedMult - 2.2) / 0.9));
+            const maxTurnRate = (2.8 - speedNorm * 1.05) * (f.striderInOverdriveRoad ? 1.35 : 1.0);
+            const stepTurn = Math.max(-maxTurnRate * dt, Math.min(maxTurnRate * dt, diff));
+            const nextA = curA + stepTurn;
+            f.striderFullThrottleDirX = Math.cos(nextA);
+            f.striderFullThrottleDirZ = Math.sin(nextA);
+        }
+        f.facingX = f.striderFullThrottleDirX;
+        f.facingZ = f.striderFullThrottleDirZ;
+        const baseNormalSpeed = BASE_MOVE_SPEED * wDef.combat.moveSpeedMult * exports.MELEE_SPEED_MULT;
+        const roadMult = f.striderInOverdriveRoad ? 1.10 : 1.0;
+        const rushSpeed = Math.min(baseNormalSpeed * 3.4, baseNormalSpeed * f.striderFullThrottleSpeedMult * roadMult);
+        const totalDx = f.striderFullThrottleDirX * rushSpeed * dt;
+        const totalDz = f.striderFullThrottleDirZ * rushSpeed * dt;
+        const subSteps = Math.max(2, Math.min(8, Math.ceil(Math.hypot(totalDx, totalDz) / 0.25)));
+        const subDx = totalDx / subSteps;
+        const subDz = totalDz / subSteps;
+        let crashedHeadOn = false;
+        for (let s = 0; s < subSteps; s++) {
+            const nx = f.x + subDx;
+            const nz = f.z + subDz;
+            const wallNorm = this.computeWallCollisionNormal(f, nx, nz);
+            if (wallNorm) {
+                const dot = f.striderFullThrottleDirX * wallNorm.nx + f.striderFullThrottleDirZ * wallNorm.nz;
+                if (dot < -0.58) {
+                    // Head-on wall collision ends FULL THROTTLE!
+                    crashedHeadOn = true;
+                    break;
+                }
+                else {
+                    // Shallow angle: slide smoothly along wall tangent!
+                    const tx = f.striderFullThrottleDirX - dot * wallNorm.nx;
+                    const tz = f.striderFullThrottleDirZ - dot * wallNorm.nz;
+                    const tLen = Math.hypot(tx, tz);
+                    if (tLen > 0.05) {
+                        f.striderFullThrottleDirX = tx / tLen;
+                        f.striderFullThrottleDirZ = tz / tLen;
+                        f.facingX = f.striderFullThrottleDirX;
+                        f.facingZ = f.striderFullThrottleDirZ;
+                        this.stepFighterSafely(f, f.striderFullThrottleDirX * (rushSpeed * dt / subSteps), f.striderFullThrottleDirZ * (rushSpeed * dt / subSteps));
+                    }
+                }
+            }
+            else {
+                f.x = this.clampArena(nx);
+                f.z = this.clampArena(nz);
+            }
+        }
+        // Check large enemy summons (cannot be swept: collision dmg + slow STRIDER)
+        for (let si = this.summons.length - 1; si >= 0; si--) {
+            const sm = this.summons[si];
+            if (sm.ownerId === f.id)
+                continue;
+            const sOwner = this.fighters.find((ft) => ft.id === sm.ownerId);
+            if (sOwner && sOwner.team === f.team)
+                continue;
+            const isLargeSummon = sm.kind === 'duel_legend' ||
+                sm.kind === 'cattia_giant_cat' ||
+                (sm.kind === 'duel_monster' && (sm.duelCardKind === 'dragon' || sm.duelCardKind === 'golem' || sm.duelFusionKind === 'guardian_titan'));
+            if (isLargeSummon && Math.hypot(sm.x - f.x, sm.z - f.z) <= f.radius + sm.radius + 0.65) {
+                sm.hp -= 24 * dt * 2.5;
+                f.striderFullThrottleSpeedMult = Math.max(1.55, f.striderFullThrottleSpeedMult * 0.92);
+                if (sm.hp <= 0)
+                    this.summons.splice(si, 1);
+            }
+        }
+        // Sweep & carry enemies in front (BLOCK TITAN cannot be swept: collision damage + self slow!)
+        for (const other of this.fighters) {
+            if (!other.alive || other.id === f.id || other.team === f.team)
+                continue;
+            if (Math.hypot(other.x - f.x, other.z - f.z) <= f.radius + other.radius + 0.95) {
+                if (other.constTitanTimer > 0) {
+                    // Giant robot: cannot sweep, deals collision damage & slows STRIDER
+                    const colAtkId = `sft_titan_${f.id}_${Math.floor(this.elapsed * 2)}`;
+                    const landed = this.applyDamage(other, f, 24, f.striderFullThrottleDirX * 8.0, f.striderFullThrottleDirZ * 8.0, 0xf97316, true, { attackId: colAtkId, hitStopTier: 'normal', noUltCharge: true });
+                    if (landed) {
+                        f.striderFullThrottleSpeedMult = Math.max(1.5, f.striderFullThrottleSpeedMult * 0.72);
+                        this.cameraShake = Math.max(this.cameraShake, 0.25);
+                    }
+                    continue;
+                }
+                if (!f.striderCarriedIds.includes(other.id) &&
+                    other.invulnTimer <= 0 &&
+                    other.rideTimer <= 0 &&
+                    other.nullWingTimer <= 0 &&
+                    other.clickShieldTimer <= 0) {
+                    const hitAtkId = `sft_init_${f.id}_${other.id}_${Math.floor(f.striderFullThrottleMaxTimer * 10)}`;
+                    const landed = this.applyDamage(other, f, 22, 0, 0, 0x06b6d4, true, {
+                        attackId: hitAtkId,
+                        hitStopTier: 'light',
+                        noUltCharge: true,
+                    });
+                    if (landed) {
+                        f.striderCarriedIds.push(other.id);
+                    }
+                }
+            }
+        }
+        // Periodic carry damage every 0.5s (3 dmg) & smooth wall-safe front positioning of carried enemies
+        f.striderFullThrottleTickTimer -= dt;
+        const doTickDmg = f.striderFullThrottleTickTimer <= 0;
+        if (doTickDmg)
+            f.striderFullThrottleTickTimer = 0.5;
+        const tickAtkId = `sft_tick_${f.id}_${Math.floor(this.elapsed * 4)}`;
+        const stillCarried = [];
+        for (let idx = 0; idx < f.striderCarriedIds.length; idx++) {
+            const cid = f.striderCarriedIds[idx];
+            const target = this.fighters.find((ft) => ft.id === cid && ft.alive);
+            if (!target || target.constTitanTimer > 0 || target.rideTimer > 0 || target.nullWingTimer > 0)
+                continue;
+            const sideOffset = (idx % 2 === 0 ? 1 : -1) * Math.floor((idx + 1) / 2) * 0.55;
+            const goalX = this.clampArena(f.x + f.striderFullThrottleDirX * (f.radius + target.radius + 0.35) - f.striderFullThrottleDirZ * sideOffset);
+            const goalZ = this.clampArena(f.z + f.striderFullThrottleDirZ * (f.radius + target.radius + 0.35) + f.striderFullThrottleDirX * sideOffset);
+            const pullRatio = Math.min(1, 22.0 * dt);
+            this.stepFighterSafely(target, (goalX - target.x) * pullRatio, (goalZ - target.z) * pullRatio);
+            target.vx = 0;
+            target.vz = 0;
+            target.kbVx = 0;
+            target.kbVz = 0;
+            if (doTickDmg) {
+                target.invulnTimer = 0; // allow periodic 0.5s 3-dmg ticks while carried
+                this.applyDamage(target, f, 3, 0, 0, 0x06b6d4, false, {
+                    attackId: tickAtkId,
+                    hitStopTier: 'light',
+                    noUltCharge: true,
+                    unparryable: true,
+                });
+            }
+            if (target.alive)
+                stillCarried.push(cid);
+        }
+        f.striderCarriedIds = stillCarried;
+        f.vx = f.striderFullThrottleDirX * rushSpeed;
+        f.vz = f.striderFullThrottleDirZ * rushSpeed;
+        this.resolveFighterCollisions(f, false);
+        if (crashedHeadOn || f.striderFullThrottleTimer <= 0) {
+            this.finishStriderFullThrottle(f, crashedHeadOn);
+        }
+    }
+    stepStriderOverboost(f, dt) {
+        const wDef = weapons_1.WEAPONS[f.weaponId];
+        f.striderOverboostTimer = Math.max(0, f.striderOverboostTimer - dt);
+        f.facingX = f.striderOverboostDirX;
+        f.facingZ = f.striderOverboostDirZ;
+        const baseNormalSpeed = BASE_MOVE_SPEED * wDef.combat.moveSpeedMult * exports.MELEE_SPEED_MULT;
+        const boostSpeed = baseNormalSpeed * 2.65;
+        const step = this.stepFighterSafely(f, f.striderOverboostDirX * boostSpeed * dt, f.striderOverboostDirZ * boostSpeed * dt);
+        const speedBonus = Math.round((f.striderSpeedMeter / 100) * 6);
+        const roadKbMult = f.striderInOverdriveRoad ? 1.15 : 1.0;
+        for (const other of this.fighters) {
+            if (!other.alive || other.id === f.id || other.team === f.team)
+                continue;
+            if (f.striderOverboostHitIds.has(other.id))
+                continue;
+            if (Math.hypot(other.x - f.x, other.z - f.z) <= f.radius + other.radius + 0.85) {
+                f.striderOverboostHitIds.add(other.id);
+                this.applyDamage(other, f, 26 + speedBonus, f.striderOverboostDirX * 16.5 * roadKbMult, f.striderOverboostDirZ * 16.5 * roadKbMult, 0x06b6d4, true, {
+                    attackId: `sobst_${f.id}_${other.id}_${Math.floor(this.elapsed * 2)}`,
+                    hitStopTier: 'heavy',
+                    isMelee: true,
+                });
+            }
+        }
+        f.vx = f.striderOverboostDirX * boostSpeed * 0.4;
+        f.vz = f.striderOverboostDirZ * boostSpeed * 0.4;
+        this.resolveFighterCollisions(f, false);
+        if (step.blocked || step.hitX || step.hitZ || f.striderOverboostTimer <= 0) {
+            f.striderOverboostTimer = 0;
+            f.vx = 0;
+            f.vz = 0;
+            this.emit('slash', {
+                x: f.x,
+                z: f.z,
+                angle: Math.atan2(f.striderOverboostDirZ, f.striderOverboostDirX),
+                radius: 2.6,
+                arc: Math.PI * 1.4,
+                color: 0x06b6d4,
+                weaponId: 'kineticsneaker',
+                isHeavy: false,
+            });
+        }
+    }
+    stepStriderWallKick(f, inp, dt) {
+        const wDef = weapons_1.WEAPONS[f.weaponId];
+        f.striderWallKickTimer = Math.max(0, f.striderWallKickTimer - dt);
+        // Slight smooth steering during 0.6s moderate wall-kick boost (pure mobility, NO damage to enemies)
+        const mLen = Math.hypot(inp.moveX, inp.moveZ);
+        if (mLen > 0.2) {
+            const curA = Math.atan2(f.striderWallKickDirZ, f.striderWallKickDirX);
+            const desA = Math.atan2(inp.moveZ / mLen, inp.moveX / mLen);
+            let diff = desA - curA;
+            while (diff > Math.PI)
+                diff -= Math.PI * 2;
+            while (diff < -Math.PI)
+                diff += Math.PI * 2;
+            const nextA = curA + Math.max(-2.2 * dt, Math.min(2.2 * dt, diff));
+            f.striderWallKickDirX = Math.cos(nextA);
+            f.striderWallKickDirZ = Math.sin(nextA);
+        }
+        f.facingX = f.striderWallKickDirX;
+        f.facingZ = f.striderWallKickDirZ;
+        // Moderate 2.0x normal move speed (capped, smooth taper in final 0.18s; deals no damage)
+        const baseNormalSpeed = BASE_MOVE_SPEED * wDef.combat.moveSpeedMult * exports.MELEE_SPEED_MULT;
+        const taper = f.striderWallKickTimer < 0.18 ? 0.55 + (f.striderWallKickTimer / 0.18) * 0.45 : 1.0;
+        const kickSpeed = baseNormalSpeed * 2.0 * taper;
+        const step = this.stepFighterSafely(f, f.striderWallKickDirX * kickSpeed * dt, f.striderWallKickDirZ * kickSpeed * dt);
+        // Integrate vertical arc from the wall kick hop
+        if (f.y > 0 || f.vy !== 0) {
+            f.y += f.vy * dt;
+            f.vy -= GRAVITY * dt;
+            if (f.y <= 0) {
+                f.y = 0;
+                f.vy = 0;
+            }
+        }
+        f.vx = f.striderWallKickDirX * kickSpeed * 0.5;
+        f.vz = f.striderWallKickDirZ * kickSpeed * 0.5;
+        this.resolveFighterCollisions(f, false);
+        if (step.blocked || f.striderWallKickTimer <= 0) {
+            f.striderWallKickTimer = 0;
+        }
+    }
+    stepStriderDropKick(f, dt) {
+        f.striderDropKickTimer = Math.max(0, f.striderDropKickTimer - dt);
+        f.facingX = f.striderDropKickDirX;
+        f.facingZ = f.striderDropKickDirZ;
+        const lungeSpeed = 19.5;
+        const step = this.stepFighterSafely(f, f.striderDropKickDirX * lungeSpeed * dt, f.striderDropKickDirZ * lungeSpeed * dt);
+        if (f.y > 0 || f.vy !== 0) {
+            f.y += f.vy * dt;
+            f.vy -= GRAVITY * dt;
+            if (f.y <= 0) {
+                f.y = 0;
+                f.vy = 0;
+            }
+        }
+        const speedBonus = Math.round((f.striderSpeedMeter / 100) * 6);
+        const roadKbMult = f.striderInOverdriveRoad ? 1.15 : 1.0;
+        for (const other of this.fighters) {
+            if (!other.alive || other.id === f.id || other.team === f.team)
+                continue;
+            if (f.striderDropKickHitIds.has(other.id))
+                continue;
+            if (Math.hypot(other.x - f.x, other.z - f.z) <= f.radius + other.radius + 1.05) {
+                f.striderDropKickHitIds.add(other.id);
+                this.applyDamage(other, f, 26 + speedBonus, f.striderDropKickDirX * 19.5 * roadKbMult, f.striderDropKickDirZ * 19.5 * roadKbMult, 0xf97316, true, {
+                    attackId: `sdk_${f.id}_${other.id}_${Math.floor(this.elapsed * 2)}`,
+                    hitStopTier: 'heavy',
+                    isMelee: true,
+                });
+            }
+        }
+        f.vx = f.striderDropKickDirX * lungeSpeed * 0.25;
+        f.vz = f.striderDropKickDirZ * lungeSpeed * 0.25;
+        this.resolveFighterCollisions(f, false);
+        if (step.blocked || f.striderDropKickTimer <= 0) {
+            f.striderDropKickTimer = 0;
+            f.attackRecoveryTimer = Math.max(f.attackRecoveryTimer, 0.30); // short landing recovery
+            this.emit('slash', {
+                x: f.x + f.striderDropKickDirX * 0.9,
+                z: f.z + f.striderDropKickDirZ * 0.9,
+                angle: Math.atan2(f.striderDropKickDirZ, f.striderDropKickDirX),
+                radius: 2.9,
+                arc: Math.PI * 1.3,
+                color: 0xf97316,
+                weaponId: 'kineticsneaker',
+                isHeavy: true,
+            });
+        }
+    }
+    cycleDrinkerDrink(f) {
+        f.drinkerActiveDrink = (0, drinks_1.getNextDrink)(f.drinkerActiveDrink);
+        f.drinkerActiveMix = null;
+        const def = drinks_1.BASE_DRINKS[f.drinkerActiveDrink];
+        f.drinkerActiveColorHex = def.colorHex;
+        f.skill1Cooldown = 0.3;
+        f.skillGlowTimer = 0.35;
+        this.emit('skill', { fighterId: f.id, weaponId: 'drinkbottle', slot: 1, x: f.x, z: f.z, color: def.colorHex });
+    }
+    applyDrinkerDrinkEffect(f, drinkA, drinkB) {
+        if (!f.alive)
+            return;
+        const prof = (0, drinks_1.resolveDrinkProfile)(drinkA, drinkB);
+        // Instant HP heal (ORANGE or mix containing ORANGE) — capped at maxHp, never overwrites duration buff if buffDuration === 0
+        if (prof.instantHeal > 0) {
+            f.hp = Math.min(f.maxHp, f.hp + prof.instantHeal);
+        }
+        // Duration buff — only 1 duration buff active at a time (new duration buff replaces old one)
+        if (prof.buffDuration > 0) {
+            f.drinkerBuffTimer = prof.buffDuration;
+            f.drinkerBuffMaxTimer = prof.buffDuration;
+            f.drinkerBuffLabel = prof.isMix ? prof.name : prof.jpName;
+            f.drinkerBuffIcon = prof.icon;
+            f.drinkerBuffColor = prof.color;
+            f.drinkerBuffAtkMult = 1.0 + prof.atkBuffPct;
+            f.drinkerBuffSpeedMult = 1.0 + prof.speedBuffPct;
+            f.drinkerBuffDrMult = Math.max(0.65, 1.0 - prof.damageReducePct);
+            f.drinkerBuffCdRateMult = 1.0 + prof.skillCdRatePct;
+            f.drinkerBuffJumpBoost = prof.jumpBoost;
+        }
+        f.skillGlowTimer = 0.65;
+        this.emit('slash', {
+            x: f.x,
+            z: f.z,
+            angle: 0,
+            radius: 2.0,
+            arc: Math.PI * 2,
+            color: prof.colorHex,
+            weaponId: 'drinkbottle',
+            isHeavy: false,
+        });
+    }
+    stepDrinkerSodaRocket(f, inp, dt) {
+        f.drinkerRocketTimer = Math.max(0, f.drinkerRocketTimer - dt);
+        // Tick per-target contact & rear-spray hit cooldowns
+        for (const k of Object.keys(f.drinkerRocketContactCds)) {
+            f.drinkerRocketContactCds[k] -= dt;
+            if (f.drinkerRocketContactCds[k] <= 0)
+                delete f.drinkerRocketContactCds[k];
+        }
+        for (const k of Object.keys(f.drinkerRocketSprayCds)) {
+            f.drinkerRocketSprayCds[k] -= dt;
+            if (f.drinkerRocketSprayCds[k] <= 0)
+                delete f.drinkerRocketSprayCds[k];
+        }
+        // Smooth steering with WASD / left stick
+        const mLen = Math.hypot(inp.moveX, inp.moveZ);
+        if (mLen > 0.15) {
+            const curA = Math.atan2(f.drinkerRocketDirZ, f.drinkerRocketDirX);
+            const desA = Math.atan2(inp.moveZ, inp.moveX);
+            let diff = desA - curA;
+            while (diff > Math.PI)
+                diff -= Math.PI * 2;
+            while (diff < -Math.PI)
+                diff += Math.PI * 2;
+            const maxTurn = 3.2 * dt;
+            const nextA = curA + Math.max(-maxTurn, Math.min(maxTurn, diff));
+            f.drinkerRocketDirX = Math.cos(nextA);
+            f.drinkerRocketDirZ = Math.sin(nextA);
+        }
+        f.facingX = f.drinkerRocketDirX;
+        f.facingZ = f.drinkerRocketDirZ;
+        // 2.5x normal move speed, wall-safe sub-stepped movement (NEVER passes through walls!)
+        const baseNormalSpeed = BASE_MOVE_SPEED * weapons_1.WEAPONS.drinkbottle.combat.moveSpeedMult;
+        const rocketSpeed = baseNormalSpeed * 2.5;
+        const subSteps = 3;
+        let crashedHeadOn = false;
+        for (let s = 0; s < subSteps; s++) {
+            const nx = f.x + (f.drinkerRocketDirX * rocketSpeed * dt) / subSteps;
+            const nz = f.z + (f.drinkerRocketDirZ * rocketSpeed * dt) / subSteps;
+            const wallNorm = this.computeWallCollisionNormal(f, nx, nz);
+            if (wallNorm) {
+                const dot = f.drinkerRocketDirX * wallNorm.nx + f.drinkerRocketDirZ * wallNorm.nz;
+                if (dot < -0.72) {
+                    crashedHeadOn = true;
+                    break;
+                }
+                else {
+                    const tx = f.drinkerRocketDirX - dot * wallNorm.nx;
+                    const tz = f.drinkerRocketDirZ - dot * wallNorm.nz;
+                    const tLen = Math.hypot(tx, tz);
+                    if (tLen > 0.08) {
+                        f.drinkerRocketDirX = tx / tLen;
+                        f.drinkerRocketDirZ = tz / tLen;
+                        f.facingX = f.drinkerRocketDirX;
+                        f.facingZ = f.drinkerRocketDirZ;
+                        this.stepFighterSafely(f, (f.drinkerRocketDirX * rocketSpeed * dt) / subSteps, (f.drinkerRocketDirZ * rocketSpeed * dt) / subSteps);
+                    }
+                }
+            }
+            else {
+                f.x = this.clampArena(nx);
+                f.z = this.clampArena(nz);
+            }
+        }
+        // Contact damage (18 DMG, per-target 0.75s CD, NO carrying enemies!)
+        for (const other of this.fighters) {
+            if (!other.alive || other.id === f.id || other.team === f.team)
+                continue;
+            if ((f.drinkerRocketContactCds[other.id] ?? 0) > 0)
+                continue;
+            const dist = Math.hypot(other.x - f.x, other.z - f.z);
+            if (dist <= f.radius + other.radius + 0.55) {
+                f.drinkerRocketContactCds[other.id] = 0.75;
+                const kdx = (other.x - f.x) / (dist || 1);
+                const kdz = (other.z - f.z) / (dist || 1);
+                this.applyDamage(other, f, 18, kdx * 11.5, kdz * 11.5, 0x38bdf8, true, {
+                    attackId: `srk_hit_${f.id}_${other.id}_${Math.floor(this.elapsed * 2)}`,
+                    hitStopTier: 'normal',
+                    isMelee: true,
+                });
+            }
+        }
+        // Rear carbonated spray: continuously knocks back enemies behind the giant bottle (with per-target CD)
+        f.drinkerRocketSprayTimer -= dt;
+        if (f.drinkerRocketSprayTimer <= 0) {
+            f.drinkerRocketSprayTimer = 0.15;
+            const backX = -f.drinkerRocketDirX;
+            const backZ = -f.drinkerRocketDirZ;
+            for (const other of this.fighters) {
+                if (!other.alive || other.id === f.id || other.team === f.team)
+                    continue;
+                if ((f.drinkerRocketSprayCds[other.id] ?? 0) > 0)
+                    continue;
+                const dx = other.x - f.x;
+                const dz = other.z - f.z;
+                const dist = Math.hypot(dx, dz);
+                if (dist >= 1.0 && dist <= 4.8) {
+                    const dot = (dx / dist) * backX + (dz / dist) * backZ;
+                    if (dot >= 0.45) {
+                        f.drinkerRocketSprayCds[other.id] = 0.55;
+                        this.applyDamage(other, f, 4, backX * 8.5, backZ * 8.5, 0xe0f2fe, false, {
+                            attackId: `srk_spr_${f.id}_${other.id}_${Math.floor(this.elapsed * 2)}`,
+                            hitStopTier: 'light',
+                            isMelee: false,
+                        });
+                    }
+                }
+            }
+        }
+        f.vx = f.drinkerRocketDirX * rocketSpeed;
+        f.vz = f.drinkerRocketDirZ * rocketSpeed;
+        this.resolveFighterCollisions(f, false);
+        if (crashedHeadOn || f.drinkerRocketTimer <= 0) {
+            this.dismountAndLaunchSodaRocket(f);
+        }
+    }
+    dismountAndLaunchSodaRocket(f) {
+        const dirX = f.drinkerRocketDirX || f.facingX;
+        const dirZ = f.drinkerRocketDirZ || f.facingZ;
+        f.drinkerRocketTimer = 0;
+        f.ultPendingCd = false;
+        f.ultCooldown = getWeaponUltCooldown('drinkbottle'); // 38s
+        f.vy = Math.max(f.vy, 4.4); // safe dismount hop
+        f.vx = -dirX * 3.5;
+        f.vz = -dirZ * 3.5;
+        this.spawnProjectile(f, 'soda_rocket_giant', dirX, dirZ, 24.0, 1.05, 36, 15.0, 0.85, false, false, f.drinkerActiveColorHex || 0x38bdf8, `srk_launch_${this.nextAttackId++}`, true, 0, { deflectable: false, noUltCharge: true });
+        this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX, dirZ, color: 0x38bdf8 });
+    }
+    detonateSodaRocketBottle(owner, x, z) {
+        const expId = `srk_exp_${this.nextAttackId++}`;
+        const radius = 4.5;
+        const col = owner?.drinkerActiveColorHex || 0x38bdf8;
+        this.cameraShake = Math.max(this.cameraShake, 0.65);
+        this.emit('slash', {
+            x,
+            z,
+            angle: 0,
+            radius,
+            arc: Math.PI * 2,
+            color: col,
+            weaponId: 'drinkbottle',
+            isHeavy: true,
+        });
+        for (const other of this.fighters) {
+            if (!other.alive)
+                continue;
+            if (owner && (other.id === owner.id || other.team === owner.team))
+                continue;
+            const dist = Math.hypot(other.x - x, other.z - z);
+            if (dist <= radius + other.radius) {
+                const dx = (other.x - x) / (dist || 1);
+                const dz = (other.z - z) / (dist || 1);
+                this.applyDamage(other, owner, 36, dx * 15.0, dz * 15.0, col, true, {
+                    attackId: expId,
+                    hitStopTier: 'ult',
+                    unparryable: true,
+                    isMelee: false,
+                    noUltCharge: true,
+                });
+            }
+        }
+    }
+    // =========================================================================
+    // CHALK & REN Combat Helpers
+    // =========================================================================
+    getChalkActiveLineCount(ownerId) {
+        return this.zones.filter((z) => z.ownerId === ownerId && z.kind === 'chalk_line').length;
+    }
+    getChalkActiveShapeCount(ownerId) {
+        const zoneShapes = this.zones.filter((z) => z.ownerId === ownerId &&
+            (z.kind === 'chalk_circle' ||
+                z.kind === 'chalk_triangle' ||
+                z.kind === 'chalk_arrow' ||
+                z.kind === 'chalk_star' ||
+                z.kind === 'chalk_cross' ||
+                z.kind === 'chalk_spike_prison' ||
+                z.kind === 'chalk_blast_guide' ||
+                z.kind === 'chalk_siege_blast' ||
+                z.kind === 'chalk_destroy_wall_aura')).length;
+        const wallSets = Math.ceil(this.walls.filter((w) => w.ownerId === ownerId && w.isChalkWall).length / 4);
+        return zoneShapes + wallSets;
+    }
+    canChalkAct(f, allowSealed = false) {
+        return (f.alive &&
+            f.stunTimer <= 0 &&
+            f.chronosTimeStopTimer <= 0 &&
+            (allowSealed || f.sealSkillTimer <= 0) &&
+            f.universalParryTimer <= 0 &&
+            f.universalParryRecoveryTimer <= 0);
+    }
+    isValidChalkPosition(f, x, z, maxRange, clearance = 0.45) {
+        if (!Number.isFinite(x) || !Number.isFinite(z))
+            return false;
+        if (Math.hypot(x - f.x, z - f.z) > maxRange)
+            return false;
+        if (Math.abs(x) > mapCityCrossing_1.ARENA_HALF_SIZE - 1.5 || Math.abs(z) > mapCityCrossing_1.ARENA_HALF_SIZE - 1.5)
+            return false;
+        if (this.pointHitsStaticObstacle(x, z, clearance))
+            return false;
+        return true;
+    }
+    clampChalkPositionToSafeRange(f, x, z, maxRange, clearance = 0.5) {
+        let tx = Number.isFinite(x) ? x : f.x + f.facingX * 4.0;
+        let tz = Number.isFinite(z) ? z : f.z + f.facingZ * 4.0;
+        const dx = tx - f.x;
+        const dz = tz - f.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > maxRange && dist > 1e-4) {
+            tx = f.x + (dx / dist) * maxRange;
+            tz = f.z + (dz / dist) * maxRange;
+        }
+        return this.findSafePoint(tx, tz, clearance);
+    }
+    /** Skill 1 Short Press: Instantly draw a frontal No-Entry Line and push back approaching enemies! */
+    executeChalkInstantLine(f) {
+        if (!this.canChalkAct(f) || f.skill1Cooldown > 0)
+            return false;
+        const chalkCost = f.chalkInBlackboardWorld ? 0 : 15;
+        if (f.chalkAmount < chalkCost)
+            return false;
+        const fx = f.facingX || 0;
+        const fz = f.facingZ || -1;
+        const perpX = -fz;
+        const perpZ = fx;
+        const centerSafe = this.findSafePoint(f.x + fx * 2.8, f.z + fz * 2.8, 0.4);
+        const cx = centerSafe.x;
+        const cz = centerSafe.z;
+        const halfSpan = 3.2;
+        const p1 = this.findSafePoint(cx - perpX * halfSpan, cz - perpZ * halfSpan, 0.4);
+        const p3 = this.findSafePoint(cx + perpX * halfSpan, cz + perpZ * halfSpan, 0.4);
+        const pts = [p1, { x: cx, z: cz }, p3];
+        const ok = this.commitChalkLine(f, pts, true);
+        if (ok) {
+            // Immediate gentle pushback pulse to approaching enemies right in front of CHALK to buy drawing time!
+            const atkId = `chalk_qline_${this.nextAttackId++}`;
+            for (const other of this.fighters) {
+                if (!other.alive || other.id === f.id || other.team === f.team)
+                    continue;
+                const odx = other.x - cx;
+                const odz = other.z - cz;
+                const d = Math.hypot(odx, odz);
+                if (d <= 3.3 + other.radius) {
+                    this.applyDamage(other, f, 16, fx * 14.0, fz * 14.0, 0xf8fafc, false, {
+                        attackId: atkId,
+                        hitStopTier: 'light',
+                        isChalkShape: true,
+                    });
+                }
+            }
+        }
+        return ok;
+    }
+    /** Skill 2 Short Press: Instantly materialize the selected Sketchbook shape (100% power, saved size & angle, no composite) */
+    executeChalkNotebookInstant(f, aimDist) {
+        if (!this.canChalkAct(f) || f.skill2Cooldown > 0)
+            return false;
+        const slotIdx = Math.max(0, Math.min(f.chalkNotebook.length - 1, f.chalkActiveSlot));
+        const entry = f.chalkNotebook[slotIdx];
+        if (!entry)
+            return false;
+        const dist = Math.max(1.8, Math.min(10.0, Number.isFinite(aimDist) ? Number(aimDist) : 4.8));
+        const rawTx = f.x + f.facingX * dist;
+        const rawTz = f.z + f.facingZ * dist;
+        const safe = this.findSafePoint(rawTx, rawTz, 0.55);
+        if (!this.isValidChalkPosition(f, safe.x, safe.z, 12.0, 0.35))
+            return false;
+        // Use saved orientation angle (or facing direction for arrow if angle is 0)
+        const dirX = Math.cos(entry.angle);
+        const dirZ = Math.sin(entry.angle);
+        return this.commitChalkShape(f, {
+            shape: entry.shape,
+            x: safe.x,
+            z: safe.z,
+            radius: entry.radius,
+            dirX: entry.shape === 'arrow' ? (Math.hypot(dirX, dirZ) > 0.1 ? dirX : f.facingX) : f.facingX,
+            dirZ: entry.shape === 'arrow' ? (Math.hypot(dirX, dirZ) > 0.1 ? dirZ : f.facingZ) : f.facingZ,
+            isFreehand: false,
+            composite: null,
+        }, false, true);
+    }
+    commitChalkLine(f, rawPoints, bypassModeCheck = false) {
+        if (!this.canChalkAct(f) || f.skill1Cooldown > 0) {
+            f.chalkDrawMode = 'none';
+            return false;
+        }
+        if (!bypassModeCheck && f.chalkDrawMode !== 'line') {
+            return false;
+        }
+        const chalkCost = f.chalkInBlackboardWorld ? 0 : 15;
+        if (f.chalkAmount < chalkCost) {
+            f.chalkDrawMode = 'none';
+            return false;
+        }
+        // Validate raw points are within drawing range, arena bounds, and outside static walls
+        const CHALK_MAX_DRAW_RANGE = 12.0;
+        for (const p of rawPoints) {
+            if (!this.isValidChalkPosition(f, p.x, p.z, CHALK_MAX_DRAW_RANGE, 0.35)) {
+                f.chalkDrawMode = 'none';
+                return false;
+            }
+        }
+        const simplified = (0, chalkShapes_1.simplifyChalkLine)(rawPoints.map((p) => ({ x: this.clampArena(p.x), z: this.clampArena(p.z) })), 12.0);
+        let totalLen = 0;
+        for (let i = 1; i < simplified.length; i++) {
+            totalLen += Math.hypot(simplified[i].x - simplified[i - 1].x, simplified[i].z - simplified[i - 1].z);
+        }
+        if (simplified.length < 2 || totalLen < 0.7) {
+            // Recognition/draw too short -> cancel without consuming chalk or CD!
+            f.chalkDrawMode = 'none';
+            return false;
+        }
+        f.chalkAmount = Math.max(0, f.chalkAmount - chalkCost);
+        f.skill1Cooldown = f.chalkInBlackboardWorld ? 2.8 : 5.0;
+        f.chalkDrawMode = 'none';
+        f.attackAnimTimer = 0.25;
+        f.skillGlowTimer = 0.55;
+        // Enforce max active lines (3 normally, 5 in BLACKBOARD WORLD)
+        const maxLines = f.chalkInBlackboardWorld ? 5 : 3;
+        const existingLines = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'chalk_line');
+        while (existingLines.length >= maxLines) {
+            const oldest = existingLines.shift();
+            if (oldest)
+                this.zones = this.zones.filter((z) => z.id !== oldest.id);
+        }
+        const mid = simplified[Math.floor(simplified.length * 0.5)];
+        f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.7);
+        f.chalkBoardTargetX = mid.x;
+        f.chalkBoardTargetZ = mid.z;
+        this.zones.push({
+            id: `zone_${this.nextEntityId++}`,
+            ownerId: f.id,
+            kind: 'chalk_line',
+            x: mid.x,
+            z: mid.z,
+            dirX: 0,
+            dirZ: 1,
+            radius: Math.max(1.5, totalLen * 0.5),
+            life: 10.0,
+            maxLife: 10.0,
+            tickTimer: 0,
+            phase: 0,
+            color: 0xffffff,
+            chalkPoints: simplified,
+            chalkHp: 45,
+            chalkMaxHp: 45,
+            chalkDamageScale: 1.0,
+            chalkHitCooldowns: {},
+        });
+        this.emit('skill', { fighterId: f.id, weaponId: 'chalk', slot: 1, x: mid.x, z: mid.z, color: 0xffffff });
+        if (f.isPlayer && Math.random() < 0.6)
+            this.emitBanter(f, 'skill', false, 0);
+        return true;
+    }
+    zoneKindToChalkShape(kind) {
+        if (kind === 'chalk_circle')
+            return 'circle';
+        if (kind === 'chalk_triangle')
+            return 'triangle';
+        if (kind === 'chalk_arrow')
+            return 'arrow';
+        if (kind === 'chalk_star')
+            return 'star';
+        if (kind === 'chalk_cross')
+            return 'cross';
+        return null;
+    }
+    spawnChalkComposite(f, comp, cx, cz, r, dx, dz) {
+        const enhanced = f.chalkInBlackboardWorld;
+        // Freehand base 125% power, +20% enhanced in BLACKBOARD WORLD
+        const dmgScale = enhanced ? 1.50 : 1.25;
+        const radMult = enhanced ? 1.15 : 1.0;
+        const meta = chalkShapes_1.CHALK_COMPOSITES[comp];
+        f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.85);
+        f.chalkBoardTargetX = cx;
+        f.chalkBoardTargetZ = cz;
+        switch (comp) {
+            case 'spike_prison': {
+                // トゲの牢獄 (Circle + Triangle): traps enemies + erupts spikes twice inside
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'chalk_spike_prison',
+                    x: cx,
+                    z: cz,
+                    dirX: dx,
+                    dirZ: dz,
+                    radius: Math.min(3.8, Math.max(2.4, r) * radMult),
+                    life: 2.2,
+                    maxLife: 2.2,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: meta.colorHex,
+                    chalkHp: enhanced ? 70 : 55,
+                    chalkMaxHp: enhanced ? 70 : 55,
+                    chalkDamageScale: dmgScale,
+                    chalkCompositeKind: 'spike_prison',
+                    chalkPulseCount: 0,
+                    chalkEnhanced: enhanced,
+                });
+                break;
+            }
+            case 'blast_guide': {
+                // 爆発誘導 (Arrow + Star): launches enemies along arrow into a linked explosion point!
+                const guideDist = enhanced ? 6.2 : 5.5;
+                const targetSafe = this.findSafePoint(cx + dx * guideDist, cz + dz * guideDist, 0.5);
+                const tx = targetSafe.x;
+                const tz = targetSafe.z;
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'chalk_blast_guide',
+                    x: cx,
+                    z: cz,
+                    dirX: dx,
+                    dirZ: dz,
+                    radius: Math.min(2.8, Math.max(2.0, r * 0.85) * radMult),
+                    life: 5.5,
+                    maxLife: 5.5,
+                    tickTimer: 0,
+                    telegraphTimer: 2.0,
+                    phase: 0,
+                    color: meta.colorHex,
+                    chalkDamageScale: dmgScale,
+                    chalkCompositeKind: 'blast_guide',
+                    chalkTargetX: tx,
+                    chalkTargetZ: tz,
+                    chalkTriggered: false,
+                    chalkEnhanced: enhanced,
+                });
+                break;
+            }
+            case 'destroy_wall': {
+                // 破壊防壁 (Square + Cross): fortified walls + immediate & periodic anti-deployable shockwaves!
+                const existingWalls = this.walls.filter((w) => w.ownerId === f.id && w.isChalkWall);
+                const maxWalls = enhanced ? 16 : 8;
+                while (existingWalls.length > maxWalls - 4) {
+                    const old = existingWalls.shift();
+                    if (old)
+                        this.walls = this.walls.filter((w) => w.id !== old.id);
+                }
+                const half = Math.min(2.6, Math.max(1.6, r * 0.85) * radMult);
+                const sideLen = half * 2.0;
+                const wallHp = enhanced ? 85 : 65;
+                const sides = [
+                    { x: cx, z: cz - half, angle: 0 },
+                    { x: cx, z: cz + half, angle: 0 },
+                    { x: cx - half, z: cz, angle: Math.PI * 0.5 },
+                    { x: cx + half, z: cz, angle: Math.PI * 0.5 },
+                ];
+                for (const s of sides) {
+                    if (Math.abs(s.x) > mapCityCrossing_1.ARENA_HALF_SIZE - 1.5 || Math.abs(s.z) > mapCityCrossing_1.ARENA_HALF_SIZE - 1.5)
+                        continue;
+                    if (this.pointHitsStaticObstacle(s.x, s.z, 0.3))
+                        continue;
+                    this.walls.push({
+                        id: `wall_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        x: s.x,
+                        z: s.z,
+                        angle: s.angle,
+                        width: sideLen,
+                        depth: 0.42,
+                        hp: wallHp,
+                        maxHp: wallHp,
+                        life: 10.0,
+                        maxLife: 10.0,
+                        color: 0xf87171,
+                        isChalkWall: true,
+                        isChalkDestroyWall: true,
+                    });
+                }
+                const auraRad = Math.min(4.6, (half + 1.8) * radMult);
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'chalk_destroy_wall_aura',
+                    x: cx,
+                    z: cz,
+                    dirX: 0,
+                    dirZ: 1,
+                    radius: auraRad,
+                    life: 10.0,
+                    maxLife: 10.0,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: meta.colorHex,
+                    chalkDamageScale: dmgScale,
+                    chalkCompositeKind: 'destroy_wall',
+                    chalkEnhanced: enhanced,
+                });
+                // Immediate anti-deployable + light enemy pulse
+                this.damageEnemyDeployablesInRadius(f, cx, cz, auraRad, Math.round(55 * dmgScale));
+                const atkId = `chalk_dwall_${this.nextAttackId++}`;
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const dist = Math.hypot(other.x - cx, other.z - cz);
+                    if (dist <= auraRad + other.radius) {
+                        this.applyDamage(other, f, Math.round(16 * dmgScale), 0, 0, 0xf87171, false, {
+                            attackId: atkId,
+                            hitStopTier: 'light',
+                            isChalkShape: true,
+                        });
+                    }
+                }
+                break;
+            }
+            case 'siege_blast': {
+                // 包囲爆発 (Circle + Star): traps inside + 3 staggered time-delay explosions!
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'chalk_siege_blast',
+                    x: cx,
+                    z: cz,
+                    dirX: dx,
+                    dirZ: dz,
+                    radius: Math.min(4.0, Math.max(2.7, r) * radMult),
+                    life: 2.2,
+                    maxLife: 2.2,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: meta.colorHex,
+                    chalkHp: enhanced ? 65 : 50,
+                    chalkMaxHp: enhanced ? 65 : 50,
+                    chalkDamageScale: dmgScale,
+                    chalkCompositeKind: 'siege_blast',
+                    chalkPulseCount: 0,
+                    chalkEnhanced: enhanced,
+                });
+                break;
+            }
+        }
+        if (f.isPlayer) {
+            this.emitCustomBanter(f, `「複合図形——『${meta.jpName}』！！」`, '「見事な重ね描きだ！」', meta.color, false);
+        }
+        this.emit('skill', { fighterId: f.id, weaponId: 'chalk', slot: 2, x: cx, z: cz, color: meta.colorHex });
+    }
+    commitChalkShape(f, spec, fromUlt, bypassModeCheck = false) {
+        if (!this.canChalkAct(f, fromUlt)) {
+            if (!fromUlt)
+                f.chalkDrawMode = 'none';
+            return false;
+        }
+        if (!fromUlt && !bypassModeCheck && f.chalkDrawMode !== 'shape') {
+            return false;
+        }
+        if (!fromUlt && f.skill2Cooldown > 0) {
+            f.chalkDrawMode = 'none';
+            return false;
+        }
+        const meta = chalkShapes_1.CHALK_SHAPES[spec.shape];
+        if (!meta) {
+            if (!fromUlt)
+                f.chalkDrawMode = 'none';
+            return false;
+        }
+        const CHALK_MAX_DRAW_RANGE = 12.0;
+        let cx = spec.x;
+        let cz = spec.z;
+        if (fromUlt) {
+            const safe = this.clampChalkPositionToSafeRange(f, spec.x, spec.z, CHALK_MAX_DRAW_RANGE, 0.5);
+            cx = safe.x;
+            cz = safe.z;
+        }
+        else {
+            if (!this.isValidChalkPosition(f, spec.x, spec.z, CHALK_MAX_DRAW_RANGE, 0.45)) {
+                f.chalkDrawMode = 'none';
+                return false;
+            }
+        }
+        const isFreehand = !fromUlt && !bypassModeCheck && Boolean(spec.isFreehand) && f.chalkDrawMode === 'shape';
+        const r = Math.max(1.2, Math.min(isFreehand ? 3.8 : 3.5, spec.radius || 2.0));
+        const dl = Math.hypot(spec.dirX, spec.dirZ) || 1;
+        const dx = (spec.dirX || f.facingX) / dl;
+        const dz = (spec.dirZ || f.facingZ) / dl;
+        // Server-side Composite Shape validation (ONLY enabled in Freehand Drawing Mode; never blindly trust client spec.composite!)
+        let compositeToTrigger = null;
+        let consumedZoneId = null;
+        if (isFreehand) {
+            // 1. Check overlap with own existing active chalk shape zones on the battlefield
+            for (const z of this.zones) {
+                if (z.ownerId !== f.id)
+                    continue;
+                const zShape = this.zoneKindToChalkShape(z.kind);
+                if (!zShape)
+                    continue;
+                const comp = (0, chalkShapes_1.resolveChalkComposite)(spec.shape, zShape);
+                if (comp && Math.hypot(z.x - cx, z.z - cz) <= z.radius + r + 1.2) {
+                    compositeToTrigger = comp;
+                    consumedZoneId = z.id;
+                    break;
+                }
+            }
+            // 2. Also check overlap with own chalk square walls for Square + Cross -> 破壊防壁
+            if (!compositeToTrigger && spec.shape === 'cross') {
+                const nearWall = this.walls.find((w) => w.ownerId === f.id && w.isChalkWall && Math.hypot(w.x - cx, w.z - cz) <= r + 2.4);
+                if (nearWall) {
+                    compositeToTrigger = 'destroy_wall';
+                }
+            }
+            // 3. Validate 2-layer freehand composite only if a valid compositeBaseShape pairs with spec.shape
+            if (!compositeToTrigger && spec.compositeBaseShape && chalkShapes_1.CHALK_SHAPES[spec.compositeBaseShape]) {
+                const resolved = (0, chalkShapes_1.resolveChalkComposite)(spec.compositeBaseShape, spec.shape);
+                if (resolved && (!spec.composite || spec.composite === resolved)) {
+                    compositeToTrigger = resolved;
+                }
+            }
+        }
+        const baseCost = compositeToTrigger ? chalkShapes_1.CHALK_COMPOSITES[compositeToTrigger].cost : meta.cost;
+        // Freehand drawing gets 80% chalk cost (20% discount); BLACKBOARD WORLD & Ult cost 0!
+        const chalkCost = fromUlt || f.chalkInBlackboardWorld ? 0 : isFreehand ? Math.round(baseCost * 0.8) : baseCost;
+        if (f.chalkAmount < chalkCost) {
+            f.chalkDrawMode = 'none';
+            return false;
+        }
+        // Power scaling: Freehand = 125%, Saved Sketchbook = 100%, Ult = 85%
+        const dmgScale = fromUlt ? 0.85 : isFreehand ? 1.25 : 1.0;
+        // Enforce total active chalk shapes limit (5 normally, 10 in BLACKBOARD WORLD!)
+        const maxShapes = f.chalkInBlackboardWorld ? 10 : 5;
+        if (consumedZoneId) {
+            this.zones = this.zones.filter((z) => z.id !== consumedZoneId);
+        }
+        const activeChalkZones = this.zones.filter((z) => z.ownerId === f.id &&
+            (z.kind === 'chalk_circle' ||
+                z.kind === 'chalk_triangle' ||
+                z.kind === 'chalk_arrow' ||
+                z.kind === 'chalk_star' ||
+                z.kind === 'chalk_cross' ||
+                z.kind === 'chalk_spike_prison' ||
+                z.kind === 'chalk_blast_guide' ||
+                z.kind === 'chalk_siege_blast' ||
+                z.kind === 'chalk_destroy_wall_aura'));
+        while (activeChalkZones.length >= maxShapes) {
+            const oldest = activeChalkZones.shift();
+            if (oldest)
+                this.zones = this.zones.filter((z) => z.id !== oldest.id);
+        }
+        f.chalkAmount = Math.max(0, f.chalkAmount - chalkCost);
+        if (!fromUlt) {
+            // BLACKBOARD WORLD enables rapid consecutive activation of saved Sketchbook shapes!
+            f.skill2Cooldown = f.chalkInBlackboardWorld ? (isFreehand ? 1.5 : 0.75) : 3.2;
+            f.chalkDrawMode = 'none';
+        }
+        f.attackAnimTimer = 0.25;
+        f.skillGlowTimer = 0.6;
+        f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.55);
+        f.chalkBoardTargetX = cx;
+        f.chalkBoardTargetZ = cz;
+        if (compositeToTrigger) {
+            this.spawnChalkComposite(f, compositeToTrigger, cx, cz, r, dx, dz);
+            return true;
+        }
+        switch (spec.shape) {
+            case 'circle': {
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'chalk_circle',
+                    x: cx,
+                    z: cz,
+                    dirX: 0,
+                    dirZ: 1,
+                    radius: Math.min(isFreehand ? 3.5 : 3.0, Math.max(1.5, r)),
+                    life: 2.0,
+                    maxLife: 2.0,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: 0xffffff,
+                    chalkHp: 40,
+                    chalkMaxHp: 40,
+                    chalkDamageScale: dmgScale,
+                });
+                break;
+            }
+            case 'triangle': {
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'chalk_triangle',
+                    x: cx,
+                    z: cz,
+                    dirX: dx,
+                    dirZ: dz,
+                    radius: Math.min(isFreehand ? 3.2 : 2.8, Math.max(1.8, r)),
+                    life: 0.95,
+                    maxLife: 0.95,
+                    tickTimer: 0,
+                    telegraphTimer: 0.5,
+                    phase: 0,
+                    color: 0xfef08a,
+                    chalkDamageScale: dmgScale,
+                    chalkTriggered: false,
+                });
+                break;
+            }
+            case 'square': {
+                // Generate defensive chalk walls on the 4 sides of the square (HP 45, duration 10s, cap 8 / 16 in BLACKBOARD WORLD)
+                const existingWalls = this.walls.filter((w) => w.ownerId === f.id && w.isChalkWall);
+                const maxWalls = f.chalkInBlackboardWorld ? 16 : 8;
+                while (existingWalls.length > maxWalls - 4) {
+                    const old = existingWalls.shift();
+                    if (old)
+                        this.walls = this.walls.filter((w) => w.id !== old.id);
+                }
+                const half = Math.min(2.6, Math.max(1.5, r * 0.85));
+                const sideLen = half * 2.0;
+                const sides = [
+                    { x: cx, z: cz - half, angle: 0 },
+                    { x: cx, z: cz + half, angle: 0 },
+                    { x: cx - half, z: cz, angle: Math.PI * 0.5 },
+                    { x: cx + half, z: cz, angle: Math.PI * 0.5 },
+                ];
+                for (const s of sides) {
+                    if (Math.abs(s.x) > mapCityCrossing_1.ARENA_HALF_SIZE - 1.5 || Math.abs(s.z) > mapCityCrossing_1.ARENA_HALF_SIZE - 1.5)
+                        continue;
+                    if (this.pointHitsStaticObstacle(s.x, s.z, 0.3))
+                        continue;
+                    this.walls.push({
+                        id: `wall_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        x: s.x,
+                        z: s.z,
+                        angle: s.angle,
+                        width: sideLen,
+                        depth: 0.36,
+                        hp: 45,
+                        maxHp: 45,
+                        life: 10.0,
+                        maxLife: 10.0,
+                        color: 0x86efac,
+                        isChalkWall: true,
+                    });
+                }
+                break;
+            }
+            case 'arrow': {
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'chalk_arrow',
+                    x: cx,
+                    z: cz,
+                    dirX: dx,
+                    dirZ: dz,
+                    radius: Math.min(2.4, Math.max(1.6, r * 0.85)),
+                    life: 8.0,
+                    maxLife: 8.0,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: 0x7dd3fc,
+                    chalkDamageScale: dmgScale,
+                });
+                break;
+            }
+            case 'star': {
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'chalk_star',
+                    x: cx,
+                    z: cz,
+                    dirX: 0,
+                    dirZ: 1,
+                    radius: Math.min(isFreehand ? 4.0 : 3.5, Math.max(2.4, r)),
+                    life: 1.25,
+                    maxLife: 1.25,
+                    tickTimer: 0,
+                    telegraphTimer: 0.8,
+                    phase: 0,
+                    color: 0xfde047,
+                    chalkDamageScale: dmgScale,
+                    chalkTriggered: false,
+                });
+                break;
+            }
+            case 'cross': {
+                // CROSS: heavy 40 DMG to enemy deployables, 12 DMG to enemy fighters!
+                const crossRad = Math.min(3.2, Math.max(2.2, r));
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'chalk_cross',
+                    x: cx,
+                    z: cz,
+                    dirX: 0,
+                    dirZ: 1,
+                    radius: crossRad,
+                    life: 0.65,
+                    maxLife: 0.65,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: 0xfca5a5,
+                    chalkDamageScale: dmgScale,
+                });
+                this.damageEnemyDeployablesInRadius(f, cx, cz, crossRad, Math.round(40 * dmgScale));
+                const atkId = `chalk_cross_${this.nextAttackId++}`;
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const dist = Math.hypot(other.x - cx, other.z - cz);
+                    if (dist <= crossRad + other.radius) {
+                        this.applyDamage(other, f, Math.round(12 * dmgScale), 0, 0, 0xfca5a5, false, {
+                            attackId: atkId,
+                            hitStopTier: 'light',
+                            isChalkShape: true,
+                        });
+                    }
+                }
+                break;
+            }
+        }
+        this.emit('skill', { fighterId: f.id, weaponId: 'chalk', slot: 2, x: cx, z: cz, color: meta.colorHex });
+        if (!fromUlt && f.isPlayer && Math.random() < 0.6)
+            this.emitBanter(f, 'skill', false, 1);
+        return true;
+    }
+    /** Deals durability-based damage to enemy deployables (walls, turrets/summons, traps, switch devices, slime traps, enemy chalk shapes) */
+    damageEnemyDeployablesInRadius(attacker, cx, cz, radius, dmg) {
+        // 1. Enemy Walls (CONSTRUCTION blocks, CHALK walls, desktop windows)
+        for (let i = this.walls.length - 1; i >= 0; i--) {
+            const w = this.walls[i];
+            if (w.ownerId === attacker.id)
+                continue;
+            const wOwner = this.fighters.find((ft) => ft.id === w.ownerId);
+            if (wOwner && wOwner.team === attacker.team)
+                continue;
+            if (Math.hypot(w.x - cx, w.z - cz) <= radius + Math.max(w.width, w.depth) * 0.5) {
+                this.damageWallByAttacker(w, attacker, dmg);
+            }
+        }
+        // 2. Enemy Summons (CONSTRUCTION turrets, MOUSETRAP decoys, etc.)
+        for (let i = this.summons.length - 1; i >= 0; i--) {
+            const s = this.summons[i];
+            if (s.ownerId === attacker.id)
+                continue;
+            const sOwner = this.fighters.find((ft) => ft.id === s.ownerId);
+            if (sOwner && sOwner.team === attacker.team)
+                continue;
+            if (Math.hypot(s.x - cx, s.z - cz) <= radius + s.radius) {
+                this.damageSummon(s, attacker, dmg, 0xf8fafc, true);
+            }
+        }
+        // 3. Enemy Traps, Devices & Enemy CHALK Shapes (durability-based!)
+        for (let i = this.zones.length - 1; i >= 0; i--) {
+            const z = this.zones[i];
+            if (z.ownerId === attacker.id)
+                continue;
+            const zOwner = this.fighters.find((ft) => ft.id === z.ownerId);
+            if (zOwner && zOwner.team === attacker.team)
+                continue;
+            const isDeployableZone = z.kind === 'mousetrap_snare' ||
+                z.kind === 'mousetrap_pitfall' ||
+                z.kind === 'mousetrap_spring' ||
+                z.kind === 'mousetrap_bomb_box' ||
+                z.kind === 'mousetrap_fake_heal' ||
+                z.kind === 'switch_device' ||
+                z.kind === 'slime_trap' ||
+                z.kind === 'card_trap' ||
+                z.kind === 'chalk_line' ||
+                z.kind === 'chalk_circle' ||
+                z.kind === 'chalk_arrow' ||
+                z.kind === 'chalk_triangle' ||
+                z.kind === 'chalk_star';
+            if (!isDeployableZone)
+                continue;
+            if (Math.hypot(z.x - cx, z.z - cz) <= radius + z.radius) {
+                if (z.chalkHp === undefined) {
+                    z.chalkHp = 35;
+                    z.chalkMaxHp = 35;
+                }
+                z.chalkHp -= dmg;
+                if (z.chalkHp <= 0) {
+                    if (z.kind === 'chalk_circle') {
+                        for (const ft of this.fighters) {
+                            if (ft.chalkCircleRootId === z.id) {
+                                ft.chalkCircleRootId = null;
+                                ft.chalkCircleRootTimer = 0;
+                            }
+                        }
+                    }
+                    this.zones.splice(i, 1);
+                }
+            }
+        }
+    }
+    registerRenContact(ren, targetId) {
+        if (ren.characterId !== 'ren' || targetId === ren.id)
+            return;
+        if (ren.renAddressBook.includes(targetId))
+            return;
+        if (ren.renAddressBook.length >= 7)
+            return;
+        ren.renAddressBook.push(targetId);
+        if (!ren.renSelectedTargetId) {
+            ren.renSelectedTargetId = targetId;
+        }
+    }
+    executeRenSend(f, targetId) {
+        if (!f.alive ||
+            f.stunTimer > 0 ||
+            f.chronosTimeStopTimer > 0 ||
+            f.sealSkillTimer > 0 ||
+            f.universalParryTimer > 0 ||
+            f.universalParryRecoveryTimer > 0 ||
+            f.skill2Cooldown > 0) {
+            return false;
+        }
+        const maxRange = f.renInConnectedWorld ? 24.0 : 18.0;
+        const candId = targetId ?? f.renSelectedTargetId ?? f.renAddressBook[0] ?? null;
+        if (!candId || !f.renAddressBook.includes(candId))
+            return false;
+        const target = this.fighters.find((ft) => ft.id === candId && ft.alive);
+        if (!target || Math.hypot(target.x - f.x, target.z - f.z) > maxRange)
+            return false;
+        const cost = getEffectiveImagCost(f, weapons_1.WEAPONS.flipphone.combat.skill2Imagination);
+        if (f.imagination < cost)
+            return false;
+        f.imagination = Math.max(0, f.imagination - cost);
+        f.skill2Cooldown = 7.0;
+        f.skillGlowTimer = 0.7;
+        f.attackAnimTimer = 0.28;
+        const isAlly = target.team === f.team;
+        const power = isAlly ? (f.renInConnectedWorld ? 28 : 20) : f.renInConnectedWorld ? 25 : 22;
+        const dx = target.x - f.x;
+        const dz = target.z - f.z;
+        const dl = Math.hypot(dx, dz) || 1;
+        const attackId = `s2_send_${this.nextAttackId++}`;
+        this.spawnProjectile(f, 'ren_send_mail', dx / dl, dz / dl, 26.0, 0.52, power, isAlly ? 0 : 7.5, 1.6, false, false, isAlly ? 0x84cc16 : 0xe11d48, attackId, true, 0, {
+            homing: true,
+            renTargetId: target.id,
+            renIsHeal: isAlly,
+            renIgnoreWalls: true,
+        });
+        this.emit('skill', { fighterId: f.id, weaponId: 'flipphone', slot: 2, x: f.x, z: f.z, color: isAlly ? 0x84cc16 : 0xe11d48 });
+        if (f.isPlayer && Math.random() < 0.65)
+            this.emitBanter(f, 'skill', false, 1);
+        return true;
+    }
+    executeRenCrosstalk(f, requestedIds) {
+        if (!f.alive ||
+            f.stunTimer > 0 ||
+            f.chronosTimeStopTimer > 0 ||
+            f.sealSkillTimer > 0 ||
+            f.universalParryTimer > 0 ||
+            f.universalParryRecoveryTimer > 0 ||
+            f.skill2Cooldown > 0) {
+            return false;
+        }
+        const maxRange = f.renInConnectedWorld ? 24.0 : 18.0;
+        const maxTargets = f.renInConnectedWorld ? 3 : 1; // CONNECTED WORLD upgrades to 大混線 (up to 3 enemies!)
+        const candidateIds = requestedIds.length > 0 ? requestedIds : f.renSelectedTargetId ? [f.renSelectedTargetId] : [];
+        const targets = [];
+        for (const cid of candidateIds) {
+            if (targets.length >= maxTargets)
+                break;
+            if (!f.renAddressBook.includes(cid))
+                continue;
+            const t = this.fighters.find((ft) => ft.id === cid && ft.alive && ft.id !== f.id && ft.team !== f.team);
+            if (t && Math.hypot(t.x - f.x, t.z - f.z) <= maxRange && !targets.includes(t)) {
+                targets.push(t);
+            }
+        }
+        // In 大混線 (CONNECTED WORLD), fill up to 3 registered enemies within range automatically!
+        if (targets.length < maxTargets) {
+            for (const cid of f.renAddressBook) {
+                if (targets.length >= maxTargets)
+                    break;
+                const t = this.fighters.find((ft) => ft.id === cid && ft.alive && ft.id !== f.id && ft.team !== f.team);
+                if (t && Math.hypot(t.x - f.x, t.z - f.z) <= maxRange && !targets.includes(t)) {
+                    targets.push(t);
+                }
+            }
+        }
+        // No valid enemy target -> do NOT consume cooldown or imagination!
+        if (targets.length === 0)
+            return false;
+        const cost = getEffectiveImagCost(f, weapons_1.WEAPONS.flipphone.combat.skill2Imagination);
+        if (f.imagination < cost)
+            return false;
+        f.imagination = Math.max(0, f.imagination - cost);
+        f.skill2Cooldown = 12.0; // Shared cooldown with SEND
+        f.skillGlowTimer = 0.85;
+        f.attackAnimTimer = 0.32;
+        const atkId = `s2_xtalk_${this.nextAttackId++}`;
+        const groupId = f.renInConnectedWorld && targets.length >= 2 ? `xtalk_grp_${this.nextAttackId++}` : null;
+        for (const t of targets) {
+            const landed = this.applyDamage(t, f, 15, 0, 0, 0xe11d48, true, {
+                attackId: atkId,
+                hitStopTier: 'normal',
+            });
+            if (landed && t.alive && t.renCrosstalkRootImmunity <= 0) {
+                t.renCrosstalkRootTimer = 2.0; // exact 2s root (movement & dash locked, attack/parry/non-move skills allowed!)
+                t.renCrosstalkGroupId = groupId;
+                t.renCrosstalkOwnerId = f.id;
+            }
+            this.emit('slash', {
+                x: t.x,
+                z: t.z,
+                angle: 0,
+                radius: 1.85,
+                arc: Math.PI * 2,
+                color: 0xe11d48,
+                weaponId: 'flipphone',
+                isHeavy: true,
+            });
+        }
+        this.emit('skill', { fighterId: f.id, weaponId: 'flipphone', slot: 2, x: f.x, z: f.z, color: 0xe11d48 });
+        if (f.isPlayer && Math.random() < 0.7)
+            this.emitBanter(f, 'skill', false, 2);
+        return true;
+    }
     clampArena(v) {
         return Math.max(-mapCityCrossing_1.ARENA_HALF_SIZE + 1.5, Math.min(mapCityCrossing_1.ARENA_HALF_SIZE - 1.5, v));
     }
@@ -14283,14 +19726,14 @@ exports.BattleSimulation = BattleSimulation;
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.WEAPONS = exports.WEAPON_LIST = void 0;
-exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase'];
+exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone'];
 exports.WEAPONS = {
     phone: {
         id: 'phone',
         name: 'スマートフォン',
-        enName: 'PHONE',
-        role: '中距離・多機能',
-        summary: 'デジタル弾で牽制し、光剣斬撃とアイテムボックスで柔軟に立ち回る万能型。',
+        enName: 'SMARTPHONE',
+        role: 'ゲーム切替・万能型',
+        summary: '6種類のゲームアプリを切り替えて武装と戦術を変化させ、インベントリとDEBUG MODEで戦場を攻略する万能型。',
         color: '#38bdf8',
         colorHex: 0x38bdf8,
         accentHex: 0x0ea5e9,
@@ -14305,35 +19748,36 @@ exports.WEAPONS = {
             dislike: '回線落ち・待ち時間',
             catchphrase: '「このステージ、俺がクリアしてやる！」',
             quotes: {
-                start: ['「ロード完了！さあ始めようぜ！」', '「最適ルートで行くぞ！」'],
-                skill: ['「ゲームブレード召喚！」', '「ガチャの時間だ！」'],
-                ult: ['「GAME WORLD 展開！ルールは俺が決める！」'],
-                ko: ['「ナイスKO！スコア更新だ！」', '「コンボ決まったな！」'],
+                start: ['「ロード完了！ 6アプリ全部スタンバイOKだ！」', '「最適ジャンルで攻略するぞ！」'],
+                skill: ['「アプリ特殊コマンド発動！」', '「インベントリからアイテム使用だ！」'],
+                ult: ['「GAME WORLD 2.0 展開！ ステージ読み込み完了！」'],
+                ko: ['「ナイスKO！ スコア更新だ！」', '「コンボ決まったな！」'],
                 defeated: ['「うわっ、コンティニュー…5秒後な！」', '「次はパターン読んだぜ…」'],
-                release: ['「空想解放！フル武装モード起動だ！」', '「オーバークロック完了、全部ぶっ放すぜ！」'],
-                revert: ['「ふう、バッテリー節約モードに戻るか。」'],
+                release: ['「DEBUG MODE！ 全ゲーム攻略開始だ！」'],
+                revert: ['「ふう、シングルアプリモードに戻るか。」'],
             },
         },
-        stats: { range: 4, power: 3, mobility: 4, control: 4 },
+        stats: { range: 4, power: 4, mobility: 4, control: 5 },
         combat: {
-            preferredRange: 10.5,
+            preferredRange: 9.5,
             moveSpeedMult: 1.04,
-            normalCooldown: 0.28,
-            normalDamage: 12,
+            normalCooldown: 0.45,
+            normalDamage: 6,
             normalImagination: 4,
-            chargeTime: 0.55,
-            chargeDamage: 14, // 3-way burst
+            chargeTime: 1.2,
+            chargeDamage: 32,
             chargeImagination: 14,
-            skill1Name: 'ゲームブレード',
-            skill1Desc: 'ゲーム内の光剣を具現化し、前方を広範囲に斬り払う。',
-            skill1Cooldown: 15.0,
-            skill1Imagination: 22,
-            skill2Name: 'アイテムボックス',
-            skill2Desc: '回復・加速・爆弾の効果を持つボックスを戦場に召喚する。',
-            skill2Cooldown: 18.0,
-            skill2Imagination: 26,
-            ultName: 'GAME WORLD',
-            ultDesc: '周囲をゲーム空間へ書き換え、ジャンプ台とアイテムボックスを連続生成する。',
+            skill1Name: 'GAME SELECT',
+            skill1Desc: '短押し: 起動中ゲームの特殊攻撃を発動。長押し(0.5秒): スマートフォンから6種のゲームアプリを切替（切替制限2秒）。',
+            skill1Cooldown: 8.0,
+            skill1Imagination: 18,
+            skill2Name: 'ITEM INVENTORY',
+            skill2Desc: '短押し: 選択中アイテムを使用（共通CD5秒）。長押し(0.5秒): 最大3枠のインベントリ開閉。15秒毎＆30コンボで獲得。',
+            skill2Cooldown: 5.0,
+            skill2Imagination: 10,
+            ultName: 'GAME WORLD 2.0',
+            ultDesc: '現在起動中のゲームを巨大な空想ステージとして10秒間戦場に展開する（共通CD40秒）。',
+            ultCooldown: 40.0,
         },
     },
     umbrella: {
@@ -14478,15 +19922,15 @@ exports.WEAPONS = {
             chargeDamage: 11, // 5-way ink splash
             chargeImagination: 16,
             skill1Name: 'ペイントウォール',
-            skill1Desc: '前方に実体化したインクの壁を描き、敵の移動と弾丸を遮断する。',
-            skill1Cooldown: 16.0,
-            skill1Imagination: 24,
+            skill1Desc: '指定地点にペイント爆発を起こし、ダメージ・鈍足・視認可能なペイントマークを付与（マーク対象へのダメージ上昇）。',
+            skill1Cooldown: 8.5,
+            skill1Imagination: 20,
             skill2Name: 'クリーチャー召喚',
-            skill2Desc: '描いた空想生物を実体化させ、最寄りの敵を追跡して爆発させる。',
-            skill2Cooldown: 18.0,
-            skill2Imagination: 28,
+            skill2Desc: '描いた空想生物を実体化させ、最寄りの敵を追跡して3回攻撃した後に範囲爆発を起こす。',
+            skill2Cooldown: 10.5,
+            skill2Imagination: 22,
             ultName: 'PAINT WORLD',
-            ultDesc: '周囲を絵画世界へ変化させ、複数のペイント壁と3体の追跡生物を召喚する。',
+            ultDesc: '周囲を鈍足＆継続ダメージの絵画世界へ変化させ、複数のペイント壁と3体の追跡生物を召喚する。',
         },
     },
     railway: {
@@ -15034,15 +20478,15 @@ exports.WEAPONS = {
                 revert: ['「通常建築モードへ戻す。余剰ブロックは撤去だ。」'],
             },
         },
-        stats: { range: 2, power: 5, mobility: 2, control: 5 },
+        stats: { range: 2, power: 4, mobility: 2, control: 5 },
         combat: {
             preferredRange: 4.0,
             moveSpeedMult: 0.96,
             normalCooldown: 0.95,
-            normalDamage: 24,
+            normalDamage: 14,
             normalImagination: 5,
             chargeTime: 0.72,
-            chargeDamage: 36,
+            chargeDamage: 29,
             chargeImagination: 16,
             skill1Name: 'ブロック設置',
             skill1Desc: '指定位置に最大3個のブロックを設置（通常最大6個・独立HP・敵移動と弾を妨害）。CD10秒・空想20。',
@@ -15053,7 +20497,7 @@ exports.WEAPONS = {
             skill2Cooldown: 15.0,
             skill2Imagination: 25,
             ultName: '巨大建築 — BLOCK TITAN',
-            ultDesc: '20秒間、独立耐久力を持つ巨大ブロックロボを操縦！巨大拳・地面衝撃波・ブロック盾が使用可能（変身で本体HP回復なし）。終了後CD40秒。',
+            ultDesc: '20秒間、独立耐久力を持つ巨大ブロックロボを操縦！巨大拳（長押しチャージ必須）・地面衝撃波・ブロック盾が使用可能（変身で本体HP回復なし）。終了後CD40秒。',
             ultCooldown: 40.0,
         },
     },
@@ -15298,22 +20742,22 @@ exports.WEAPONS = {
         combat: {
             preferredRange: 9.5,
             moveSpeedMult: 1.02,
-            normalCooldown: 0.55,
-            normalDamage: 13,
+            normalCooldown: 0.48,
+            normalDamage: 14,
             normalImagination: 4,
-            chargeTime: 0.58,
-            chargeDamage: 24,
+            chargeTime: 0.52,
+            chargeDamage: 25,
             chargeImagination: 14,
             skill1Name: '調合',
-            skill1Desc: '赤(燃焼/爆発)・青(冷却/スロー)・緑(回復/再生)から2種類を選んで調合（空想研究室中は3種類同時調合可！選択中も移動可能・キー1/2/3またはタップ）。CD10秒・空想15。',
-            skill1Cooldown: 10.0,
-            skill1Imagination: 15,
+            skill1Desc: '移動しながら素早く赤・青・緑から2種調合（空想研究室中は3種同時調合！キー1/2/3またはタップ）。CD6.5秒・空想12。',
+            skill1Cooldown: 6.5,
+            skill1Imagination: 12,
             skill2Name: '化学反応',
-            skill2Desc: '調合した薬品の組み合わせに応じた反応を指定地点へ発動！大爆発・絶対零度・超再生・蒸気爆発・活性燃焼・冷却再生・3種トリニティ合成など多彩に変化。CD12秒・空想25。',
-            skill2Cooldown: 12.0,
-            skill2Imagination: 25,
+            skill2Desc: '調合薬品で化学反応を起こし、周囲の薬品痕もレベル倍率で連鎖起爆！空想研究室中は発動回転アップ。CD8.5秒・空想20。',
+            skill2Cooldown: 8.5,
+            skill2Imagination: 20,
             ultName: '連鎖反応 — CHAIN REACTION',
-            ultDesc: '戦場に残った自分の薬品痕を次々と連鎖起爆！広範囲へ爆発ダメージ＆ノックバック（青痕はスロー・緑痕は味方回復も同時発動）。痕がない場合は周囲に3個生成して連鎖。CD35秒。',
+            ultDesc: '敵に近い薬品痕を優先して次々とレベル倍率で連鎖起爆（痕が少ない場合は自動生成＋起爆予告表示）！CD35秒。',
             ultCooldown: 35.0,
         },
     },
@@ -15402,20 +20846,20 @@ exports.WEAPONS = {
         combat: {
             preferredRange: 9.5,
             moveSpeedMult: 1.03,
-            normalCooldown: 0.48,
-            normalDamage: 13,
+            normalCooldown: 0.4,
+            normalDamage: 16,
             normalImagination: 4,
             chargeTime: 0.56,
             chargeDamage: 23,
             chargeImagination: 14,
             skill1Name: '装置設置',
-            skill1Desc: '爆発・バネ床・レーザー・電磁拘束・敵接近センサー・タイマー・押しボタンの7種から選んで設置（最大6個/実験室8個）。CD10.5秒・空想20。',
-            skill1Cooldown: 10.5,
-            skill1Imagination: 20,
+            skill1Desc: '7種の装置を設置（最大6個/実験室8個）。近くの装置と自動で回路接続し、設置時に短時間の移動加速を得る。CD5.5秒・空想14。',
+            skill1Cooldown: 5.5,
+            skill1Imagination: 14,
             skill2Name: '回路接続',
-            skill2Desc: '設置した装置同士を色付きの回路ラインで接続し一斉起動！回路エディターでタップ接続も可能。CD11秒・空想18。',
-            skill2Cooldown: 11.0,
-            skill2Imagination: 18,
+            skill2Desc: '設置済み装置を自動接続＆一斉起動（1.12倍出力）！回路エディターで手動配線カスタマイズも可能。CD6.5秒・空想14。',
+            skill2Cooldown: 6.5,
+            skill2Imagination: 14,
             ultName: '絶対に押すな！ — DO NOT PRESS!',
             ultDesc: '巨大な赤いボタンを設置！自分または敵が押すと大衝撃波と共に接続された全装置が一斉に強化発動！未押下時は一定時間後に消滅。CD35秒。',
             ultCooldown: 35.0,
@@ -15506,22 +20950,22 @@ exports.WEAPONS = {
         combat: {
             preferredRange: 9.5,
             moveSpeedMult: 1.03,
-            normalCooldown: 0.48,
-            normalDamage: 13,
+            normalCooldown: 0.42,
+            normalDamage: 14,
             normalImagination: 4,
-            chargeTime: 0.56,
-            chargeDamage: 25,
+            chargeTime: 0.54,
+            chargeDamage: 26,
             chargeImagination: 14,
             skill1Name: 'オリジナルカード',
-            skill1Desc: '攻撃方法×属性×追加効果×発動条件×名前を自由に組合わせてバランス査定済みカードを制作（最大5枚保持・保存＆コード共有対応）。CD10.5秒・空想18。',
-            skill1Cooldown: 10.5,
-            skill1Imagination: 18,
+            skill1Desc: '試合中に素早く即席カード（一時スロット1枠）を制作！事前保存カード（最大5枚）を上書きせず即発動可能。CD6秒・空想12。',
+            skill1Cooldown: 6.0,
+            skill1Imagination: 12,
             skill2Name: 'カード発動',
-            skill2Desc: '制作したカードを選択して発動する（最大5枚保持・開発室中は2重効果対応）。CD10.5秒・空想20。',
-            skill2Cooldown: 10.5,
-            skill2Imagination: 20,
+            skill2Desc: '即席カードまたは事前保存カード（最大5枚）を選択して素早く発動！CD4秒・空想14。',
+            skill2Cooldown: 4.0,
+            skill2Imagination: 14,
             ultName: '新カードパック — BOOSTER PACK',
-            ultDesc: '制作済みカードを最大5枚まで順番に連続発動！単発威力を抑え複数カードのコンボ重視で戦場を制圧。CD35秒。',
+            ultDesc: '即席＆保存済みカードを最大5枚まで順番に連続発動！連撃するほどコンボ威力が上昇し戦場を制圧。CD35秒。',
             ultCooldown: 35.0,
         },
     },
@@ -15577,6 +21021,214 @@ exports.WEAPONS = {
             ultCooldown: 35.0,
         },
     },
+    kineticsneaker: {
+        id: 'kineticsneaker',
+        name: '推進シューズ',
+        enName: 'KINETIC SNEAKER',
+        role: '超高速機動力・突進・壁蹴り・巻き込み',
+        summary: '靴底の推進機構で加速し、SPEED METER・直線突進OVERBOOST・壁蹴り移動WALL KICK・長押しチャージ突進FULL THROTTLEで戦場を駆け抜ける。',
+        color: '#06b6d4',
+        colorHex: 0x06b6d4,
+        accentHex: 0xf97316,
+        modelPath: 'assets/models/weapon_kineticsneaker.glb',
+        soul: {
+            id: 'soul_026',
+            code: 'CLONE-026',
+            name: 'スプリント',
+            personality: '止まることを知らず、常に加速と前傾姿勢を愛する爽快なスプリンター気質のクローン魂',
+            hobby: '最高速度の計測と街の壁蹴りルート開拓',
+            favorite: 'トップスピードの風切り音と一直線の走行レーン',
+            dislike: '足止めとブレーキ、立ち止まったままの膠着戦',
+            catchphrase: '「止まるな、そのまま行け！」',
+            quotes: {
+                start: ['「止まるな、そのまま行け！」', '「推進ソール全開！ トップスピードで駆け抜けろ！」'],
+                skill: ['「OVERBOOST点火！ まっすぐ突き抜けろ！」', '「WALL KICK決まったな！ 軽快なステップでポジションを変えろ！」'],
+                ult: ['「FULL THROTTLE全開！！ 敵ごとまとめて押し流せ！」'],
+                ko: ['「フィニッシュだ！ 俺たちのスピードには誰も追いつけない！」', '「最高速レコード更新だな！」'],
+                defeated: ['「止まるな、そのまま行け！ 5秒でリスタートだ！」'],
+                release: ['「OVERDRIVE ROAD展開！ 最高速・旋回・突進すべて限界突破だ！」'],
+                revert: ['「レーン終了！ でもスピードメーターは切らすなよ！」'],
+            },
+        },
+        stats: { range: 2, power: 4, mobility: 5, control: 4 },
+        combat: {
+            preferredRange: 3.4,
+            moveSpeedMult: 1.10,
+            normalCooldown: 0.55,
+            normalDamage: 17,
+            normalImagination: 3,
+            chargeTime: 0.56,
+            chargeDamage: 26,
+            chargeImagination: 14,
+            skill1Name: 'OVERBOOST',
+            skill1Desc: '向いている方向へ0.65秒間（解放中0.9秒）通常の2.65倍速で直線突進！26〜32ダメ（速度ゲージ連動）＋前方ノックバック（同敵1回まで・壁衝突で終了）。CD11秒・空想20。',
+            skill1Cooldown: 11.0,
+            skill1Imagination: 20,
+            skill2Name: 'WALL KICK',
+            skill2Desc: '2.5m以内の壁を蹴って指定方向へ0.6秒間ほどよく移動（通常約2倍速・ダメージなし）。位置調整や回避向きで、壁がない時は発動不可（CD未消費）。CD10.5秒（解放中7.5秒）・空想18。',
+            skill2Cooldown: 10.5,
+            skill2Imagination: 18,
+            ultName: 'FULL THROTTLE',
+            ultDesc: '長押しで最大2.5秒チャージ（移動50%）→離すと2〜5.5秒間（解放中最大7.5秒）、最大3.1倍速で滑らか旋回突進！敵を巻き込み押し流し（初回22/0.5秒毎3/終了16+吹き飛ばし）。CD38秒。',
+            ultCooldown: 38.0,
+        },
+    },
+    drinkbottle: {
+        id: 'drinkbottle',
+        name: 'ドリンクボトル',
+        enName: 'DRINK BOTTLE',
+        role: '自己強化・遠距離・スタイル切替',
+        summary: '6種類のドリンクを切り替えて圧縮液体弾・SHAKE高圧噴射・DRINK TIME自己強化・巨大SODA ROCKET・自販機ミックスドリンクを操る万能遠距離型。',
+        color: '#38bdf8',
+        colorHex: 0x38bdf8,
+        accentHex: 0xf97316,
+        modelPath: 'assets/models/weapon_drinkbottle.glb',
+        soul: {
+            id: 'soul_027',
+            code: 'CLONE-027',
+            name: 'フィズ',
+            personality: 'かつて飲料開発をしていた人物のクローン魂。以前のレシピは忘れたが新しい味作りが大好きで、少年の奇抜なブレンドにツッコミつつもノリノリで協力する',
+            hobby: '新フレーバーの試飲と炭酸圧の調整',
+            favorite: 'キンキンに冷えた強炭酸と奇跡の当たりブレンド',
+            dislike: '気の抜けたジュースと明らかにまずそうな組み合わせ',
+            catchphrase: '「その組み合わせ、絶対おいしくないって！」',
+            quotes: {
+                start: ['「その組み合わせ、絶対おいしくないって！」', '「よーし、今日のベストブレンドを見つけようぜ！」'],
+                skill: ['「味変完了！ 弾の効き目が変わったぞ！」', '「ぐびっと一気にチャージだ！ 強化タイム突入！」'],
+                ult: ['「SODA ROCKET全開！！ 炭酸噴射でぶっ飛べーっ！」'],
+                ko: ['「シュワッと爽快なKOだな！」', '「新フレーバー、商品化決定だぜ！」'],
+                defeated: ['「うわっ、炭酸抜けちまった……5秒で再充填だ！」'],
+                release: ['「DRINK FACTORY展開！ 全15種のミックスドリンク解禁だ！」'],
+                revert: ['「自販機撤収！ 通常ストックに戻るぜ！」'],
+            },
+        },
+        stats: { range: 4, power: 4, mobility: 4, control: 4 },
+        combat: {
+            preferredRange: 10.5,
+            moveSpeedMult: 1.03,
+            normalCooldown: 0.48,
+            normalDamage: 14,
+            normalImagination: 3,
+            chargeTime: 1.5,
+            chargeDamage: 32,
+            chargeImagination: 12,
+            skill1Name: 'DRINK CHANGE',
+            skill1Desc: '6種のドリンクを切替（短押しで次へ・長押しで円形選択メニュー／ストック消費なし）。通常＆チャージ弾の効果と飲用バフが変化。',
+            skill1Cooldown: 0.3,
+            skill1Imagination: 0,
+            skill2Name: 'DRINK TIME',
+            skill2Desc: '選択中のドリンクを0.6秒かけて飲み自己強化（通常1本／ミックス2本消費・飲用中低速移動可）。継続強化は1種まで上書き（オレンジ即時回復は上書きなし）。CD4秒。',
+            skill2Cooldown: 4.0,
+            skill2Imagination: 10,
+            ultName: 'SODA ROCKET',
+            ultDesc: '巨大炭酸ボトルに最大6秒搭乗し2.5倍速で滑らか旋回移動（接触18ダメ＋後方噴射ノックバック／無敵なし）。再押下または時間切れで飛び降りボトルを発射し命中・壁衝突で4.5m爆発（36ダメ）！CD38秒。',
+            ultCooldown: 38.0,
+        },
+    },
+    chalk: {
+        id: 'chalk',
+        name: '白いチョーク',
+        enName: 'WHITE CHALK',
+        role: '図形実体化・トラップ・戦場制御',
+        summary: '落書きノート（最大6枠）で図形を瞬時に実体化しつつ、自由描画では威力125%・消費80%・複合図形（トゲの牢獄/爆発誘導/破壊防壁/包囲爆発）を発動できる戦場制御型。',
+        color: '#1f4d3a',
+        colorHex: 0x1f4d3a,
+        accentHex: 0xffffff,
+        modelPath: 'assets/models/weapon_chalk.glb',
+        soul: {
+            id: 'soul_028',
+            code: 'CLONE-028',
+            name: 'ボード',
+            personality: 'かつて学校の先生だった人物から複製された、教え好きで面倒見の良いクローン魂。記憶はないが図形の描き方にいつもアドバイスをくれる',
+            hobby: '綺麗な図形の作図指導と黒板レイアウトの工夫',
+            favorite: '発想豊かな落書きと華麗な図形コンボ',
+            dislike: '黒板以外の場所に勝手に落書きされること（と言いながら実体化してくれる）',
+            catchphrase: '「そこは黒板じゃないって！」',
+            quotes: {
+                start: ['「そこは黒板じゃないって！」', '「落書きノートの準備はいいか？ 戦場を制御するぞ！」'],
+                skill: ['「綺麗に描けたな！ そのまま実体化させるぞ！」', '「通行禁止だ！ 線の描き役は俺に任せろ！」'],
+                ult: ['「黒板いっぱいの落書き！ ノートの図形を順番に描き上げてやる！」'],
+                ko: ['「見事な図形コンボだ！ 100点満点、花丸をあげよう！」', '「授業の成果が出たな！」'],
+                defeated: ['「そこは黒板じゃないって！ 5秒で描き直すぞ！」'],
+                release: ['「BLACKBOARD WORLD展開！ 俺も実体化して一緒に戦うぞ！」'],
+                revert: ['「黒板を片付けるぞ。次はチョーク残量に気をつけろよ。」'],
+            },
+        },
+        stats: { range: 4, power: 4, mobility: 3, control: 5 },
+        combat: {
+            preferredRange: 8.5,
+            moveSpeedMult: 1.02,
+            normalCooldown: 0.50,
+            normalDamage: 15,
+            normalImagination: 3,
+            chargeTime: 1.2,
+            chargeDamage: 32,
+            chargeImagination: 12,
+            skill1Name: 'ここから先は通行禁止',
+            skill1Desc: '短押し：前方に瞬時に通行禁止線を描き接近する敵を押し戻す。長押し：移動しながら自由な線を描画（ボードが代わりに描画）。消費15・CD5秒。',
+            skill1Cooldown: 5.0,
+            skill1Imagination: 8,
+            skill2Name: '落書き実体化',
+            skill2Desc: '短押し：落書きノートの選択図形を即時実体化（威力100%）。長押し：自由描画モード（威力125%・範囲自由・消費80%・複合図形発動可！）。CD3.2秒。',
+            skill2Cooldown: 3.2,
+            skill2Imagination: 8,
+            ultName: '黒板いっぱいの落書き',
+            ultDesc: '巨大な黒板を出現させ、落書きノートから最大5個の図形を選択してボードが連続実体化！発動後も自由移動可・チョーク消費0。CD38秒。',
+            ultCooldown: 38.0,
+        },
+    },
+    flipphone: {
+        id: 'flipphone',
+        name: '赤色ガラケー',
+        enName: 'RED FLIP PHONE',
+        role: '通信・対象登録・拘束・支援',
+        summary: '命中した相手をアドレス帳（最大7人）に登録し、追尾接続CONNECTION・壁越しSEND・移動拘束CROSSTALK・ダメージ伝達GROUP CALLで戦う通信支援型。',
+        color: '#e11d48',
+        colorHex: 0xe11d48,
+        accentHex: 0x84cc16,
+        modelPath: 'assets/models/weapon_flipphone.glb',
+        soul: {
+            id: 'soul_029',
+            code: 'CLONE-029',
+            name: 'コール',
+            personality: '誰かと連絡を取り合うことが大好きだった人物のクローン魂。明るく親しみやすく、RENと一緒に新しい友達でアドレス帳を埋めている',
+            hobby: '着メロのアレンジと新しい連絡先の登録',
+            favorite: '既読すぐの返信と賑やかなグループ通話',
+            dislike: '圏外と空っぽのアドレス帳',
+            catchphrase: '「離れていても、つながってるよ！」',
+            quotes: {
+                start: ['「離れていても、つながってるよ！」', '「さあ、アドレス帳を友達でいっぱいにしよう！」'],
+                skill: ['「回線接続！ 電気信号が追尾するよ！」', '「メール送信完了！ ちゃんと届いたかな？」'],
+                ult: ['「GROUP CALL開始！ みんなでダメージをシェアしよう！」'],
+                ko: ['「通話終了！ また連絡してね！」', '「みんなのつながりの勝利だね！」'],
+                defeated: ['「圏外になっちゃった……でもアドレス帳は消えないよ！」'],
+                release: ['「全回線接続！ CONNECTED WORLD！」'],
+                revert: ['「ネットワーク解除！ でもつながりはそのまま残ってるよ！」'],
+            },
+        },
+        stats: { range: 5, power: 3, mobility: 4, control: 5 },
+        combat: {
+            preferredRange: 10.5,
+            moveSpeedMult: 1.04,
+            normalCooldown: 0.45,
+            normalDamage: 14,
+            normalImagination: 3,
+            chargeTime: 1.2,
+            chargeDamage: 25,
+            chargeImagination: 12,
+            skill1Name: '矢印 — CONNECTION',
+            skill1Desc: '巨大な矢印電気信号を発射（18ダメ）。命中相手と8秒間（最大18m）回線接続し、通常攻撃が緩やかに追尾（壁貫通なし）。CD7秒。',
+            skill1Cooldown: 7.0,
+            skill1Imagination: 14,
+            skill2Name: '送信 / 混線',
+            skill2Desc: '短押し【送信】(CD7s)：アドレス帳対象へ壁越し22ダメ/味方20回復。長押し0.5s【混線】(CD12s)：登録敵を15ダメ＋2秒移動拘束（攻撃/防御可）。対象なし/キャンセル時はCD未消費。',
+            skill2Cooldown: 7.0,
+            skill2Imagination: 14,
+            ultName: 'GROUP CALL',
+            ultDesc: '登録済みの敵最大4人を8秒間接続し、1人へのダメージの30%を他の接続敵へ伝達（再伝達なし）！1対1では対象1人に特殊通信信号で直接大ダメージ。CD38秒。',
+            ultCooldown: 38.0,
+        },
+    },
 };
 
 },
@@ -15585,7 +21237,7 @@ exports.WEAPONS = {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CHARACTERS = exports.WEAPON_TO_CHARACTER = exports.CHARACTER_LIST = void 0;
 exports.getCharacterPrimaryWeapon = getCharacterPrimaryWeapon;
-exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist'];
+exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren'];
 exports.WEAPON_TO_CHARACTER = {
     phone: 'rei',
     umbrella: 'shigure',
@@ -15612,6 +21264,10 @@ exports.WEAPON_TO_CHARACTER = {
     slimejar: 'slime',
     blankcards: 'card_maker',
     deckcase: 'duelist',
+    kineticsneaker: 'strider',
+    drinkbottle: 'drinker',
+    chalk: 'chalk',
+    flipphone: 'ren',
 };
 exports.CHARACTERS = {
     rei: {
@@ -15619,8 +21275,8 @@ exports.CHARACTERS = {
         name: 'REI',
         jpName: 'レイ',
         codename: 'DREAMER-01',
-        role: '多機能・中距離アタッカー',
-        summary: 'クールで合理的な都市のゲーマー。デジタル弾・光剣・アイテム召喚を切り替え、隙のない中距離戦を組み立てる。',
+        role: 'ゲーム切替・コンボ・万能型',
+        summary: 'クールで合理的な都市のゲーマー。スマートフォンから6種類のゲームアプリを起動し、戦闘スタイルを自在に切り替えて戦う万能型。',
         personality: '冷静沈着で効率主義。無駄な動きを嫌うが、熱い読み合いでは内心楽しんでいる。',
         affinityNote: 'ゲーム好きのクローン魂「ピコ」とはプレイスタイルの波長が抜群。クールなREIとハイテンションなピコの温度差が名コンビ。',
         color: '#38bdf8',
@@ -15628,13 +21284,13 @@ exports.CHARACTERS = {
         accentHex: 0x0ea5e9,
         weapons: ['phone'],
         passive: {
-            name: 'コンボクロック',
-            shortTag: '加速',
-            desc: 'スキル命中または敵KO時、空想力を12回復し3秒間移動速度が上昇する。',
+            name: 'COMBO CLOCK 2.0',
+            shortTag: 'コンボ加速',
+            desc: '連続命中でコンボ増加（5秒継続・アプリ切替維持）。5:移動+10% / 10:空想回復+20% / 15:S1CD-2s / 20:次チャージ+25% / 30:アイテム獲得。',
         },
-        normalDesc: 'デジタル弾を発射。空想解放時は3WAYデジタルバーストへ強化。',
-        chargeDesc: '貫通する3WAY強化デジタル弾（解放時は5WAY）を放つ。',
-        releaseDesc: 'ホログラム武装を展開し、通常弾3WAY化・光剣に斬撃波追加・アイテムボックス2個召喚。',
+        normalDesc: '起動中のゲームアプリに応じて変化（ACTION光剣3連撃8・8・14 / SHOOTING高速弾4 / RPG魔法弾7 / PUZZLE4色ブロック5 / PLATFORMERエネルギー弾4 / RHYTHM音符判定弾2・6・10）。',
+        chargeDesc: 'アプリ専用チャージ攻撃（POWER SLASH / LASER SHOT / AREA MAGIC / BLOCK DROP / GROUND POUND / RHYTHM BURST）。',
+        releaseDesc: '【DEBUG MODE — LIMIT BREAK】2種類のゲームアプリを同時起動！メインアプリの攻撃にサブアプリの連携効果（全15通り）が発動する。',
         appearance: {
             coatColor: 0x162038,
             accentColor: 0x38bdf8,
@@ -15648,66 +21304,66 @@ exports.CHARACTERS = {
         banter: {
             lobby: [
                 {
-                    dreamerLine: '「最小手数で終わらせる。準備はいいか、ピコ。」',
-                    soulLine: '「おっ、RTAチャートで行く感じ？ノッてきたぜ！」',
+                    dreamerLine: '「最小手数で終わらせる。起動するアプリは決めたか、ピコ。」',
+                    soulLine: '「おっ、6タイトル全部入ってるぜ！ 状況に合わせて切り替えていこうぜ！」',
                 },
                 {
-                    dreamerLine: '「相手の動きはパターン化できる。焦るな。」',
-                    soulLine: '「了解っ！でも隠しアイテム見つけたら寄り道させてな！」',
+                    dreamerLine: '「相手の動きはパターン化できる。最適なジャンルで攻略する。」',
+                    soulLine: '「了解っ！ コンボ稼いでアイテムボックスもガンガン開けようぜ！」',
                 },
                 {
-                    dreamerLine: '「スマホの充電は満タン。空想リンクも安定してる。」',
+                    dreamerLine: '「スマホの充電は満タン。ゲームシステム2.0、安定稼働中。」',
                     soulLine: '「よしっ、この街ステージ、俺たちでハイスコア更新だ！」',
                 },
             ],
             start: [
                 {
-                    dreamerLine: '「戦闘ログ開始。最短ルートで制圧する。」',
-                    soulLine: '「ロード完了！コンボ繋いでいこうぜ、REI！」',
+                    dreamerLine: '「戦闘ログ開始。最適アプリで最短攻略する。」',
+                    soulLine: '「ロード完了！ コンボクロック繋いでいこうぜ、REI！」',
                 },
                 {
-                    dreamerLine: '「周囲の地形確認よし。行くぞ。」',
-                    soulLine: '「開幕ダッシュ決めるぜ！俺の操作感、最高だろ？」',
+                    dreamerLine: '「周囲の地形確認よし。ゲームを起動する。」',
+                    soulLine: '「開幕から飛ばすぜ！ 6ジャンル全部見せてやろうぜ！」',
                 },
             ],
             skill: [
                 {
-                    dreamerLine: '「計算通り。ここで切る。」',
-                    soulLine: '「ゲームブレード召喚！ヒット確認ヨシ！」',
+                    dreamerLine: '「計算通り。アプリ固有コマンドを実行する。」',
+                    soulLine: '「ナイスチョイス！ このジャンルなら有利取れるぜ！」',
                 },
                 {
-                    dreamerLine: '「リソース投下。拾えるうちに拾え。」',
-                    soulLine: '「アイテムボックス出現！当たりを引けよ〜！」',
+                    dreamerLine: '「インベントリから展開。リソース管理は万全だ。」',
+                    soulLine: '「アイテム発動！ さすがレイ、使いどころが完璧だな！」',
                 },
             ],
             release: [
                 {
-                    dreamerLine: '「リミッター解除。空想解放、起動。」',
-                    soulLine: '「オーバークロック全開！3WAY弾幕ぶっ放すぜ！」',
+                    dreamerLine: '「全アプリ起動。限界を解除する。」',
+                    soulLine: '「DEBUG MODE！ 全ゲーム攻略開始だ！」',
                 },
             ],
             ult: [
                 {
-                    dreamerLine: '「空間を上書きする——GAME WORLD。」',
-                    soulLine: '「ルールは俺たちが決める！ボーナスステージ開始だ！」',
+                    dreamerLine: '「空間を上書きする——GAME WORLD 2.0。」',
+                    soulLine: '「ルールは俺たちが決める！ ステージ展開だ！」',
                 },
             ],
             ko: [
                 {
                     dreamerLine: '「ターゲット撃破。次へ移る。」',
-                    soulLine: '「ナイスKO！コンボクロック加速中だぜ！」',
+                    soulLine: '「ナイスKO！ コンボクロック加速中だぜ！」',
                 },
             ],
             defeated: [
                 {
-                    dreamerLine: '「……読みを外したか。修正する。」',
-                    soulLine: '「どんまいREI！5秒後にコンティニューだ！」',
+                    dreamerLine: '「……読みを外したか。ビルドを見直す。」',
+                    soulLine: '「どんまいREI！ 5秒後にコンティニューだ！」',
                 },
             ],
             respawn: [
                 {
                     dreamerLine: '「再起動完了。敵の癖は把握した。」',
-                    soulLine: '「リベンジマッチ開始！次はノーミスで行くぜ！」',
+                    soulLine: '「リベンジマッチ開始！ 次はノーミスで行くぜ！」',
                 },
             ],
         },
@@ -15928,7 +21584,7 @@ exports.CHARACTERS = {
         },
         normalDesc: '鮮やかなインク弾を発射。空想解放時は着弾先付近に鈍足＆継続ダメージのペイント領域を生成。',
         chargeDesc: '5色の拡散インクスプラッシュを放つ（解放時は大きなペイント領域を生成）。',
-        releaseDesc: '虹色のインスピレーションを展開し、攻撃でペイント領域生成・壁強化・空想生物を2体同時召喚。',
+        releaseDesc: '虹色のインスピレーションを展開し、攻撃でペイント領域生成・ペイントマーク特効強化・爆発範囲拡大・空想生物を2体同時召喚。',
         appearance: {
             coatColor: 0x2e154c,
             accentColor: 0xc084fc,
@@ -17491,12 +23147,12 @@ exports.CHARACTERS = {
         weapons: ['chemkit'],
         passive: {
             name: '薬品痕 — REAGENT TRACE',
-            shortTag: '設置＆連鎖起爆',
-            desc: '通常攻撃・チャージ攻撃の着弾地点に色付きの薬品痕（最大8個・12秒持続）を残す。薬品痕は色に応じた微効果を与え、必殺技「連鎖反応」の起爆点になる。',
+            shortTag: '最大6個・Lv3進化',
+            desc: '着弾地点に薬品痕（最大6個・20秒持続・超過時は最古を消去）を残す。同じ試薬を重ねるとLv.1→Lv.2→Lv.3に進化（赤:爆発/青:鈍足/緑:回復）し起爆威力が大幅上昇！',
         },
-        normalDesc: '【カラーフラスコ】色のついた空想薬品を中距離へ投擲（間隔0.55秒・13ダメ）。着弾時に飛沫と小さな薬品痕を残す。',
-        chargeDesc: '【濃縮試薬】着弾時に半径2.6mへ破裂し大きめの薬品痕を残す高濃度薬品球（24ダメ）。',
-        releaseDesc: '【空想研究室 — DREAM LAB】周囲6.5mを空想研究室へ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。3種類の薬品を同時に調合可能になり、より強力な3種複合反応と通常攻撃強化を発動！',
+        normalDesc: '【カラーフラスコ】高速・大判定の薬品弾を投擲（間隔0.48秒・14ダメ）。着弾時に小範囲飛沫＆薬品痕を生成・進化。',
+        chargeDesc: '【濃縮試薬】高速・大判定の高濃度薬品球（25ダメ）。着弾時に半径3.0mへ破裂し薬品痕を生成・進化。',
+        releaseDesc: '【空想研究室 — DREAM LAB】周囲6.5mを空想研究室へ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。3種同時調合・通常攻撃1.3倍・薬品痕拡大・化学反応＆連鎖速度アップ！',
         appearance: {
             coatColor: 0xf8fafc,
             accentColor: 0x84cc16,
@@ -17687,10 +23343,10 @@ exports.CHARACTERS = {
         weapons: ['redbutton'],
         passive: {
             name: 'からくり回路網 — RELAY CIRCUIT',
-            shortTag: '回路連動＆回復',
-            desc: '最大6個（実験室中は8個）の装置を設置し回路接続で条件発動。回路経由で装置が発動するたび空想力+6回復＆2秒間移動速度+12%。',
+            shortTag: '自動回路接続',
+            desc: '設置した装置が近くの装置と自動で回路接続（最大6個／実験室8個・回路エディターで手動編集も可）。回路発動のたび空想力+6回復＆2秒間移動速度+12%。',
         },
-        normalDesc: '【スイッチ弾】小型のスイッチ型空想弾を中距離へ発射（間隔0.48秒・13ダメ）。',
+        normalDesc: '【スイッチ弾】高速なスイッチ型空想弾を中距離へ発射（間隔0.40秒・16ダメ・自衛ノックバック強化）。',
         chargeDesc: '【オーバーロードパルス】貫通する高電圧パルス（23ダメ）。通過した自分の装置を遠隔起動する！',
         releaseDesc: '【からくり実験室 — CLOCKWORK LAB】周囲7mを論理回路フィールドへ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。AND／OR／NOT／DELAY論理回路を切替可能＆装置上限8個！',
         appearance: {
@@ -17882,12 +23538,12 @@ exports.CHARACTERS = {
         accentHex: 0xf59e0b,
         weapons: ['blankcards'],
         passive: {
-            name: 'カード制作 — CARD CRAFT',
-            shortTag: '制作Pt＆カード保存',
-            desc: '敵への攻撃命中で制作ポイント（0〜100）を獲得。制作ポイントを消費してバランス自動査定済みのオリジナルカードを制作・保存・共有できる！',
+            name: '制作力 — CRAFT POWER',
+            shortTag: '制作Pt→最大+8ダメ',
+            desc: '攻撃命中で制作Pt（0〜100）を獲得。制作Ptが高いほど攻撃ダメージが上昇（100Ptで最大+8ダメ）！被弾すると制作Ptが減少するハイリスク型。事前保存5枚＋試合中即席1枠のハイブリッド制作対応。',
         },
-        normalDesc: '【白紙カード投げ】鋭い白紙のカードを中距離へ飛ばす（間隔0.48秒・13ダメ・制作Pt+12）。',
-        chargeDesc: '【試作品 — PROTOTYPE】制作途中のカードから不安定な空想エネルギー（25ダメ＋ランダム属性効果）を放つ。',
+        normalDesc: '【白紙カード投げ】高速・大判定の白紙カードを飛ばす（間隔0.42秒・14ダメ・制作Pt+12）。',
+        chargeDesc: '【試作品 — PROTOTYPE】追尾軌道＆大判定の不安定カードエネルギー弾（26ダメ＋ランダム属性効果）を放つ。',
         releaseDesc: '【カード開発室 — CARD STUDIO】周囲7mをカード開発室へ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。追加効果を最大2種類まで組み合わせ可能＆制作ポイント獲得効率2倍！',
         appearance: {
             coatColor: 0x312e81,
@@ -18064,9 +23720,1760 @@ exports.CHARACTERS = {
             ],
         },
     },
+    strider: {
+        id: 'strider',
+        name: 'STRIDER',
+        jpName: 'ストライダー',
+        codename: 'DREAMER-26',
+        role: '超高速機動力・突進・壁蹴り・巻き込み',
+        summary: '靴底の推進機構で街を駆け抜けるエアロランナーと、加速を愛するクローン魂「スプリント」のペア。走り続けるほど速度と蹴りのノックバックが増すSPEED METER、直線突進OVERBOOST、壁蹴り移動WALL KICK、長押しチャージのFULL THROTTLEで戦場を駆け抜ける。',
+        personality: '風を切る感覚とトップスピードの疾走を愛する爽やかなアスリート気質。止まることを嫌い、常に次の一歩へ踏み出す。',
+        affinityNote: 'コバルトネイビー＆エレクトリックシアン＆キネティックオレンジのエアロランニングスーツと発光推進シューズ。壁際でWALL KICKボタンが発光し、長押しチャージのFULL THROTTLEで敵をまとめて押し流せる！',
+        color: '#06b6d4',
+        colorHex: 0x06b6d4,
+        accentHex: 0xf97316,
+        weapons: ['kineticsneaker'],
+        passive: {
+            name: 'SPEED METER — スピードメーター',
+            shortTag: '連続走行で速度＆威力強化',
+            desc: '走り続けると速度ゲージ（0〜100%）が蓄積し、移動速度（最大+20%）と蹴り・突進の威力＆ノックバック力が段階的に上昇（上限あり）。立ち止まると徐々に減少する。',
+        },
+        normalDesc: '【キネティックキック】推進シューズの勢いを乗せた鋭い蹴り（間隔0.55秒・17〜20ダメ・滑らかノックバック／壁貫通なし）。',
+        chargeDesc: '【DROP KICK — ドロップキック】両足飛び蹴りで前方へ踏み込み高威力（26〜32ダメ）＆強ノックバックを叩き込む！着地時に短い硬直あり。',
+        releaseDesc: '【OVERDRIVE ROAD — オーバードライブ・ロード】足元に発光走行レーンを展開（初回15・毎秒5・最大12秒・解除後CD25秒）。移動速度1.22倍・加速＆旋回＆ノックバック強化・OVERBOOST延長・WALL KICK短縮・FULL THROTTLE最大7.5秒化！',
+        appearance: {
+            coatColor: 0x0f172a,
+            accentColor: 0x06b6d4,
+            secondaryColor: 0xf97316,
+            hairColor: 0xe2e8f0,
+            scaleX: 0.96,
+            scaleY: 1.03,
+            scaleZ: 0.96,
+            outfitStyle: 'aero_runner',
+        },
+        banter: {
+            lobby: [
+                {
+                    dreamerLine: '「推進ソールの出力チェック完了！ 今日はどこまでトップスピードを更新できるかな！」',
+                    soulLine: '「止まるな、そのまま行け！ スタートラインから全開でぶっ飛ばすぞ！」',
+                },
+                {
+                    dreamerLine: '「壁が見えたら蹴って加速、直線が開けたらOVERBOOST……コース取りが大事だね！」',
+                    soulLine: '「ブレーキなんて最初から積んでない！ 風を切って駆け抜けろ！」',
+                },
+                {
+                    dreamerLine: '「FULL THROTTLEのチャージ、溜めるほど長く走れるんだ。旋回ラインを決めよう！」',
+                    soulLine: '「止まるな、そのまま行け！ 敵ごとまとめてゴールラインまで運んでやれ！」',
+                },
+            ],
+            start: [
+                {
+                    dreamerLine: '「ソール点火、クラウチングよし……スタートダッシュ決めるよ！」',
+                    soulLine: '「止まるな、そのまま行け！ 最初から最高速まで引き上げろ！」',
+                },
+                {
+                    dreamerLine: '「まずは走り続けてSPEED METERを上げるよ！ ついてこれるかな？」',
+                    soulLine: '「いい風だ！ この街全部が俺たちのトラックだぜ！」',
+                },
+            ],
+            skill: [
+                {
+                    dreamerLine: '「直線ブースト点火——OVERBOOST！！」',
+                    soulLine: '「そのまま突き抜けろ！ 迷ったら加速だ！」',
+                },
+                {
+                    dreamerLine: '「壁を蹴って軽快に跳ねる——WALL KICK！！」',
+                    soulLine: '「ナイスステップ！ 壁蹴りの移動でポジションを取り直せ！」',
+                },
+            ],
+            release: [
+                {
+                    dreamerLine: '「光の走行レーン展開——『OVERDRIVE ROAD』！！」',
+                    soulLine: '「最高速リミッター解除だ！ 止まるな、そのまま行け！」',
+                },
+            ],
+            ult: [
+                {
+                    dreamerLine: '「出力マックス、限界突破——『FULL THROTTLE』！！」',
+                    soulLine: '「全員まとめて押し流せ！！ 止まるな、そのまま行け！！」',
+                },
+            ],
+            ko: [
+                {
+                    dreamerLine: '「フィニッシュライン通過！ タイム更新だね！」',
+                    soulLine: '「圧倒的なスピード差だ！ 次もノンストップで行くぞ！」',
+                },
+            ],
+            defeated: [
+                {
+                    dreamerLine: '「うっ……コースアウトしちゃった……！」',
+                    soulLine: '「止まるな、そのまま行け！ 5秒でピットアウトして逆転するぞ！」',
+                },
+            ],
+            respawn: [
+                {
+                    dreamerLine: '「シューズ再点火完了！ もう一回トップスピードに乗せるよ！」',
+                    soulLine: '「よし、リスタートだ！ 止まるな、そのまま行け！」',
+                },
+            ],
+        },
+    },
+    drinker: {
+        id: 'drinker',
+        name: 'DRINKER',
+        jpName: 'ドリンカー',
+        codename: 'DREAMER-27',
+        role: '自己強化・遠距離攻撃・戦闘スタイル切り替え',
+        summary: 'いろいろなジュースの飲み比べが大好きな少年と、元飲料開発者のクローン魂「フィズ」のペア。6種のドリンクを自在に切り替え、通常弾・SHAKEチャージ・DRINK TIMEの自己強化・巨大炭酸ボトル搭乗SODA ROCKET・自動販売機DRINK FACTORYによる全15種ミックスドリンクで戦況を塗り替える。',
+        personality: '好奇心旺盛でポップな味覚チャレンジャー。不思議な組み合わせのジュースを作るたびフィズにツッコまれつつも笑顔で飲み干す。',
+        affinityNote: 'ポップでカラフルなストリートコーデの腰に6色のドリンクボトルを装着。手元の透明な空想ボトルは選択中のドリンクに応じて液体の色と炭酸泡が変化する！',
+        color: '#38bdf8',
+        colorHex: 0x38bdf8,
+        accentHex: 0xf97316,
+        weapons: ['drinkbottle'],
+        passive: {
+            name: 'DRINK STOCK — ドリンクストック',
+            shortTag: '最大3本（解放中5本）自動補充',
+            desc: '最大3本（DRINK FACTORY中は5本）のドリンクを保持し、8秒（解放中4秒）ごとに1本補充。通常攻撃では消費せず、スキル2「DRINK TIME」で1本（ミックスドリンクは2本）消費して自己強化する。',
+        },
+        normalDesc: '【圧縮リキッドショット】ボトルから圧縮液体を発射（14ダメ・間隔0.48秒・射程12m・ストック消費なし）。選択中のドリンクやミックスに応じて弾の色・形状・特殊効果（爆発/強ノックバック/1回復/攻撃低下/鈍足/2回跳ね返り）が変化！',
+        chargeDesc: '【SHAKE — シェイク】攻撃長押し（最大1.5秒）でボトルを激しく振って炭酸圧を高め、離すと広範囲の高圧液体ブラストを噴射（最大32ダメ・射程＆判定拡大・ドリンク効果適用）。',
+        releaseDesc: '【DRINK FACTORY — ドリンクファクトリー】戦場に巨大な空想の自動販売機を設置（15秒）。ストック上限5本・補充間隔4秒になり、6種から2種を混ぜる全15通りの「ミックスドリンク」を作成＆使用可能！',
+        appearance: {
+            coatColor: 0x0ea5e9,
+            accentColor: 0xf97316,
+            secondaryColor: 0xfef08a,
+            hairColor: 0x1e293b,
+            scaleX: 0.96,
+            scaleY: 0.96,
+            scaleZ: 0.96,
+            outfitStyle: 'pop_soda',
+        },
+        banter: {
+            lobby: [
+                {
+                    dreamerLine: '「今日はコーラとメロンソーダ混ぜてみようかな！ 絶対おいしいよ！」',
+                    soulLine: '「その組み合わせ、絶対おいしくないって！」',
+                },
+                {
+                    dreamerLine: '「腰のボトル全6種類、炭酸バッチリ冷えてるよ！ 飲み比べスタートだ！」',
+                    soulLine: '「レシピは忘れちまったけどな、新フレーバー開発なら任せろ！」',
+                },
+                {
+                    dreamerLine: '「ピンチになったらオレンジ飲んで、攻める時はコーラだね！」',
+                    soulLine: '「おう、ストック管理だけは忘れるなよ！ 空っぽじゃ飲めねぇからな！」',
+                },
+            ],
+            start: [
+                {
+                    dreamerLine: '「よーし、どの味から行こうかな！ 炭酸全開で行くよ、フィズ！」',
+                    soulLine: '「まずは定番フレーバーで様子見だ！ 変な混ぜ方はあとにしてくれよ！」',
+                },
+                {
+                    dreamerLine: '「ボトル振って圧力を高めて……シュワッと決めちゃおう！」',
+                    soulLine: '「気泡のキレが最高だな！ 戦場じゅうに新味を届けてやろうぜ！」',
+                },
+            ],
+            skill: [
+                {
+                    dreamerLine: '「フレーバーチェンジ！ 次はこの味で行くよ！」',
+                    soulLine: '「おっ、いいチョイスだ！ 弾の特性が変わったぞ！」',
+                },
+                {
+                    dreamerLine: '「ごっくん……ぷはーっ！ パワーみなぎってきた！」',
+                    soulLine: '「飲み干し完了！ 強化が効いてるうちに押し切れ！」',
+                },
+            ],
+            release: [
+                {
+                    dreamerLine: '「空想解放——『DRINK FACTORY』！ 特製ミックス作っちゃおう！」',
+                    soulLine: '「その組み合わせ、絶対おいしくないって！ ……でも威力は本物だな！」',
+                },
+            ],
+            ult: [
+                {
+                    dreamerLine: '「炭酸MAX発射——『SODA ROCKET』！！ 乗ってけーっ！」',
+                    soulLine: '「吹き出しすぎだバカヤロー！ そのまま敵陣へぶっ飛ばせ！！」',
+                },
+            ],
+            ko: [
+                {
+                    dreamerLine: '「ごちそうさまでした！ 新レシピ大成功だね！」',
+                    soulLine: '「スカッと爽快なフィニッシュだ！ もう1本開発するか！」',
+                },
+            ],
+            defeated: [
+                {
+                    dreamerLine: '「うわっ、炭酸が抜けちゃった……！」',
+                    soulLine: '「おいおい、振る力が足りなかったな！ 5秒後にキンキンに冷やして戻ろうぜ！」',
+                },
+            ],
+            respawn: [
+                {
+                    dreamerLine: '「冷えたボトル補充完了！ まだまだ飲み比べは終わらないよ！」',
+                    soulLine: '「よし、再仕込み完了だ！ 今度は絶妙なブレンドで勝つぞ！」',
+                },
+            ],
+        },
+    },
+    chalk: {
+        id: 'chalk',
+        name: 'CHALK',
+        jpName: 'チョーク',
+        codename: 'DREAMER-28',
+        role: '図形実体化・トラップ・戦場制御',
+        summary: '授業中に黒板へ絵を描くことが大好きな少年と、元教師のクローン魂「ボード」のペア。事前に図形を保存できる「落書きノート」と自由描画（複合図形）を使い分け、立ち止まらずに戦場を支配する。',
+        personality: '自由な発想でどこにでも落書きしてしまう無邪気な少年。教え好きなボードからいつも的確なアドバイスとツッコミを受けている。',
+        affinityNote: 'チョークの粉が付いた学生服と腰のチョークケースが特徴。手にした白いチョークは残量に応じて短くなり、能力使用時に白い粉が舞う。',
+        color: '#1f4d3a',
+        colorHex: 0x1f4d3a,
+        accentHex: 0xffffff,
+        weapons: ['chalk'],
+        passive: {
+            name: '落書きノート & チョーク残量',
+            shortTag: '保存6枠 / 残量0〜100',
+            desc: 'チョーク残量（0〜100・毎秒+5回復）を管理しつつ、描いた図形（形・大きさ・向き）を最大6個まで「落書きノート」に保存して試合へ持ち込める。戦闘中は瞬時に選択・実体化が可能！',
+        },
+        normalDesc: '【チョーク粉の斬撃】白いチョークを振って白い粉の斬撃を飛ばす（15ダメ・間隔0.5秒・射程9m・残量0でも使用可）。命中した敵に5秒間「白いチョークの印」を付け、図形攻撃ダメージ+10%！',
+        chargeDesc: '【黒板消し】最大1.2秒チャージで巨大な黒板消しを振り回す（最大32ダメ・敵設置物へ1.5倍）。攻撃地点にチョークの粉が舞い、短時間敵から姿が見えにくくなる隙に新しい図形を描ける！',
+        releaseDesc: '【BLACKBOARD WORLD】戦場の地面を巨大な黒板に変化させ、クローン魂「ボード」が実体化して共に戦う（12秒）。チョーク消費0・保存図形の連続発動・自由描画中はボードが周囲を攻撃＆被ダメ25%軽減・複合図形強化・設置上限増加！',
+        appearance: {
+            coatColor: 0x1f4d3a,
+            accentColor: 0xffffff,
+            secondaryColor: 0xfef08a,
+            hairColor: 0x1e293b,
+            scaleX: 0.96,
+            scaleY: 0.96,
+            scaleZ: 0.96,
+            outfitStyle: 'school_chalk',
+        },
+        banter: {
+            lobby: [
+                {
+                    dreamerLine: '「ねえボード、このアスファルトにも大きく星を描いちゃっていい？」',
+                    soulLine: '「そこは黒板じゃないって！ ……まあ、戦場なら実体化してやるがな。」',
+                },
+                {
+                    dreamerLine: '「矢印で敵を円の中へ飛ばして、その上から三角形のトゲ！ 完璧な図形コンボだよ！」',
+                    soulLine: '「ほう、図形の組み合わせ方が上手くなったな！ チョーク残量だけは気を付けろよ。」',
+                },
+                {
+                    dreamerLine: '「袖にチョークの粉がいっぱい付いちゃった……えへへ、気合い入ってる証拠！」',
+                    soulLine: '「こらこら、授業中はちゃんとはたけよ。よし、図形実体化の準備は万端だ！」',
+                },
+            ],
+            start: [
+                {
+                    dreamerLine: '「よーし、戦場ぜんぶに落書きしちゃうぞー！」',
+                    soulLine: '「そこは黒板じゃないって！ でも描くなら綺麗に描けよ！」',
+                },
+                {
+                    dreamerLine: '「白いチョーク満タン！ どんな図形から描こうかな！」',
+                    soulLine: '「まずは通行禁止の線で敵の進路を絞るのが基本だ！」',
+                },
+            ],
+            skill: [
+                {
+                    dreamerLine: '「ここから先は通行禁止ーっ！」',
+                    soulLine: '「よし、綺麗な線だ！ 敵をきっちり押し戻すぞ！」',
+                },
+                {
+                    dreamerLine: '「えいっ、落書き実体化！」',
+                    soulLine: '「いい形だ！ 続けてコンボに繋げてみろ！」',
+                },
+            ],
+            release: [
+                {
+                    dreamerLine: '「地面ぜんぶが黒板になったよ！ 空想解放——『BLACKBOARD WORLD』！！」',
+                    soulLine: '「これならいくら描いても叱らんぞ！ チョーク消費ゼロで描きまくれ！」',
+                },
+            ],
+            ult: [
+                {
+                    dreamerLine: '「巨大な黒板、出現！ 最大5個まで描き放題——『黒板いっぱいの落書き』！！」',
+                    soulLine: '「順番にぜんぶ実体化させるぞ！ 授業の総まとめだ！」',
+                },
+            ],
+            ko: [
+                {
+                    dreamerLine: '「やったあ！ 僕の図形コンボ、100点満点でしょ！」',
+                    soulLine: '「うむ、花丸をあげよう！ 見事な戦場制御だったぞ！」',
+                },
+            ],
+            defeated: [
+                {
+                    dreamerLine: '「うわっ、黒板消しで消されちゃったみたい……！」',
+                    soulLine: '「そこは黒板じゃないって！ 5秒でチョークを補充して描き直すぞ！」',
+                },
+            ],
+            respawn: [
+                {
+                    dreamerLine: '「新品の白いチョーク取り出したよ！ 今度はもっと上手く描くからね！」',
+                    soulLine: '「復習バッチリだな。さあ、次の授業を始めよう！」',
+                },
+            ],
+        },
+    },
+    ren: {
+        id: 'ren',
+        name: 'REN',
+        jpName: 'レン',
+        codename: 'DREAMER-29',
+        role: '通信・対象登録・拘束・支援',
+        summary: '人と人とのつながりを大切にする明るく少しおせっかいな少女と、連絡好きなクローン魂「コール」のペア。赤色の折りたたみ式ガラケーで相手をアドレス帳に登録し、追尾回線CONNECTION・壁越しSEND・移動拘束CROSSTALK・ダメージ伝達GROUP CALLで戦場をつなぐ。',
+        personality: '誰とでもすぐに仲良くなろうとする元気な少女。アドレス帳を新しい友達で埋めるため、少し強引でも積極的に話しかける。',
+        affinityNote: 'カラフルなストラップが揺れる赤色の折りたたみ式ガラケーを愛用。REIのスマートフォンとは対になる存在で、戦場でもよく絡んでいる。',
+        color: '#e11d48',
+        colorHex: 0xe11d48,
+        accentHex: 0x84cc16,
+        weapons: ['flipphone'],
+        passive: {
+            name: 'アドレス帳',
+            shortTag: '最大7人登録（+3%/人 空想回復）',
+            desc: '攻撃命中した相手（チーム戦では味方も）をガラケーのアドレス帳に最大7人登録！1人につき空想力回復速度+3%。撃破されても維持され、登録済みの相手へSEND・CROSSTALK・GROUP CALLを発動可能。',
+        },
+        normalDesc: '【電気信号ショット】ガラケーを開閉して文字・矢印・ハートの電気信号を発射（14ダメ・間隔0.45秒・射程12m）。命中した敵をアドレス帳に登録。CONNECTION接続中は緩やかに追尾！',
+        chargeDesc: '【着信中】最大1.2秒チャージでアンテナから半径4mの電波パルスを放出（最大25ダメ）。命中した敵を外側へ吹き飛ばし、まとめてアドレス帳に登録！',
+        releaseDesc: '【CONNECTED WORLD】戦場を赤と黄緑の通信ネットワーク空間へ変化（12秒）。空想回復・追尾性能・SEND威力/回復量・最大接続距離が上昇し、混線が最大3人を同時拘束＆引き寄せる「大混線」へ進化！',
+        appearance: {
+            coatColor: 0xe11d48,
+            accentColor: 0x84cc16,
+            secondaryColor: 0xfef08a,
+            hairColor: 0x2b1620,
+            scaleX: 0.94,
+            scaleY: 0.95,
+            scaleZ: 0.94,
+            outfitStyle: 'retro_flip',
+        },
+        banter: {
+            lobby: [
+                {
+                    dreamerLine: '「ねえコール、今日もアドレス帳に新しい友達いっぱい登録しようね！」',
+                    soulLine: '「離れていても、つながってるよ！ どんどん電波を飛ばしていこう！」',
+                },
+                {
+                    dreamerLine: '「赤色のガラケー、開くときのパカッて音が最高なんだよね〜♪」',
+                    soulLine: '「ストラップも揺れてるし、電波バリ3だよ！ いつでも送信OK！」',
+                },
+                {
+                    dreamerLine: '「レイったらまたメール既読スルーしてるんだから！ 次会ったら絶対ツッコむよ！」',
+                    soulLine: '「あはは、でもちゃんとつながってる証拠かもよ？」',
+                },
+            ],
+            start: [
+                {
+                    dreamerLine: '「よしっ、みんなアドレス帳に登録しちゃうからねー！」',
+                    soulLine: '「離れていても、つながってるよ！ まずは通常攻撃で連絡先ゲットだ！」',
+                },
+                {
+                    dreamerLine: '「ガラケー開いて……通信開始！ ちゃんと返信してよね！」',
+                    soulLine: '「電波状況良好！ 送信も混線もバッチリ使えるよ！」',
+                },
+            ],
+            skill: [
+                {
+                    dreamerLine: '「えいっ、矢印でCONNECTION！ これで逃げられないよ！」',
+                    soulLine: '「回線接続完了！ 電気信号が追尾するよ！」',
+                },
+                {
+                    dreamerLine: '「メール送信！ 届いたかな〜？」',
+                    soulLine: '「壁越しでもバッチリ届いたよ！」',
+                },
+                {
+                    dreamerLine: '「回線が絡まっちゃった！？ 混線 — CROSSTALK！」',
+                    soulLine: '「移動とダッシュを封じたよ！ 今がチャンス！」',
+                },
+            ],
+            release: [
+                {
+                    dreamerLine: '「一人じゃできないことだって、みんなとつながればできるんだから！」',
+                    soulLine: '「全回線接続！ CONNECTED WORLD！」',
+                },
+            ],
+            ult: [
+                {
+                    dreamerLine: '「みんなまとめて通話開始——『GROUP CALL』！！」',
+                    soulLine: '「ダメージもみんなで共有だよ！ 離れていても、つながってるよ！」',
+                },
+            ],
+            ko: [
+                {
+                    dreamerLine: '「やったね！ また連絡してね〜！」',
+                    soulLine: '「通話終了！ いいつながりだったよ！」',
+                },
+            ],
+            defeated: [
+                {
+                    dreamerLine: '「あうっ、圏外になっちゃった……！」',
+                    soulLine: '「大丈夫、アドレス帳は消えてないよ！ 5秒で再接続だ！」',
+                },
+            ],
+            respawn: [
+                {
+                    dreamerLine: '「電波復活！ バリ3で戻ってきたよー！」',
+                    soulLine: '「離れていても、つながってるよ！ さあ仕切り直しだ！」',
+                },
+            ],
+        },
+    },
 };
 function getCharacterPrimaryWeapon(charId) {
     return exports.CHARACTERS[charId].weapons[0];
+}
+
+},
+"src/data/drinks.ts":function(module,exports,require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.BASE_DRINKS = exports.DRINK_ORDER = void 0;
+exports.getMixKey = getMixKey;
+exports.resolveDrinkProfile = resolveDrinkProfile;
+exports.getNextDrink = getNextDrink;
+exports.DRINK_ORDER = ['cola', 'soda', 'orange', 'milk', 'grape', 'melon'];
+exports.BASE_DRINKS = {
+    cola: {
+        id: 'cola',
+        name: 'COLA',
+        jpName: 'コーラ',
+        icon: '🥤',
+        color: '#dc2626',
+        colorHex: 0xdc2626,
+        secondaryHex: 0x1c0b0e,
+        attackDesc: '命中地点で小規模な炭酸爆発',
+        drinkDesc: '攻撃力 +20% (8秒)',
+        shape: 'sphere',
+        explosionRadius: 2.2,
+        explosionBonusDmg: 5,
+        knockbackMult: 1.0,
+        healOnHit: 0,
+        enemyAtkDownPct: 0,
+        enemyAtkDownDur: 0,
+        enemySlowPct: 0,
+        enemySlowDur: 0,
+        bounces: 0,
+        atkBuffPct: 0.20,
+        speedBuffPct: 0,
+        instantHeal: 0,
+        damageReducePct: 0,
+        skillCdRatePct: 0,
+        jumpBoost: 0,
+        buffDuration: 8.0,
+    },
+    soda: {
+        id: 'soda',
+        name: 'SODA',
+        jpName: 'ソーダ',
+        icon: '🫧',
+        color: '#38bdf8',
+        colorHex: 0x38bdf8,
+        secondaryHex: 0xe0f2fe,
+        attackDesc: '敵を強く吹き飛ばす',
+        drinkDesc: '移動速度 +30% (8秒)',
+        shape: 'jet',
+        explosionRadius: 0,
+        explosionBonusDmg: 0,
+        knockbackMult: 1.85,
+        healOnHit: 0,
+        enemyAtkDownPct: 0,
+        enemyAtkDownDur: 0,
+        enemySlowPct: 0,
+        enemySlowDur: 0,
+        bounces: 0,
+        atkBuffPct: 0,
+        speedBuffPct: 0.30,
+        instantHeal: 0,
+        damageReducePct: 0,
+        skillCdRatePct: 0,
+        jumpBoost: 0,
+        buffDuration: 8.0,
+    },
+    orange: {
+        id: 'orange',
+        name: 'ORANGE',
+        jpName: 'オレンジ',
+        icon: '🍊',
+        color: '#f97316',
+        colorHex: 0xf97316,
+        secondaryHex: 0xfef08a,
+        attackDesc: '命中時に自分のHPを1回復',
+        drinkDesc: 'HPを25即時回復（強化上書きなし）',
+        shape: 'droplet',
+        explosionRadius: 0,
+        explosionBonusDmg: 0,
+        knockbackMult: 1.0,
+        healOnHit: 1,
+        enemyAtkDownPct: 0,
+        enemyAtkDownDur: 0,
+        enemySlowPct: 0,
+        enemySlowDur: 0,
+        bounces: 0,
+        atkBuffPct: 0,
+        speedBuffPct: 0,
+        instantHeal: 25,
+        damageReducePct: 0,
+        skillCdRatePct: 0,
+        jumpBoost: 0,
+        buffDuration: 0,
+    },
+    milk: {
+        id: 'milk',
+        name: 'MILK',
+        jpName: 'ミルク',
+        icon: '🥛',
+        color: '#f8fafc',
+        colorHex: 0xf8fafc,
+        secondaryHex: 0xcbd5e1,
+        attackDesc: '敵の攻撃力 -10% (2秒)',
+        drinkDesc: '被ダメージ -25% (8秒)',
+        shape: 'cream',
+        explosionRadius: 0,
+        explosionBonusDmg: 0,
+        knockbackMult: 1.0,
+        healOnHit: 0,
+        enemyAtkDownPct: 0.10,
+        enemyAtkDownDur: 2.0,
+        enemySlowPct: 0,
+        enemySlowDur: 0,
+        bounces: 0,
+        atkBuffPct: 0,
+        speedBuffPct: 0,
+        instantHeal: 0,
+        damageReducePct: 0.25,
+        skillCdRatePct: 0,
+        jumpBoost: 0,
+        buffDuration: 8.0,
+    },
+    grape: {
+        id: 'grape',
+        name: 'GRAPE',
+        jpName: 'グレープ',
+        icon: '🍇',
+        color: '#a855f7',
+        colorHex: 0xa855f7,
+        secondaryHex: 0x581c87,
+        attackDesc: '敵の移動速度 -15% (2秒)',
+        drinkDesc: 'スキル1・2のCT回復速度 +25% (8秒)',
+        shape: 'orb',
+        explosionRadius: 0,
+        explosionBonusDmg: 0,
+        knockbackMult: 1.0,
+        healOnHit: 0,
+        enemyAtkDownPct: 0,
+        enemyAtkDownDur: 0,
+        enemySlowPct: 0.15,
+        enemySlowDur: 2.0,
+        bounces: 0,
+        atkBuffPct: 0,
+        speedBuffPct: 0,
+        instantHeal: 0,
+        damageReducePct: 0,
+        skillCdRatePct: 0.25,
+        jumpBoost: 0,
+        buffDuration: 8.0,
+    },
+    melon: {
+        id: 'melon',
+        name: 'MELON SODA',
+        jpName: 'メロンソーダ',
+        icon: '🍈',
+        color: '#22c55e',
+        colorHex: 0x22c55e,
+        secondaryHex: 0xbbf7d0,
+        attackDesc: '壁や地面で最大2回跳ね返る',
+        drinkDesc: 'ジャンプ力＆空中機動上昇 (8秒)',
+        shape: 'bouncy',
+        explosionRadius: 0,
+        explosionBonusDmg: 0,
+        knockbackMult: 1.0,
+        healOnHit: 0,
+        enemyAtkDownPct: 0,
+        enemyAtkDownDur: 0,
+        enemySlowPct: 0,
+        enemySlowDur: 0,
+        bounces: 2,
+        atkBuffPct: 0,
+        speedBuffPct: 0,
+        instantHeal: 0,
+        damageReducePct: 0,
+        skillCdRatePct: 0,
+        jumpBoost: 1.0,
+        buffDuration: 8.0,
+    },
+};
+/** Order-independent canonical key for any 2 distinct drinks */
+function getMixKey(a, b) {
+    const ia = exports.DRINK_ORDER.indexOf(a);
+    const ib = exports.DRINK_ORDER.indexOf(b);
+    return ia <= ib ? `${a}+${b}` : `${b}+${a}`;
+}
+function blendHexColors(hexA, hexB) {
+    const r = Math.round((((hexA >> 16) & 0xff) + ((hexB >> 16) & 0xff)) * 0.5);
+    const g = Math.round((((hexA >> 8) & 0xff) + ((hexB >> 8) & 0xff)) * 0.5);
+    const b = Math.round(((hexA & 0xff) + (hexB & 0xff)) * 0.5);
+    return (r << 16) | (g << 8) | b;
+}
+function hexToCss(hex) {
+    return `#${hex.toString(16).padStart(6, '0')}`;
+}
+/**
+ * Resolves either a single base drink or any of the 15 order-independent Mix Drinks.
+ * 4 special signature mixes have custom names and tuned stats; the other 11 combine both
+ * base drinks at ~75% potency.
+ */
+function resolveDrinkProfile(drinkA, drinkB) {
+    if (!drinkB || drinkA === drinkB) {
+        const d = exports.BASE_DRINKS[drinkA];
+        return {
+            isMix: false,
+            key: d.id,
+            drinkA: d.id,
+            drinkB: null,
+            name: d.name,
+            jpName: d.jpName,
+            icon: d.icon,
+            color: d.color,
+            colorHex: d.colorHex,
+            secondaryHex: d.secondaryHex,
+            attackDesc: d.attackDesc,
+            drinkDesc: d.drinkDesc,
+            stockCost: 1,
+            explosionRadius: d.explosionRadius,
+            explosionBonusDmg: d.explosionBonusDmg,
+            knockbackMult: d.knockbackMult,
+            healOnHit: d.healOnHit,
+            enemyAtkDownPct: d.enemyAtkDownPct,
+            enemyAtkDownDur: d.enemyAtkDownDur,
+            enemySlowPct: d.enemySlowPct,
+            enemySlowDur: d.enemySlowDur,
+            bounces: d.bounces,
+            atkBuffPct: d.atkBuffPct,
+            speedBuffPct: d.speedBuffPct,
+            instantHeal: d.instantHeal,
+            damageReducePct: d.damageReducePct,
+            skillCdRatePct: d.skillCdRatePct,
+            jumpBoost: d.jumpBoost,
+            buffDuration: d.buffDuration,
+        };
+    }
+    const key = getMixKey(drinkA, drinkB);
+    const [first, second] = key.split('+');
+    const da = exports.BASE_DRINKS[first];
+    const db = exports.BASE_DRINKS[second];
+    const blendedHex = blendHexColors(da.colorHex, db.colorHex);
+    // 4 Special Named Mixes
+    if (key === 'cola+soda') {
+        return {
+            isMix: true,
+            key,
+            drinkA: first,
+            drinkB: second,
+            name: 'OVER SODA',
+            jpName: 'オーバーソーダ',
+            icon: '💥🫧',
+            color: '#ef4444',
+            colorHex: 0xef4444,
+            secondaryHex: 0x38bdf8,
+            attackDesc: '炭酸爆発＋強い吹き飛ばし',
+            drinkDesc: '攻撃+15%＆移動速度+20% (8秒)',
+            stockCost: 2,
+            explosionRadius: 2.3,
+            explosionBonusDmg: 5,
+            knockbackMult: 1.75,
+            healOnHit: 0,
+            enemyAtkDownPct: 0,
+            enemyAtkDownDur: 0,
+            enemySlowPct: 0,
+            enemySlowDur: 0,
+            bounces: 0,
+            atkBuffPct: 0.15,
+            speedBuffPct: 0.20,
+            instantHeal: 0,
+            damageReducePct: 0,
+            skillCdRatePct: 0,
+            jumpBoost: 0,
+            buffDuration: 8.0,
+        };
+    }
+    if (key === 'orange+milk') {
+        return {
+            isMix: true,
+            key,
+            drinkA: first,
+            drinkB: second,
+            name: 'FRUIT MILK',
+            jpName: 'フルーツミルク',
+            icon: '🍊🥛',
+            color: '#fdba74',
+            colorHex: 0xfdba74,
+            secondaryHex: 0xf8fafc,
+            attackDesc: '少量自己回復＋敵の攻撃力低下',
+            drinkDesc: 'HP18回復＆被ダメージ-20% (8秒)',
+            stockCost: 2,
+            explosionRadius: 0,
+            explosionBonusDmg: 0,
+            knockbackMult: 1.0,
+            healOnHit: 1,
+            enemyAtkDownPct: 0.08,
+            enemyAtkDownDur: 2.0,
+            enemySlowPct: 0,
+            enemySlowDur: 0,
+            bounces: 0,
+            atkBuffPct: 0,
+            speedBuffPct: 0,
+            instantHeal: 18,
+            damageReducePct: 0.20,
+            skillCdRatePct: 0,
+            jumpBoost: 0,
+            buffDuration: 8.0,
+        };
+    }
+    if (key === 'soda+grape') {
+        return {
+            isMix: true,
+            key,
+            drinkA: first,
+            drinkB: second,
+            name: 'SPEED SQUASH',
+            jpName: 'スピードスカッシュ',
+            icon: '🫧🍇',
+            color: '#818cf8',
+            colorHex: 0x818cf8,
+            secondaryHex: 0x38bdf8,
+            attackDesc: '吹き飛ばし＋敵の移動速度低下',
+            drinkDesc: '移動+20%＆スキルCT回復+20% (8秒)',
+            stockCost: 2,
+            explosionRadius: 0,
+            explosionBonusDmg: 0,
+            knockbackMult: 1.65,
+            healOnHit: 0,
+            enemyAtkDownPct: 0,
+            enemyAtkDownDur: 0,
+            enemySlowPct: 0.12,
+            enemySlowDur: 2.0,
+            bounces: 0,
+            atkBuffPct: 0,
+            speedBuffPct: 0.20,
+            instantHeal: 0,
+            damageReducePct: 0,
+            skillCdRatePct: 0.20,
+            jumpBoost: 0,
+            buffDuration: 8.0,
+        };
+    }
+    if (key === 'cola+melon') {
+        return {
+            isMix: true,
+            key,
+            drinkA: first,
+            drinkB: second,
+            name: 'JUMP COLA',
+            jpName: 'ジャンプコーラ',
+            icon: '🍈🥤',
+            color: '#84cc16',
+            colorHex: 0x84cc16,
+            secondaryHex: 0xdc2626,
+            attackDesc: '跳ね返る炭酸爆発弾',
+            drinkDesc: '攻撃+15%＆ジャンプ力上昇 (8秒)',
+            stockCost: 2,
+            explosionRadius: 2.1,
+            explosionBonusDmg: 4,
+            knockbackMult: 1.0,
+            healOnHit: 0,
+            enemyAtkDownPct: 0,
+            enemyAtkDownDur: 0,
+            enemySlowPct: 0,
+            enemySlowDur: 0,
+            bounces: 2,
+            atkBuffPct: 0.15,
+            speedBuffPct: 0,
+            instantHeal: 0,
+            damageReducePct: 0,
+            skillCdRatePct: 0,
+            jumpBoost: 0.85,
+            buffDuration: 8.0,
+        };
+    }
+    // Generic 75% potency blend for the remaining 11 combinations
+    const scale = 0.75;
+    const explosionRadius = Math.max(da.explosionRadius, db.explosionRadius) > 0
+        ? Math.max(da.explosionRadius, db.explosionRadius) * 0.85
+        : 0;
+    const explosionBonusDmg = Math.round((da.explosionBonusDmg + db.explosionBonusDmg) * scale);
+    const knockbackMult = 1.0 + ((da.knockbackMult - 1.0) + (db.knockbackMult - 1.0)) * scale;
+    const healOnHit = Math.max(da.healOnHit, db.healOnHit) > 0 ? 1 : 0;
+    const enemyAtkDownPct = (da.enemyAtkDownPct + db.enemyAtkDownPct) * scale;
+    const enemyAtkDownDur = Math.max(da.enemyAtkDownDur, db.enemyAtkDownDur);
+    const enemySlowPct = (da.enemySlowPct + db.enemySlowPct) * scale;
+    const enemySlowDur = Math.max(da.enemySlowDur, db.enemySlowDur);
+    const bounces = Math.max(da.bounces, db.bounces) > 0 ? 2 : 0;
+    const atkBuffPct = (da.atkBuffPct + db.atkBuffPct) * scale;
+    const speedBuffPct = (da.speedBuffPct + db.speedBuffPct) * scale;
+    const instantHeal = Math.round((da.instantHeal + db.instantHeal) * scale);
+    const damageReducePct = (da.damageReducePct + db.damageReducePct) * scale;
+    const skillCdRatePct = (da.skillCdRatePct + db.skillCdRatePct) * scale;
+    const jumpBoost = (da.jumpBoost + db.jumpBoost) * scale;
+    const buffDuration = Math.max(da.buffDuration, db.buffDuration);
+    return {
+        isMix: true,
+        key,
+        drinkA: first,
+        drinkB: second,
+        name: `${da.name}×${db.name}`,
+        jpName: `${da.jpName}×${db.jpName}`,
+        icon: `${da.icon}${db.icon}`,
+        color: hexToCss(blendedHex),
+        colorHex: blendedHex,
+        secondaryHex: db.colorHex,
+        attackDesc: `${da.jpName}＋${db.jpName}複合弾 (75%)`,
+        drinkDesc: `${da.jpName}＋${db.jpName}複合強化 (75%)`,
+        stockCost: 2,
+        explosionRadius,
+        explosionBonusDmg,
+        knockbackMult,
+        healOnHit,
+        enemyAtkDownPct,
+        enemyAtkDownDur,
+        enemySlowPct,
+        enemySlowDur,
+        bounces,
+        atkBuffPct,
+        speedBuffPct,
+        instantHeal,
+        damageReducePct,
+        skillCdRatePct,
+        jumpBoost,
+        buffDuration,
+    };
+}
+function getNextDrink(current) {
+    const idx = exports.DRINK_ORDER.indexOf(current);
+    return exports.DRINK_ORDER[(idx + 1) % exports.DRINK_ORDER.length];
+}
+
+},
+"src/data/reiGames.ts":function(module,exports,require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.REI_DEBUG_COMBO_DESCS = exports.REI_RHYTHM_BEAT_PERIOD = exports.REI_PUZZLE_COLOR_CSS = exports.REI_PUZZLE_COLOR_HEX = exports.REI_PUZZLE_COLORS = exports.REI_INVENTORY_ITEM_DEFS = exports.REI_INVENTORY_ITEMS = exports.REI_GAME_APP_DEFS = exports.REI_GAME_APPS = exports.REI_BATTERY_RECHARGE_PER_SEC = exports.REI_BATTERY_DRAIN_DEBUG_PER_SEC = exports.REI_BATTERY_COST_ULT = exports.REI_BATTERY_COST_ITEM = exports.REI_BATTERY_COST_SKILL1 = exports.REI_BATTERY_COST_APP_SWITCH = exports.REI_BATTERY_COST_CHARGE = exports.REI_BATTERY_COST_NORMAL = exports.REI_BATTERY_MAX = void 0;
+exports.getReiRhythmPhase = getReiRhythmPhase;
+exports.evaluateReiRhythmTiming = evaluateReiRhythmTiming;
+exports.getReiComboPairKey = getReiComboPairKey;
+exports.pickDefaultReiSubApp = pickDefaultReiSubApp;
+exports.generateReiPuzzleBoard = generateReiPuzzleBoard;
+exports.REI_BATTERY_MAX = 100;
+exports.REI_BATTERY_COST_NORMAL = 0;
+exports.REI_BATTERY_COST_CHARGE = 5;
+exports.REI_BATTERY_COST_APP_SWITCH = 15;
+exports.REI_BATTERY_COST_SKILL1 = 10;
+exports.REI_BATTERY_COST_ITEM = 5;
+exports.REI_BATTERY_COST_ULT = 25;
+exports.REI_BATTERY_DRAIN_DEBUG_PER_SEC = 4;
+exports.REI_BATTERY_RECHARGE_PER_SEC = 5;
+exports.REI_GAME_APPS = [
+    'action',
+    'shooting',
+    'rpg',
+    'puzzle',
+    'platformer',
+    'rhythm',
+];
+exports.REI_GAME_APP_DEFS = {
+    action: {
+        id: 'action',
+        name: 'ACTION',
+        jpName: 'アクション',
+        shortName: 'ACT',
+        icon: '⚔',
+        color: '#38bdf8',
+        colorHex: 0x38bdf8,
+        accentHex: 0x0284c7,
+        role: '近接・連続攻撃',
+        weakness: '遠距離不可（近接射程のみ）',
+        preferredRange: 3.2,
+        attackInterval: 0.45,
+        chargeTime: 1.2,
+        normalDmg: 8,
+        chargeMaxDmg: 34,
+        specialName: 'ACTION COMBO',
+        specialDesc: '敵へ素早く接近し光剣3連撃（合計36ダメージ・CD8秒）',
+        specialCd: 8.0,
+        ultName: 'ACTION WORLD',
+        ultDesc: '巨大なデジタルソードが出現し、攻撃に連動して光剣追撃（8ダメ・0.8秒間隔）＋近接範囲上昇',
+        weaponLabel: 'デジタルソード',
+    },
+    shooting: {
+        id: 'shooting',
+        name: 'SHOOTING',
+        jpName: 'シューティング',
+        shortName: 'SHT',
+        icon: '🔫',
+        color: '#22d3ee',
+        colorHex: 0x22d3ee,
+        accentHex: 0x06b6d4,
+        role: '遠距離・弾幕',
+        weakness: 'ノックバック耐性低（被KB+35%）',
+        preferredRange: 13.0,
+        attackInterval: 0.35,
+        chargeTime: 1.5,
+        normalDmg: 4,
+        chargeMaxDmg: 30,
+        specialName: 'BULLET STORM',
+        specialDesc: '前方扇状に9発のデジタル弾（1発7ダメ・同一対象上限28・CD9秒）',
+        specialCd: 9.0,
+        ultName: 'SHOOTING WORLD',
+        ultDesc: '空中に破壊可能なデジタル砲台を最大3台展開し弾幕支援（弾ダメ6）',
+        weaponLabel: 'デジタルブラスター',
+    },
+    rpg: {
+        id: 'rpg',
+        name: 'RPG',
+        jpName: 'ロールプレイング',
+        shortName: 'RPG',
+        icon: '🪄',
+        color: '#a78bfa',
+        colorHex: 0xa78bfa,
+        accentHex: 0x7c3aed,
+        role: '魔法・防御・支援',
+        weakness: '攻撃速度が遅い（間隔0.78s）',
+        preferredRange: 10.5,
+        attackInterval: 0.78,
+        chargeTime: 1.35,
+        normalDmg: 7,
+        chargeMaxDmg: 32,
+        specialName: 'PROTECT MAGIC',
+        specialDesc: '耐久力35の魔法シールドを5秒間付与（重複不可・CD12秒）',
+        specialCd: 12.0,
+        ultName: 'RPG WORLD',
+        ultDesc: '巨大魔法陣を展開。魔法火力+15%・範囲拡大・味方も使える回復ポイント（最大25HP）',
+        weaponLabel: '魔法杖＆魔法陣',
+    },
+    puzzle: {
+        id: 'puzzle',
+        name: 'PUZZLE',
+        jpName: 'パズル',
+        shortName: 'PZL',
+        icon: '🧩',
+        color: '#fbbf24',
+        colorHex: 0xfbbf24,
+        accentHex: 0xf59e0b,
+        role: 'ブロック・連鎖爆発',
+        weakness: '発動・設置に準備時間が必要',
+        preferredRange: 9.5,
+        attackInterval: 0.5,
+        chargeTime: 1.35,
+        normalDmg: 5,
+        chargeMaxDmg: 28,
+        specialName: 'PUZZLE CHAIN',
+        specialDesc: 'ミニパズルUIで色を揃えて戦場の同色ブロックを連鎖爆発（最大5連鎖・上限45ダメ・CD10秒）',
+        specialCd: 10.0,
+        ultName: 'PUZZLE WORLD',
+        ultDesc: '戦場に巨大カラーブロックが降り注ぎ、同色3個で予兆付き連鎖爆発（最大20個）',
+        weaponLabel: 'デジタルブロック',
+    },
+    platformer: {
+        id: 'platformer',
+        name: 'PLATFORMER',
+        jpName: 'アスレチック',
+        shortName: 'PLT',
+        icon: '🏃',
+        color: '#34d399',
+        colorHex: 0x34d399,
+        accentHex: 0x10b981,
+        role: '高速移動・空中攻撃',
+        weakness: '攻撃力が低め',
+        preferredRange: 8.5,
+        attackInterval: 0.4,
+        chargeTime: 0.9,
+        normalDmg: 3,
+        chargeMaxDmg: 22,
+        specialName: 'JUMP PLATFORM',
+        specialDesc: '自分と味方が使えるジャンプ台を設置（最大2個・10秒・CD7秒）',
+        specialCd: 7.0,
+        ultName: 'PLATFORMER WORLD',
+        ultDesc: 'ジャンプ台・加速床を展開。移動+20%・空中踏みつけ攻撃を強化',
+        weaponLabel: 'ジャンプ台＆足場',
+    },
+    rhythm: {
+        id: 'rhythm',
+        name: 'RHYTHM',
+        jpName: 'リズム',
+        shortName: 'RHY',
+        icon: '🎵',
+        color: '#f472b6',
+        colorHex: 0xf472b6,
+        accentHex: 0xec4899,
+        role: 'タイミング入力・連続攻撃',
+        weakness: 'MISS時に低威力＆隙発生',
+        preferredRange: 10.0,
+        attackInterval: 0.5,
+        chargeTime: 0.9,
+        normalDmg: 6,
+        chargeMaxDmg: 36,
+        specialName: 'PERFECT BEAT',
+        specialDesc: 'リズム判定に応じた強力衝撃波（MISS6 / GOOD24 / PERFECT36・CD8秒）',
+        specialCd: 8.0,
+        ultName: 'RHYTHM WORLD',
+        ultDesc: '巨大リズムステージを展開。拍ごとに衝撃波(8)＋PERFECT成功で追加衝撃波(10)',
+        weaponLabel: '音符＆スピーカー',
+    },
+};
+exports.REI_INVENTORY_ITEMS = [
+    'heal_potion',
+    'speed_boots',
+    'bomb',
+    'shield',
+    'power_up',
+    'ct_recovery',
+];
+exports.REI_INVENTORY_ITEM_DEFS = {
+    heal_potion: {
+        id: 'heal_potion',
+        name: 'HEAL POTION',
+        jpName: '回復ポーション',
+        icon: '🧪',
+        color: '#34d399',
+        colorHex: 0x34d399,
+        desc: 'HPを25回復',
+    },
+    speed_boots: {
+        id: 'speed_boots',
+        name: 'SPEED BOOTS',
+        jpName: 'スピードブーツ',
+        icon: '👟',
+        color: '#38bdf8',
+        colorHex: 0x38bdf8,
+        desc: '6秒間 移動速度+25%',
+    },
+    bomb: {
+        id: 'bomb',
+        name: 'BOMB',
+        jpName: 'デジタルボム',
+        icon: '💣',
+        color: '#f97316',
+        colorHex: 0xf97316,
+        desc: '指定地点へ爆弾投擲(28ダメ・3m)',
+    },
+    shield: {
+        id: 'shield',
+        name: 'SHIELD',
+        jpName: 'デジタルシールド',
+        icon: '🛡',
+        color: '#a78bfa',
+        colorHex: 0xa78bfa,
+        desc: '耐久30シールドを5秒間付与',
+    },
+    power_up: {
+        id: 'power_up',
+        name: 'POWER UP',
+        jpName: 'パワーアップ',
+        icon: '⚡',
+        color: '#facc15',
+        colorHex: 0xfacc15,
+        desc: '6秒間 攻撃力+20%',
+    },
+    ct_recovery: {
+        id: 'ct_recovery',
+        name: 'CT RECOVERY',
+        jpName: 'CTリカバリー',
+        icon: '⏱',
+        color: '#22d3ee',
+        colorHex: 0x22d3ee,
+        desc: 'スキル1残りCDを4秒短縮',
+    },
+};
+exports.REI_PUZZLE_COLORS = ['red', 'blue', 'yellow', 'green'];
+exports.REI_PUZZLE_COLOR_HEX = {
+    red: 0xf43f5e,
+    blue: 0x38bdf8,
+    yellow: 0xfacc15,
+    green: 0x34d399,
+};
+exports.REI_PUZZLE_COLOR_CSS = {
+    red: '#f43f5e',
+    blue: '#38bdf8',
+    yellow: '#facc15',
+    green: '#34d399',
+};
+exports.REI_RHYTHM_BEAT_PERIOD = 0.6; // 100 BPM, framerate-independent via sim.elapsed
+/**
+ * Returns normalized beat phase in [0, 1) where 0.0 (and 1.0) is the exact beat center.
+ */
+function getReiRhythmPhase(elapsed) {
+    const mod = elapsed % exports.REI_RHYTHM_BEAT_PERIOD;
+    return mod < 0 ? mod + exports.REI_RHYTHM_BEAT_PERIOD : mod;
+}
+/**
+ * Framerate-independent rhythm judgment.
+ * Distance from beat center (in seconds):
+ *   <= 0.095s -> PERFECT
+ *   <= 0.190s -> GOOD
+ *   else      -> MISS
+ */
+function evaluateReiRhythmTiming(elapsed) {
+    const phase = getReiRhythmPhase(elapsed);
+    const dist = Math.min(phase, exports.REI_RHYTHM_BEAT_PERIOD - phase);
+    if (dist <= 0.095)
+        return 'PERFECT';
+    if (dist <= 0.19)
+        return 'GOOD';
+    return 'MISS';
+}
+function getReiComboPairKey(a, b) {
+    return a < b ? `${a}+${b}` : `${b}+${a}`;
+}
+exports.REI_DEBUG_COMBO_DESCS = {
+    'action+shooting': { title: 'BLADE BARRAGE', desc: '光剣斬撃と同時にデジタル弾を発射' },
+    'action+rpg': { title: 'MAGIC BLADE', desc: '魔法エネルギーを纏った光剣で追加魔法ダメージ' },
+    'action+puzzle': { title: 'BLOCK SLASH', desc: '斬撃の命中地点にパズルブロックを生成' },
+    'action+platformer': { title: 'AERIAL SLASH', desc: '空中からの高速斬撃＆跳躍強化' },
+    'action+rhythm': { title: 'BEAT SLASH', desc: 'タイミング良く斬撃すると追加衝撃波' },
+    'rpg+shooting': { title: 'ARCANE SHOT', desc: 'デジタル弾の命中地点に小魔法陣を発生' },
+    'puzzle+shooting': { title: 'BLOCK SHOT', desc: 'デジタル弾の命中地点にパズルブロックを生成' },
+    'platformer+shooting': { title: 'AIR GUNNER', desc: '空中射撃の弾速・移動性能が上昇' },
+    'rhythm+shooting': { title: 'BEAT GUNNER', desc: 'PERFECT判定で追加のデジタル弾を発射' },
+    'puzzle+rpg': { title: 'RUNE BLOCK', desc: '魔法効果付きのパズルブロックを生成' },
+    'platformer+rpg': { title: 'JUMP BARRIER', desc: 'ジャンプ台使用後に短時間の魔法シールド付与' },
+    'rhythm+rpg': { title: 'HYMN MAGIC', desc: 'PERFECT判定成功時に魔法攻撃の威力が上昇' },
+    'platformer+puzzle': { title: 'CHAIN JUMP', desc: 'ブロック連鎖爆発でジャンプ力を強化' },
+    'puzzle+rhythm': { title: 'BEAT CHAIN', desc: 'リズム入力成功でブロック連鎖爆発を補助' },
+    'platformer+rhythm': { title: 'BEAT STOMP', desc: 'タイミング良くジャンプ・着地すると衝撃波発生' },
+};
+function pickDefaultReiSubApp(main) {
+    switch (main) {
+        case 'action': return 'shooting';
+        case 'shooting': return 'rpg';
+        case 'rpg': return 'puzzle';
+        case 'puzzle': return 'rhythm';
+        case 'platformer': return 'action';
+        case 'rhythm': return 'shooting';
+    }
+}
+function generateReiPuzzleBoard() {
+    // 6-tile compact strip without initial 3-in-a-row so player can swap to match
+    const board = [];
+    for (let i = 0; i < 6; i++) {
+        let col = exports.REI_PUZZLE_COLORS[Math.floor(Math.random() * 4)];
+        if (i >= 2 && board[i - 1] === col && board[i - 2] === col) {
+            col = exports.REI_PUZZLE_COLORS[(exports.REI_PUZZLE_COLORS.indexOf(col) + 1) % 4];
+        }
+        board.push(col);
+    }
+    // Guarantee at least one 1-swap match exists (e.g. [A, B, A, A, ...])
+    const c = exports.REI_PUZZLE_COLORS[Math.floor(Math.random() * 4)];
+    const other = exports.REI_PUZZLE_COLORS[(exports.REI_PUZZLE_COLORS.indexOf(c) + 1) % 4];
+    board[0] = c;
+    board[1] = other;
+    board[2] = c;
+    board[3] = c;
+    return board;
+}
+
+},
+"src/sim/chalkShapes.ts":function(module,exports,require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.CHALK_COMPOSITES = exports.CHALK_SHAPE_LIST = exports.CHALK_SHAPES = void 0;
+exports.resolveChalkComposite = resolveChalkComposite;
+exports.createDefaultChalkNotebook = createDefaultChalkNotebook;
+exports.sanitizeChalkNotebook = sanitizeChalkNotebook;
+exports.pathLength = pathLength;
+exports.resamplePath = resamplePath;
+exports.smoothPath = smoothPath;
+exports.simplifyChalkLine = simplifyChalkLine;
+exports.recognizeChalkShape = recognizeChalkShape;
+exports.CHALK_SHAPES = {
+    circle: {
+        kind: 'circle',
+        name: 'CIRCLE',
+        jpName: '円',
+        icon: '⭕',
+        cost: 20,
+        color: '#e2e8f0',
+        colorHex: 0xf8fafc,
+        shortDesc: '敵の閉じ込め（2秒・半径最大3m・破壊可）',
+    },
+    triangle: {
+        kind: 'triangle',
+        name: 'TRIANGLE',
+        jpName: '三角形',
+        icon: '△',
+        cost: 20,
+        color: '#fef08a',
+        colorHex: 0xfef08a,
+        shortDesc: '0.5秒後トゲ出現（28ダメ）',
+    },
+    square: {
+        kind: 'square',
+        name: 'SQUARE',
+        jpName: '四角形',
+        icon: '□',
+        cost: 25,
+        color: '#86efac',
+        colorHex: 0x86efac,
+        shortDesc: '防御壁を生成（HP45・10秒）',
+    },
+    arrow: {
+        kind: 'arrow',
+        name: 'ARROW',
+        jpName: '矢印',
+        icon: '➡',
+        cost: 15,
+        color: '#7dd3fc',
+        colorHex: 0x7dd3fc,
+        shortDesc: '触れたキャラを約5m滑らか移動（8秒）',
+    },
+    star: {
+        kind: 'star',
+        name: 'STAR',
+        jpName: '星',
+        icon: '★',
+        cost: 30,
+        color: '#fde047',
+        colorHex: 0xfde047,
+        shortDesc: '0.8秒後大爆発（34ダメ・半径3.5m）',
+    },
+    cross: {
+        kind: 'cross',
+        name: 'CROSS',
+        jpName: 'バツ',
+        icon: '✕',
+        cost: 15,
+        color: '#fca5a5',
+        colorHex: 0xfca5a5,
+        shortDesc: '設置物に40ダメ／敵に12ダメ',
+    },
+};
+exports.CHALK_SHAPE_LIST = ['circle', 'triangle', 'square', 'arrow', 'star', 'cross'];
+exports.CHALK_COMPOSITES = {
+    spike_prison: {
+        kind: 'spike_prison',
+        jpName: 'トゲの牢獄',
+        icon: '⭕△',
+        pair: ['circle', 'triangle'],
+        cost: 32,
+        color: '#fde047',
+        colorHex: 0xfde047,
+        shortDesc: '円の内部に2連トゲを生成して閉じ込め攻撃',
+    },
+    blast_guide: {
+        kind: 'blast_guide',
+        jpName: '爆発誘導',
+        icon: '➡★',
+        pair: ['arrow', 'star'],
+        cost: 36,
+        color: '#38bdf8',
+        colorHex: 0x38bdf8,
+        shortDesc: '矢印で敵を先の爆発地点へ飛ばして大爆発',
+    },
+    destroy_wall: {
+        kind: 'destroy_wall',
+        jpName: '破壊防壁',
+        icon: '□✕',
+        pair: ['square', 'cross'],
+        cost: 32,
+        color: '#f87171',
+        colorHex: 0xf87171,
+        shortDesc: '周囲の敵設置物を破壊する衝撃波付きの強化防壁',
+    },
+    siege_blast: {
+        kind: 'siege_blast',
+        jpName: '包囲爆発',
+        icon: '⭕★',
+        pair: ['circle', 'star'],
+        cost: 40,
+        color: '#fb923c',
+        colorHex: 0xfb923c,
+        shortDesc: '円の内側で3連の時間差爆発を発生させる',
+    },
+};
+function resolveChalkComposite(a, b) {
+    if (a === b)
+        return null;
+    const pair = new Set([a, b]);
+    if (pair.has('circle') && pair.has('triangle'))
+        return 'spike_prison';
+    if (pair.has('arrow') && pair.has('star'))
+        return 'blast_guide';
+    if (pair.has('square') && pair.has('cross'))
+        return 'destroy_wall';
+    if (pair.has('circle') && pair.has('star'))
+        return 'siege_blast';
+    return null;
+}
+function createDefaultChalkNotebook() {
+    return [
+        { id: 'nb_1', shape: 'circle', radius: 2.5, angle: 0 },
+        { id: 'nb_2', shape: 'triangle', radius: 2.3, angle: 0 },
+        { id: 'nb_3', shape: 'square', radius: 2.1, angle: 0 },
+        { id: 'nb_4', shape: 'arrow', radius: 1.8, angle: -Math.PI * 0.5 },
+        { id: 'nb_5', shape: 'star', radius: 3.3, angle: 0 },
+        { id: 'nb_6', shape: 'cross', radius: 2.5, angle: 0 },
+    ];
+}
+function sanitizeChalkNotebook(raw) {
+    const defaults = createDefaultChalkNotebook();
+    if (!Array.isArray(raw) || raw.length === 0)
+        return defaults;
+    const validShapes = new Set(exports.CHALK_SHAPE_LIST);
+    const out = [];
+    for (let i = 0; i < Math.min(6, raw.length); i++) {
+        const item = raw[i];
+        if (!item || typeof item !== 'object')
+            continue;
+        const shape = validShapes.has(item.shape)
+            ? item.shape
+            : defaults[out.length % defaults.length].shape;
+        const radius = Number.isFinite(item.radius)
+            ? Math.max(1.2, Math.min(3.5, Number(item.radius)))
+            : defaults[out.length % defaults.length].radius;
+        const angle = Number.isFinite(item.angle) ? Number(item.angle) : 0;
+        const label = typeof item.label === 'string' && item.label.trim().length > 0 ? item.label.trim().slice(0, 12) : undefined;
+        out.push({
+            id: typeof item.id === 'string' && item.id ? item.id : `nb_${out.length + 1}`,
+            shape,
+            radius: Math.round(radius * 10) / 10,
+            angle,
+            label,
+        });
+    }
+    while (out.length < 6) {
+        out.push({ ...defaults[out.length] });
+    }
+    return out;
+}
+function pathLength(pts) {
+    let len = 0;
+    for (let i = 1; i < pts.length; i++) {
+        len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+    }
+    return len;
+}
+/** Uniformly resample a polyline to N points */
+function resamplePath(pts, n) {
+    if (pts.length === 0)
+        return [];
+    if (pts.length === 1)
+        return Array.from({ length: n }, () => ({ ...pts[0] }));
+    const total = pathLength(pts);
+    if (total < 1e-4)
+        return Array.from({ length: n }, () => ({ ...pts[0] }));
+    const step = total / Math.max(1, n - 1);
+    const out = [{ ...pts[0] }];
+    let accum = 0;
+    let prev = { ...pts[0] };
+    for (let i = 1; i < pts.length; i++) {
+        let cur = pts[i];
+        let d = Math.hypot(cur.x - prev.x, cur.z - prev.z);
+        while (accum + d >= step && out.length < n) {
+            const t = (step - accum) / Math.max(1e-6, d);
+            const nx = prev.x + (cur.x - prev.x) * t;
+            const nz = prev.z + (cur.z - prev.z) * t;
+            const np = { x: nx, z: nz };
+            out.push(np);
+            prev = np;
+            d = Math.hypot(cur.x - prev.x, cur.z - prev.z);
+            accum = 0;
+        }
+        accum += d;
+        prev = cur;
+    }
+    while (out.length < n)
+        out.push({ ...pts[pts.length - 1] });
+    return out;
+}
+/** Moving-average smoothing preserving endpoints */
+function smoothPath(pts, passes = 2) {
+    if (pts.length <= 2)
+        return pts.map((p) => ({ ...p }));
+    let cur = pts.map((p) => ({ ...p }));
+    for (let p = 0; p < passes; p++) {
+        const next = [{ ...cur[0] }];
+        for (let i = 1; i < cur.length - 1; i++) {
+            next.push({
+                x: cur[i - 1].x * 0.25 + cur[i].x * 0.5 + cur[i + 1].x * 0.25,
+                z: cur[i - 1].z * 0.25 + cur[i].z * 0.5 + cur[i + 1].z * 0.25,
+            });
+        }
+        next.push({ ...cur[cur.length - 1] });
+        cur = next;
+    }
+    return cur;
+}
+/** Simplify and smooth a freehand chalk line for Skill 1 (clamped to maxLen meters) */
+function simplifyChalkLine(raw, maxLen = 12.0) {
+    if (raw.length < 2)
+        return raw.map((p) => ({ ...p }));
+    // Decimate points closer than 0.35m and clamp cumulative length to maxLen
+    const filtered = [{ ...raw[0] }];
+    let total = 0;
+    for (let i = 1; i < raw.length; i++) {
+        const last = filtered[filtered.length - 1];
+        const dx = raw[i].x - last.x;
+        const dz = raw[i].z - last.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.35 && i < raw.length - 1)
+            continue;
+        if (total + d > maxLen) {
+            const rem = maxLen - total;
+            if (rem > 0.15) {
+                filtered.push({ x: last.x + (dx / d) * rem, z: last.z + (dz / d) * rem });
+            }
+            break;
+        }
+        filtered.push({ ...raw[i] });
+        total += d;
+    }
+    if (filtered.length < 2)
+        return filtered;
+    const smoothed = smoothPath(filtered, 2);
+    const segCount = Math.max(2, Math.min(20, Math.ceil(pathLength(smoothed) / 0.75) + 1));
+    return resamplePath(smoothed, segCount);
+}
+/** Check if two 2D segments intersect */
+function segmentsIntersect(a1, a2, b1, b2) {
+    const dx1 = a2.x - a1.x;
+    const dz1 = a2.z - a1.z;
+    const dx2 = b2.x - b1.x;
+    const dz2 = b2.z - b1.z;
+    const denom = dx1 * dz2 - dz1 * dx2;
+    if (Math.abs(denom) < 1e-6)
+        return null;
+    const t = ((b1.x - a1.x) * dz2 - (b1.z - a1.z) * dx2) / denom;
+    const u = ((b1.x - a1.x) * dz1 - (b1.z - a1.z) * dx1) / denom;
+    if (t >= -0.08 && t <= 1.08 && u >= -0.08 && u <= 1.08) {
+        return { x: a1.x + t * dx1, z: a1.z + t * dz1 };
+    }
+    return null;
+}
+/** Count significant sharp corners in a resampled polyline */
+function countSharpCorners(pts, angleThreshRad, closed) {
+    const n = pts.length;
+    if (n < 5)
+        return 0;
+    const step = Math.max(2, Math.floor(n / 16));
+    const cornerIndices = [];
+    const startI = closed ? 0 : step;
+    const endI = closed ? n : n - step;
+    for (let i = startI; i < endI; i++) {
+        const prev = pts[(i - step + n) % n];
+        const cur = pts[i];
+        const next = pts[(i + step) % n];
+        const v1x = cur.x - prev.x;
+        const v1z = cur.z - prev.z;
+        const v2x = next.x - cur.x;
+        const v2z = next.z - cur.z;
+        const l1 = Math.hypot(v1x, v1z);
+        const l2 = Math.hypot(v2x, v2z);
+        if (l1 < 1e-4 || l2 < 1e-4)
+            continue;
+        const dot = Math.max(-1, Math.min(1, (v1x * v2x + v1z * v2z) / (l1 * l2)));
+        const turn = Math.acos(dot);
+        if (turn >= angleThreshRad) {
+            if (cornerIndices.length === 0 || i - cornerIndices[cornerIndices.length - 1] > step * 1.4) {
+                cornerIndices.push(i);
+            }
+        }
+    }
+    // Avoid double-counting wrap-around corner near 0 and n-1
+    if (closed && cornerIndices.length >= 2) {
+        const first = cornerIndices[0];
+        const last = cornerIndices[cornerIndices.length - 1];
+        if (n - last + first <= step * 1.5) {
+            cornerIndices.pop();
+        }
+    }
+    return cornerIndices.length;
+}
+/** Count self-intersections along a single stroke */
+function countSelfIntersections(pts) {
+    let count = 0;
+    for (let i = 0; i < pts.length - 3; i++) {
+        for (let j = i + 2; j < pts.length - 1; j++) {
+            if (i === 0 && j === pts.length - 2)
+                continue;
+            if (segmentsIntersect(pts[i], pts[i + 1], pts[j], pts[j + 1])) {
+                count++;
+            }
+        }
+    }
+    return count;
+}
+/**
+ * Recognize one of CHALK's 6 shapes from 1 or more drawn strokes in world XZ coordinates.
+ * Works reliably for messy mouse & touch drawings at any scale or rotation.
+ */
+function recognizeChalkShape(strokes) {
+    const validStrokes = strokes.filter((s) => s.length >= 2 && pathLength(s) >= 0.35);
+    const empty = {
+        shape: null,
+        confidence: 0,
+        centerX: 0,
+        centerZ: 0,
+        radius: 1.5,
+        dirX: 0,
+        dirZ: -1,
+        points: [],
+    };
+    if (validStrokes.length === 0)
+        return empty;
+    const allPts = validStrokes.flat();
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const p of allPts) {
+        if (p.x < minX)
+            minX = p.x;
+        if (p.x > maxX)
+            maxX = p.x;
+        if (p.z < minZ)
+            minZ = p.z;
+        if (p.z > maxZ)
+            maxZ = p.z;
+    }
+    const bboxW = Math.max(0.05, maxX - minX);
+    const bboxH = Math.max(0.05, maxZ - minZ);
+    const diag = Math.hypot(bboxW, bboxH);
+    if (diag < 0.55)
+        return empty;
+    const centerX = (minX + maxX) * 0.5;
+    const centerZ = (minZ + maxZ) * 0.5;
+    const radius = Math.max(1.0, Math.min(3.0, Math.max(bboxW, bboxH) * 0.5));
+    // --- MULTI-STROKE RECOGNITION (2+ strokes: CROSS or ARROW or STAR) ---
+    if (validStrokes.length >= 2) {
+        const s1 = validStrokes[0];
+        const s2 = validStrokes[1];
+        const a1 = s1[0];
+        const a2 = s1[s1.length - 1];
+        const b1 = s2[0];
+        const b2 = s2[s2.length - 1];
+        const len1 = pathLength(s1);
+        const len2 = pathLength(s2);
+        const chord1 = Math.hypot(a2.x - a1.x, a2.z - a1.z);
+        const chord2 = Math.hypot(b2.x - b1.x, b2.z - b1.z);
+        const straight1 = chord1 / Math.max(1e-4, len1);
+        const straight2 = chord2 / Math.max(1e-4, len2);
+        // Check if stroke 2 is a V-shaped arrowhead near one end of stroke 1 (2-stroke ARROW!)
+        const s2Mid = s2[Math.floor(s2.length * 0.5)];
+        const distMidToA2 = Math.hypot(s2Mid.x - a2.x, s2Mid.z - a2.z);
+        const distMidToA1 = Math.hypot(s2Mid.x - a1.x, s2Mid.z - a1.z);
+        const isArrowHeadV = straight1 > 0.72 && straight2 < 0.78 && (distMidToA2 < diag * 0.42 || distMidToA1 < diag * 0.42);
+        if (isArrowHeadV) {
+            const tip = distMidToA2 <= distMidToA1 ? a2 : a1;
+            const tail = distMidToA2 <= distMidToA1 ? a1 : a2;
+            const dx = tip.x - tail.x;
+            const dz = tip.z - tail.z;
+            const dl = Math.hypot(dx, dz) || 1;
+            return {
+                shape: 'arrow',
+                confidence: 0.9,
+                centerX,
+                centerZ,
+                radius,
+                dirX: dx / dl,
+                dirZ: dz / dl,
+                points: allPts,
+            };
+        }
+        // Check 2-stroke CROSS (two roughly straight strokes intersecting near their middles)
+        if (validStrokes.length === 2 && straight1 > 0.68 && straight2 > 0.68) {
+            const inter = segmentsIntersect(a1, a2, b1, b2);
+            if (inter) {
+                const v1x = (a2.x - a1.x) / Math.max(1e-4, chord1);
+                const v1z = (a2.z - a1.z) / Math.max(1e-4, chord1);
+                const v2x = (b2.x - b1.x) / Math.max(1e-4, chord2);
+                const v2z = (b2.z - b1.z) / Math.max(1e-4, chord2);
+                const absDot = Math.abs(v1x * v2x + v1z * v2z);
+                if (absDot < 0.78) {
+                    return {
+                        shape: 'cross',
+                        confidence: 0.92,
+                        centerX: inter.x,
+                        centerZ: inter.z,
+                        radius: Math.max(1.2, Math.min(2.6, diag * 0.45)),
+                        dirX: v1x,
+                        dirZ: v1z,
+                        points: allPts,
+                    };
+                }
+            }
+        }
+        // 3+ strokes or intersecting multi-strokes -> STAR or CROSS
+        if (validStrokes.length >= 3) {
+            return {
+                shape: validStrokes.length >= 4 ? 'star' : 'cross',
+                confidence: 0.75,
+                centerX,
+                centerZ,
+                radius,
+                dirX: 0,
+                dirZ: -1,
+                points: allPts,
+            };
+        }
+    }
+    // --- SINGLE-STROKE RECOGNITION ---
+    const raw = validStrokes[0];
+    const smoothed = smoothPath(raw, 2);
+    const pts = resamplePath(smoothed, 48);
+    const totalLen = pathLength(pts);
+    const startPt = pts[0];
+    const endPt = pts[pts.length - 1];
+    const endDist = Math.hypot(endPt.x - startPt.x, endPt.z - startPt.z);
+    const closedRatio = endDist / Math.max(1e-4, diag);
+    const isClosed = closedRatio < 0.48;
+    // Radial statistics from center
+    let sumR = 0;
+    const radii = [];
+    for (const p of pts) {
+        const r = Math.hypot(p.x - centerX, p.z - centerZ);
+        radii.push(r);
+        sumR += r;
+    }
+    const meanR = sumR / pts.length;
+    let varR = 0;
+    for (const r of radii) {
+        varR += (r - meanR) * (r - meanR);
+    }
+    const stdR = Math.sqrt(varR / pts.length);
+    const radialCV = stdR / Math.max(1e-4, meanR); // low for circle (~0.05-0.16), higher for triangle/square/star
+    // Self intersections (very high for 5-point star drawn in one stroke!)
+    const selfIntersections = countSelfIntersections(resamplePath(smoothed, 28));
+    // Count sharp corners
+    const corners = countSharpCorners(pts, Math.PI * 0.27, isClosed);
+    // 1. STAR: high self-intersections (>= 2) OR closed with >= 5 sharp corners & high path/diag ratio
+    const pathToDiag = totalLen / Math.max(1e-4, diag);
+    if (selfIntersections >= 2 || (isClosed && corners >= 5 && pathToDiag > 2.95) || (corners >= 7 && pathToDiag > 3.2)) {
+        return {
+            shape: 'star',
+            confidence: 0.88,
+            centerX,
+            centerZ,
+            radius: Math.max(1.5, Math.min(3.5, radius)),
+            dirX: 0,
+            dirZ: -1,
+            points: pts,
+        };
+    }
+    // 2. OPEN STROKE -> ARROW (e.g. straight shaft with barb, or chevron '>', or directional stroke)
+    if (!isClosed) {
+        // Check if stroke is a single-stroke arrow or chevron
+        // Find the point farthest from startPt (often the tip of a single-stroke arrow)
+        let farthestIdx = pts.length - 1;
+        let maxDist = 0;
+        for (let i = 1; i < pts.length; i++) {
+            const d = Math.hypot(pts[i].x - startPt.x, pts[i].z - startPt.z);
+            if (d > maxDist) {
+                maxDist = d;
+                farthestIdx = i;
+            }
+        }
+        const tipPt = pts[farthestIdx];
+        // Direction from start to farthest point (or start to end if monotonic)
+        const dirTarget = farthestIdx >= pts.length * 0.45 ? tipPt : endPt;
+        const dx = dirTarget.x - startPt.x;
+        const dz = dirTarget.z - startPt.z;
+        const dl = Math.hypot(dx, dz);
+        if (dl > 0.45) {
+            return {
+                shape: 'arrow',
+                confidence: 0.82,
+                centerX,
+                centerZ,
+                radius,
+                dirX: dx / dl,
+                dirZ: dz / dl,
+                points: pts,
+            };
+        }
+        return empty;
+    }
+    // 3. CLOSED STROKE -> CIRCLE vs TRIANGLE vs SQUARE
+    // Compute signed area & perimeter-to-area compactness (isoperimetric quotient = 4*pi*A / P^2)
+    // Circle ~ 1.0, Square ~ 0.785, Equilateral Triangle ~ 0.604
+    let area2 = 0;
+    for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        area2 += a.x * b.z - b.x * a.z;
+    }
+    const polyArea = Math.abs(area2) * 0.5;
+    const closedPerim = totalLen + endDist;
+    const compactness = (4 * Math.PI * polyArea) / Math.max(1e-4, closedPerim * closedPerim);
+    // Circle: low radial variation, high compactness, few sharp corners (0..2)
+    if (radialCV < 0.175 && compactness > 0.74 && corners <= 2) {
+        return {
+            shape: 'circle',
+            confidence: 0.9,
+            centerX,
+            centerZ,
+            radius: Math.max(1.2, Math.min(3.0, meanR)),
+            dirX: 0,
+            dirZ: -1,
+            points: pts,
+        };
+    }
+    // Triangle: 3 corners (or 2..3 with lower compactness ~0.48..0.72)
+    if (corners === 3 || (corners <= 3 && compactness < 0.71)) {
+        return {
+            shape: 'triangle',
+            confidence: 0.85,
+            centerX,
+            centerZ,
+            radius: Math.max(1.3, Math.min(2.8, radius)),
+            dirX: 0,
+            dirZ: -1,
+            points: pts,
+        };
+    }
+    // Square: 4 corners (or 4..5 with rectangular compactness)
+    if (corners === 4 || (corners >= 4 && compactness >= 0.62 && compactness <= 0.86)) {
+        return {
+            shape: 'square',
+            confidence: 0.85,
+            centerX,
+            centerZ,
+            radius: Math.max(1.4, Math.min(2.8, radius)),
+            dirX: 0,
+            dirZ: -1,
+            points: pts,
+        };
+    }
+    // Fallback closed-shape disambiguation by compactness + radialCV
+    if (radialCV < 0.21 && compactness > 0.72) {
+        return {
+            shape: 'circle',
+            confidence: 0.72,
+            centerX,
+            centerZ,
+            radius: Math.max(1.2, Math.min(3.0, meanR)),
+            dirX: 0,
+            dirZ: -1,
+            points: pts,
+        };
+    }
+    if (compactness < 0.68) {
+        return {
+            shape: 'triangle',
+            confidence: 0.7,
+            centerX,
+            centerZ,
+            radius: Math.max(1.3, Math.min(2.8, radius)),
+            dirX: 0,
+            dirZ: -1,
+            points: pts,
+        };
+    }
+    return {
+        shape: 'square',
+        confidence: 0.7,
+        centerX,
+        centerZ,
+        radius: Math.max(1.4, Math.min(2.8, radius)),
+        dirX: 0,
+        dirZ: -1,
+        points: pts,
+    };
 }
 
 },
@@ -18671,6 +26078,7 @@ function sanitizeDuelistDeck(raw) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CpuController = void 0;
 const weapons_1 = require("src/data/weapons.ts");
+const reiGames_1 = require("src/data/reiGames.ts");
 const mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
 const DIFF_CONFIG = {
     easy: { reaction: 0.45, skillRate: 0.25, dodgeRate: 0.18, aimJitter: 0.26 },
@@ -18812,7 +26220,12 @@ class CpuController {
         const dirX = dx / dist;
         const dirZ = dz / dist;
         // Aim with difficulty-based precision (TAIL FEINT decoy briefly disrupts enemy auto-aim)
-        const decoyJitter = f.cattiaDecoyTimer > 0 ? Math.sin(sim.elapsed * 19.0 + f.z) * 0.72 : 0;
+        const targetStealthed = 'chalkStealthTimer' in target && Number(target.chalkStealthTimer) > 0;
+        const decoyJitter = f.cattiaDecoyTimer > 0
+            ? Math.sin(sim.elapsed * 19.0 + f.z) * 0.72
+            : targetStealthed
+                ? Math.sin(sim.elapsed * 11.0 + target.x) * 0.55
+                : 0;
         const jitter = Math.sin(sim.elapsed * 3.7 + f.x) * cfg.aimJitter + decoyJitter;
         const baseAng = Math.atan2(dirZ, dirX) + jitter;
         out.aimX = Math.cos(baseAng);
@@ -19490,6 +26903,362 @@ class CpuController {
                     }
                 }
             }
+            else if (f.characterId === 'strider') {
+                // STRIDER AI: build SPEED METER by sprinting, WALL KICK off nearby walls, OVERBOOST straight rush, and charge FULL THROTTLE!
+                if (f.striderUltCharging) {
+                    // Hold charge for ~1.2s..2.0s then release toward target
+                    out.ultHeld = f.striderUltChargeTimer < (f.striderInOverdriveRoad ? 1.8 : 1.35) && dist < 18;
+                    return out;
+                }
+                if (sim.canUseUlt(f) && !isStationary && dist >= 4.0 && dist <= 16.0 && Math.random() < cfg.skillRate * 0.55) {
+                    out.ultHeld = true;
+                    return out;
+                }
+                if (!isStationary && f.striderWallKickReady && sim.canUseSkill2(f) && dist >= 3.5 && Math.random() < cfg.skillRate * 0.72) {
+                    out.skill2Pressed = true;
+                    return out;
+                }
+                if (!isStationary && sim.canUseSkill1(f) && dist >= 3.5 && dist <= 11.5 && Math.random() < cfg.skillRate * 0.65) {
+                    out.skill1Pressed = true;
+                    return out;
+                }
+            }
+            else if (f.characterId === 'drinker') {
+                // DRINKER AI: situational drink switching, DRINK TIME buffs, SODA ROCKET steering & launch, and DRINK FACTORY mixes!
+                if (f.drinkerRocketTimer > 0) {
+                    // Steer rocket toward target; dismount & launch giant bottle if lined up close or < 0.7s left!
+                    out.moveX = dx / (dist || 1);
+                    out.moveZ = dz / (dist || 1);
+                    if (dist < 6.5 && f.drinkerRocketTimer < 4.5 && Math.random() < 0.32) {
+                        out.ultPressed = true;
+                    }
+                    return out;
+                }
+                const hpRatio = f.hp / Math.max(1, f.maxHp);
+                const enemyObj = sim.fighters.find((e) => e.alive && e.team !== f.team && Math.hypot(e.x - target.x, e.z - target.z) < 2.0);
+                const enemyCharging = Boolean(enemyObj && (enemyObj.isCharging || enemyObj.ultGauge >= 90));
+                const nearWall = sim.isNearWallForWallKick(f, 3.5);
+                if (f.drinkerInFactory && !f.drinkerActiveMix && f.drinkerStock >= 2) {
+                    // Create situational Mix Drink during DRINK FACTORY!
+                    if (hpRatio < 0.55)
+                        out.drinkerSelectMix = ['orange', 'milk']; // FRUIT MILK
+                    else if (dist < 6.0)
+                        out.drinkerSelectMix = ['cola', 'soda']; // OVER SODA
+                    else if (nearWall)
+                        out.drinkerSelectMix = ['cola', 'melon']; // JUMP COLA
+                    else
+                        out.drinkerSelectMix = ['soda', 'grape']; // SPEED SQUASH
+                }
+                else if (!f.drinkerInFactory && Math.random() < 0.35) {
+                    // Choose best base drink for current combat situation
+                    let desired = 'cola';
+                    if (hpRatio < 0.52)
+                        desired = 'orange';
+                    else if (enemyCharging && dist < 8.5)
+                        desired = 'milk';
+                    else if (dist < 5.8)
+                        desired = 'cola';
+                    else if (dist > 11.0)
+                        desired = 'soda';
+                    else if (nearWall)
+                        desired = 'melon';
+                    else if (f.skill2Cooldown > 1.5)
+                        desired = 'grape';
+                    else
+                        desired = Math.random() < 0.5 ? 'cola' : 'grape';
+                    if (f.drinkerActiveDrink !== desired) {
+                        out.drinkerSelectDrink = desired;
+                    }
+                }
+                // Drink when stock allows and either low HP (Orange/Fruit Milk) or no active duration buff
+                const stockCost = f.drinkerActiveMix ? 2 : 1;
+                const wantDrink = hpRatio < 0.58 || f.drinkerBuffTimer <= 0.5;
+                if (wantDrink && f.drinkerStock >= stockCost && sim.canUseSkill2(f) && Math.random() < cfg.skillRate * 0.72) {
+                    out.skill2Pressed = true;
+                    return out;
+                }
+                // Activate SODA ROCKET when Ult is ready at good engagement distance
+                if (!isStationary && sim.canUseUlt(f) && dist >= 4.5 && dist <= 15.0 && Math.random() < cfg.skillRate * 0.55) {
+                    out.ultPressed = true;
+                    return out;
+                }
+            }
+            else if (f.characterId === 'chalk') {
+                // CHALK AI (Reworked): Uses Sketchbook instant-cast, S1 instant pushback line, and Freehand Composite Shapes!
+                const tx = target.x;
+                const tz = target.z;
+                const dirNormX = dx / (dist || 1);
+                const dirNormZ = dz / (dist || 1);
+                // If Ult Blackboard is open, commit a 5-shape Sketchbook combo around the target!
+                if (f.chalkDrawMode === 'ult') {
+                    const nb = f.chalkNotebook;
+                    const picks = [];
+                    const order = ['circle', 'triangle', 'star', 'arrow', 'cross'];
+                    for (const want of order) {
+                        const found = nb.find((e) => e.shape === want) ?? nb[picks.length % nb.length];
+                        if (!found)
+                            continue;
+                        picks.push({
+                            shape: found.shape,
+                            x: found.shape === 'arrow' ? f.x + dirNormX * 2.4 : tx,
+                            z: found.shape === 'arrow' ? f.z + dirNormZ * 2.4 : tz,
+                            radius: found.radius,
+                            dirX: dirNormX,
+                            dirZ: dirNormZ,
+                        });
+                    }
+                    out.chalkUltCommit = picks.slice(0, 5);
+                    return out;
+                }
+                if (sim.canUseUlt(f) && dist <= 13.0 && Math.random() < cfg.skillRate * 0.5) {
+                    out.ultPressed = true;
+                    return out;
+                }
+                const freeChalk = f.chalkInBlackboardWorld;
+                // Continue holding Skill 2 while entering freehand draw mode
+                if (f.chalkS2HoldTimer > 0 && f.chalkDrawMode !== 'shape') {
+                    out.skill2Held = true;
+                    return out;
+                }
+                // If already in freehand shape draw mode, commit a valid freehand/composite shape within 12m range
+                if (f.chalkDrawMode === 'shape') {
+                    const clampDist = Math.min(10.5, dist);
+                    const sx = f.x + dirNormX * clampDist;
+                    const sz = f.z + dirNormZ * clampDist;
+                    const enemyDep = sim.walls.find((w) => w.ownerId !== f.id && Math.hypot(w.x - f.x, w.z - f.z) < 9.5) ??
+                        sim.summons.find((s) => s.ownerId !== f.id && Math.hypot(s.x - f.x, s.z - f.z) < 9.5);
+                    if (enemyDep && (freeChalk || f.chalkAmount >= 26)) {
+                        out.chalkCommitShape = {
+                            shape: 'cross',
+                            x: enemyDep.x,
+                            z: enemyDep.z,
+                            radius: 2.4,
+                            dirX: dirNormX,
+                            dirZ: dirNormZ,
+                            isFreehand: true,
+                            composite: 'destroy_wall',
+                            compositeBaseShape: 'square',
+                        };
+                    }
+                    else if (dist < 6.5 && (freeChalk || f.chalkAmount >= 32)) {
+                        const useSpike = Math.random() < 0.55;
+                        out.chalkCommitShape = {
+                            shape: 'circle',
+                            x: sx,
+                            z: sz,
+                            radius: 2.7,
+                            dirX: dirNormX,
+                            dirZ: dirNormZ,
+                            isFreehand: true,
+                            composite: useSpike ? 'spike_prison' : 'siege_blast',
+                            compositeBaseShape: useSpike ? 'triangle' : 'star',
+                        };
+                    }
+                    else if (dist >= 5.0 && dist <= 9.5 && (freeChalk || f.chalkAmount >= 30)) {
+                        out.chalkCommitShape = {
+                            shape: 'arrow',
+                            x: sx,
+                            z: sz,
+                            radius: 2.1,
+                            dirX: dirNormX,
+                            dirZ: dirNormZ,
+                            isFreehand: true,
+                            composite: 'blast_guide',
+                            compositeBaseShape: 'star',
+                        };
+                    }
+                    else {
+                        out.chalkCommitShape = {
+                            shape: Math.random() < 0.5 ? 'star' : 'triangle',
+                            x: sx,
+                            z: sz,
+                            radius: 2.8,
+                            dirX: dirNormX,
+                            dirZ: dirNormZ,
+                            isFreehand: true,
+                        };
+                    }
+                    return out;
+                }
+                // 1. Check nearby enemy deployables -> Sketchbook CROSS or hold S2 for Composite 破壊防壁
+                const enemyDeployable = sim.walls.find((w) => w.ownerId !== f.id && Math.hypot(w.x - f.x, w.z - f.z) < 9.5) ??
+                    sim.summons.find((s) => s.ownerId !== f.id && Math.hypot(s.x - f.x, s.z - f.z) < 9.5);
+                if (enemyDeployable && f.skill2Cooldown <= 0 && (freeChalk || f.chalkAmount >= 26) && Math.random() < cfg.skillRate * 0.65) {
+                    if (Math.random() < 0.45) {
+                        out.skill2Held = true;
+                    }
+                    else {
+                        const crossIdx = f.chalkNotebook.findIndex((e) => e.shape === 'cross');
+                        out.chalkSelectSlot = crossIdx >= 0 ? crossIdx : 0;
+                        out.aimTargetDist = Math.min(9.5, Math.hypot(enemyDeployable.x - f.x, enemyDeployable.z - f.z));
+                        out.skill2Pressed = true;
+                    }
+                    return out;
+                }
+                // 2. Short-press Skill 1 instant frontal No-Entry Line when enemy approaches closely!
+                if (f.skill1Cooldown <= 0 && (freeChalk || f.chalkAmount >= 15) && dist <= 5.5 && Math.random() < cfg.skillRate * 0.55) {
+                    out.skill1Pressed = true;
+                    return out;
+                }
+                // 3. Skill 2: Mix of Sketchbook instant-cast and Freehand Composite Shapes!
+                if (f.skill2Cooldown <= 0 && Math.random() < cfg.skillRate * 0.68) {
+                    const targetObj = sim.fighters.find((e) => e.alive && e.team !== f.team && Math.hypot(e.x - tx, e.z - tz) < 2.4);
+                    const targetTrapped = Boolean(targetObj && targetObj.chalkCircleRootTimer > 0);
+                    if (targetTrapped && (freeChalk || f.chalkAmount >= 24)) {
+                        out.skill2Held = true;
+                        return out;
+                    }
+                    else if (dist < 6.5 && (freeChalk || f.chalkAmount >= 32) && Math.random() < 0.35) {
+                        out.skill2Held = true;
+                        return out;
+                    }
+                    else if (dist >= 5.0 && dist <= 9.5 && (freeChalk || f.chalkAmount >= 30) && Math.random() < 0.25) {
+                        out.skill2Held = true;
+                        return out;
+                    }
+                    else if (f.hp / Math.max(1, f.maxHp) < 0.45 && dist > 6.5 && (freeChalk || f.chalkAmount >= 25)) {
+                        const sqIdx = f.chalkNotebook.findIndex((e) => e.shape === 'square');
+                        if (sqIdx >= 0) {
+                            out.chalkSelectSlot = sqIdx;
+                            out.aimTargetDist = 2.4;
+                            out.skill2Pressed = true;
+                            return out;
+                        }
+                    }
+                    else if (dist <= 9.5 && (freeChalk || f.chalkAmount >= 20)) {
+                        // Instant Sketchbook cast (select Circle when close, Triangle/Star at mid range)
+                        const wantShape = dist < 5.5 ? 'circle' : f.chalkAmount >= 35 && Math.random() < 0.4 ? 'star' : 'triangle';
+                        const idx = f.chalkNotebook.findIndex((e) => e.shape === wantShape);
+                        out.chalkSelectSlot = idx >= 0 ? idx : 0;
+                        out.aimTargetDist = Math.min(9.5, dist);
+                        out.skill2Pressed = true;
+                        return out;
+                    }
+                }
+            }
+            else if (f.characterId === 'ren') {
+                // REN AI: registers contacts, connects with Skill 1, heals injured allies with SEND, roots threats with CROSSTALK, chains GROUP CALL!
+                const maxRange = f.renInConnectedWorld ? 24.0 : 18.0;
+                // 1. Skill 1 CONNECTION arrow to lock homing & register contact
+                if (sim.canUseSkill1(f) && dist <= 14.5 && (!f.renConnectionTargetId || f.renConnectionTimer < 1.5) && Math.random() < cfg.skillRate * 0.65) {
+                    out.skill1Pressed = true;
+                    return out;
+                }
+                // 2. Ult GROUP CALL when 2+ registered enemies are in range (or 1v1 finisher)
+                const regEnemiesInRange = f.renAddressBook
+                    .map((id) => sim.fighters.find((ft) => ft.id === id))
+                    .filter((ft) => Boolean(ft && ft.alive && ft.team !== f.team && Math.hypot(ft.x - f.x, ft.z - f.z) <= maxRange));
+                if (sim.canUseUlt(f) && (regEnemiesInRange.length >= 2 || (regEnemiesInRange.length === 1 && regEnemiesInRange[0].hp <= 65)) && Math.random() < cfg.skillRate * 0.55) {
+                    out.ultPressed = true;
+                    return out;
+                }
+                // 3. Skill 2: Heal injured ally via SEND, or CROSSTALK to root nearby enemy, or SEND to finish/poke enemy!
+                if (f.skill2Cooldown <= 0 && f.renAddressBook.length > 0 && Math.random() < cfg.skillRate * 0.65) {
+                    const injuredAlly = f.renAddressBook
+                        .map((id) => sim.fighters.find((ft) => ft.id === id))
+                        .find((ft) => Boolean(ft && ft.alive && ft.team === f.team && ft.hp / Math.max(1, ft.maxHp) < 0.65 && Math.hypot(ft.x - f.x, ft.z - f.z) <= maxRange));
+                    if (injuredAlly) {
+                        out.renSelectTargetId = injuredAlly.id;
+                        out.renSendTargetId = injuredAlly.id;
+                        return out;
+                    }
+                    if (regEnemiesInRange.length > 0) {
+                        const closeEnemy = regEnemiesInRange.find((e) => Math.hypot(e.x - f.x, e.z - f.z) < 8.5 && e.renCrosstalkRootImmunity <= 0);
+                        if (closeEnemy || (f.renInConnectedWorld && regEnemiesInRange.length >= 2)) {
+                            const ids = f.renInConnectedWorld
+                                ? regEnemiesInRange.slice(0, 3).map((e) => e.id)
+                                : [closeEnemy ? closeEnemy.id : regEnemiesInRange[0].id];
+                            out.renSelectTargetId = ids[0];
+                            out.renCrosstalkTargetIds = ids;
+                            return out;
+                        }
+                        const pokeTarget = regEnemiesInRange[0];
+                        out.renSelectTargetId = pokeTarget.id;
+                        out.renSendTargetId = pokeTarget.id;
+                        return out;
+                    }
+                }
+            }
+            else if (f.characterId === 'rei') {
+                // REI GAME SYSTEM 2.0 CPU AI: smart 6-app switching, inventory use, difficulty-scaled rhythm timing, DEBUG MODE sub-app
+                const hpRatio = f.hp / Math.max(1, f.maxHp);
+                const nearbyEnemies = sim.fighters.filter((e) => e.alive && e.id !== f.id && e.team !== f.team && Math.hypot(e.x - f.x, e.z - f.z) <= 8.5).length;
+                // 1. Smart app switching (respects 2s switch CD + mem.switchTimer so CPU never spams switches!)
+                if (f.reiAppSwitchCd <= 0 && mem.switchTimer <= 0 && Math.random() < cfg.skillRate * 0.45) {
+                    let desiredApp = f.reiActiveApp;
+                    if (hpRatio < 0.48 && f.reiShieldTimer <= 0) {
+                        desiredApp = 'rpg';
+                    }
+                    else if (nearbyEnemies >= 2) {
+                        desiredApp = 'puzzle';
+                    }
+                    else if (dist < 4.8) {
+                        desiredApp = 'action';
+                    }
+                    else if (dist > 11.5) {
+                        desiredApp = 'shooting';
+                    }
+                    else if (dist > 8.5 && hpRatio < 0.65) {
+                        desiredApp = 'platformer';
+                    }
+                    else if (f.reiComboCount >= 3 && dist <= 9.5) {
+                        desiredApp = 'rhythm';
+                    }
+                    else {
+                        desiredApp = dist < 7.0 ? 'action' : 'shooting';
+                    }
+                    if (desiredApp !== f.reiActiveApp) {
+                        out.reiSelectApp = desiredApp;
+                        mem.switchTimer = 3.8;
+                        return out;
+                    }
+                }
+                // 2. DEBUG MODE sub-app synergy
+                if (f.imaginationReleased && (!f.reiSubApp || f.reiSubApp === f.reiActiveApp)) {
+                    out.reiSelectSubApp = (0, reiGames_1.pickDefaultReiSubApp)(f.reiActiveApp);
+                }
+                // 3. Smart Inventory Item usage (respects 5s shared CD)
+                if (f.skill2Cooldown <= 0 && f.reiInventory.length > 0 && Math.random() < cfg.skillRate * 0.65) {
+                    let useIdx = -1;
+                    if (hpRatio < 0.68)
+                        useIdx = f.reiInventory.indexOf('heal_potion');
+                    if (useIdx < 0 && hpRatio < 0.72 && f.reiShieldTimer <= 0)
+                        useIdx = f.reiInventory.indexOf('shield');
+                    if (useIdx < 0 && dist <= 9.5)
+                        useIdx = f.reiInventory.indexOf('bomb');
+                    if (useIdx < 0 && dist <= 8.0 && f.reiPowerItemTimer <= 0)
+                        useIdx = f.reiInventory.indexOf('power_up');
+                    if (useIdx < 0 && f.skill1Cooldown >= 3.5)
+                        useIdx = f.reiInventory.indexOf('ct_recovery');
+                    if (useIdx < 0 && f.reiSpeedItemTimer <= 0)
+                        useIdx = f.reiInventory.indexOf('speed_boots');
+                    if (useIdx >= 0) {
+                        out.reiUseItemSlot = useIdx;
+                        return out;
+                    }
+                }
+                // 4. App Special Attack (Skill 1 short press) — RHYTHM waits for beat based on difficulty!
+                if (sim.canUseSkill1(f) && Math.random() < cfg.skillRate * 0.55) {
+                    if (f.reiActiveApp === 'rhythm') {
+                        const rating = (0, reiGames_1.evaluateReiRhythmTiming)(sim.elapsed);
+                        const accTarget = this.difficulty === 'expert' ? 0.92 : this.difficulty === 'hard' ? 0.8 : this.difficulty === 'normal' ? 0.62 : 0.42;
+                        if (dist <= 5.2 && (rating === 'PERFECT' || (rating === 'GOOD' && Math.random() < accTarget) || Math.random() < (1 - accTarget) * 0.25)) {
+                            out.skill1Pressed = true;
+                            return out;
+                        }
+                    }
+                    else if (f.reiActiveApp === 'rpg') {
+                        if (f.reiShieldTimer <= 0 && (hpRatio < 0.78 || dist < 6.5)) {
+                            out.skill1Pressed = true;
+                            return out;
+                        }
+                    }
+                    else if (dist <= 11.0) {
+                        out.skill1Pressed = true;
+                        return out;
+                    }
+                }
+            }
             else if (f.imagination >= 30 && Math.random() < cfg.skillRate * 0.45) {
                 if (f.skill1Cooldown <= 0 && dist < pref + 3.5) {
                     out.skill1Pressed = true;
@@ -19504,9 +27273,29 @@ class CpuController {
             mem.wantCharge = f.imagination > 50 && Math.random() < 0.25;
         }
         // Normal / charge attack when in engagement range
-        const effectiveRange = f.characterId === 'null' ? (f.nullForm === 'shot' ? 12.5 : f.nullForm === 'blade' ? 4.4 : 3.4) : pref + 2.8;
-        const minImag = f.characterId === 'unknown' && f.unknownPossessedTimer > 0 ? 3 : wDef.combat.normalImagination;
-        if (dist <= effectiveRange && f.imagination >= minImag) {
+        const isConstTitan = f.characterId === 'construction' && f.constTitanTimer > 0;
+        const effectiveRange = f.characterId === 'null'
+            ? (f.nullForm === 'shot' ? 12.5 : f.nullForm === 'blade' ? 4.4 : 3.4)
+            : isConstTitan
+                ? 6.6
+                : pref + 2.8;
+        const minImag = isConstTitan
+            ? wDef.combat.chargeImagination
+            : f.characterId === 'unknown' && f.unknownPossessedTimer > 0
+                ? 3
+                : wDef.combat.normalImagination;
+        if (isConstTitan) {
+            if (f.isCharging) {
+                // Hold until full charge completes, then release to unleash Titan punch
+                out.attackHeld = f.chargeTimer < wDef.combat.chargeTime + 0.06;
+                mem.wantCharge = out.attackHeld;
+            }
+            else if (dist <= effectiveRange && f.imagination >= minImag && f.attackCooldown <= 0) {
+                out.attackHeld = true;
+                mem.wantCharge = true;
+            }
+        }
+        else if (dist <= effectiveRange && f.imagination >= minImag) {
             if (mem.wantCharge) {
                 out.attackHeld = f.chargeTimer < wDef.combat.chargeTime + 0.05;
                 if (!out.attackHeld)
@@ -19527,6 +27316,7 @@ exports.CpuController = CpuController;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.InputManager = void 0;
 const weapons_1 = require("src/data/weapons.ts");
+const reiGames_1 = require("src/data/reiGames.ts");
 const TOUCH_DRAG_THRESHOLD_PX = 14;
 /**
  * Unified Human Input Manager:
@@ -19574,6 +27364,29 @@ class InputManager {
     duelistSelectHandIdxQueued = -1;
     duelistFuseQueued = false;
     duelistEvolveQueued = false;
+    drinkerSelectDrinkQueued = null;
+    drinkerSelectMixQueued = null;
+    drinkerClearMixQueued = false;
+    chalkCommitLineQueued = null;
+    chalkCommitShapeQueued = null;
+    chalkQuickShapeQueued = null;
+    chalkSelectSlotQueued = -1;
+    chalkInstantSlotQueued = -1;
+    chalkUpdateNotebookQueued = null;
+    chalkUltCommitQueued = null;
+    chalkCancelDrawQueued = false;
+    renSelectTargetQueued = null;
+    renSendTargetQueued = null;
+    renCrosstalkTargetsQueued = null;
+    reiSelectAppQueued = null;
+    reiSelectSubAppQueued = null;
+    reiSelectItemSlotQueued = -1;
+    reiUseItemSlotQueued = -1;
+    reiDiscardItemSlotQueued = -1;
+    reiPuzzleSwapQueued = null;
+    reiToggleAppMenuQueued = false;
+    reiToggleInvMenuQueued = false;
+    reiCloseMenusQueued = false;
     curveSpin = 0.5;
     prevPadButtons = [];
     // Touch / tablet state
@@ -19811,17 +27624,25 @@ class InputManager {
                     sub.textContent = 'ACTIVE';
                 else if (player.skill1Cooldown > 0)
                     sub.textContent = `${player.skill1Cooldown.toFixed(1)}s`;
+                else if (player.characterId === 'rei')
+                    sub.textContent = `${reiGames_1.REI_GAME_APP_DEFS[player.reiActiveApp].icon}${reiGames_1.REI_GAME_APP_DEFS[player.reiActiveApp].shortName}`;
                 else
                     sub.textContent = w.combat.skill1Name.slice(0, 5);
             }
         }
         if (this.btnS2) {
             const mirrorLocked = player.characterId === 'mirror' && !hasMirrorClone;
-            const locked = unknownSep || editorNoGlasses || mirrorLocked;
+            const striderNoWall = player.characterId === 'strider' && !player.striderWallKickReady;
+            const drinkerCost = player.drinkerActiveMix ? 2 : 1;
+            const drinkerNoStock = player.characterId === 'drinker' && player.drinkerStock < drinkerCost;
+            const reiNoItem = player.characterId === 'rei' && player.reiInventory.length === 0;
+            const locked = unknownSep || editorNoGlasses || mirrorLocked || striderNoWall || drinkerNoStock || reiNoItem;
             const active = sim ? sim.isSkill2Active(player) : player.skill2PendingCd;
             const ready = sim ? sim.canUseSkill2(player) : !locked && !active && player.skill2Cooldown <= 0;
+            const wallKickGlow = player.characterId === 'strider' && ready && player.striderWallKickReady;
             this.btnS2.classList.toggle('locked', locked);
             this.btnS2.classList.toggle('skill-active', active);
+            this.btnS2.classList.toggle('recast-ready', wallKickGlow);
             this.btnS2.classList.toggle('on-cd', !ready && !active);
             const sub = this.btnS2.querySelector('small');
             if (sub) {
@@ -19831,34 +27652,61 @@ class InputManager {
                     sub.textContent = '🔒ロック';
                 else if (mirrorLocked)
                     sub.textContent = '鏡像なし';
+                else if (reiNoItem)
+                    sub.textContent = 'アイテム空';
+                else if (drinkerNoStock)
+                    sub.textContent = `残${player.drinkerStock}/${drinkerCost}本`;
+                else if (player.characterId === 'drinker' && player.drinkerDrinkMotionTimer > 0)
+                    sub.textContent = '飲用中…';
                 else if (active)
                     sub.textContent = 'ACTIVE';
                 else if (player.skill2Cooldown > 0)
                     sub.textContent = `${player.skill2Cooldown.toFixed(1)}s`;
+                else if (striderNoWall)
+                    sub.textContent = '壁が必要';
+                else if (wallKickGlow)
+                    sub.textContent = '壁蹴りOK!';
                 else if (unknownPos)
                     sub.textContent = '破壊突進';
+                else if (player.characterId === 'drinker')
+                    sub.textContent = `飲む(-${drinkerCost})`;
+                else if (player.characterId === 'rei') {
+                    const item = player.reiInventory[player.reiSelectedItemSlot] ?? player.reiInventory[0];
+                    sub.textContent = item ? `${reiGames_1.REI_INVENTORY_ITEM_DEFS[item].icon}(${player.reiInventory.length}/3)` : '空';
+                }
                 else
                     sub.textContent = w.combat.skill2Name.slice(0, 5);
             }
         }
         if (this.btnUlt) {
             const locked = unknownSep || editorNoGlasses;
+            const striderCharging = player.characterId === 'strider' && player.striderUltCharging;
+            const drinkerRiding = player.characterId === 'drinker' && player.drinkerRocketTimer > 0;
             const active = sim ? sim.isUltActive(player) : player.ultPendingCd;
             const ready = sim ? sim.canUseUlt(player) : !locked && !active && player.ultCooldown <= 0 && player.ultGauge >= 100;
             this.btnUlt.classList.toggle('locked', locked);
-            this.btnUlt.classList.toggle('skill-active', active);
-            this.btnUlt.classList.toggle('on-cd', !ready && !active);
-            this.btnUlt.classList.toggle('ult-ready', ready);
+            this.btnUlt.classList.toggle('skill-active', active || striderCharging);
+            this.btnUlt.classList.toggle('recast-ready', drinkerRiding);
+            this.btnUlt.classList.toggle('on-cd', !ready && !active && !striderCharging && !drinkerRiding);
+            this.btnUlt.classList.toggle('ult-ready', ready || striderCharging || drinkerRiding);
             const sub = this.btnUlt.querySelector('small');
             if (sub) {
                 if (editorNoGlasses)
                     sub.textContent = 'メガネ紛失';
                 else if (locked)
                     sub.textContent = '🔒ロック';
+                else if (drinkerRiding)
+                    sub.textContent = `発射! ${player.drinkerRocketTimer.toFixed(1)}s`;
+                else if (striderCharging)
+                    sub.textContent = `溜め${player.striderUltChargeTimer.toFixed(1)}s`;
+                else if (player.characterId === 'strider' && player.striderFullThrottleTimer > 0)
+                    sub.textContent = `突進${player.striderFullThrottleTimer.toFixed(1)}s`;
                 else if (active)
                     sub.textContent = unknownPos ? `支配${player.unknownPossessedTimer.toFixed(0)}s` : 'ACTIVE';
                 else if (player.ultCooldown > 0)
                     sub.textContent = `CD ${player.ultCooldown.toFixed(1)}s`;
+                else if (player.characterId === 'strider' && ready)
+                    sub.textContent = '長押し!';
                 else
                     sub.textContent = ready ? '発動!' : `${Math.floor(player.ultGauge)}%`;
             }
@@ -20141,6 +27989,23 @@ class InputManager {
         if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'duelist' && resolvedDuelHand < 0 && this.clickMenuDigitQueued < 5) {
             resolvedDuelHand = this.clickMenuDigitQueued;
         }
+        let resolvedDrinkerDrink = this.drinkerSelectDrinkQueued;
+        if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'drinker' && !resolvedDrinkerDrink) {
+            const drinks = ['cola', 'soda', 'orange', 'milk', 'grape', 'melon'];
+            if (this.clickMenuDigitQueued < drinks.length) {
+                resolvedDrinkerDrink = drinks[this.clickMenuDigitQueued];
+            }
+        }
+        let resolvedReiApp = this.reiSelectAppQueued;
+        let resolvedReiItemSlot = this.reiSelectItemSlotQueued;
+        if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'rei') {
+            if (player.reiInvMenuOpen && resolvedReiItemSlot < 0 && this.clickMenuDigitQueued < 3) {
+                resolvedReiItemSlot = this.clickMenuDigitQueued;
+            }
+            else if (!resolvedReiApp && this.clickMenuDigitQueued < reiGames_1.REI_GAME_APPS.length) {
+                resolvedReiApp = reiGames_1.REI_GAME_APPS[this.clickMenuDigitQueued];
+            }
+        }
         const input = {
             moveX,
             moveZ,
@@ -20149,8 +28014,11 @@ class InputManager {
             attackHeld,
             dashPressed: this.dashQueued,
             skill1Pressed: this.skill1Queued,
+            skill1Held: this.keys.has('KeyQ') || (this.skillPointerId !== null && this.activeSkillAim === 'skill1'),
             skill2Pressed: this.skill2Queued,
+            skill2Held: this.keys.has('KeyE') || (this.skillPointerId !== null && this.activeSkillAim === 'skill2'),
             ultPressed: this.ultQueued,
+            ultHeld: this.keys.has('KeyR') || (this.skillPointerId !== null && this.activeSkillAim === 'ult'),
             releaseTogglePressed: this.releaseToggleQueued,
             parryPressed: this.parryQueued,
             switchSlot: this.switchSlotQueued,
@@ -20174,6 +28042,29 @@ class InputManager {
             duelistSelectHandIdx: resolvedDuelHand,
             duelistFusePressed: this.duelistFuseQueued,
             duelistEvolvePressed: this.duelistEvolveQueued,
+            drinkerSelectDrink: resolvedDrinkerDrink,
+            drinkerSelectMix: this.drinkerSelectMixQueued,
+            drinkerClearMix: this.drinkerClearMixQueued,
+            chalkCommitLine: this.chalkCommitLineQueued,
+            chalkCommitShape: this.chalkCommitShapeQueued,
+            chalkQuickShape: this.chalkQuickShapeQueued,
+            chalkSelectSlot: this.chalkSelectSlotQueued,
+            chalkInstantSlot: this.chalkInstantSlotQueued,
+            chalkUpdateNotebook: this.chalkUpdateNotebookQueued,
+            chalkUltCommit: this.chalkUltCommitQueued,
+            chalkCancelDraw: this.chalkCancelDrawQueued,
+            renSelectTargetId: this.renSelectTargetQueued,
+            renSendTargetId: this.renSendTargetQueued,
+            renCrosstalkTargetIds: this.renCrosstalkTargetsQueued,
+            reiSelectApp: resolvedReiApp,
+            reiSelectSubApp: this.reiSelectSubAppQueued,
+            reiSelectItemSlot: resolvedReiItemSlot >= 0 ? resolvedReiItemSlot : undefined,
+            reiUseItemSlot: this.reiUseItemSlotQueued >= 0 ? this.reiUseItemSlotQueued : undefined,
+            reiDiscardItemSlot: this.reiDiscardItemSlotQueued >= 0 ? this.reiDiscardItemSlotQueued : undefined,
+            reiPuzzleSwap: this.reiPuzzleSwapQueued,
+            reiToggleAppMenu: this.reiToggleAppMenuQueued,
+            reiToggleInvMenu: this.reiToggleInvMenuQueued,
+            reiCloseMenus: this.reiCloseMenusQueued,
             curveSpin: this.curveSpin,
             aimTargetDist,
             autoAimUsed,
@@ -20206,6 +28097,29 @@ class InputManager {
         this.duelistSelectHandIdxQueued = -1;
         this.duelistFuseQueued = false;
         this.duelistEvolveQueued = false;
+        this.drinkerSelectDrinkQueued = null;
+        this.drinkerSelectMixQueued = null;
+        this.drinkerClearMixQueued = false;
+        this.chalkCommitLineQueued = null;
+        this.chalkCommitShapeQueued = null;
+        this.chalkQuickShapeQueued = null;
+        this.chalkSelectSlotQueued = -1;
+        this.chalkInstantSlotQueued = -1;
+        this.chalkUpdateNotebookQueued = null;
+        this.chalkUltCommitQueued = null;
+        this.chalkCancelDrawQueued = false;
+        this.renSelectTargetQueued = null;
+        this.renSendTargetQueued = null;
+        this.renCrosstalkTargetsQueued = null;
+        this.reiSelectAppQueued = null;
+        this.reiSelectSubAppQueued = null;
+        this.reiSelectItemSlotQueued = -1;
+        this.reiUseItemSlotQueued = -1;
+        this.reiDiscardItemSlotQueued = -1;
+        this.reiPuzzleSwapQueued = null;
+        this.reiToggleAppMenuQueued = false;
+        this.reiToggleInvMenuQueued = false;
+        this.reiCloseMenusQueued = false;
         return input;
     }
     clearState() {
@@ -20338,6 +28252,75 @@ class InputManager {
     triggerDuelistEvolve() {
         this.duelistEvolveQueued = true;
     }
+    triggerDrinkerSelectDrink(drink) {
+        this.drinkerSelectDrinkQueued = drink;
+    }
+    triggerDrinkerSelectMix(drinkA, drinkB) {
+        this.drinkerSelectMixQueued = [drinkA, drinkB];
+    }
+    triggerDrinkerClearMix() {
+        this.drinkerClearMixQueued = true;
+    }
+    triggerChalkCommitLine(points) {
+        this.chalkCommitLineQueued = points;
+    }
+    triggerChalkCommitShape(spec) {
+        this.chalkCommitShapeQueued = spec;
+    }
+    triggerChalkQuickShape(shape) {
+        this.chalkQuickShapeQueued = shape;
+    }
+    triggerChalkSelectSlot(idx) {
+        this.chalkSelectSlotQueued = idx;
+    }
+    triggerChalkInstantSlot(idx) {
+        this.chalkInstantSlotQueued = idx;
+    }
+    triggerChalkUpdateNotebook(entries) {
+        this.chalkUpdateNotebookQueued = entries;
+    }
+    triggerChalkUltCommit(shapes) {
+        this.chalkUltCommitQueued = shapes;
+    }
+    triggerChalkCancelDraw() {
+        this.chalkCancelDrawQueued = true;
+    }
+    triggerRenSelectTarget(targetId) {
+        this.renSelectTargetQueued = targetId;
+    }
+    triggerRenSend(targetId) {
+        this.renSendTargetQueued = targetId;
+    }
+    triggerRenCrosstalk(targetIds) {
+        this.renCrosstalkTargetsQueued = targetIds;
+    }
+    triggerReiSelectApp(app) {
+        this.reiSelectAppQueued = app;
+    }
+    triggerReiSelectSubApp(app) {
+        this.reiSelectSubAppQueued = app;
+    }
+    triggerReiSelectItemSlot(slot) {
+        this.reiSelectItemSlotQueued = slot;
+    }
+    triggerReiUseItemSlot(slot) {
+        this.reiUseItemSlotQueued = slot;
+    }
+    triggerReiDiscardItemSlot(slot) {
+        this.reiDiscardItemSlotQueued = slot;
+    }
+    triggerReiPuzzleSwap(idxA, idxB) {
+        this.reiPuzzleSwapQueued = [idxA, idxB];
+    }
+    triggerReiToggleAppMenu() {
+        this.reiToggleAppMenuQueued = true;
+    }
+    triggerReiToggleInvMenu() {
+        this.reiToggleInvMenuQueued = true;
+    }
+    triggerReiCloseMenus() {
+        this.reiCloseMenusQueued = true;
+    }
     bindKeyboardAndMouse() {
         window.addEventListener('keydown', (e) => {
             this.onUserGesture();
@@ -20370,6 +28353,7 @@ class InputManager {
                 if (e.code === 'Digit1') {
                     this.clickMenuDigitQueued = 0;
                     this.constBuildChoiceQueued = 'turret';
+                    this.chalkSelectSlotQueued = 0;
                 }
                 if (e.code === 'Digit7') {
                     this.clickMenuDigitQueued = 6;
@@ -20377,19 +28361,24 @@ class InputManager {
                 if (e.code === 'Digit2') {
                     this.clickMenuDigitQueued = 1;
                     this.constBuildChoiceQueued = 'jumppad';
+                    this.chalkSelectSlotQueued = 1;
                 }
                 if (e.code === 'Digit3') {
                     this.clickMenuDigitQueued = 2;
                     this.constBuildChoiceQueued = 'shelter';
+                    this.chalkSelectSlotQueued = 2;
                 }
                 if (e.code === 'Digit4') {
                     this.clickMenuDigitQueued = 3;
+                    this.chalkSelectSlotQueued = 3;
                 }
                 if (e.code === 'Digit5') {
                     this.clickMenuDigitQueued = 4;
+                    this.chalkSelectSlotQueued = 4;
                 }
                 if (e.code === 'Digit6') {
                     this.clickMenuDigitQueued = 5;
+                    this.chalkSelectSlotQueued = 5;
                 }
                 if (e.code === 'KeyX' || e.code === 'Digit0') {
                     this.clickMenuDigitQueued = 9;
@@ -20559,6 +28548,10 @@ class InputManager {
                 }
                 if (act === 's1' && btn.classList.contains('recast-ready')) {
                     this.skill1Queued = true;
+                    return;
+                }
+                if (act === 'ult' && btn.classList.contains('recast-ready')) {
+                    this.ultQueued = true;
                     return;
                 }
                 if (this.skillPointerId !== null)
@@ -20836,6 +28829,10 @@ class BattleRenderer3D {
     particles = [];
     particleCursor = 0;
     timedVfx = [];
+    // Object-pooled STRIDER afterimages & speed streaks (zero per-frame mesh allocation)
+    striderGhostPool = [];
+    striderGhostCursor = 0;
+    striderVfxAccum = 0;
     // Shared geometries & materials for optimization
     slashPlaneGeo = new THREE.PlaneGeometry(2, 2);
     shockPlaneGeo = new THREE.PlaneGeometry(2, 2);
@@ -20913,7 +28910,7 @@ class BattleRenderer3D {
                 return null;
             }
         };
-        const [fighter, phone, umbrella, stopsign, paintbrush, railway, laptop, glasses, flipbook, headphones, blocks, bowling, pocketwatch, toolbox, chemkit, toymousetrap, redbutton, slimejar, blankcards, deckcase, vending, trafficLight, planter, utilityPole, car, trainGiant, demoArm,] = await Promise.all([
+        const [fighter, phone, umbrella, stopsign, paintbrush, railway, laptop, glasses, flipbook, headphones, blocks, bowling, pocketwatch, toolbox, chemkit, toymousetrap, redbutton, slimejar, blankcards, deckcase, kineticsneaker, drinkbottle, chalk, flipphone, vending, trafficLight, planter, utilityPole, car, trainGiant, demoArm,] = await Promise.all([
             loadModel('assets/models/fighter.glb', true),
             loadModel(weapons_1.WEAPONS.phone.modelPath, false),
             loadModel(weapons_1.WEAPONS.umbrella.modelPath, false),
@@ -20934,6 +28931,10 @@ class BattleRenderer3D {
             loadModel(weapons_1.WEAPONS.slimejar.modelPath, false),
             loadModel(weapons_1.WEAPONS.blankcards.modelPath, false),
             loadModel(weapons_1.WEAPONS.deckcase.modelPath, false),
+            loadModel(weapons_1.WEAPONS.kineticsneaker.modelPath, false),
+            loadModel(weapons_1.WEAPONS.drinkbottle.modelPath, false),
+            loadModel(weapons_1.WEAPONS.chalk.modelPath, false),
+            loadModel(weapons_1.WEAPONS.flipphone.modelPath, false),
             loadModel('assets/models/prop_vending.glb', false),
             loadModel('assets/models/prop_traffic_light.glb', false),
             loadModel('assets/models/prop_planter.glb', false),
@@ -20967,6 +28968,10 @@ class BattleRenderer3D {
             ['slimejar', slimejar],
             ['blankcards', blankcards],
             ['deckcase', deckcase],
+            ['kineticsneaker', kineticsneaker],
+            ['drinkbottle', drinkbottle],
+            ['chalk', chalk],
+            ['flipphone', flipphone],
         ];
         for (const [id, obj] of wMap) {
             if (obj)
@@ -21241,6 +29246,7 @@ class BattleRenderer3D {
                 this.fighterVisuals.delete(id);
             }
         }
+        this.updateStriderPooledVfx(sim, dt);
         // 2. Sync projectiles
         const activeProjIds = new Set();
         for (const p of sim.projectiles) {
@@ -21601,6 +29607,10 @@ class BattleRenderer3D {
         for (const z of sim.zones) {
             activeZoneIds.add(z.id);
             let grp = this.zoneMeshes.get(z.id);
+            if (grp && z.kind === 'chem_trace' && grp.userData.chemLevel !== (z.chemLevel ?? 1)) {
+                this.scene.remove(grp);
+                grp = undefined;
+            }
             if (!grp) {
                 grp = this.createZoneMesh(z);
                 this.zoneMeshes.set(z.id, grp);
@@ -21734,6 +29744,37 @@ class BattleRenderer3D {
         for (const arr of linkedByOwner.values()) {
             for (let i = 0; i < arr.length - 1; i++) {
                 drawWire(arr[i].x, arr[i].z, arr[i + 1].x, arr[i + 1].z, 0xf97316);
+            }
+        }
+        // REN communication lines: CONNECTION tether (lime), GROUP CALL web (red & lime), and 大混線 peer links!
+        for (const f of sim.fighters) {
+            if (!f.alive)
+                continue;
+            if (f.characterId === 'ren') {
+                if (f.renConnectionTimer > 0 && f.renConnectionTargetId) {
+                    const ct = sim.fighters.find((ft) => ft.id === f.renConnectionTargetId && ft.alive);
+                    if (ct)
+                        drawWire(f.x, f.z, ct.x, ct.z, 0x84cc16);
+                }
+                if (f.renGroupCallTimer > 0 && f.renGroupCallTargetIds.length >= 2) {
+                    const targets = f.renGroupCallTargetIds
+                        .map((id) => sim.fighters.find((ft) => ft.id === id && ft.alive))
+                        .filter((ft) => Boolean(ft));
+                    for (let ti = 0; ti < targets.length; ti++) {
+                        const a = targets[ti];
+                        drawWire(f.x, f.z, a.x, a.z, 0xe11d48);
+                        const b = targets[(ti + 1) % targets.length];
+                        if (b && b.id !== a.id)
+                            drawWire(a.x, a.z, b.x, b.z, 0x84cc16);
+                    }
+                }
+            }
+            if (f.renCrosstalkRootTimer > 0 && f.renCrosstalkGroupId) {
+                for (const peer of sim.fighters) {
+                    if (peer.id > f.id && peer.alive && peer.renCrosstalkGroupId === f.renCrosstalkGroupId) {
+                        drawWire(f.x, f.z, peer.x, peer.z, 0xe11d48);
+                    }
+                }
             }
         }
         for (let i = wireUsed; i < this.circuitWirePool.length; i++) {
@@ -22151,6 +30192,82 @@ class BattleRenderer3D {
             weaponPivot.add(obj);
             weaponMeshes[wid] = obj;
         }
+        if (f.characterId === 'rei') {
+            const morphGrp = new THREE.Group();
+            morphGrp.name = 'ReiAppMorphGroup';
+            // 1. ACTION: Glowing Blue Digital Sword
+            const actGrp = new THREE.Group();
+            actGrp.name = 'rei_app_action';
+            const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.35, 0.05), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 }));
+            blade.position.set(0, 0.72, 0.35);
+            blade.rotation.x = 0.55;
+            const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.1), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+            hilt.position.set(0, 0.22, 0.14);
+            actGrp.add(blade, hilt);
+            // 2. SHOOTING: Cyan Digital Blaster
+            const shtGrp = new THREE.Group();
+            shtGrp.name = 'rei_app_shooting';
+            const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.78, 8), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.92 }));
+            barrel.rotation.x = Math.PI / 2;
+            barrel.position.set(0, 0.12, 0.42);
+            const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 6, 12), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+            muzzle.position.set(0, 0.12, 0.8);
+            shtGrp.add(barrel, muzzle);
+            // 3. RPG: Magic Staff & Floating Magic Circle
+            const rpgGrp = new THREE.Group();
+            rpgGrp.name = 'rei_app_rpg';
+            const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.35, 8), new THREE.MeshBasicMaterial({ color: 0xa78bfa }));
+            staff.position.set(0, 0.55, 0.22);
+            staff.rotation.x = 0.32;
+            const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), new THREE.MeshBasicMaterial({ color: 0xe9d5ff }));
+            orb.position.set(0, 1.22, 0.42);
+            const mRing = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.32, 16), new THREE.MeshBasicMaterial({ color: 0xa78bfa, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+            mRing.position.set(0, 1.22, 0.42);
+            rpgGrp.add(staff, orb, mRing);
+            // 4. PUZZLE: 4-Color Floating Digital Blocks
+            const pzlGrp = new THREE.Group();
+            pzlGrp.name = 'rei_app_puzzle';
+            const pCols = [0xf43f5e, 0x38bdf8, 0xfacc15, 0x34d399];
+            pCols.forEach((c, idx) => {
+                const blk = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: c }));
+                const a = (idx / 4) * Math.PI * 2;
+                blk.position.set(Math.cos(a) * 0.28, 0.32 + (idx % 2) * 0.22, 0.32 + Math.sin(a) * 0.18);
+                pzlGrp.add(blk);
+            });
+            // 5. PLATFORMER: Emerald Jump Platform & Wing
+            const pltGrp = new THREE.Group();
+            pltGrp.name = 'rei_app_platformer';
+            const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.1, 10), new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.9 }));
+            pad.position.set(0, 0.18, 0.38);
+            const chev = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.34, 4), new THREE.MeshBasicMaterial({ color: 0xa7f3d0 }));
+            chev.position.set(0, 0.42, 0.38);
+            pltGrp.add(pad, chev);
+            // 6. RHYTHM: Pink Digital Speaker & Floating Note
+            const rhyGrp = new THREE.Group();
+            rhyGrp.name = 'rei_app_rhythm';
+            const spk = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.22), new THREE.MeshBasicMaterial({ color: 0xf472b6 }));
+            spk.position.set(0, 0.22, 0.34);
+            const cone = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 12), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+            cone.position.set(0, 0.22, 0.46);
+            const noteHead = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+            noteHead.position.set(0.24, 0.52, 0.34);
+            rhyGrp.add(spk, cone, noteHead);
+            morphGrp.add(actGrp, shtGrp, rpgGrp, pzlGrp, pltGrp, rhyGrp);
+            weaponPivot.add(morphGrp);
+            // REI Protective Magic / Item Shield Bubble
+            const reiShield = new THREE.Mesh(new THREE.SphereGeometry(1.18, 14, 12), new THREE.MeshBasicMaterial({
+                color: 0xa78bfa,
+                transparent: true,
+                opacity: 0.26,
+                wireframe: false,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+            }));
+            reiShield.name = 'ReiShieldBubble';
+            reiShield.position.y = 1.05;
+            reiShield.visible = false;
+            root.add(reiShield);
+        }
         // Expressive Translucent Floating Clone Soul Spirit!
         const soulOrb = new THREE.Group();
         const wColor = f.characterId === 'unknown' ? 0x1c060c : f.characterId === 'programmer' ? 0x38bdf8 : weapons_1.WEAPONS[f.weaponId].colorHex;
@@ -22396,6 +30513,19 @@ class BattleRenderer3D {
         chargeRing.position.y = 0.08;
         chargeRing.visible = false;
         root.add(chargeRing);
+        // IROHA Paint Mark vibrant splash ring around marked enemies
+        const paintMarkRing = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.8), new THREE.MeshBasicMaterial({
+            map: this.tex.vfxInkSplash,
+            color: 0xe879f9,
+            transparent: true,
+            opacity: 0.92,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+        }));
+        paintMarkRing.rotation.x = -Math.PI / 2;
+        paintMarkRing.position.y = 0.11;
+        paintMarkRing.visible = false;
+        root.add(paintMarkRing);
         // Railway Ride Train (uses detailed prop_train_giant.glb scaled to ride size)
         let rideTrain;
         if (this.propTemplates.train_giant) {
@@ -22550,6 +30680,7 @@ class BattleRenderer3D {
             releaseAuraGroups,
             stunRing,
             chargeRing,
+            paintMarkRing,
             rideTrain,
             hpBarBg,
             hpBarFill,
@@ -23151,6 +31282,64 @@ class BattleRenderer3D {
             torsoGrp.add(collar, coatHem, brooch, goldTrim);
             torsoParent.add(torsoGrp);
         }
+        else if (app.outfitStyle === 'aero_runner') {
+            // STRIDER: Aero visor headband, sleek navy-cyan-orange runner collar, and glowing cyan propulsion shoe soles!
+            const headGrp = new THREE.Group();
+            headGrp.position.y = headOffY;
+            const visor = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.08, 0.14), toon(0x0f172a, 0x06b6d4, 0.55));
+            visor.position.set(0, 0.14, 0.19);
+            const visorGlow = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.04), toon(0x22d3ee, 0x22d3ee, 0.95));
+            visorGlow.position.set(0, 0.14, 0.25);
+            headGrp.add(visor, visorGlow);
+            headParent.add(headGrp);
+            const torsoGrp = new THREE.Group();
+            torsoGrp.position.y = torsoOffY;
+            const aeroCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.12, 12), toon(0x0f172a, 0x06b6d4, 0.35));
+            aeroCollar.position.set(0, 0.35, 0);
+            const vStripe = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.06), toon(0xf97316, 0xf97316, 0.65));
+            vStripe.position.set(0, 0.16, 0.22);
+            const soleL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.32), toon(0x22d3ee, 0x06b6d4, 0.95));
+            soleL.position.set(-0.14, -0.78, 0.04);
+            const soleR = soleL.clone();
+            soleR.position.x = 0.14;
+            const heelL = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 8), toon(0xf97316, 0xf97316, 0.9));
+            heelL.rotation.x = Math.PI / 2;
+            heelL.position.set(-0.14, -0.74, -0.14);
+            const heelR = heelL.clone();
+            heelR.position.x = 0.14;
+            torsoGrp.add(aeroCollar, vStripe, soleL, soleR, heelL, heelR);
+            torsoParent.add(torsoGrp);
+        }
+        else if (app.outfitStyle === 'pop_soda') {
+            // DRINKER: Pop colorful backwards cap, sky-blue/orange/lemon street collar, and 6 colorful mini drink bottles clipped on waist belt!
+            const headGrp = new THREE.Group();
+            headGrp.position.y = headOffY;
+            const capCrown = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), toon(0xf97316, 0xf97316, 0.25));
+            capCrown.position.set(0, 0.12, 0);
+            const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.20), toon(0xfef08a, 0xf97316, 0.2));
+            capBrim.position.set(0, 0.14, -0.22);
+            headGrp.add(capCrown, capBrim);
+            headParent.add(headGrp);
+            const torsoGrp = new THREE.Group();
+            torsoGrp.position.y = torsoOffY;
+            const popCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.11, 12), toon(0xfef08a, 0xf97316, 0.25));
+            popCollar.position.set(0, 0.34, 0);
+            const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.08, 14), toon(0x0f172a, 0x38bdf8, 0.2));
+            belt.position.set(0, -0.04, 0);
+            torsoGrp.add(popCollar, belt);
+            // 6 colorful drink bottles clipped around the waist belt (Cola, Soda, Orange, Milk, Grape, Melon)
+            const bottleColors = [0xdc2626, 0x38bdf8, 0xf97316, 0xf8fafc, 0xa855f7, 0x22c55e];
+            for (let bi = 0; bi < 6; bi++) {
+                const ang = (bi / 6) * Math.PI * 2 + 0.3;
+                const bCol = bottleColors[bi];
+                const bMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.16, 8), toon(bCol, bCol, 0.45));
+                bMesh.position.set(Math.cos(ang) * 0.32, -0.05, Math.sin(ang) * 0.32);
+                const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.03, 6), toon(0xffffff, 0xffffff, 0.2));
+                cap.position.set(Math.cos(ang) * 0.32, 0.045, Math.sin(ang) * 0.32);
+                torsoGrp.add(bMesh, cap);
+            }
+            torsoParent.add(torsoGrp);
+        }
     }
     buildReleaseAura(wid) {
         const grp = new THREE.Group();
@@ -23562,6 +31751,54 @@ class BattleRenderer3D {
             halo.rotation.x = Math.PI / 2.2;
             grp.add(diamond, halo);
         }
+        else if (wid === 'kineticsneaker') {
+            // STRIDER Clone Soul (スプリント): Streamlined cyan-orange speed spirit with swept aero fins & velocity ring!
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.025, 6, 18), new THREE.MeshBasicMaterial({ color: 0x06b6d4 }));
+            ring.rotation.x = Math.PI / 2.1;
+            const finL = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.34, 5), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.9 }));
+            finL.rotation.z = Math.PI / 2.4;
+            finL.position.set(-0.26, 0.06, -0.08);
+            const finR = finL.clone();
+            finR.rotation.z = -Math.PI / 2.4;
+            finR.position.x = 0.26;
+            grp.add(ring, finL, finR);
+        }
+        else if (wid === 'drinkbottle') {
+            // DRINKER Clone Soul (フィズ): Bubbly carbonated spirit with soda ring and colorful fizzy spheres!
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.024, 6, 18), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+            ring.rotation.x = Math.PI / 2.1;
+            grp.add(ring);
+            const bCols = [0xfef08a, 0xf97316, 0x22c55e, 0xe0f2fe];
+            for (let i = 0; i < 4; i++) {
+                const ang = (i / 4) * Math.PI * 2;
+                const bub = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), new THREE.MeshBasicMaterial({ color: bCols[i], transparent: true, opacity: 0.9 }));
+                bub.position.set(Math.cos(ang) * 0.28, 0.20 + (i % 2) * 0.14, Math.sin(ang) * 0.28);
+                grp.add(bub);
+            }
+        }
+        else if (wid === 'chalk') {
+            // CHALK Clone Soul (ボード): Mini floating wooden-framed blackboard halo + chalk motes!
+            const frame = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 0.05), new THREE.MeshBasicMaterial({ color: 0xb45309 }));
+            frame.position.set(0, 0.32, -0.06);
+            const slate = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.26, 0.06), new THREE.MeshBasicMaterial({ color: 0x1f4d3a }));
+            slate.position.set(0, 0.32, -0.06);
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.018, 6, 18), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+            ring.rotation.x = Math.PI / 2.2;
+            grp.add(frame, slate, ring);
+        }
+        else if (wid === 'flipphone') {
+            // REN Clone Soul (コール): Red & lime-green signal rings + tiny antenna!
+            const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.022, 6, 18), new THREE.MeshBasicMaterial({ color: 0x84cc16 }));
+            ring1.rotation.x = Math.PI / 2.1;
+            const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.018, 6, 16), new THREE.MeshBasicMaterial({ color: 0xe11d48 }));
+            ring2.rotation.y = Math.PI / 3;
+            const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.24, 6), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+            ant.position.set(0.14, 0.32, 0);
+            ant.rotation.z = -0.3;
+            const tip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: 0x84cc16 }));
+            tip.position.set(0.18, 0.43, 0);
+            grp.add(ring1, ring2, ant, tip);
+        }
         return grp;
     }
     buildProceduralWeapon(wid) {
@@ -23670,6 +31907,64 @@ class BattleRenderer3D {
         const fallback = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.72, 0.2), new THREE.MeshToonMaterial({ color: wDef.colorHex, gradientMap: this.tex.toonGradient }));
         grp.add(fallback);
         return grp;
+    }
+    updateStriderPooledVfx(sim, dt) {
+        // Lazily pre-allocate fixed pool of 16 afterimage silhouettes (zero per-frame allocations)
+        if (this.striderGhostPool.length === 0) {
+            const geo = new THREE.CapsuleGeometry(0.30, 0.92, 4, 8);
+            for (let i = 0; i < 16; i++) {
+                const mat = new THREE.MeshBasicMaterial({
+                    color: 0x06b6d4,
+                    transparent: true,
+                    opacity: 0,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                });
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.visible = false;
+                this.scene.add(mesh);
+                this.striderGhostPool.push({ mesh, mat, life: 0, maxLife: 0.24 });
+            }
+        }
+        // Fade active pooled afterimages
+        for (const g of this.striderGhostPool) {
+            if (g.life > 0) {
+                g.life = Math.max(0, g.life - dt);
+                const ratio = g.life / Math.max(0.05, g.maxLife);
+                g.mat.opacity = ratio * 0.42;
+                g.mesh.scale.set(0.85 + ratio * 0.18, 0.92 + ratio * 0.1, 0.85 + ratio * 0.18);
+                if (g.life <= 0)
+                    g.mesh.visible = false;
+            }
+        }
+        this.striderVfxAccum += dt;
+        const emitInterval = this.qualityPreset === 'low' ? 0.095 : 0.055;
+        if (this.striderVfxAccum < emitInterval)
+            return;
+        this.striderVfxAccum = 0;
+        for (const f of sim.fighters) {
+            if (!f.alive || f.characterId !== 'strider')
+                continue;
+            const rushing = f.striderFullThrottleTimer > 0 ||
+                f.striderOverboostTimer > 0 ||
+                f.striderWallKickTimer > 0 ||
+                f.striderDropKickTimer > 0;
+            const speed = Math.hypot(f.vx, f.vz);
+            const highSpeed = rushing || (f.striderSpeedMeter >= 38 && speed > 4.5);
+            if (!highSpeed)
+                continue;
+            const slot = this.striderGhostPool[this.striderGhostCursor];
+            this.striderGhostCursor = (this.striderGhostCursor + 1) % this.striderGhostPool.length;
+            slot.mesh.position.set(f.x - f.facingX * 0.25, f.y + 0.92, f.z - f.facingZ * 0.25);
+            slot.mesh.rotation.y = Math.atan2(f.facingX, f.facingZ);
+            slot.mat.color.setHex(f.striderFullThrottleTimer > 0 || f.striderWallKickTimer > 0 ? 0xf97316 : 0x06b6d4);
+            slot.maxLife = rushing ? 0.28 : 0.18;
+            slot.life = slot.maxLife;
+            slot.mat.opacity = 0.42;
+            slot.mesh.visible = true;
+            // Pooled shoe-sole sparks & speed lines via existing ring-buffer particle pool
+            this.spawnBurst(f.x - f.facingX * 0.35, f.y + 0.18, f.z - f.facingZ * 0.35, rushing ? 0xf97316 : 0x22d3ee, rushing ? 3 : 1, rushing ? 6.5 : 3.8, 'kineticsneaker', 'light');
+        }
     }
     updateFighterVisual(vis, f, elapsed, dt) {
         // Handle KO collapse pose cleanly before hiding
@@ -23894,7 +32189,11 @@ class BattleRenderer3D {
             if (vis.constTitanGroup) {
                 vis.constTitanGroup.visible = inTitan;
                 if (inTitan) {
-                    vis.constTitanGroup.position.y = Math.abs(Math.sin(elapsed * 5.0)) * 0.08;
+                    const chargePct = f.isCharging ? Math.min(1, f.chargeTimer / Math.max(0.1, wDef.combat.chargeTime)) : 0;
+                    const shake = chargePct > 0 ? Math.sin(elapsed * (chargePct >= 1 ? 38 : 22)) * (chargePct >= 1 ? 0.07 : 0.03) : 0;
+                    vis.constTitanGroup.position.y = Math.abs(Math.sin(elapsed * 5.0)) * 0.08 + (chargePct >= 1 ? 0.06 : 0);
+                    vis.constTitanGroup.position.x = shake;
+                    vis.constTitanGroup.scale.setScalar(1 + chargePct * 0.06);
                 }
             }
             if (vis.constTitanShield) {
@@ -24041,9 +32340,253 @@ class BattleRenderer3D {
             vis.weaponPivot.rotation.x = 0.12 + swing * 0.15;
             vis.weaponPivot.rotation.y = Math.sin(elapsed * 2.2) * 0.08;
         }
+        else if (f.characterId === 'drinker') {
+            // DRINKER: Dynamic bottle liquid color, SHAKE charge vibration, DRINK TIME sipping motion, and Giant SODA ROCKET mount!
+            const drinkCol = f.drinkerActiveColorHex || 0x38bdf8;
+            const bottleObj = vis.weaponMeshes['drinkbottle'];
+            if (bottleObj) {
+                if (bottleObj.userData._lastDrinkCol !== drinkCol) {
+                    bottleObj.userData._lastDrinkCol = drinkCol;
+                    bottleObj.traverse((ch) => {
+                        if (ch.isMesh && (ch.name.includes('LiquidCore') || ch.name.includes('LiquidTop'))) {
+                            const m = ch.material;
+                            if (m && m.color) {
+                                m.color.setHex(drinkCol);
+                                if (m.emissive)
+                                    m.emissive.setHex(drinkCol);
+                            }
+                        }
+                    });
+                }
+            }
+            if (f.drinkerDrinkMotionTimer > 0) {
+                // Dedicated drinking motion: raise & tilt bottle toward head!
+                const sip = Math.sin((1 - f.drinkerDrinkMotionTimer / 0.6) * Math.PI);
+                vis.weaponPivot.rotation.x = -1.35 * sip;
+                vis.weaponPivot.rotation.z = 0.45 * sip;
+                vis.weaponPivot.rotation.y = 0.25 * sip;
+            }
+            else if (f.isCharging && f.chargeTimer > 0.08) {
+                // Vigorous SHAKE animation: frequency & amplitude scale with pressure!
+                const chR = Math.min(1, f.chargeTimer / 1.5);
+                const shake = Math.sin(elapsed * (32 + chR * 28)) * (0.35 + chR * 0.55);
+                vis.weaponPivot.rotation.x = shake;
+                vis.weaponPivot.rotation.z = Math.cos(elapsed * 36) * 0.22 * chR;
+                vis.weaponPivot.rotation.y = 0;
+                if (Math.random() < 0.25 + chR * 0.45) {
+                    this.spawnBurst(f.x, 1.35, f.z, drinkCol, 1, 3.2 + chR * 2.5, 'drinkbottle', 'light');
+                }
+            }
+            else {
+                vis.weaponPivot.rotation.x = swing * 1.1;
+                vis.weaponPivot.rotation.y = swing * -0.7;
+                vis.weaponPivot.rotation.z = 0;
+            }
+            // Giant rideable SODA ROCKET bottle under DRINKER while riding!
+            let rocketMesh = vis.bodyGroup.getObjectByName('DrinkerSodaRocket');
+            if (f.drinkerRocketTimer > 0) {
+                if (!rocketMesh) {
+                    rocketMesh = new THREE.Group();
+                    rocketMesh.name = 'DrinkerSodaRocket';
+                    const bodyMat = new THREE.MeshToonMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.55, gradientMap: this.tex.toonGradient });
+                    const liqMat = new THREE.MeshToonMaterial({ color: drinkCol, emissive: drinkCol, emissiveIntensity: 0.75, gradientMap: this.tex.toonGradient });
+                    liqMat.name = 'RocketLiquidMat';
+                    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.46, 2.2, 14), bodyMat);
+                    shell.rotation.x = Math.PI / 2;
+                    const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.40, 1.8, 12), liqMat);
+                    liq.name = 'RocketLiquid';
+                    liq.rotation.x = Math.PI / 2;
+                    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.7, 14), new THREE.MeshToonMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient }));
+                    nose.rotation.x = Math.PI / 2;
+                    nose.position.z = 1.45;
+                    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.35, 12), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+                    nozzle.rotation.x = Math.PI / 2;
+                    nozzle.position.z = -1.2;
+                    const jet = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.4, 10), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.78 }));
+                    jet.rotation.x = -Math.PI / 2;
+                    jet.position.z = -1.95;
+                    jet.name = 'RocketJet';
+                    rocketMesh.add(shell, liq, nose, nozzle, jet);
+                    rocketMesh.position.set(0, 0.65, 0.15);
+                    vis.bodyGroup.add(rocketMesh);
+                }
+                rocketMesh.visible = true;
+                const liqObj = rocketMesh.getObjectByName('RocketLiquid');
+                if (liqObj) {
+                    const lm = liqObj.material;
+                    lm.color.setHex(drinkCol);
+                    lm.emissive.setHex(drinkCol);
+                }
+                const jetObj = rocketMesh.getObjectByName('RocketJet');
+                if (jetObj) {
+                    jetObj.scale.set(1 + Math.sin(elapsed * 34) * 0.16, 1 + Math.sin(elapsed * 28) * 0.25, 1 + Math.cos(elapsed * 34) * 0.16);
+                }
+                // Continuous lightweight pooled carbonated rear spray particles
+                if (Math.random() < 0.65) {
+                    this.spawnBurst(f.x - f.drinkerRocketDirX * 1.4, 0.7, f.z - f.drinkerRocketDirZ * 1.4, 0xe0f2fe, 2, 5.5, 'drinkbottle', 'light');
+                }
+            }
+            else if (rocketMesh) {
+                rocketMesh.visible = false;
+            }
+        }
+        else if (f.characterId === 'rei') {
+            // REI GAME SYSTEM 2.0: Morph holographic weapon by active app + pop-in animation + shield bubble
+            const morphGrp = vis.weaponPivot.getObjectByName('ReiAppMorphGroup');
+            if (morphGrp) {
+                const activeName = `rei_app_${f.reiActiveApp}`;
+                for (const ch of morphGrp.children) {
+                    ch.visible = ch.name === activeName;
+                }
+                const morphT = f.reiMorphAnimTimer > 0 ? 1 - f.reiMorphAnimTimer / 0.45 : 1;
+                const popScale = f.reiMorphAnimTimer > 0 ? 0.35 + Math.sin(morphT * Math.PI * 0.75) * 0.85 : 1.0;
+                morphGrp.scale.setScalar(Math.max(0.25, popScale));
+                if (f.reiActiveApp === 'puzzle') {
+                    morphGrp.rotation.y = elapsed * 2.4;
+                }
+                else if (f.reiActiveApp === 'rpg') {
+                    morphGrp.rotation.y = Math.sin(elapsed * 2.5) * 0.25;
+                }
+                else {
+                    morphGrp.rotation.y = 0;
+                }
+            }
+            vis.weaponPivot.rotation.x = swing * 1.1;
+            vis.weaponPivot.rotation.y = swing * -0.8;
+            const reiShield = vis.root.getObjectByName('ReiShieldBubble');
+            if (reiShield) {
+                reiShield.visible = f.reiShieldTimer > 0 && f.reiShieldHp > 0;
+                if (reiShield.visible) {
+                    reiShield.rotation.y = elapsed * 1.6;
+                    reiShield.scale.setScalar(1.0 + Math.sin(elapsed * 8) * 0.03);
+                }
+            }
+        }
+        else if (f.characterId === 'chalk') {
+            // CHALK: Scale white chalk stick length dynamically based on chalkAmount (0..100) + giant blackboard eraser on charge!
+            const chalkObj = vis.weaponMeshes['chalk'];
+            if (chalkObj) {
+                const stick = chalkObj.getObjectByName('ChalkStick');
+                if (stick) {
+                    const lenScale = 0.20 + 0.80 * Math.max(0, Math.min(1, f.chalkAmount / 100));
+                    stick.scale.set(1, 1, lenScale);
+                }
+            }
+            vis.weaponPivot.rotation.x = swing * 1.15;
+            vis.weaponPivot.rotation.y = swing * -0.8;
+            if (f.skillGlowTimer > 0 && Math.random() < 0.35) {
+                this.spawnBurst(f.x, 1.25, f.z, 0xffffff, 1, 2.8, 'chalk', 'light');
+            }
+            // Giant Blackboard Eraser while charging 「黒板消し」
+            let eraserMesh = vis.weaponPivot.getObjectByName('ChalkGiantEraser');
+            if (f.isCharging && f.chargeTimer > 0.12) {
+                if (!eraserMesh) {
+                    eraserMesh = new THREE.Group();
+                    eraserMesh.name = 'ChalkGiantEraser';
+                    const back = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.36, 0.44), new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: this.tex.toonGradient }));
+                    back.position.y = 0.16;
+                    const felt = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.18, 0.48), new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: this.tex.toonGradient }));
+                    felt.position.y = -0.08;
+                    const dust = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.06, 0.44), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 }));
+                    dust.position.y = -0.18;
+                    eraserMesh.add(back, felt, dust);
+                    eraserMesh.position.set(0, 0.25, 0.65);
+                    vis.weaponPivot.add(eraserMesh);
+                }
+                const chR = Math.min(1, f.chargeTimer / 1.2);
+                eraserMesh.visible = true;
+                eraserMesh.scale.setScalar(0.65 + 0.65 * chR);
+                eraserMesh.rotation.z = Math.sin(elapsed * 24) * 0.15 * chR;
+            }
+            else if (eraserMesh) {
+                eraserMesh.visible = false;
+            }
+            // Clone Soul "ボード" (Board): glides out to draw lines/shapes in CHALK's place & materializes larger during BLACKBOARD WORLD!
+            if (vis.soulOrb) {
+                const boardActive = f.chalkBoardDrawTimer > 0 || f.chalkInBlackboardWorld || f.chalkDrawMode !== 'none';
+                if (boardActive) {
+                    const dx = f.chalkBoardTargetX - f.x;
+                    const dz = f.chalkBoardTargetZ - f.z;
+                    const dist = Math.hypot(dx, dz);
+                    const clampDist = Math.min(4.2, dist);
+                    const ox = dist > 0.2 ? (dx / dist) * clampDist : f.facingX * 1.3;
+                    const oz = dist > 0.2 ? (dz / dist) * clampDist : f.facingZ * 1.3;
+                    vis.soulOrb.position.set(ox, f.chalkInBlackboardWorld ? 1.85 + Math.sin(elapsed * 4.5) * 0.22 : 1.55 + Math.sin(elapsed * 6.0) * 0.15, oz);
+                    vis.soulOrb.scale.setScalar(f.chalkInBlackboardWorld ? 1.55 : 1.25);
+                    if (Math.random() < 0.22) {
+                        this.spawnBurst(f.x + ox, 1.3, f.z + oz, 0xfef08a, 1, 2.2, 'chalk', 'light');
+                    }
+                }
+                else {
+                    vis.soulOrb.scale.setScalar(1.0);
+                }
+            }
+            // Floating 3D Giant Blackboard during Ultimate 「黒板いっぱいの落書き」
+            let ultBoard = vis.root.getObjectByName('ChalkUltBoard');
+            if (f.chalkDrawMode === 'ult' || f.chalkUltQueue.length > 0) {
+                if (!ultBoard) {
+                    ultBoard = new THREE.Group();
+                    ultBoard.name = 'ChalkUltBoard';
+                    const frame = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.0, 0.14), new THREE.MeshToonMaterial({ color: 0xb45309, gradientMap: this.tex.toonGradient }));
+                    const slate = new THREE.Mesh(new THREE.BoxGeometry(3.15, 1.75, 0.16), new THREE.MeshBasicMaterial({ color: 0x16382a }));
+                    ultBoard.add(frame, slate);
+                    ultBoard.position.set(0, 3.0, -0.9);
+                    vis.root.add(ultBoard);
+                }
+                ultBoard.visible = true;
+                ultBoard.rotation.y = Math.atan2(f.facingX, f.facingZ);
+                ultBoard.position.y = 3.05 + Math.sin(elapsed * 3.5) * 0.12;
+            }
+            else if (ultBoard) {
+                ultBoard.visible = false;
+            }
+            // Chalk Dust Stealth Shimmer (from Charge Attack 「黒板消し」)
+            if (f.chalkStealthTimer > 0 && Math.random() < 0.35) {
+                this.spawnBurst(f.x + (Math.random() - 0.5) * 1.2, 0.9 + Math.random() * 0.9, f.z + (Math.random() - 0.5) * 1.2, 0xf8fafc, 1, 1.8, 'chalk', 'light');
+            }
+            vis.bodyGroup.visible = f.chalkStealthTimer > 0 ? Math.floor(elapsed * 14) % 3 !== 0 : true;
+        }
+        else if (f.characterId === 'ren') {
+            // REN: Flip-phone upper lid snaps open on attacks/skills and closes subtly when idle!
+            const phoneObj = vis.weaponMeshes['flipphone'];
+            if (phoneObj) {
+                const lid = phoneObj.getObjectByName('PhoneUpperLid');
+                if (lid) {
+                    const openAmt = f.attackAnimTimer > 0 || f.skillGlowTimer > 0 || f.isCharging ? -0.45 : -0.15 + Math.sin(elapsed * 3.0) * 0.08;
+                    lid.rotation.x = openAmt;
+                }
+            }
+            vis.weaponPivot.rotation.x = swing * 0.95;
+            vis.weaponPivot.rotation.y = swing * -0.55;
+            if (f.renInConnectedWorld && Math.random() < 0.22) {
+                this.spawnBurst(f.x, 1.35, f.z, Math.random() < 0.5 ? 0xe11d48 : 0x84cc16, 1, 3.0, 'flipphone', 'light');
+            }
+        }
         else {
             vis.weaponPivot.rotation.x = swing * 1.1;
             vis.weaponPivot.rotation.y = swing * -0.7;
+        }
+        // Universal REN CROSSTALK tangled red & lime-green signal rings on rooted fighters
+        let xtalkRings = vis.bodyGroup.getObjectByName('RenCrosstalkRings');
+        if (f.renCrosstalkRootTimer > 0) {
+            if (!xtalkRings) {
+                xtalkRings = new THREE.Group();
+                xtalkRings.name = 'RenCrosstalkRings';
+                const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.045, 6, 20), new THREE.MeshBasicMaterial({ color: 0xe11d48, transparent: true, opacity: 0.9 }));
+                r1.rotation.x = Math.PI / 2.2;
+                r1.position.y = 0.75;
+                const r2 = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.04, 6, 20), new THREE.MeshBasicMaterial({ color: 0x84cc16, transparent: true, opacity: 0.9 }));
+                r2.rotation.x = Math.PI / 1.8;
+                r2.rotation.y = 0.7;
+                r2.position.y = 1.15;
+                xtalkRings.add(r1, r2);
+                vis.bodyGroup.add(xtalkRings);
+            }
+            xtalkRings.visible = true;
+            xtalkRings.rotation.y = elapsed * 5.5;
+        }
+        else if (xtalkRings) {
+            xtalkRings.visible = false;
         }
         const glowScale = f.imaginationReleased
             ? 1.24 + Math.sin(elapsed * 14) * 0.08
@@ -24087,15 +32630,36 @@ class BattleRenderer3D {
         if (f.stunTimer > 0)
             vis.stunRing.rotation.z = elapsed * 6;
         vis.rideTrain.visible = f.rideTimer > 0;
-        if (f.isCharging && f.chargeTimer > 0.12) {
+        const isConstTitan = f.characterId === 'construction' && f.constTitanTimer > 0;
+        if (f.isCharging && f.chargeTimer > (isConstTitan ? 0.03 : 0.12)) {
             const pct = Math.min(1, f.chargeTimer / wDef.combat.chargeTime);
             vis.chargeRing.visible = true;
-            vis.chargeRing.scale.setScalar(0.75 + pct * 0.75);
-            vis.chargeRing.rotation.z = elapsed * 3.2;
-            vis.chargeRing.material.color.setHex(pct >= 1 ? 0xffffff : wDef.colorHex);
+            vis.chargeRing.scale.setScalar(isConstTitan ? 1.35 + pct * 1.15 : 0.75 + pct * 0.75);
+            vis.chargeRing.rotation.z = elapsed * (isConstTitan ? 4.8 : 3.2);
+            vis.chargeRing.material.color.setHex(pct >= 1 ? 0xffffff : isConstTitan ? 0xfacc15 : wDef.colorHex);
         }
         else {
             vis.chargeRing.visible = false;
+        }
+        if (f.paintMarkTimer > 0) {
+            vis.paintMarkRing.visible = true;
+            vis.paintMarkRing.rotation.z = -elapsed * 2.4;
+            const pulse = 0.92 + Math.sin(elapsed * 8.0) * 0.14;
+            vis.paintMarkRing.scale.setScalar(pulse);
+            const pmPalette = [0xe879f9, 0x38bdf8, 0xf472b6, 0xfacc15];
+            const pmCol = pmPalette[Math.floor(elapsed * 3.5) % pmPalette.length];
+            vis.paintMarkRing.material.color.setHex(pmCol);
+        }
+        else if (f.chalkMarkTimer > 0) {
+            // CHALK 「白いチョークの印」 (+10% shape damage indicator)
+            vis.paintMarkRing.visible = true;
+            vis.paintMarkRing.rotation.z = elapsed * 2.8;
+            const pulse = 0.96 + Math.sin(elapsed * 10.0) * 0.12;
+            vis.paintMarkRing.scale.setScalar(pulse);
+            vis.paintMarkRing.material.color.setHex(0xffffff);
+        }
+        else {
+            vis.paintMarkRing.visible = false;
         }
         // Billboard HP bar for enemies
         if (!f.isPlayer) {
@@ -24118,6 +32682,19 @@ class BattleRenderer3D {
     }
     createSummonMesh(s) {
         const grp = new THREE.Group();
+        if (s.kind === 'rei_turret') {
+            // REI SHOOTING WORLD floating cyan digital turret
+            const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshToonMaterial({ color: 0x0f172a, emissive: 0x22d3ee, emissiveIntensity: 0.7, gradientMap: this.tex.toonGradient }));
+            body.position.y = 1.15;
+            const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.72, 8), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+            barrel.rotation.x = Math.PI / 2;
+            barrel.position.set(0, 1.15, 0.45);
+            const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 16), new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }));
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.08;
+            grp.add(body, barrel, ring);
+            return grp;
+        }
         if (s.kind === 'unknown_soul') {
             // UNKNOWN's independent rogue soul entity (crimson-black menacing spirit with 500 HP bar!)
             const bodyGrp = new THREE.Group();
@@ -24711,6 +33288,36 @@ class BattleRenderer3D {
             grp.add(core, ring);
             return grp;
         }
+        if (kind === 'drink_shot' || kind === 'drink_blast') {
+            const grp = new THREE.Group();
+            const isBlast = kind === 'drink_blast';
+            const core = new THREE.Mesh(new THREE.SphereGeometry(radius * (isBlast ? 1.05 : 0.92), 12, 10), new THREE.MeshToonMaterial({ color, emissive: color, emissiveIntensity: isBlast ? 0.85 : 0.65, gradientMap: this.tex.toonGradient }));
+            core.scale.set(isBlast ? 1.35 : 0.95, 0.85, isBlast ? 1.55 : 1.35);
+            const foam = new THREE.Mesh(new THREE.TorusGeometry(radius * (isBlast ? 1.15 : 0.95), isBlast ? 0.09 : 0.05, 6, 14), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.82 }));
+            foam.rotation.x = Math.PI / 2;
+            const bub1 = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.28, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+            bub1.position.set(radius * 0.65, radius * 0.35, -radius * 0.5);
+            const bub2 = bub1.clone();
+            bub2.scale.setScalar(0.75);
+            bub2.position.set(-radius * 0.6, -radius * 0.2, -radius * 0.7);
+            grp.add(core, foam, bub1, bub2);
+            return grp;
+        }
+        if (kind === 'soda_rocket_giant') {
+            const grp = new THREE.Group();
+            const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 2.3, 14), new THREE.MeshToonMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.58, gradientMap: this.tex.toonGradient }));
+            shell.rotation.x = Math.PI / 2;
+            const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.42, 1.85, 12), new THREE.MeshToonMaterial({ color, emissive: color, emissiveIntensity: 0.85, gradientMap: this.tex.toonGradient }));
+            liq.rotation.x = Math.PI / 2;
+            const nose = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.72, 14), new THREE.MeshToonMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.55, gradientMap: this.tex.toonGradient }));
+            nose.rotation.x = Math.PI / 2;
+            nose.position.z = 1.5;
+            const plume = new THREE.Mesh(new THREE.ConeGeometry(0.50, 1.5, 10), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85 }));
+            plume.rotation.x = -Math.PI / 2;
+            plume.position.z = -1.9;
+            grp.add(shell, liq, nose, plume);
+            return grp;
+        }
         if (kind === 'bowling_ball' || kind === 'bowling_curve' || kind === 'bowling_giant') {
             const grp = new THREE.Group();
             const sphere = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), new THREE.MeshToonMaterial({
@@ -25035,16 +33642,32 @@ class BattleRenderer3D {
             return grp;
         }
         if (kind === 'chem_trace') {
-            // CHEMIST Passive: Glowing colorful reagent puddle trace on the ground (chain reaction anchor!)
-            const puddle = new THREE.Mesh(new THREE.CircleGeometry(z.radius, 20), new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }));
+            // CHEMIST Passive: Glowing colorful reagent puddle trace on the ground with clear Lv.1..Lv.3 visual indicators!
+            const lv = Math.max(1, Math.min(3, z.chemLevel ?? 1));
+            const puddle = new THREE.Mesh(new THREE.CircleGeometry(z.radius, 22), new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.38 + lv * 0.08, side: THREE.DoubleSide, depthWrite: false }));
             puddle.rotation.x = -Math.PI / 2;
             puddle.position.y = 0.04;
-            const rim = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.14, z.radius, 20), new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }));
+            const rim = new THREE.Mesh(new THREE.RingGeometry(z.radius - 0.14, z.radius, 22), new THREE.MeshBasicMaterial({ color: lv >= 3 ? 0xfef08a : 0xf8fafc, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false }));
             rim.rotation.x = -Math.PI / 2;
             rim.position.y = 0.05;
-            const bub = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.8 }));
-            bub.position.set(0.25, 0.25, -0.15);
-            grp.add(puddle, rim, bub);
+            grp.add(puddle, rim);
+            // Concentric inner level rings for Lv.2 and Lv.3
+            for (let r = 2; r <= lv; r++) {
+                const innerR = z.radius * (r === 2 ? 0.66 : 0.36);
+                const lvRing = new THREE.Mesh(new THREE.RingGeometry(innerR - 0.1, innerR, 20), new THREE.MeshBasicMaterial({ color: r === 3 ? 0xffffff : z.color, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }));
+                lvRing.rotation.x = -Math.PI / 2;
+                lvRing.position.y = 0.06;
+                grp.add(lvRing);
+            }
+            // 1..3 floating glowing reagent orbs clearly showing Lv.1 / Lv.2 / Lv.3
+            for (let k = 0; k < lv; k++) {
+                const ang = (k * Math.PI * 2) / lv;
+                const dist = lv === 1 ? 0 : 0.48;
+                const bub = new THREE.Mesh(new THREE.SphereGeometry(0.18 + (lv - 1) * 0.04, 10, 10), new THREE.MeshBasicMaterial({ color: lv === 3 ? 0xfef08a : z.color, transparent: true, opacity: 0.92 }));
+                bub.position.set(Math.cos(ang) * dist, 0.34 + (lv - 1) * 0.08, Math.sin(ang) * dist);
+                grp.add(bub);
+            }
+            grp.userData.chemLevel = lv;
             return grp;
         }
         if (kind === 'chem_reaction') {
@@ -25218,6 +33841,308 @@ class BattleRenderer3D {
             rim.rotation.x = -Math.PI / 2;
             rim.position.y = 0.05;
             grp.add(floor, rim);
+            return grp;
+        }
+        if (kind === 'strider_road') {
+            // STRIDER Release 「OVERDRIVE ROAD」: glowing cyan & orange speed lane with side rail strips and forward chevrons
+            const laneW = z.width ?? 3.4;
+            const laneD = z.depth ?? 13.0;
+            const deck = new THREE.Mesh(new THREE.PlaneGeometry(laneW, laneD), new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+            deck.rotation.x = -Math.PI / 2;
+            deck.position.y = 0.04;
+            const railGeo = new THREE.PlaneGeometry(0.18, laneD);
+            const railMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+            const railL = new THREE.Mesh(railGeo, railMat);
+            railL.rotation.x = -Math.PI / 2;
+            railL.position.set(-laneW * 0.48, 0.055, 0);
+            const railR = new THREE.Mesh(railGeo, railMat);
+            railR.rotation.x = -Math.PI / 2;
+            railR.position.set(laneW * 0.48, 0.055, 0);
+            grp.add(deck, railL, railR);
+            // Forward glowing speed bars along the lane
+            const barGeo = new THREE.PlaneGeometry(laneW * 0.62, 0.22);
+            const barMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+            for (let bi = -2; bi <= 2; bi++) {
+                const bar = new THREE.Mesh(barGeo, barMat);
+                bar.rotation.x = -Math.PI / 2;
+                bar.position.set(0, 0.05, bi * (laneD * 0.18));
+                grp.add(bar);
+            }
+            return grp;
+        }
+        if (kind === 'drink_factory') {
+            // DRINKER Release 「DRINK FACTORY」: Giant stylized Dream Vending Machine with 6 colorful flavor bottles & glowing carbonated floor ring!
+            const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 32), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = 0.04;
+            const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.90, radius, 32), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.05;
+            grp.add(floor, ring);
+            // Vending machine cabinet (original futuristic pop design, zero real-world brand logos)
+            const cabinet = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.2, 1.35), new THREE.MeshToonMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.25, gradientMap: this.tex.toonGradient }));
+            cabinet.position.y = 1.6;
+            cabinet.castShadow = true;
+            const marquee = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.45, 1.42), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+            marquee.position.y = 3.22;
+            const glassWindow = new THREE.Mesh(new THREE.BoxGeometry(1.52, 1.55, 0.10), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.42 }));
+            glassWindow.position.set(0, 2.05, 0.66);
+            const dispenseSlot = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.48, 0.14), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+            dispenseSlot.position.set(0, 0.55, 0.65);
+            const dispenseGlow = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.30, 0.08), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 }));
+            dispenseGlow.name = 'VendingDispenseGlow';
+            dispenseGlow.position.set(0, 0.55, 0.70);
+            grp.add(cabinet, marquee, glassWindow, dispenseSlot, dispenseGlow);
+            // 6 glowing display bottles inside the vending window (2 rows x 3 cols)
+            const cols = [0xdc2626, 0x38bdf8, 0xf97316, 0xf8fafc, 0xa855f7, 0x22c55e];
+            for (let i = 0; i < 6; i++) {
+                const col = i % 3;
+                const row = Math.floor(i / 3);
+                const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.42, 10), new THREE.MeshToonMaterial({ color: cols[i], emissive: cols[i], emissiveIntensity: 0.75, gradientMap: this.tex.toonGradient }));
+                bottle.position.set((col - 1) * 0.44, 2.38 - row * 0.68, 0.54);
+                grp.add(bottle);
+            }
+            return grp;
+        }
+        if (kind === 'chalk_blackboard_world') {
+            // CHALK Release 「BLACKBOARD WORLD」: Giant deep blackboard-green floor with white chalk grid & border!
+            const board = new THREE.Mesh(new THREE.CircleGeometry(radius, 36), new THREE.MeshBasicMaterial({ color: 0x16382a, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }));
+            board.rotation.x = -Math.PI / 2;
+            board.position.y = 0.03;
+            const border = new THREE.Mesh(new THREE.RingGeometry(radius * 0.95, radius, 36), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+            border.rotation.x = -Math.PI / 2;
+            border.position.y = 0.05;
+            const innerRing = new THREE.Mesh(new THREE.RingGeometry(radius * 0.48, radius * 0.50, 28), new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+            innerRing.rotation.x = -Math.PI / 2;
+            innerRing.position.y = 0.05;
+            grp.add(board, border, innerRing);
+            return grp;
+        }
+        if (kind === 'ren_connected_world') {
+            // REN Release 「CONNECTED WORLD」: Red & lime-green communication network floor!
+            const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 36), new THREE.MeshBasicMaterial({ color: 0xe11d48, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }));
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = 0.03;
+            const outer = new THREE.Mesh(new THREE.RingGeometry(radius * 0.94, radius, 36), new THREE.MeshBasicMaterial({ color: 0x84cc16, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+            outer.rotation.x = -Math.PI / 2;
+            outer.position.y = 0.05;
+            const inner = new THREE.Mesh(new THREE.RingGeometry(radius * 0.56, radius * 0.60, 24), new THREE.MeshBasicMaterial({ color: 0xe11d48, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false }));
+            inner.rotation.x = -Math.PI / 2;
+            inner.position.y = 0.05;
+            grp.add(floor, outer, inner);
+            return grp;
+        }
+        if (kind === 'rei_puzzle_block') {
+            // REI PUZZLE 4-color digital block (small walkable glowing cube)
+            const box = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.85), new THREE.MeshToonMaterial({ color, emissive: color, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient }));
+            box.position.y = 0.44;
+            const wire = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.9, 0.9, 0.9)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 }));
+            wire.position.y = 0.44;
+            grp.add(box, wire);
+            return grp;
+        }
+        if (kind === 'rei_area_magic' || kind === 'rei_block_drop' || kind === 'rei_rhythm_wave') {
+            // REI telegraphed AoE ground ring (AREA MAGIC / BLOCK DROP / RHYTHM WORLD shockwave)
+            const fill = new THREE.Mesh(new THREE.CircleGeometry(radius, 28), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }));
+            fill.rotation.x = -Math.PI / 2;
+            fill.position.y = 0.04;
+            const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.88, radius, 28), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.06;
+            grp.add(fill, ring);
+            if (kind === 'rei_block_drop') {
+                const falling = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 1.6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 }));
+                falling.position.y = 2.8;
+                grp.add(falling);
+            }
+            return grp;
+        }
+        if (kind === 'rei_rpg_heal' || kind === 'rei_speed_pad') {
+            const fill = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false }));
+            fill.rotation.x = -Math.PI / 2;
+            fill.position.y = 0.04;
+            const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.82, radius, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.06;
+            grp.add(fill, ring);
+            return grp;
+        }
+        if (kind === 'chalk_line') {
+            // CHALK Skill 1: Hand-drawn glowing white chalk barrier line (rendered from z.chalkPoints relative to z.x, z.z!)
+            const pts = z.chalkPoints ?? [];
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+            const wallMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false });
+            for (let pi = 0; pi < pts.length - 1; pi++) {
+                const a = pts[pi];
+                const b = pts[pi + 1];
+                const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+                if (segLen < 0.05)
+                    continue;
+                const mx = (a.x + b.x) * 0.5 - z.x;
+                const mz = (a.z + b.z) * 0.5 - z.z;
+                const ang = Math.atan2(b.z - a.z, b.x - a.x);
+                const strip = new THREE.Mesh(new THREE.BoxGeometry(segLen + 0.08, 0.09, 0.18), lineMat);
+                strip.position.set(mx, 0.06, mz);
+                strip.rotation.y = -ang;
+                const barrier = new THREE.Mesh(new THREE.PlaneGeometry(segLen + 0.06, 0.95), wallMat);
+                barrier.position.set(mx, 0.52, mz);
+                barrier.rotation.y = -ang;
+                grp.add(strip, barrier);
+            }
+            return grp;
+        }
+        if (kind === 'chalk_circle') {
+            // CHALK Shape CIRCLE: White hand-drawn chalk cage ring
+            const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.88, radius, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }));
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.06;
+            const cage = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1.35, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }));
+            cage.position.y = 0.68;
+            grp.add(ring, cage);
+            return grp;
+        }
+        if (kind === 'chalk_triangle') {
+            // CHALK Shape TRIANGLE: Chalk triangle outline + erupting white/yellow chalk spikes!
+            const tri = new THREE.Mesh(new THREE.RingGeometry(radius * 0.82, radius, 3), new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }));
+            tri.rotation.x = -Math.PI / 2;
+            tri.position.y = 0.06;
+            grp.add(tri);
+            for (let si = 0; si < 4; si++) {
+                const ang = (si / 3) * Math.PI * 2;
+                const rOff = si === 3 ? 0 : radius * 0.42;
+                const spike = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.45, 5), new THREE.MeshToonMaterial({ color: 0xffffff, emissive: 0xfef08a, emissiveIntensity: 0.5, gradientMap: this.tex.toonGradient }));
+                spike.position.set(Math.cos(ang) * rOff, 0.65, Math.sin(ang) * rOff);
+                grp.add(spike);
+            }
+            return grp;
+        }
+        if (kind === 'chalk_arrow') {
+            // CHALK Shape ARROW: Glowing cyan-white directional launch arrow on ground!
+            const ang = Math.atan2(z.dirZ, z.dirX);
+            const arrowGrp = new THREE.Group();
+            arrowGrp.rotation.y = -ang + Math.PI / 2;
+            const pad = new THREE.Mesh(new THREE.CircleGeometry(radius, 20), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+            pad.rotation.x = -Math.PI / 2;
+            pad.position.y = 0.05;
+            const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.08, 1.55), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+            shaft.position.set(0, 0.09, -0.25);
+            const tip = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.05, 3), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+            tip.rotation.x = Math.PI / 2;
+            tip.position.set(0, 0.11, 0.85);
+            arrowGrp.add(pad, shaft, tip);
+            grp.add(arrowGrp);
+            return grp;
+        }
+        if (kind === 'chalk_star') {
+            // CHALK Shape STAR: Glowing golden-white chalk star telegraph + explosion ring!
+            const outer = new THREE.Mesh(new THREE.RingGeometry(radius * 0.88, radius, 10), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+            outer.rotation.x = -Math.PI / 2;
+            outer.position.y = 0.06;
+            const starA = new THREE.Mesh(new THREE.RingGeometry(radius * 0.35, radius * 0.65, 5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+            starA.rotation.x = -Math.PI / 2;
+            starA.position.y = 0.08;
+            grp.add(outer, starA);
+            return grp;
+        }
+        if (kind === 'chalk_cross') {
+            // CHALK Shape CROSS: Giant red-white chalk X mark!
+            const barMat = new THREE.MeshBasicMaterial({ color: 0xfca5a5, transparent: true, opacity: 0.92 });
+            const b1 = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.6, 0.10, 0.28), barMat);
+            b1.position.y = 0.08;
+            b1.rotation.y = Math.PI / 4;
+            const b2 = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.6, 0.10, 0.28), barMat);
+            b2.position.y = 0.08;
+            b2.rotation.y = -Math.PI / 4;
+            grp.add(b1, b2);
+            return grp;
+        }
+        if (kind === 'chalk_dust_cloud') {
+            // CHALK Charge Attack 「黒板消し」 billowing chalk dust cloud!
+            const base = new THREE.Mesh(new THREE.CircleGeometry(radius, 28), new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }));
+            base.rotation.x = -Math.PI / 2;
+            base.position.y = 0.06;
+            grp.add(base);
+            const puffMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
+            for (let pi = 0; pi < 6; pi++) {
+                const ang = (pi / 6) * Math.PI * 2;
+                const dist = pi === 0 ? 0 : radius * 0.45;
+                const puff = new THREE.Mesh(new THREE.SphereGeometry(pi === 0 ? 1.4 : 1.05, 10, 8), puffMat);
+                puff.position.set(Math.cos(ang) * dist, 0.95 + (pi % 2) * 0.45, Math.sin(ang) * dist);
+                grp.add(puff);
+            }
+            return grp;
+        }
+        if (kind === 'chalk_spike_prison') {
+            // Composite Shape 「トゲの牢獄」 (Circle + Triangle): golden-white cage + erupting internal spikes!
+            const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.86, radius, 32), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.07;
+            const cage = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1.5, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+            cage.position.y = 0.75;
+            grp.add(ring, cage);
+            const spikeMat = new THREE.MeshToonMaterial({ color: 0xffffff, emissive: 0xfde047, emissiveIntensity: 0.65, gradientMap: this.tex.toonGradient });
+            for (let si = 0; si < 7; si++) {
+                const ang = (si / 6) * Math.PI * 2;
+                const rOff = si === 6 ? 0 : radius * 0.5;
+                const spike = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.65, 5), spikeMat);
+                spike.position.set(Math.cos(ang) * rOff, 0.75, Math.sin(ang) * rOff);
+                grp.add(spike);
+            }
+            return grp;
+        }
+        if (kind === 'chalk_blast_guide') {
+            // Composite Shape 「爆発誘導」 (Arrow + Star): launch arrow + trajectory line + destination star blast marker!
+            const ang = Math.atan2(z.dirZ, z.dirX);
+            const arrowGrp = new THREE.Group();
+            arrowGrp.rotation.y = -ang + Math.PI / 2;
+            const pad = new THREE.Mesh(new THREE.CircleGeometry(radius, 20), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+            pad.rotation.x = -Math.PI / 2;
+            pad.position.y = 0.05;
+            const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 1.6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+            shaft.position.set(0, 0.09, -0.2);
+            const tip = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.15, 3), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+            tip.rotation.x = Math.PI / 2;
+            tip.position.set(0, 0.11, 0.9);
+            arrowGrp.add(pad, shaft, tip);
+            grp.add(arrowGrp);
+            // Destination explosion star marker relative to z.x, z.z
+            const relX = (z.chalkTargetX ?? z.x + z.dirX * 5.5) - z.x;
+            const relZ = (z.chalkTargetZ ?? z.z + z.dirZ * 5.5) - z.z;
+            const blastRing = new THREE.Mesh(new THREE.RingGeometry(2.8, 3.6, 10), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }));
+            blastRing.rotation.x = -Math.PI / 2;
+            blastRing.position.set(relX, 0.07, relZ);
+            const starCore = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.8, 5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+            starCore.rotation.x = -Math.PI / 2;
+            starCore.position.set(relX, 0.09, relZ);
+            grp.add(blastRing, starCore);
+            return grp;
+        }
+        if (kind === 'chalk_siege_blast') {
+            // Composite Shape 「包囲爆発」 (Circle + Star): orange-white cage + concentric time-delay blast rings!
+            const outer = new THREE.Mesh(new THREE.RingGeometry(radius * 0.88, radius, 32), new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
+            outer.rotation.x = -Math.PI / 2;
+            outer.position.y = 0.07;
+            const inner = new THREE.Mesh(new THREE.RingGeometry(radius * 0.42, radius * 0.62, 10), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false }));
+            inner.rotation.x = -Math.PI / 2;
+            inner.position.y = 0.08;
+            const cage = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1.35, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false }));
+            cage.position.y = 0.68;
+            grp.add(outer, inner, cage);
+            return grp;
+        }
+        if (kind === 'chalk_destroy_wall_aura') {
+            // Composite Shape 「破壊防壁」 (Square + Cross): pulsing red-white anti-construct aura ring + X
+            const aura = new THREE.Mesh(new THREE.RingGeometry(radius * 0.88, radius, 24), new THREE.MeshBasicMaterial({ color: 0xf87171, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }));
+            aura.rotation.x = -Math.PI / 2;
+            aura.position.y = 0.06;
+            const barMat = new THREE.MeshBasicMaterial({ color: 0xf87171, transparent: true, opacity: 0.85 });
+            const b1 = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.1, 0.08, 0.22), barMat);
+            b1.position.y = 0.07;
+            b1.rotation.y = Math.PI / 4;
+            const b2 = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.1, 0.08, 0.22), barMat);
+            b2.position.y = 0.07;
+            b2.rotation.y = -Math.PI / 4;
+            grp.add(aura, b1, b2);
             return grp;
         }
         if (kind === 'anim_world') {
@@ -26322,6 +35247,10 @@ class AssetTextureBank {
             slimejar: this.vfxWaterDrop,
             blankcards: this.vfxSpark,
             deckcase: this.vfxSpark,
+            kineticsneaker: this.vfxSpark,
+            drinkbottle: this.vfxWaterDrop,
+            chalk: this.vfxSpark,
+            flipphone: this.vfxDigitalNoise,
         };
         // Clone Soul emotion faces
         this.soulFaces = {
@@ -26725,9 +35654,10 @@ class PredictiveAimReticle {
     isActionReady(sim, p, action) {
         const c = weapons_1.WEAPONS[p.weaponId].combat;
         const unknownPos = p.characterId === 'unknown' && p.unknownPossessedTimer > 0;
+        const isConstTitan = p.characterId === 'construction' && p.constTitanTimer > 0;
         switch (action) {
             case 'normal':
-                return p.imagination >= (unknownPos ? 3 : c.normalImagination);
+                return p.imagination >= (isConstTitan ? c.chargeImagination : unknownPos ? 3 : c.normalImagination);
             case 'charge':
                 return p.imagination >= (unknownPos ? 12 : c.chargeImagination);
             case 'skill1':
@@ -26833,9 +35763,9 @@ class PredictiveAimReticle {
                     }
                 }
                 else if (action === 'skill1') {
-                    const wx = this.clampArena(p.x + dirX * 3.8);
-                    const wz = this.clampArena(p.z + dirZ * 3.8);
-                    this.showRect(wx, wz, aimYaw, rel ? 6.0 : 4.8, 0.95, colorHex, opacity);
+                    const wx = this.clampArena(p.x + dirX * 6.5);
+                    const wz = this.clampArena(p.z + dirZ * 6.5);
+                    this.showCircle(wx, wz, rel ? 4.4 : 3.5, colorHex, opacity, elapsed, false);
                 }
                 else if (action === 'skill2') {
                     const sx = this.clampArena(p.x + dirX * 2.5);
@@ -27122,12 +36052,22 @@ class PredictiveAimReticle {
                 break;
             }
             case 'blocks': {
-                // CONSTRUCTION: hammer fan (normal/charge, larger in TITAN), 3-block placement footprint (S1, or 6.2m slam in TITAN), build preview circle (S2), TITAN ring (Ult)
+                // CONSTRUCTION: hammer fan (normal/charge, charge-only giant fist in TITAN), 3-block placement footprint (S1, or 6.2m slam in TITAN), build preview circle (S2), TITAN ring (Ult)
                 const inTitan = p.constTitanTimer > 0;
                 if (action === 'normal' || action === 'charge') {
-                    const range = inTitan ? 5.4 : action === 'charge' ? 4.8 : 4.2;
-                    const arc = inTitan ? 2.2 : action === 'charge' ? 2.3 : 1.9;
-                    this.showArc(p.x, p.z, aimYaw, range, arc, colorHex, opacity);
+                    if (inTitan) {
+                        const cPct = p.isCharging ? Math.min(1, p.chargeTimer / Math.max(0.1, weapons_1.WEAPONS.blocks.combat.chargeTime)) : 0;
+                        const range = p.isCharging ? 3.2 + cPct * 2.6 : 5.8;
+                        const arc = 2.35;
+                        const titanCol = p.isCharging ? (cPct >= 1 ? 0xffffff : 0xfacc15) : colorHex;
+                        const titanOp = p.isCharging ? Math.min(1, opacity * (0.75 + cPct * 0.45)) : opacity * 0.55;
+                        this.showArc(p.x, p.z, aimYaw, range, arc, titanCol, titanOp);
+                    }
+                    else {
+                        const range = action === 'charge' ? 4.8 : 4.2;
+                        const arc = action === 'charge' ? 2.3 : 1.9;
+                        this.showArc(p.x, p.z, aimYaw, range, arc, colorHex, opacity);
+                    }
                 }
                 else if (action === 'skill1') {
                     if (inTitan) {
@@ -27345,7 +36285,24 @@ class PredictiveAimReticle {
                     this.showCircle(tx, tz, isTriple ? 5.0 : 4.1, col, opacity, elapsed, true);
                 }
                 else {
-                    this.showCircle(p.x, p.z, 14.0, 0xec4899, opacity * 0.85, elapsed, false);
+                    // CHAIN REACTION detonation preview: highlight highest-priority trace nearest an enemy (or cast zone ahead)
+                    const ownTraces = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'chem_trace');
+                    if (ownTraces.length > 0) {
+                        const enemies = sim.fighters.filter((ft) => ft.alive && ft.id !== p.id && ft.team !== p.team);
+                        const sorted = [...ownTraces].sort((a, b) => {
+                            const da = enemies.length > 0 ? Math.min(...enemies.map((e) => Math.hypot(e.x - a.x, e.z - a.z))) : 99;
+                            const db = enemies.length > 0 ? Math.min(...enemies.map((e) => Math.hypot(e.x - b.x, e.z - b.z))) : 99;
+                            return da - db;
+                        });
+                        const top = sorted[0];
+                        const lv = top.chemLevel ?? 1;
+                        this.showCircle(top.x, top.z, 4.0 + (lv - 1) * 0.65, 0xec4899, opacity, elapsed, true);
+                    }
+                    else {
+                        const bx = this.clampArena(p.x + dirX * 5.2);
+                        const bz = this.clampArena(p.z + dirZ * 5.2);
+                        this.showCircle(bx, bz, 4.4, 0xec4899, opacity * 0.9, elapsed, true);
+                    }
                 }
                 break;
             }
@@ -27488,6 +36445,75 @@ class PredictiveAimReticle {
                     const tx = this.clampArena(p.x + dirX * castDist);
                     const tz = this.clampArena(p.z + dirZ * castDist);
                     this.showCircle(tx, tz, 3.8, 0xdc2626, opacity, elapsed, true);
+                }
+                break;
+            }
+            case 'kineticsneaker': {
+                if (action === 'normal') {
+                    this.showArc(p.x, p.z, Math.atan2(dirX, dirZ), 3.45, 1.55, 0x06b6d4, opacity);
+                }
+                else if (action === 'charge') {
+                    this.showLane(0, sim, p, dirX, dirZ, 5.2, 1.6, 0.7, false, false, 0xf97316, opacity, elapsed);
+                }
+                else if (action === 'skill1') {
+                    const boostLen = p.striderInOverdriveRoad ? 12.5 : 9.0;
+                    this.showLane(0, sim, p, dirX, dirZ, boostLen, 1.5, 0.65, false, false, 0x06b6d4, opacity, elapsed);
+                }
+                else if (action === 'skill2') {
+                    const col = p.striderWallKickReady ? 0xf97316 : 0x64748b;
+                    this.showLane(0, sim, p, dirX, dirZ, 10.0, 1.4, 0.6, false, false, col, opacity, elapsed);
+                }
+                else {
+                    this.showLane(0, sim, p, dirX, dirZ, 14.0, 2.2, 0.9, false, false, 0x06b6d4, opacity, elapsed);
+                }
+                break;
+            }
+            case 'drinkbottle': {
+                const dCol = p.drinkerActiveColorHex || 0x38bdf8;
+                if (action === 'normal') {
+                    this.showLane(0, sim, p, dirX, dirZ, 12.0, 0.95, 0.42, false, false, dCol, opacity, elapsed);
+                }
+                else if (action === 'charge') {
+                    const chRatio = Math.max(0, Math.min(1, p.chargeTimer / 1.5));
+                    const chRange = 12.0 + 5.0 * chRatio;
+                    const chWidth = 1.2 + 0.9 * chRatio;
+                    this.showLane(0, sim, p, dirX, dirZ, chRange, chWidth, 0.72, false, false, dCol, opacity, elapsed);
+                }
+                else if (action === 'skill1' || action === 'skill2') {
+                    this.showCircle(p.x, p.z, 2.0, dCol, opacity, elapsed, false);
+                }
+                else {
+                    this.showLane(0, sim, p, dirX, dirZ, 15.0, 2.2, 0.95, false, false, 0x38bdf8, opacity, elapsed);
+                }
+                break;
+            }
+            case 'chalk': {
+                if (action === 'normal') {
+                    this.showLane(0, sim, p, dirX, dirZ, 9.0, 1.1, 0.52, false, false, 0xffffff, opacity, elapsed);
+                }
+                else if (action === 'charge') {
+                    const chR = Math.max(0.25, Math.min(1, p.chargeTimer / 1.2));
+                    const yaw = Math.atan2(dirX, dirZ);
+                    this.showArc(p.x, p.z, yaw, 3.2 + 0.9 * chR, 2.35, 0xfef08a, opacity);
+                }
+                else {
+                    this.showCircle(p.x + dirX * 4.0, p.z + dirZ * 4.0, 2.4, 0xffffff, opacity, elapsed, false);
+                }
+                break;
+            }
+            case 'flipphone': {
+                const col = p.renInConnectedWorld ? 0x84cc16 : 0xe11d48;
+                if (action === 'normal') {
+                    this.showLane(0, sim, p, dirX, dirZ, 12.0, 0.9, 0.42, false, false, col, opacity, elapsed);
+                }
+                else if (action === 'charge') {
+                    this.showCircle(p.x, p.z, 4.0, 0x84cc16, opacity, elapsed, false);
+                }
+                else if (action === 'skill1') {
+                    this.showLane(0, sim, p, dirX, dirZ, 15.0, 1.4, 0.72, false, false, 0x84cc16, opacity, elapsed);
+                }
+                else {
+                    this.showCircle(p.x, p.z, p.renInConnectedWorld ? 10.0 : 8.0, 0xe11d48, opacity * 0.6, elapsed, false);
                 }
                 break;
             }
@@ -28203,7 +37229,47 @@ class AudioManager {
             case 'deckcase':
                 this.playDuelDraw();
                 break;
+            case 'kineticsneaker':
+                this.playKineticKick();
+                break;
+            case 'drinkbottle':
+                this.playDrinkFizz();
+                break;
+            case 'chalk':
+                this.playChalkDraw();
+                break;
+            case 'flipphone':
+                this.playRenMailSend();
+                break;
         }
+    }
+    playChalkDraw() {
+        this.tone(720, 1280, 0.08, 'triangle', 0.16);
+        this.tone(1140, 860, 0.09, 'sine', 0.12);
+    }
+    playChalkEraser() {
+        this.tone(240, 120, 0.16, 'sawtooth', 0.24);
+        this.tone(420, 180, 0.14, 'triangle', 0.18);
+    }
+    playRenMailSend() {
+        this.tone(659.25, 987.77, 0.08, 'sine', 0.20);
+        this.tone(987.77, 1318.5, 0.12, 'triangle', 0.18);
+    }
+    playRenRingtone() {
+        this.tone(783.99, 1046.5, 0.09, 'square', 0.16);
+        this.tone(1046.5, 1318.5, 0.12, 'sine', 0.18);
+    }
+    playRenCrosstalk() {
+        this.tone(520, 920, 0.10, 'sawtooth', 0.18);
+        this.tone(880, 340, 0.14, 'square', 0.16);
+    }
+    playDrinkFizz() {
+        this.tone(420, 1080, 0.10, 'sine', 0.20);
+        this.tone(760, 1520, 0.08, 'triangle', 0.14);
+    }
+    playKineticKick() {
+        this.tone(180, 740, 0.09, 'sawtooth', 0.22);
+        this.tone(620, 1280, 0.07, 'triangle', 0.16);
     }
     playCardFlick() {
         this.tone(860, 1420, 0.06, 'triangle', 0.18);
@@ -28397,6 +37463,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.UIManager = void 0;
 const weapons_1 = require("src/data/weapons.ts");
 const characters_1 = require("src/data/characters.ts");
+const drinks_1 = require("src/data/drinks.ts");
+const reiGames_1 = require("src/data/reiGames.ts");
+const chalkShapes_1 = require("src/sim/chalkShapes.ts");
+const chalkNotebookModal_1 = require("src/ui/chalkNotebookModal.ts");
 const simulation_1 = require("src/sim/simulation.ts");
 const portraits_1 = require("src/ui/portraits.ts");
 const cardDeckModals_1 = require("src/ui/cardDeckModals.ts");
@@ -28457,6 +37527,22 @@ class UIManager {
     hudClickMenuEl;
     hudClickMenuTimer;
     hudCreativeStripEl;
+    hudDrinkerWheelEl;
+    drinkerMixDraftA = null;
+    reiPuzzleSelIdx = -1;
+    hudChalkDrawEl;
+    chalkCanvas;
+    chalkStatusEl;
+    chalkActionsEl;
+    chalkStrokesScreen = [];
+    chalkStrokesWorld = [];
+    chalkRecognized = null;
+    chalkCompositeBase = null;
+    chalkUltDraft = [];
+    chalkLastMode = 'none';
+    chalkPointerId = null;
+    chalkNotebookModal;
+    lastPlayerPos = { x: 0, z: 0, fx: 0, fz: -1 };
     hudConstMenuEl;
     hudConstMenuTimer;
     hudRespawnEl;
@@ -28505,6 +37591,10 @@ class UIManager {
                 this.save = updated;
                 this.cb.onSaveDataUpdated(updated);
             },
+        });
+        this.chalkNotebookModal = new chalkNotebookModal_1.ChalkNotebookModal(this.root, () => this.save, (updated) => {
+            this.save = updated;
+            this.cb.onSaveDataUpdated(updated);
         });
         this.setScreen('title');
     }
@@ -28873,7 +37963,7 @@ class UIManager {
         else if (p.characterId === 'chemist') {
             const traces = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'chem_trace').length;
             const labTag = p.chemInLab ? ' 🔬研究室' : '';
-            this.hudPassiveBadge.textContent = `薬品痕: ${traces}/8 | 調合:${p.chemFormula.length}/${p.imaginationReleased ? 3 : 2}${labTag}`;
+            this.hudPassiveBadge.textContent = `薬品痕: ${traces}/6 | 調合:${p.chemFormula.length}/${p.imaginationReleased ? 3 : 2}${labTag}`;
             this.hudPassiveBadge.classList.toggle('active', p.chemFormula.length >= 2 || p.chemInLab);
             this.hudPassiveBadge.style.borderColor = p.chemInLab ? '#22d3ee' : '#84cc16';
             this.hudPassiveBadge.style.color = p.chemInLab ? '#a5f3fc' : '#bef264';
@@ -28918,6 +38008,49 @@ class UIManager {
             this.hudPassiveBadge.classList.toggle('active', p.duelistMana >= 3 || p.duelistInField);
             this.hudPassiveBadge.style.borderColor = p.duelistInField ? '#38bdf8' : '#eab308';
             this.hudPassiveBadge.style.color = p.duelistInField ? '#bae6fd' : '#fef08a';
+        }
+        else if (p.characterId === 'strider') {
+            const pct = Math.round(p.striderSpeedMeter);
+            const wallTag = p.striderWallKickReady ? ' | 🧱壁蹴りOK!' : '';
+            const roadTag = p.striderInOverdriveRoad ? ' ⚡OVERDRIVE ROAD' : '';
+            this.hudPassiveBadge.textContent = `SPEED METER:${pct}%${wallTag}${roadTag}`;
+            this.hudPassiveBadge.classList.toggle('active', pct >= 50 || p.striderWallKickReady || p.striderInOverdriveRoad);
+            this.hudPassiveBadge.style.borderColor = p.striderInOverdriveRoad ? '#f97316' : '#06b6d4';
+            this.hudPassiveBadge.style.color = p.striderInOverdriveRoad ? '#fed7aa' : '#a5f3fc';
+        }
+        else if (p.characterId === 'drinker') {
+            const prof = p.drinkerActiveMix
+                ? (0, drinks_1.resolveDrinkProfile)(p.drinkerActiveMix[0], p.drinkerActiveMix[1])
+                : (0, drinks_1.resolveDrinkProfile)(p.drinkerActiveDrink, null);
+            const facTag = p.drinkerInFactory ? ' 🏭DRINK FACTORY' : '';
+            this.hudPassiveBadge.textContent = `${prof.icon} ${prof.jpName} | ストック:${p.drinkerStock}/${p.drinkerMaxStock}${facTag}`;
+            this.hudPassiveBadge.classList.toggle('active', p.drinkerBuffTimer > 0 || p.drinkerInFactory);
+            this.hudPassiveBadge.style.borderColor = prof.color;
+            this.hudPassiveBadge.style.color = '#f8fafc';
+        }
+        else if (p.characterId === 'chalk') {
+            const activeEntry = p.chalkNotebook[p.chalkActiveSlot] ?? p.chalkNotebook[0];
+            const activeMeta = activeEntry ? chalkShapes_1.CHALK_SHAPES[activeEntry.shape] : chalkShapes_1.CHALK_SHAPES.circle;
+            const bbTag = p.chalkInBlackboardWorld ? ' ★消費0' : '';
+            const stealthTag = p.chalkStealthTimer > 0 ? ' ☁隠密' : '';
+            this.hudPassiveBadge.textContent = `🖍 ${Math.floor(p.chalkAmount)}/100 [${p.chalkActiveSlot + 1}]${activeMeta.icon}${activeMeta.jpName}${bbTag}${stealthTag}`;
+            this.hudPassiveBadge.classList.toggle('active', p.chalkInBlackboardWorld || p.chalkAmount >= 30 || p.chalkStealthTimer > 0);
+            this.hudPassiveBadge.style.borderColor = p.chalkInBlackboardWorld ? '#fef08a' : '#ffffff';
+            this.hudPassiveBadge.style.color = p.chalkInBlackboardWorld ? '#fef08a' : '#f8fafc';
+        }
+        else if (p.characterId === 'ren') {
+            const pct = p.renAddressBook.length * (p.renInConnectedWorld ? 5 : 3);
+            const cwTag = p.renInConnectedWorld ? ' 📡CONNECTED WORLD' : '';
+            this.hudPassiveBadge.textContent = `📱 アドレス帳: ${p.renAddressBook.length}/7 (+${pct}%回復)${cwTag}`;
+            this.hudPassiveBadge.classList.toggle('active', p.renAddressBook.length > 0 || p.renInConnectedWorld);
+            this.hudPassiveBadge.style.borderColor = p.renInConnectedWorld ? '#84cc16' : '#e11d48';
+            this.hudPassiveBadge.style.color = '#f8fafc';
+        }
+        else if (p.renCrosstalkRootTimer > 0) {
+            this.hudPassiveBadge.textContent = `⚡ 混線中 ${p.renCrosstalkRootTimer.toFixed(1)}s（移動不可・攻撃/防御可）`;
+            this.hudPassiveBadge.classList.add('active');
+            this.hudPassiveBadge.style.borderColor = '#e11d48';
+            this.hudPassiveBadge.style.color = '#bef264';
         }
         else {
             const passiveActive = p.passiveReady || p.passiveBuffTimer > 0;
@@ -29056,6 +38189,13 @@ class UIManager {
                     ? `<span style="color:#fca5a5;font-weight:700">${label}:破(${s.repairTimer.toFixed(0)}s)</span>`
                     : `<span style="color:#fde68a">${label}:${Math.ceil((s.hp / Math.max(1, s.maxHp)) * 100)}%</span>`;
                 const stopTag = p.crusherMachineStopTimer > 0 ? ` <b style="color:#ef4444">⚠緊急停止 ${p.crusherMachineStopTimer.toFixed(1)}s</b>` : '';
+                const chargeTime = weapons_1.WEAPONS[p.weaponId].combat.chargeTime;
+                const cPct = p.isCharging ? Math.min(100, Math.round((p.chargeTimer / Math.max(0.1, chargeTime)) * 100)) : 0;
+                const chargeStatus = p.isCharging
+                    ? cPct >= 100
+                        ? `<span style="color:#fef08a;font-weight:800">💥 チャージ完了！離して巨大拳！</span>`
+                        : `<span style="color:#fde047;font-weight:700">⚡ チャージ中 ${cPct}% (長押し継続)</span>`
+                    : `<span style="color:#fed7aa">⚡ 巨大拳: 長押しチャージ必須</span>`;
                 this.hudCreativeStripEl.innerHTML = `
           <div class="creative-strip-row">
             <span style="color:#facc15">🤖 BLOCK TITAN (${p.constTitanTimer.toFixed(1)}s)${stopTag}</span>
@@ -29070,6 +38210,12 @@ class UIManager {
           </div>
           <div class="prog-bal-track">
             <div style="height:100%;width:${tPct}%;background:linear-gradient(90deg,#ea580c,#facc15)"></div>
+          </div>
+          <div class="creative-strip-row" style="font-size:11px;margin-top:2px">
+            ${chargeStatus}
+          </div>
+          <div class="prog-bal-track" style="height:5px;margin-top:1px">
+            <div style="height:100%;width:${cPct}%;background:${cPct >= 100 ? 'linear-gradient(90deg,#fef08a,#ffffff)' : 'linear-gradient(90deg,#f97316,#facc15)'}"></div>
           </div>
         `;
             }
@@ -29269,10 +38415,13 @@ class UIManager {
               <button type="button" class="click-app-btn" data-chem-reagent="green" style="border-color:#84cc16;color:#bef264">[3] 🟢緑(回復/再生)</button>
             </div>`
                     : '';
+                const ownTraces = sim.zones.filter((z) => z.ownerId === p.id && z.kind === 'chem_trace');
+                const maxLv = ownTraces.reduce((acc, z) => Math.max(acc, z.chemLevel ?? 1), 0);
+                const lvTag = maxLv > 0 ? ` (最大Lv.${maxLv})` : '';
                 this.hudCreativeStripEl.innerHTML = `
           <div class="creative-strip-row">
             <span style="color:#bef264">🧪 ${mixing ? `調合中 (${p.chemMixBuffer.length}/${maxMix})` : `調合済 (${p.chemFormula.length}/${maxMix})`}: ${slotsText}</span>
-            <span style="color:#22d3ee">薬品痕:${traces}/8 ${mixing ? '【選択中・移動可】' : '[Q]調合 / [E]化学反応'}</span>
+            <span style="color:#22d3ee">薬品痕:${traces}/6${lvTag} ${mixing ? '【選択中・移動可】' : '[Q]調合 / [E]化学反応'}</span>
           </div>
           ${mixButtonsHtml}
         `;
@@ -29416,17 +38565,21 @@ class UIManager {
             this.lastPlayerRef = p;
             this.hudCreativeStripEl.style.display = 'flex';
             const studio = p.imaginationReleased || p.cardInStudio;
+            const craftDmgBonus = Math.round((p.cardCraftPoints / 100) * 8);
+            const tempSig = p.cardTempSlot ? `${p.cardTempSlot.id}:${p.cardTempSlot.name}` : 'none';
             const deckSig = p.cardDeck.map((c) => `${c.id}:${c.name}`).join(',');
-            const sig = `cm|${Math.floor(p.cardCraftPoints)}|${p.cardDraftMethod}|${p.cardDraftElement}|${p.cardDraftEffect}|${p.cardDraftSecondaryEffect ?? ''}|${p.cardDraftTrigger}|${deckSig}|${p.cardActiveIdx}|${studio ? 1 : 0}|${this.cardCreatorOpen ? 1 : 0}|${this.save.savedCards.length}`;
+            const sig = `cm|${Math.floor(p.cardCraftPoints)}|${tempSig}|${p.cardDraftMethod}|${p.cardDraftElement}|${p.cardDraftEffect}|${p.cardDraftSecondaryEffect ?? ''}|${p.cardDraftTrigger}|${deckSig}|${p.cardActiveIdx}|${studio ? 1 : 0}|${this.cardCreatorOpen ? 1 : 0}|${this.save.savedCards.length}`;
             if (sig !== this.lastClickStripSig) {
                 this.lastClickStripSig = sig;
                 this.hudCreativeStripEl.style.borderColor = studio ? 'rgba(245, 158, 11, 0.92)' : 'rgba(99, 102, 241, 0.88)';
                 const bal = (0, cardAndDeckSystem_1.calculateCardBalance)(p.cardDraftMethod, p.cardDraftElement, p.cardDraftEffect, p.cardDraftTrigger, studio ? p.cardDraftSecondaryEffect : null, p.cardCraftPoints, studio);
-                const deckHtml = p.cardDeck.length > 0
-                    ? `<div class="click-taskbar-row">${p.cardDeck
-                        .map((c, idx) => `<button type="button" class="click-app-btn" data-cm-slot="${idx}" style="border-color:${idx === p.cardActiveIdx ? '#f59e0b' : cardAndDeckSystem_1.CARD_ELEMENT_CSS[c.element]};${idx === p.cardActiveIdx ? 'background:rgba(245,158,11,0.24);font-weight:700;' : ''}">[${idx + 1}] ${c.name}(${c.cost})</button>`)
-                        .join('')}</div>`
-                    : '<div style="font-size:11px;color:#94a3b8">手札なし — [Q]または「カード制作」でオリジナルカードを作成！</div>';
+                const tempBtn = p.cardTempSlot
+                    ? `<button type="button" class="click-app-btn" data-cm-slot="-1" style="border-color:${p.cardActiveIdx === -1 ? '#34d399' : cardAndDeckSystem_1.CARD_ELEMENT_CSS[p.cardTempSlot.element]};${p.cardActiveIdx === -1 ? 'background:rgba(16,185,129,0.28);font-weight:700;' : ''}">⚡即席: ${p.cardTempSlot.name}</button>`
+                    : `<span style="font-size:10px;color:#94a3b8">[Q]即席制作</span>`;
+                const savedBtns = p.cardDeck
+                    .map((c, idx) => `<button type="button" class="click-app-btn" data-cm-slot="${idx}" style="border-color:${idx === p.cardActiveIdx ? '#f59e0b' : cardAndDeckSystem_1.CARD_ELEMENT_CSS[c.element]};${idx === p.cardActiveIdx ? 'background:rgba(245,158,11,0.24);font-weight:700;' : ''}">[${idx + 1}] ${c.name}</button>`)
+                    .join('');
+                const deckHtml = `<div class="click-taskbar-row">${tempBtn}${savedBtns}</div>`;
                 let drawerHtml = '';
                 if (this.cardCreatorOpen) {
                     const secBtn = studio
@@ -29452,8 +38605,8 @@ class UIManager {
                 <button type="button" class="click-app-btn" data-cm-cycle="trigger">条件:${cardAndDeckSystem_1.CARD_TRIGGER_LABELS[p.cardDraftTrigger]}</button>
               </div>
               <div class="click-taskbar-row">
-                <button type="button" class="click-app-btn" data-cm-craft-now="1" style="border-color:#34d399;color:#a7f3d0;font-weight:700">✨ 制作して手札へ</button>
-                <button type="button" class="click-app-btn" data-cm-save-cur="1" style="border-color:#f59e0b;color:#fde68a">💾 選択中カードを保存庫へ</button>
+                <button type="button" class="click-app-btn" data-cm-craft-now="1" style="border-color:#34d399;color:#a7f3d0;font-weight:700">⚡ 即席枠へ制作</button>
+                <button type="button" class="click-app-btn" data-cm-save-cur="1" style="border-color:#f59e0b;color:#fde68a">💾 保存庫へ登録</button>
               </div>
               ${savedQuick}
             </div>
@@ -29461,8 +38614,8 @@ class UIManager {
                 }
                 this.hudCreativeStripEl.innerHTML = `
           <div class="creative-strip-row">
-            <span style="color:#c7d2fe">🃏 制作Pt:${Math.floor(p.cardCraftPoints)}/100 | 所持:${p.cardDeck.length}/5 ${studio ? '✦開発室(効果2解放)' : ''}</span>
-            <button type="button" class="click-app-btn" data-cm-editor-toggle="1" style="border-color:#818cf8;color:#e0e7ff">${this.cardCreatorOpen ? '▲ エディターを畳む' : '🛠 カード制作'}</button>
+            <span style="color:#c7d2fe">🃏 制作Pt:${Math.floor(p.cardCraftPoints)}/100 (<b style="color:#fde047">+${craftDmgBonus}ダメ</b>) | 保存:${p.cardDeck.length}/5 ${studio ? '✦開発室' : ''}</span>
+            <button type="button" class="click-app-btn" data-cm-editor-toggle="1" style="border-color:#818cf8;color:#e0e7ff">${this.cardCreatorOpen ? '▲ 畳む' : '⚡ クイック制作'}</button>
           </div>
           ${deckHtml}
           ${drawerHtml}
@@ -29513,9 +38666,393 @@ class UIManager {
         `;
             }
         }
+        else if (p.characterId === 'strider') {
+            this.lastPlayerRef = p;
+            this.hudCreativeStripEl.style.display = 'flex';
+            const spdPct = Math.round(p.striderSpeedMeter);
+            const wallOk = p.striderWallKickReady && p.skill2Cooldown <= 0;
+            const ftCharging = p.striderUltCharging;
+            const ftActive = p.striderFullThrottleTimer > 0;
+            const carried = p.striderCarriedIds.length;
+            const chargeT = Math.round(p.striderUltChargeTimer * 10);
+            const remT = Math.round(p.striderFullThrottleTimer * 10);
+            const sig = `str|${Math.floor(spdPct / 2)}|${wallOk ? 1 : 0}|${p.striderWallKickReady ? 1 : 0}|${ftCharging ? chargeT : -1}|${ftActive ? remT : -1}|${carried}|${p.striderInOverdriveRoad ? 1 : 0}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.style.borderColor = ftActive || ftCharging
+                    ? 'rgba(249, 115, 22, 0.95)'
+                    : p.striderInOverdriveRoad
+                        ? 'rgba(34, 211, 238, 0.95)'
+                        : 'rgba(6, 182, 212, 0.85)';
+                const wallBadge = wallOk
+                    ? `<span style="color:#fed7aa;background:rgba(249,115,22,0.28);border:1px solid #f97316;border-radius:4px;padding:1px 6px;font-weight:700">⚡ [E] WALL KICK 使用可能！</span>`
+                    : `<span style="color:#94a3b8;font-size:11px">壁際2.5m以内で[E] WALL KICK点灯</span>`;
+                let ftRow = '';
+                if (ftCharging) {
+                    const chPct = Math.min(100, Math.round((p.striderUltChargeTimer / 2.5) * 100));
+                    ftRow = `<div class="creative-strip-row" style="align-items:center;gap:8px">
+            <span style="color:#fdba74;font-weight:700">🔥 FULL THROTTLE 溜め中: ${p.striderUltChargeTimer.toFixed(1)}s / 2.5s（離して発動）</span>
+            <div style="flex:1;min-width:80px;height:7px;background:rgba(15,23,42,0.8);border-radius:4px;overflow:hidden"><div style="width:${chPct}%;height:100%;background:linear-gradient(90deg,#06b6d4,#f97316)"></div></div>
+          </div>`;
+                }
+                else if (ftActive) {
+                    const maxT = Math.max(0.1, p.striderFullThrottleMaxTimer);
+                    const remPct = Math.min(100, Math.round((p.striderFullThrottleTimer / maxT) * 100));
+                    ftRow = `<div class="creative-strip-row" style="align-items:center;gap:8px">
+            <span style="color:#fdba74;font-weight:700">🚀 FULL THROTTLE 残り ${p.striderFullThrottleTimer.toFixed(1)}s ｜ 巻き込み: <b>${carried}人</b></span>
+            <div style="flex:1;min-width:80px;height:7px;background:rgba(15,23,42,0.8);border-radius:4px;overflow:hidden"><div style="width:${remPct}%;height:100%;background:linear-gradient(90deg,#f97316,#facc15)"></div></div>
+          </div>`;
+                }
+                this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row" style="align-items:center;gap:8px">
+            <span style="color:#67e8f9;font-weight:700">⚡ SPEED METER: ${spdPct}% ${p.striderInOverdriveRoad ? '✦OVERDRIVE ROAD' : ''}</span>
+            <div style="flex:1;min-width:80px;height:7px;background:rgba(15,23,42,0.8);border-radius:4px;overflow:hidden"><div style="width:${spdPct}%;height:100%;background:linear-gradient(90deg,#06b6d4,#22d3ee,#f97316)"></div></div>
+            ${wallBadge}
+          </div>
+          ${ftRow}
+        `;
+            }
+        }
+        else if (p.characterId === 'drinker') {
+            this.lastPlayerRef = p;
+            this.hudCreativeStripEl.style.display = 'flex';
+            if (!p.drinkerInFactory)
+                this.drinkerMixDraftA = null;
+            const prof = p.drinkerActiveMix
+                ? (0, drinks_1.resolveDrinkProfile)(p.drinkerActiveMix[0], p.drinkerActiveMix[1])
+                : (0, drinks_1.resolveDrinkProfile)(p.drinkerActiveDrink, null);
+            const stockCost = prof.stockCost;
+            const refillRounded = Math.round(p.drinkerRefillTimer * 10);
+            const buffRounded = Math.round(p.drinkerBuffTimer * 10);
+            const rocketRounded = Math.round(p.drinkerRocketTimer * 10);
+            const mixKey = p.drinkerActiveMix ? `${p.drinkerActiveMix[0]}+${p.drinkerActiveMix[1]}` : 'base';
+            const sig = `drk|${p.drinkerActiveDrink}|${mixKey}|${p.drinkerStock}/${p.drinkerMaxStock}|${refillRounded}|${buffRounded}|${rocketRounded}|${p.drinkerInFactory ? 1 : 0}|${this.drinkerMixDraftA ?? ''}|${p.drinkerDrinkMotionTimer > 0 ? 1 : 0}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.style.borderColor = p.drinkerRocketTimer > 0 ? '#f97316' : prof.color;
+                // Stock bottle indicators
+                let stockIcons = '';
+                for (let i = 0; i < p.drinkerMaxStock; i++) {
+                    const filled = i < p.drinkerStock;
+                    stockIcons += `<span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;font-size:12px;background:${filled ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.75)'};border:1px solid ${filled ? prof.color : 'rgba(148,163,184,0.25)'};opacity:${filled ? '1' : '0.42'}">${filled ? '🍾' : '·'}</span>`;
+                }
+                const refillTag = p.drinkerStock < p.drinkerMaxStock
+                    ? `<span style="color:#94a3b8;font-size:11px">次補充 ${p.drinkerRefillTimer.toFixed(1)}s</span>`
+                    : `<span style="color:#4ade80;font-size:11px;font-weight:700">MAX</span>`;
+                // Active buff bar
+                let buffRow = '';
+                if (p.drinkerBuffTimer > 0) {
+                    const bPct = Math.min(100, Math.round((p.drinkerBuffTimer / Math.max(0.1, p.drinkerBuffMaxTimer)) * 100));
+                    buffRow = `<div class="creative-strip-row" style="align-items:center;gap:8px">
+            <span style="color:${p.drinkerBuffColor};font-weight:700;font-size:11.5px">${p.drinkerBuffIcon} 強化中: ${p.drinkerBuffLabel} (${p.drinkerBuffTimer.toFixed(1)}s)</span>
+            <div style="flex:1;min-width:70px;height:6px;background:rgba(15,23,42,0.8);border-radius:3px;overflow:hidden"><div style="width:${bPct}%;height:100%;background:${p.drinkerBuffColor}"></div></div>
+          </div>`;
+                }
+                // SODA ROCKET timer bar
+                let rocketRow = '';
+                if (p.drinkerRocketTimer > 0) {
+                    const rPct = Math.min(100, Math.round((p.drinkerRocketTimer / 6.0) * 100));
+                    rocketRow = `<div class="creative-strip-row" style="align-items:center;gap:8px">
+            <span style="color:#fdba74;font-weight:700">🚀 SODA ROCKET 残り ${p.drinkerRocketTimer.toFixed(1)}s（[R]再押下で発射！）</span>
+            <div style="flex:1;min-width:70px;height:7px;background:rgba(15,23,42,0.85);border-radius:4px;overflow:hidden"><div style="width:${rPct}%;height:100%;background:linear-gradient(90deg,#38bdf8,#f97316)"></div></div>
+          </div>`;
+                }
+                // 6 Drink quick-select pills (or Mix Drink 2-pick builder during DRINK FACTORY!)
+                const drinkPills = drinks_1.DRINK_ORDER.map((dk, idx) => {
+                    const d = drinks_1.BASE_DRINKS[dk];
+                    const isSelected = !p.drinkerActiveMix && p.drinkerActiveDrink === dk;
+                    const isInMix = p.drinkerActiveMix && (p.drinkerActiveMix[0] === dk || p.drinkerActiveMix[1] === dk);
+                    const isDraft = this.drinkerMixDraftA === dk;
+                    const activeStyle = isSelected || isInMix || isDraft
+                        ? `border-color:${d.color};background:rgba(255,255,255,0.16);box-shadow:0 0 8px ${d.color}66;`
+                        : `border-color:rgba(148,163,184,0.3);`;
+                    const attr = p.drinkerInFactory ? `data-drinker-mix-pick="${dk}"` : `data-drinker-drink="${dk}"`;
+                    return `<button type="button" class="click-app-btn" ${attr} style="padding:2px 6px;font-size:11px;${activeStyle}">${d.icon}${d.jpName}<span style="opacity:0.65;font-size:10px;margin-left:2px">${idx + 1}</span></button>`;
+                }).join('');
+                const mixHint = p.drinkerInFactory
+                    ? `<div class="creative-strip-row" style="align-items:center;gap:6px;font-size:11px;color:#fef08a">
+              <span>🏭 ミックス作成(2種選択・飲用2本): ${this.drinkerMixDraftA ? `${drinks_1.BASE_DRINKS[this.drinkerMixDraftA].icon}${drinks_1.BASE_DRINKS[this.drinkerMixDraftA].jpName} + もう1種選択` : p.drinkerActiveMix ? `装備中: ${prof.icon} ${prof.name}` : '2つの味をタップ'}</span>
+              ${p.drinkerActiveMix ? `<button type="button" class="click-app-btn" data-drinker-mix-clear="1" style="padding:1px 6px;font-size:10px;border-color:#94a3b8">通常に戻す</button>` : ''}
+            </div>`
+                    : '';
+                this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row" style="align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="color:${prof.color};font-weight:800">${prof.icon} ${prof.name} (${prof.jpName})</span>
+            <span style="font-size:11px;color:#cbd5e1">${prof.attackDesc}</span>
+            <span style="display:inline-flex;align-items:center;gap:3px;margin-left:auto">${stockIcons} ${refillTag}</span>
+          </div>
+          ${rocketRow}
+          ${buffRow}
+          ${mixHint}
+          <div class="click-taskbar-row" style="gap:4px;flex-wrap:wrap">
+            ${drinkPills}
+            <span style="font-size:10px;color:#94a3b8;align-self:center">[Q短押し切替/長押し円形] [E飲む(-${stockCost}本)]</span>
+          </div>
+        `;
+            }
+        }
+        else if (p.characterId === 'chalk') {
+            this.hudCreativeStripEl.style.display = 'flex';
+            this.lastPlayerPos = { x: p.x, z: p.z, fx: p.facingX, fz: p.facingZ };
+            const chalkAmt = Math.floor(p.chalkAmount);
+            const lineCnt = sim.getChalkActiveLineCount(p.id);
+            const maxLines = p.chalkInBlackboardWorld ? 5 : 3;
+            const shapeCnt = sim.getChalkActiveShapeCount(p.id);
+            const maxShapes = p.chalkInBlackboardWorld ? 10 : 5;
+            const nbSig = p.chalkNotebook.map((e) => `${e.shape}:${e.radius}`).join(',');
+            const holdPct = Math.min(100, Math.round((Math.max(p.chalkS1HoldTimer, p.chalkS2HoldTimer) / 0.4) * 100));
+            const sig = `chk|${chalkAmt}|${p.chalkDrawMode}|${p.chalkActiveSlot}|${nbSig}|${lineCnt}/${maxLines}|${shapeCnt}/${maxShapes}|${p.chalkInBlackboardWorld ? 1 : 0}|${p.chalkStealthTimer > 0 ? 1 : 0}|${holdPct}|${Math.ceil(p.chalkUltOpenTimer * 10)}|${p.chalkUltQueue.length}|${p.skill2Cooldown > 0 ? 1 : 0}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.style.borderColor = p.chalkInBlackboardWorld ? '#fef08a' : '#86efac';
+                const slotBtns = p.chalkNotebook
+                    .map((entry, idx) => {
+                    const m = chalkShapes_1.CHALK_SHAPES[entry.shape];
+                    const cost = p.chalkInBlackboardWorld ? 0 : m.cost;
+                    const selected = idx === p.chalkActiveSlot;
+                    const canAfford = p.chalkAmount >= cost && p.skill2Cooldown <= 0;
+                    const style = selected
+                        ? `border-color:#fde047;background:rgba(254,240,138,0.22);color:#ffffff;box-shadow:0 0 8px rgba(253,224,71,0.45);`
+                        : canAfford
+                            ? `border-color:${m.color};color:#f8fafc;`
+                            : `border-color:rgba(148,163,184,0.25);opacity:0.5;`;
+                    return `<button type="button" class="click-app-btn" data-chalk-slot-idx="${idx}" style="padding:3px 7px;font-size:11px;${style}"><span style="opacity:0.75;margin-right:2px">${idx + 1}</span>${m.icon}${m.jpName}<small style="opacity:0.8;margin-left:2px">(${cost})</small></button>`;
+                })
+                    .join('');
+                const activeEntry = p.chalkNotebook[p.chalkActiveSlot] ?? p.chalkNotebook[0];
+                const activeMeta = activeEntry ? chalkShapes_1.CHALK_SHAPES[activeEntry.shape] : chalkShapes_1.CHALK_SHAPES.circle;
+                const modeHint = p.chalkS1HoldTimer > 0.05
+                    ? `<span style="color:#fef08a;font-weight:700">✏ 通行禁止線 長押し中… ${holdPct}%（移動しながら自由描画）</span>`
+                    : p.chalkS2HoldTimer > 0.05
+                        ? `<span style="color:#86efac;font-weight:700">✏ 自由描画モード 長押し中… ${holdPct}%（威力125%・消費80%・複合可）</span>`
+                        : p.chalkDrawMode === 'line'
+                            ? '<span style="color:#fef08a;font-weight:700">✏ 通行禁止線を自由描画中！（移動OK・ボードが描画）</span>'
+                            : p.chalkDrawMode === 'shape'
+                                ? '<span style="color:#86efac;font-weight:700">✏ 自由描画モード中！（威力125%・消費80%・複合図形OK）</span>'
+                                : p.chalkDrawMode === 'ult'
+                                    ? `<span style="color:#fde047;font-weight:700">🖍 黒板いっぱいの落書き 残り${p.chalkUltOpenTimer.toFixed(1)}s（ノートから最大5個選択・移動OK！）</span>`
+                                    : `<span style="color:#cbd5e1;font-size:11px">選択中: <b style="color:${activeMeta.color}">${activeMeta.icon}${activeMeta.jpName}</b>(${activeEntry?.radius.toFixed(1) ?? '2.3'}m) | [Q]短:即線/長:自由 [E]短:即実体化/長:自由(複合可) [1-6]切替</span>`;
+                this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row" style="align-items:center;gap:6px;flex-wrap:wrap">
+            <span style="color:#ffffff;font-weight:800">🖍 残量 ${chalkAmt}/100</span>
+            <div style="flex:1;min-width:72px;max-width:130px;height:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.4);border-radius:4px;overflow:hidden">
+              <div style="width:${chalkAmt}%;height:100%;background:${p.chalkInBlackboardWorld ? 'linear-gradient(90deg,#fef08a,#ffffff)' : '#ffffff'}"></div>
+            </div>
+            <span style="font-size:11px;color:#e2e8f0">線:${lineCnt}/${maxLines} 図形:${shapeCnt}/${maxShapes}</span>
+            ${p.chalkInBlackboardWorld ? '<span style="color:#fef08a;font-weight:700;font-size:11px">★消費0・連発可!</span>' : ''}
+            ${p.chalkStealthTimer > 0 ? '<span style="color:#e2e8f0;font-weight:700;font-size:11px">☁粉隠密</span>' : ''}
+            <button type="button" class="click-app-btn" data-chalk-open-notebook="1" style="padding:2px 7px;font-size:11px;border-color:#fde047;color:#fef08a">📓 ノート編集</button>
+          </div>
+          <div class="creative-strip-row" style="font-size:11px">${modeHint}</div>
+          <div class="click-taskbar-row" style="gap:4px;flex-wrap:wrap">${slotBtns}</div>
+        `;
+            }
+            this.syncChalkDrawOverlay(p);
+        }
+        else if (p.characterId === 'ren') {
+            this.hudCreativeStripEl.style.display = 'flex';
+            this.syncChalkDrawOverlay(p);
+            const maxRange = p.renInConnectedWorld ? 24.0 : 18.0;
+            const holdPct = Math.min(100, Math.round((p.renS2HoldTimer / 0.5) * 100));
+            const contactsSig = p.renAddressBook
+                .map((id) => {
+                const ft = sim.fighters.find((x) => x.id === id);
+                if (!ft)
+                    return id;
+                return `${id}:${Math.round(ft.hp)}:${ft.alive ? 1 : 0}:${Math.round(Math.hypot(ft.x - p.x, ft.z - p.z))}:${ft.renCrosstalkRootTimer > 0 ? 1 : 0}`;
+            })
+                .join(',');
+            const sig = `ren|${contactsSig}|${p.renSelectedTargetId ?? ''}|${p.renConnectionTargetId ?? ''}:${Math.ceil(p.renConnectionTimer)}|${p.renGroupCallTargetIds.length}:${Math.ceil(p.renGroupCallTimer)}|${holdPct}|${p.renInConnectedWorld ? 1 : 0}|${p.skill2Cooldown > 0 ? Math.ceil(p.skill2Cooldown) : 0}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.style.borderColor = p.renInConnectedWorld ? '#84cc16' : '#e11d48';
+                const cards = p.renAddressBook.length === 0
+                    ? '<span style="color:#94a3b8;font-size:11px">攻撃を命中させてアドレス帳に登録しよう！（最大7人）</span>'
+                    : p.renAddressBook
+                        .map((id) => {
+                        const ft = sim.fighters.find((x) => x.id === id);
+                        if (!ft)
+                            return '';
+                        const isAlly = ft.team === p.team;
+                        const dist = Math.hypot(ft.x - p.x, ft.z - p.z);
+                        const inRange = ft.alive && dist <= maxRange;
+                        const isSel = p.renSelectedTargetId === id;
+                        const isConn = p.renConnectionTargetId === id && p.renConnectionTimer > 0;
+                        const isGroup = p.renGroupCallTimer > 0 && p.renGroupCallTargetIds.includes(id);
+                        const isRoot = ft.renCrosstalkRootTimer > 0;
+                        const hpPct = Math.max(0, Math.min(100, Math.round((ft.hp / Math.max(1, ft.maxHp)) * 100)));
+                        const tag = isRoot ? `⚡混線${ft.renCrosstalkRootTimer.toFixed(1)}s` : isGroup ? '📞通話' : isConn ? '📡接続' : isAlly ? '味方' : `${Math.round(dist)}m`;
+                        const borderCol = isSel ? '#84cc16' : isAlly ? '#38bdf8' : 'rgba(225,29,72,0.55)';
+                        const bg = isSel ? 'rgba(132,204,22,0.22)' : 'rgba(15,23,42,0.78)';
+                        return `<button type="button" class="click-app-btn" data-ren-select="${id}" style="padding:2px 6px;font-size:10.5px;border-color:${borderCol};background:${bg};opacity:${inRange ? 1 : 0.45};display:inline-flex;flex-direction:column;align-items:flex-start;min-width:68px">
+                  <span style="font-weight:700;color:${isAlly ? '#7dd3fc' : '#ffe4e6'}">${ft.name.slice(0, 7)} <small style="color:#bef264">${tag}</small></span>
+                  <span style="width:100%;height:3px;background:#1e293b;border-radius:2px;overflow:hidden;margin-top:2px"><span style="display:block;width:${hpPct}%;height:100%;background:${isAlly ? '#84cc16' : '#f43f5e'}"></span></span>
+                </button>`;
+                    })
+                        .join('');
+                const holdBar = p.renS2HoldTimer > 0.04
+                    ? `<span style="color:${p.renS2Mode === 'crosstalk' ? '#bef264' : '#fda4af'};font-size:11px;font-weight:700">${p.renS2Mode === 'crosstalk' ? (p.renInConnectedWorld ? '⚡ 大混線 READY!' : '⚡ 混線 READY!') : `長押しで混線 (${holdPct}%)`}</span>`
+                    : `<span style="color:#cbd5e1;font-size:10.5px">[E短押し]送信 / [E長押し0.5s]${p.renInConnectedWorld ? '大混線(最大3人)' : '混線'}</span>`;
+                const canS2 = p.skill2Cooldown <= 0 && p.renAddressBook.length > 0;
+                const selId = p.renSelectedTargetId ?? p.renAddressBook[0] ?? '';
+                const actionBtns = canS2
+                    ? `<button type="button" class="click-app-btn" data-ren-send="${selId}" style="padding:2px 7px;font-size:11px;border-color:#84cc16;color:#ecfccb">✉ 送信</button>
+             <button type="button" class="click-app-btn" data-ren-xtalk="${selId}" style="padding:2px 7px;font-size:11px;border-color:#e11d48;color:#ffe4e6">⚡ ${p.renInConnectedWorld ? '大混線' : '混線'}</button>`
+                    : '';
+                this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row" style="align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="color:#fb7185;font-weight:800">📱 ガラケー アドレス帳 (${p.renAddressBook.length}/7)</span>
+            ${p.renGroupCallTimer > 0 ? `<span style="color:#bef264;font-weight:700;font-size:11px">📞 GROUP CALL ${p.renGroupCallTargetIds.length}人接続 (${p.renGroupCallTimer.toFixed(1)}s)</span>` : ''}
+            <span style="margin-left:auto">${holdBar}</span>
+          </div>
+          <div class="click-taskbar-row" style="gap:4px;flex-wrap:wrap;align-items:center">${cards} ${actionBtns}</div>
+        `;
+            }
+        }
+        else if (p.characterId === 'rei') {
+            this.hudCreativeStripEl.style.display = 'flex';
+            this.syncChalkDrawOverlay(p);
+            const appDef = reiGames_1.REI_GAME_APP_DEFS[p.reiActiveApp];
+            const subDef = p.imaginationReleased && p.reiSubApp ? reiGames_1.REI_GAME_APP_DEFS[p.reiSubApp] : null;
+            const nextMilestone = p.reiComboCount < 5 ? '次5:移動+10%' :
+                p.reiComboCount < 10 ? '次10:空想+20%' :
+                    p.reiComboCount < 15 ? '次15:S1-2s' :
+                        p.reiComboCount < 20 ? '次20:溜+25%' :
+                            p.reiComboCount < 30 ? '次30:BOX獲得' : 'MAX BONUS';
+            const showRhythmBar = p.reiActiveApp === 'rhythm' || (p.imaginationReleased && p.reiSubApp === 'rhythm');
+            const rhythmPhasePct = showRhythmBar ? Math.round(((0, reiGames_1.getReiRhythmPhase)(sim.elapsed) / reiGames_1.REI_RHYTHM_BEAT_PERIOD) * 100) : 0;
+            const s1HoldPct = Math.min(100, Math.round((p.reiS1HoldTimer / 0.5) * 100));
+            const s2HoldPct = Math.min(100, Math.round((p.reiS2HoldTimer / 0.5) * 100));
+            const invSig = p.reiInventory.join(',');
+            const batteryPct = Math.max(0, Math.min(100, Math.round(p.reiBattery)));
+            const boardSig = p.reiPuzzleUiOpen ? `${p.reiPuzzleBoard.join(',')}:${this.reiPuzzleSelIdx}` : '';
+            const sig = `rei|${p.reiActiveApp}|${p.reiSubApp ?? ''}|${p.imaginationReleased ? 1 : 0}|${p.reiComboCount}:${Math.ceil(p.reiComboTimer * 5)}|${p.reiChargeBonusReady ? 1 : 0}|${invSig}:${p.reiSelectedItemSlot}:${Math.ceil(p.reiItemBoxTimer)}|${Math.ceil(p.reiShieldHp)}|${p.reiSpeedItemTimer > 0 ? 1 : 0}|${p.reiPowerItemTimer > 0 ? 1 : 0}|${p.reiGameWorldApp ?? ''}:${Math.ceil(p.reiGameWorldTimer)}|${p.reiAppMenuOpen ? 1 : 0}|${p.reiInvMenuOpen ? 1 : 0}|${Math.ceil(p.reiAppSwitchCd * 2)}|${s1HoldPct}|${s2HoldPct}|${boardSig}|${p.reiRhythmLastRating}|${showRhythmBar ? Math.floor(rhythmPhasePct / 4) : 0}|bat:${batteryPct}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.style.borderColor = p.imaginationReleased ? '#facc15' : appDef.color;
+                const comboPct = Math.max(0, Math.min(100, Math.round((p.reiComboTimer / 5.0) * 100)));
+                const batColor = batteryPct <= 15 ? '#f43f5e' : batteryPct <= 35 ? '#facc15' : '#4ade80';
+                const batBadge = `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:${batColor}" title="BATTERY: 通常0% / 溜め5% / アプリ切替15% / S1 10% / 道具5% / 必殺25% / DEBUG 4%/s (非攻撃時+5%/s)">🔋${batteryPct}%<span style="display:inline-block;width:44px;height:7px;background:rgba(15,23,42,0.9);border:1px solid ${batColor};border-radius:3px;overflow:hidden"><span style="display:block;width:${batteryPct}%;height:100%;background:${batColor}"></span></span></span>`;
+                const worldBadge = p.reiGameWorldTimer > 0 && p.reiGameWorldApp
+                    ? `<span style="color:#fde047;font-weight:800;font-size:11px">🌐 ${reiGames_1.REI_GAME_APP_DEFS[p.reiGameWorldApp].ultName} ${p.reiGameWorldTimer.toFixed(1)}s</span>`
+                    : '';
+                const debugBadge = subDef
+                    ? `<span style="color:#fef08a;font-weight:800;font-size:11px;background:rgba(250,204,21,0.16);border:1px solid #facc15;border-radius:4px;padding:1px 5px">⚡ DEBUG: ${appDef.icon}${appDef.shortName} × ${subDef.icon}${subDef.shortName} (${reiGames_1.REI_DEBUG_COMBO_DESCS[(0, reiGames_1.getReiComboPairKey)(p.reiActiveApp, subDef.id)]?.title ?? 'LINK'})</span>`
+                    : '';
+                const buffBadges = [
+                    p.reiShieldHp > 0 ? `<span style="color:#c4b5fd;font-size:10.5px">🛡${Math.round(p.reiShieldHp)}</span>` : '',
+                    p.reiSpeedItemTimer > 0 ? `<span style="color:#38bdf8;font-size:10.5px">👟${p.reiSpeedItemTimer.toFixed(0)}s</span>` : '',
+                    p.reiPowerItemTimer > 0 ? `<span style="color:#facc15;font-size:10.5px">⚡ATK+20%</span>` : '',
+                    p.reiChargeBonusReady ? `<span style="color:#fb923c;font-size:10.5px;font-weight:700">🔥次溜め+25%</span>` : '',
+                ].filter(Boolean).join(' ');
+                const holdHint = p.reiS1HoldTimer > 0.05
+                    ? `<span style="color:#7dd3fc;font-size:10.5px;font-weight:700">📱 アプリ選択 (${s1HoldPct}%)</span>`
+                    : p.reiS2HoldTimer > 0.05
+                        ? `<span style="color:#86efac;font-size:10.5px;font-weight:700">🎒 インベントリ (${s2HoldPct}%)</span>`
+                        : `<span style="color:#94a3b8;font-size:10px">[Q短]特殊/[Q長]アプリ [E短]使用/[E長]道具</span>`;
+                // Quick 3-slot Inventory strip
+                const invSlotsHtml = [0, 1, 2].map((slotIdx) => {
+                    const itemKind = p.reiInventory[slotIdx];
+                    if (!itemKind) {
+                        return `<span style="display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:22px;border:1px dashed rgba(148,163,184,0.35);border-radius:5px;font-size:10px;color:#64748b">空</span>`;
+                    }
+                    const idef = reiGames_1.REI_INVENTORY_ITEM_DEFS[itemKind];
+                    const isSel = slotIdx === p.reiSelectedItemSlot;
+                    return `<button type="button" class="click-app-btn" data-rei-item-select="${slotIdx}" style="padding:2px 6px;font-size:10.5px;border-color:${isSel ? idef.color : 'rgba(148,163,184,0.4)'};background:${isSel ? 'rgba(56,189,248,0.22)' : 'rgba(15,23,42,0.75)'};color:#f8fafc">${idef.icon} ${idef.jpName.slice(0, 4)}</button>`;
+                }).join('');
+                // Smartphone 6-App Home Launcher (non-blocking)
+                const canSwitchBat = p.reiBattery >= 15;
+                const appLauncherHtml = p.reiAppMenuOpen
+                    ? `<div class="click-taskbar-row" style="gap:4px;flex-wrap:wrap;padding-top:4px;border-top:1px solid rgba(56,189,248,0.28)">
+              <span style="font-size:10.5px;color:#7dd3fc;font-weight:700;width:100%">📱 GAME SELECT (切替🔋15%${!canSwitchBat ? ' 残量不足!' : ''}) ${p.reiAppSwitchCd > 0 ? `CD ${p.reiAppSwitchCd.toFixed(1)}s` : ''}</span>
+              ${reiGames_1.REI_GAME_APPS.map((aid, idx) => {
+                        const ad = reiGames_1.REI_GAME_APP_DEFS[aid];
+                        const isAct = p.reiActiveApp === aid;
+                        const isSub = p.imaginationReleased && p.reiSubApp === aid;
+                        const subBtn = p.imaginationReleased && !isAct
+                            ? `<button type="button" class="click-app-btn" data-rei-sub-app="${aid}" style="padding:1px 4px;font-size:9.5px;border-color:#facc15;color:#fef08a;margin-left:2px">${isSub ? '★SUB' : 'SUB'}</button>`
+                            : '';
+                        return `<span style="display:inline-flex;align-items:center">
+                  <button type="button" class="click-app-btn" data-rei-app="${aid}" title="${ad.role} / 弱点: ${ad.weakness}" style="padding:3px 7px;font-size:10.5px;border-color:${isAct ? ad.color : 'rgba(148,163,184,0.35)'};background:${isAct ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.85)'};color:${isAct ? '#ffffff' : '#cbd5e1'};opacity:${!isAct && (p.reiAppSwitchCd > 0 || !canSwitchBat) ? 0.5 : 1}">${idx + 1}:${ad.icon}${ad.name}</button>${subBtn}
+                </span>`;
+                    }).join('')}
+            </div>`
+                    : '';
+                // Smartphone Inventory Drawer (3 slots with Use / Discard)
+                const canItemBat = p.reiBattery >= 5;
+                const invDrawerHtml = p.reiInvMenuOpen
+                    ? `<div class="click-taskbar-row" style="gap:5px;flex-wrap:wrap;padding-top:4px;border-top:1px solid rgba(52,211,153,0.28)">
+              <span style="font-size:10.5px;color:#86efac;font-weight:700;width:100%">🎒 ITEM INVENTORY (${p.reiInventory.length}/3・使用🔋5%) — 次BOX ${Math.ceil(p.reiItemBoxTimer)}s</span>
+              ${p.reiInventory.length === 0
+                        ? '<span style="font-size:10.5px;color:#94a3b8">アイテムなし（15秒毎または30コンボで獲得）</span>'
+                        : p.reiInventory.map((itemKind, slotIdx) => {
+                            const idef = reiGames_1.REI_INVENTORY_ITEM_DEFS[itemKind];
+                            return `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:6px;border:1px solid ${idef.color};background:rgba(15,23,42,0.88);font-size:10.5px">
+                      <span>${idef.icon} <b>${idef.name}</b> <small style="color:#cbd5e1">${idef.desc}</small></span>
+                      <button type="button" class="click-app-btn" data-rei-item-use="${slotIdx}" style="padding:1px 6px;font-size:10px;border-color:#34d399;color:#d1fae5;opacity:${canItemBat ? 1 : 0.45}">使用</button>
+                      <button type="button" class="click-app-btn" data-rei-item-discard="${slotIdx}" style="padding:1px 5px;font-size:10px;border-color:#f43f5e;color:#fecdd3">×</button>
+                    </span>`;
+                        }).join('')}
+            </div>`
+                    : '';
+                // Mini Puzzle Chain Swap Bar
+                const puzzleBarHtml = p.reiPuzzleUiOpen
+                    ? `<div class="click-taskbar-row" style="gap:5px;align-items:center;padding-top:4px;border-top:1px solid rgba(251,191,36,0.35)">
+              <span style="font-size:10.5px;color:#fde047;font-weight:800">🧩 PUZZLE CHAIN (2個タップで入替→3つ揃えで連鎖爆発！)</span>
+              ${p.reiPuzzleBoard.map((col, idx) => {
+                        const sel = this.reiPuzzleSelIdx === idx;
+                        return `<button type="button" class="click-app-btn" data-rei-puzzle-tile="${idx}" style="width:26px;height:24px;padding:0;background:${reiGames_1.REI_PUZZLE_COLOR_CSS[col]};border:2px solid ${sel ? '#ffffff' : 'rgba(15,23,42,0.8)'};box-shadow:${sel ? '0 0 8px #fff' : 'none'}"></button>`;
+                    }).join('')}
+              <button type="button" class="click-app-btn" data-rei-close-menus="1" style="padding:1px 6px;font-size:10px">閉</button>
+            </div>`
+                    : '';
+                // Framerate-independent Rhythm Note Bar (playable muted!)
+                const rhythmBarHtml = showRhythmBar
+                    ? `<div class="creative-strip-row" style="align-items:center;gap:6px;padding-top:3px">
+              <span style="font-size:10.5px;color:#f472b6;font-weight:800">🎵 BEAT</span>
+              <div style="position:relative;flex:1;min-width:110px;max-width:210px;height:10px;background:rgba(15,23,42,0.9);border:1px solid rgba(244,114,182,0.5);border-radius:5px;overflow:hidden">
+                <div style="position:absolute;left:34%;width:32%;top:0;bottom:0;background:rgba(244,114,182,0.28)"></div>
+                <div style="position:absolute;left:43%;width:14%;top:0;bottom:0;background:rgba(250,204,21,0.55)"></div>
+                <div style="position:absolute;left:${(rhythmPhasePct + 50) % 100}%;top:0;bottom:0;width:6px;margin-left:-3px;background:#ffffff;box-shadow:0 0 6px #f472b6;border-radius:3px"></div>
+              </div>
+              <span style="font-size:11px;font-weight:800;color:${p.reiRhythmLastRating === 'PERFECT' ? '#facc15' : p.reiRhythmLastRating === 'GOOD' ? '#f472b6' : '#94a3b8'};min-width:58px">${p.reiRhythmLastRating || 'TIMING'}</span>
+            </div>`
+                    : '';
+                this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row" style="align-items:center;gap:7px;flex-wrap:wrap">
+            <span style="color:${appDef.color};font-weight:800" title="弱点: ${appDef.weakness}">📱 ${appDef.icon} ${appDef.name}</span>
+            ${batBadge}
+            <span style="color:#f8fafc;font-weight:800;font-size:11.5px">⏱ ${p.reiComboCount} COMBO</span>
+            <div style="width:46px;height:6px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.45);border-radius:3px;overflow:hidden">
+              <div style="width:${comboPct}%;height:100%;background:linear-gradient(90deg,#38bdf8,#facc15)"></div>
+            </div>
+            <span style="font-size:10px;color:#7dd3fc">${nextMilestone}</span>
+            ${buffBadges}
+            ${worldBadge}
+            ${debugBadge}
+          </div>
+          <div class="click-taskbar-row" style="gap:4px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="click-app-btn" data-rei-toggle-apps="1" style="padding:2px 7px;font-size:10.5px;border-color:${appDef.color};color:#e0f2fe">📱 アプリ</button>
+            <button type="button" class="click-app-btn" data-rei-toggle-inv="1" style="padding:2px 7px;font-size:10.5px;border-color:#34d399;color:#d1fae5">🎒 道具(${p.reiInventory.length}/3)</button>
+            ${invSlotsHtml}
+            <span style="margin-left:auto">${holdHint}</span>
+          </div>
+          ${rhythmBarHtml}
+          ${appLauncherHtml}
+          ${invDrawerHtml}
+          ${puzzleBarHtml}
+        `;
+            }
+        }
         else {
             this.hudCreativeStripEl.style.display = 'none';
             this.lastClickStripSig = '';
+            this.syncChalkDrawOverlay(p);
+        }
+        // DRINKER Radial Drink Wheel (shown when holding Skill 1 Q / touch S1 button)
+        if (this.hudDrinkerWheelEl) {
+            const showWheel = p.characterId === 'drinker' && p.drinkerWheelOpen && p.alive;
+            this.hudDrinkerWheelEl.style.display = showWheel ? 'flex' : 'none';
         }
         // Special Resonance Gauge & Live Status Strip (supports all Special Resonances!)
         const hasPartner = sim.hasResonancePartner(p);
@@ -29699,7 +39236,11 @@ class UIManager {
                                                                             ? '✦ カード開発室'
                                                                             : p.characterId === 'duelist'
                                                                                 ? '✦ DUEL FIELD'
-                                                                                : '✦ 空想解放';
+                                                                                : p.characterId === 'strider'
+                                                                                    ? '✦ OVERDRIVE ROAD'
+                                                                                    : p.characterId === 'drinker'
+                                                                                        ? '✦ DRINK FACTORY'
+                                                                                        : '✦ 空想解放';
             const relActive = p.imaginationReleased;
             const relLocked = unknownSep || editorNoGlasses;
             const minRelCost = p.characterId === 'bowler' ||
@@ -29710,7 +39251,9 @@ class UIManager {
                 p.characterId === 'switch' ||
                 p.characterId === 'slime' ||
                 p.characterId === 'card_maker' ||
-                p.characterId === 'duelist'
+                p.characterId === 'duelist' ||
+                p.characterId === 'strider' ||
+                p.characterId === 'drinker'
                 ? 15
                 : 30;
             const relReady = !relLocked && !relActive && p.releaseCooldown <= 0 && p.imagination >= minRelCost;
@@ -29730,7 +39273,8 @@ class UIManager {
             relChip.classList.toggle('release-active', relActive);
             this.hudReleaseRow.style.display = relActive ? 'grid' : 'none';
             if (relActive) {
-                const relPct = Math.max(0, Math.min(100, (p.releaseTimer / 12.0) * 100));
+                const maxRel = p.characterId === 'drinker' ? 15.0 : 12.0;
+                const relPct = Math.max(0, Math.min(100, (p.releaseTimer / maxRel) * 100));
                 this.hudReleaseFill.style.width = `${relPct}%`;
                 this.hudReleaseFill.style.background = p.characterId === 'unknown' ? '#dc2626' : cDef.color;
                 this.hudReleaseText.textContent = `${p.releaseTimer.toFixed(1)}s`;
@@ -29752,29 +39296,45 @@ class UIManager {
                         ? 'ACTIVE'
                         : p.skill1Cooldown > 0
                             ? `${p.skill1Cooldown.toFixed(1)}s`
-                            : `空想${qCost}`;
+                            : p.characterId === 'drinker'
+                                ? '切替/長押し'
+                                : `空想${qCost}`;
         qChip.classList.toggle('locked', qLocked);
-        qChip.classList.toggle('skill-active', qActive);
+        qChip.classList.toggle('skill-active', qActive || (p.characterId === 'drinker' && p.drinkerWheelOpen));
         qChip.classList.toggle('on-cd', !qActive && !qReady);
         const eChip = this.hudCdE.parentElement;
         const mirrorNoClone = p.characterId === 'mirror' && !hasMirrorClone;
-        const eLocked = unknownSep || editorNoGlasses || mirrorNoClone;
+        const striderNoWall = p.characterId === 'strider' && !p.striderWallKickReady;
+        const drinkerStockCost = p.drinkerActiveMix ? 2 : 1;
+        const drinkerNoStock = p.characterId === 'drinker' && p.drinkerStock < drinkerStockCost;
+        const eLocked = unknownSep || editorNoGlasses || mirrorNoClone || striderNoWall || drinkerNoStock;
         const eActive = sim.isSkill2Active(p) || p.skill2PendingCd;
         const eCost = unknownPos ? 20 : (0, simulation_1.getEffectiveImagCost)(p, wDef.combat.skill2Imagination);
         const eReady = sim.canUseSkill2(p);
+        const striderWallGlow = p.characterId === 'strider' && eReady && p.striderWallKickReady;
         this.hudCdE.textContent = editorNoGlasses
             ? 'メガネ紛失'
             : unknownSep
                 ? '🔒 ロック'
                 : mirrorNoClone
                     ? '鏡像なし'
-                    : eActive
-                        ? 'ACTIVE'
-                        : p.skill2Cooldown > 0
-                            ? `${p.skill2Cooldown.toFixed(1)}s`
-                            : `空想${eCost}`;
+                    : drinkerNoStock
+                        ? `残${p.drinkerStock}/${drinkerStockCost}本`
+                        : p.characterId === 'drinker' && p.drinkerDrinkMotionTimer > 0
+                            ? '飲用中…'
+                            : eActive
+                                ? 'ACTIVE'
+                                : p.skill2Cooldown > 0
+                                    ? `${p.skill2Cooldown.toFixed(1)}s`
+                                    : striderNoWall
+                                        ? '壁が必要'
+                                        : striderWallGlow
+                                            ? '⚡壁蹴りOK!'
+                                            : p.characterId === 'drinker'
+                                                ? `飲む(-${drinkerStockCost}本)`
+                                                : `空想${eCost}`;
         eChip.classList.toggle('locked', eLocked);
-        eChip.classList.toggle('skill-active', eActive);
+        eChip.classList.toggle('skill-active', eActive || striderWallGlow);
         eChip.classList.toggle('on-cd', !eActive && !eReady);
         const rChip = this.hudCdR.parentElement;
         const rLocked = unknownSep || editorNoGlasses;
@@ -29786,17 +39346,25 @@ class UIManager {
                 ? '🔒 ロック'
                 : unknownPos
                     ? `支配 ${p.unknownPossessedTimer.toFixed(0)}s`
-                    : rActive
-                        ? 'ACTIVE'
-                        : p.ultCooldown > 0
-                            ? `CD ${p.ultCooldown.toFixed(1)}s`
-                            : rReady
-                                ? '発動可能'
-                                : `${Math.floor(p.ultGauge)}%`;
+                    : p.characterId === 'strider' && p.striderUltCharging
+                        ? `溜め ${p.striderUltChargeTimer.toFixed(1)}s`
+                        : p.characterId === 'strider' && p.striderFullThrottleTimer > 0
+                            ? `突進 ${p.striderFullThrottleTimer.toFixed(1)}s`
+                            : p.characterId === 'drinker' && p.drinkerRocketTimer > 0
+                                ? `発射! ${p.drinkerRocketTimer.toFixed(1)}s`
+                                : rActive
+                                    ? 'ACTIVE'
+                                    : p.ultCooldown > 0
+                                        ? `CD ${p.ultCooldown.toFixed(1)}s`
+                                        : rReady
+                                            ? p.characterId === 'strider'
+                                                ? '長押し発動'
+                                                : '発動可能'
+                                            : `${Math.floor(p.ultGauge)}%`;
         rChip.classList.toggle('locked', rLocked);
         rChip.classList.toggle('skill-active', rActive);
         rChip.classList.toggle('on-cd', !rActive && !rReady);
-        rChip.classList.toggle('ult-ready', rReady);
+        rChip.classList.toggle('ult-ready', rReady || (p.characterId === 'strider' && p.striderUltCharging) || (p.characterId === 'drinker' && p.drinkerRocketTimer > 0));
         // Respawn overlay
         if (!p.alive) {
             this.hudRespawnEl.style.display = 'flex';
@@ -29909,6 +39477,7 @@ class UIManager {
               <div class="char-select-actions">
                 <button type="button" id="btn-open-card-studio" class="btn-secondary pv-studio-btn">🛠 カード工房・共有</button>
                 <button type="button" id="btn-open-deck-builder" class="btn-secondary pv-deck-btn">🃏 デッキ構築</button>
+                <button type="button" id="btn-open-chalk-notebook" class="btn-secondary pv-chalk-btn">📓 落書きノート</button>
                 <button id="btn-try-sandbox" class="btn-secondary btn-sandbox-try">自由実験場（SANDBOX）で試す</button>
                 <button id="btn-deploy-char" class="btn-primary btn-deploy">このキャラクターで出撃</button>
               </div>
@@ -30393,7 +39962,7 @@ class UIManager {
                 if (appBtn.dataset.cmSaveCur) {
                     const p = this.lastPlayerRef;
                     if (p) {
-                        const curCard = p.cardDeck[p.cardActiveIdx];
+                        const curCard = p.cardActiveIdx === -1 ? p.cardTempSlot : p.cardDeck[p.cardActiveIdx];
                         const toSave = curCard
                             ? (0, cardAndDeckSystem_1.validateAndNormalizeCard)(curCard)
                             : (0, cardAndDeckSystem_1.validateAndNormalizeCard)({
@@ -30437,8 +40006,188 @@ class UIManager {
                     this.cb.onDuelistEvolve();
                     return;
                 }
+                const drkPick = appBtn.dataset.drinkerDrink;
+                if (drkPick) {
+                    this.drinkerMixDraftA = null;
+                    this.cb.onSelectDrinkerDrink(drkPick);
+                    return;
+                }
+                const mixPick = appBtn.dataset.drinkerMixPick;
+                if (mixPick) {
+                    if (!this.drinkerMixDraftA) {
+                        this.drinkerMixDraftA = mixPick;
+                        this.lastClickStripSig = '';
+                    }
+                    else if (this.drinkerMixDraftA === mixPick) {
+                        this.drinkerMixDraftA = null;
+                        this.cb.onSelectDrinkerDrink(mixPick);
+                        this.lastClickStripSig = '';
+                    }
+                    else {
+                        const a = this.drinkerMixDraftA;
+                        this.drinkerMixDraftA = null;
+                        this.cb.onSelectDrinkerMix(a, mixPick);
+                        this.lastClickStripSig = '';
+                    }
+                    return;
+                }
+                if (appBtn.dataset.drinkerMixClear) {
+                    this.drinkerMixDraftA = null;
+                    this.cb.onClearDrinkerMix();
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                if (appBtn.dataset.chalkOpenNotebook) {
+                    this.chalkNotebookModal.open();
+                    return;
+                }
+                const chalkSlotStr = appBtn.dataset.chalkSlotIdx;
+                if (chalkSlotStr !== undefined) {
+                    const idx = Number(chalkSlotStr);
+                    if (Number.isFinite(idx)) {
+                        this.cb.onChalkSelectSlot(idx);
+                        this.lastClickStripSig = '';
+                    }
+                    return;
+                }
+                const chalkQuick = appBtn.dataset.chalkQuickPlace;
+                if (chalkQuick) {
+                    const tx = this.lastPlayerPos.x + this.lastPlayerPos.fx * 4.2;
+                    const tz = this.lastPlayerPos.z + this.lastPlayerPos.fz * 4.2;
+                    this.cb.onChalkCommitShape({
+                        shape: chalkQuick,
+                        x: tx,
+                        z: tz,
+                        radius: chalkQuick === 'star' ? 3.5 : 2.3,
+                        dirX: this.lastPlayerPos.fx,
+                        dirZ: this.lastPlayerPos.fz,
+                        isFreehand: false,
+                    });
+                    return;
+                }
+                const renSel = appBtn.dataset.renSelect;
+                if (renSel) {
+                    this.cb.onRenSelectTarget(renSel);
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                const renSend = appBtn.dataset.renSend;
+                if (renSend) {
+                    this.cb.onRenSend(renSend);
+                    return;
+                }
+                const renXtalk = appBtn.dataset.renXtalk;
+                if (renXtalk) {
+                    this.cb.onRenCrosstalk([renXtalk]);
+                    return;
+                }
+                if (appBtn.dataset.reiToggleApps) {
+                    this.cb.onReiToggleAppMenu();
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                if (appBtn.dataset.reiToggleInv) {
+                    this.cb.onReiToggleInvMenu();
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                if (appBtn.dataset.reiCloseMenus) {
+                    this.reiPuzzleSelIdx = -1;
+                    this.cb.onReiCloseMenus();
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                const reiApp = appBtn.dataset.reiApp;
+                if (reiApp) {
+                    this.cb.onReiSelectApp(reiApp);
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                const reiSubApp = appBtn.dataset.reiSubApp;
+                if (reiSubApp) {
+                    this.cb.onReiSelectSubApp(reiSubApp);
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                if (appBtn.dataset.reiItemSelect !== undefined) {
+                    this.cb.onReiSelectItemSlot(Number(appBtn.dataset.reiItemSelect));
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                if (appBtn.dataset.reiItemUse !== undefined) {
+                    this.cb.onReiUseItemSlot(Number(appBtn.dataset.reiItemUse));
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                if (appBtn.dataset.reiItemDiscard !== undefined) {
+                    this.cb.onReiDiscardItemSlot(Number(appBtn.dataset.reiItemDiscard));
+                    this.lastClickStripSig = '';
+                    return;
+                }
+                if (appBtn.dataset.reiPuzzleTile !== undefined) {
+                    const idx = Number(appBtn.dataset.reiPuzzleTile);
+                    if (this.reiPuzzleSelIdx < 0) {
+                        this.reiPuzzleSelIdx = idx;
+                    }
+                    else if (this.reiPuzzleSelIdx === idx) {
+                        this.reiPuzzleSelIdx = -1;
+                    }
+                    else {
+                        this.cb.onReiPuzzleSwap(this.reiPuzzleSelIdx, idx);
+                        this.reiPuzzleSelIdx = -1;
+                    }
+                    this.lastClickStripSig = '';
+                    return;
+                }
             }
         });
+        // CHALK Freehand Ground Drawing & Ult Blackboard Overlay (PC mouse + iPad finger touch!)
+        const chalkOverlay = document.createElement('div');
+        chalkOverlay.id = 'chalk-draw-overlay';
+        chalkOverlay.className = 'chalk-draw-overlay';
+        chalkOverlay.style.display = 'none';
+        chalkOverlay.innerHTML = `
+      <canvas class="chalk-draw-canvas"></canvas>
+      <div class="chalk-draw-topbar">
+        <div class="chalk-draw-status"></div>
+        <div class="chalk-draw-actions"></div>
+      </div>
+    `;
+        (this.hudCreativeStripEl.parentElement ?? this.root).appendChild(chalkOverlay);
+        this.hudChalkDrawEl = chalkOverlay;
+        this.chalkCanvas = chalkOverlay.querySelector('.chalk-draw-canvas');
+        this.chalkStatusEl = chalkOverlay.querySelector('.chalk-draw-status');
+        this.chalkActionsEl = chalkOverlay.querySelector('.chalk-draw-actions');
+        this.bindChalkDrawEvents();
+        // DRINKER Radial Drink Selection Wheel (opened by holding Skill 1 Q / touch S1; movement stays active!)
+        const wheel = document.createElement('div');
+        wheel.id = 'drinker-radial-wheel';
+        wheel.className = 'drinker-radial-wheel';
+        wheel.style.display = 'none';
+        const center = document.createElement('div');
+        center.className = 'drinker-wheel-center';
+        center.innerHTML = '<span>DRINK</span><small>選択</small>';
+        wheel.appendChild(center);
+        drinks_1.DRINK_ORDER.forEach((dk, idx) => {
+            const d = drinks_1.BASE_DRINKS[dk];
+            const ang = (idx / 6) * Math.PI * 2 - Math.PI / 2;
+            const rx = Math.round(Math.cos(ang) * 92);
+            const ry = Math.round(Math.sin(ang) * 92);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'drinker-wheel-btn';
+            btn.style.transform = `translate(${rx}px, ${ry}px)`;
+            btn.style.borderColor = d.color;
+            btn.innerHTML = `<span class="dw-icon">${d.icon}</span><span class="dw-name">${d.jpName}</span>`;
+            btn.addEventListener('pointerdown', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                this.cb.onSelectDrinkerDrink(dk);
+            });
+            wheel.appendChild(btn);
+        });
+        (this.hudCreativeStripEl.parentElement ?? this.root).appendChild(wheel);
+        this.hudDrinkerWheelEl = wheel;
         // Allow typing custom card name inside in-match Card Creator without blocking movement when unfocused
         this.hudCreativeStripEl.addEventListener('input', (e) => {
             const inp = e.target;
@@ -30479,6 +40228,9 @@ class UIManager {
         });
         this.root.querySelector('#btn-open-deck-builder').addEventListener('click', () => {
             this.cardDeckModals.openDeckBuilder();
+        });
+        this.root.querySelector('#btn-open-chalk-notebook').addEventListener('click', () => {
+            this.chalkNotebookModal.open();
         });
         // Character Select direct launch buttons
         this.root.querySelector('#btn-try-sandbox').addEventListener('click', () => {
@@ -30699,8 +40451,842 @@ class UIManager {
     isPaused() {
         return this.paused;
     }
+    bindChalkDrawEvents() {
+        const cv = this.chalkCanvas;
+        const toNdc = (clientX, clientY) => {
+            const rect = cv.getBoundingClientRect();
+            const nx = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+            const ny = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+            return { nx, ny };
+        };
+        const clampChalkDrawPt = (wp) => {
+            if (!wp)
+                return null;
+            const dx = wp.x - this.lastPlayerPos.x;
+            const dz = wp.z - this.lastPlayerPos.z;
+            const dist = Math.hypot(dx, dz);
+            const maxRange = 11.8;
+            if (dist > maxRange && dist > 1e-4) {
+                return {
+                    x: this.lastPlayerPos.x + (dx / dist) * maxRange,
+                    z: this.lastPlayerPos.z + (dz / dist) * maxRange,
+                };
+            }
+            return wp;
+        };
+        cv.addEventListener('pointerdown', (e) => {
+            if (this.chalkLastMode === 'none')
+                return;
+            if (this.chalkPointerId !== null)
+                return;
+            e.preventDefault();
+            e.stopPropagation();
+            this.chalkPointerId = e.pointerId;
+            cv.setPointerCapture?.(e.pointerId);
+            const rect = cv.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            const { nx, ny } = toNdc(e.clientX, e.clientY);
+            const wp = clampChalkDrawPt(this.cb.onRaycastGround(nx, ny));
+            if (this.chalkLastMode === 'line') {
+                this.chalkStrokesScreen = [[{ x: sx, y: sy }]];
+                this.chalkStrokesWorld = wp ? [[wp]] : [[]];
+            }
+            else {
+                this.chalkStrokesScreen.push([{ x: sx, y: sy }]);
+                this.chalkStrokesWorld.push(wp ? [wp] : []);
+            }
+            this.renderChalkCanvas();
+        });
+        cv.addEventListener('pointermove', (e) => {
+            if (this.chalkPointerId !== e.pointerId)
+                return;
+            e.preventDefault();
+            const rect = cv.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            const curScr = this.chalkStrokesScreen[this.chalkStrokesScreen.length - 1];
+            const curWld = this.chalkStrokesWorld[this.chalkStrokesWorld.length - 1];
+            if (!curScr || !curWld)
+                return;
+            const last = curScr[curScr.length - 1];
+            if (!last || Math.hypot(sx - last.x, sy - last.y) >= 6) {
+                curScr.push({ x: sx, y: sy });
+                const { nx, ny } = toNdc(e.clientX, e.clientY);
+                const wp = clampChalkDrawPt(this.cb.onRaycastGround(nx, ny));
+                if (wp)
+                    curWld.push(wp);
+                this.renderChalkCanvas();
+            }
+        });
+        const finishStroke = (e) => {
+            if (this.chalkPointerId !== e.pointerId)
+                return;
+            e.preventDefault();
+            this.chalkPointerId = null;
+            if (this.chalkLastMode === 'line') {
+                const linePts = this.chalkStrokesWorld[0] ?? [];
+                if (linePts.length >= 2 && (0, chalkShapes_1.pathLength)(linePts) >= 0.8) {
+                    this.cb.onChalkCommitLine(linePts);
+                    this.resetChalkDraft();
+                }
+                else {
+                    this.updateChalkOverlayUI(0);
+                }
+            }
+            else if (this.chalkLastMode === 'shape' || this.chalkLastMode === 'ult') {
+                const res = (0, chalkShapes_1.recognizeChalkShape)(this.chalkStrokesWorld);
+                this.chalkRecognized = res.shape ? res : null;
+                this.renderChalkCanvas();
+                this.updateChalkOverlayUI(0);
+            }
+        };
+        cv.addEventListener('pointerup', finishStroke);
+        cv.addEventListener('pointercancel', finishStroke);
+        this.chalkActionsEl.addEventListener('pointerdown', (e) => {
+            const btn = e.target?.closest('button');
+            if (!btn)
+                return;
+            e.preventDefault();
+            e.stopPropagation();
+            const act = btn.dataset.chalkAct;
+            if (act === 'cancel') {
+                if (this.chalkLastMode === 'ult' && this.chalkUltDraft.length > 0) {
+                    this.cb.onChalkUltCommit([...this.chalkUltDraft]);
+                }
+                else {
+                    this.cb.onChalkCancelDraw();
+                }
+                this.resetChalkDraft();
+            }
+            else if (act === 'clear') {
+                this.chalkStrokesScreen = [];
+                this.chalkStrokesWorld = [];
+                this.chalkRecognized = null;
+                this.chalkCompositeBase = null;
+                this.renderChalkCanvas();
+                this.updateChalkOverlayUI(0);
+            }
+            else if (act === 'composite_layer') {
+                if (this.chalkLastMode === 'shape' && this.chalkRecognized?.shape) {
+                    this.chalkCompositeBase = this.chalkRecognized.shape;
+                    this.chalkStrokesScreen = [];
+                    this.chalkStrokesWorld = [];
+                    this.chalkRecognized = null;
+                    this.renderChalkCanvas();
+                    this.updateChalkOverlayUI(0);
+                }
+            }
+            else if (act?.startsWith('comp_quick_')) {
+                const compKey = act.slice('comp_quick_'.length);
+                const compMeta = chalkShapes_1.CHALK_COMPOSITES[compKey];
+                const r = this.chalkRecognized;
+                const tx = r ? r.centerX : this.lastPlayerPos.x + this.lastPlayerPos.fx * 4.5;
+                const tz = r ? r.centerZ : this.lastPlayerPos.z + this.lastPlayerPos.fz * 4.5;
+                const primaryShape = r?.shape ?? compMeta?.pair[0] ?? 'circle';
+                const partnerShape = compMeta
+                    ? (compMeta.pair[0] === primaryShape ? compMeta.pair[1] : compMeta.pair[0])
+                    : null;
+                this.cb.onChalkCommitShape({
+                    shape: primaryShape,
+                    x: tx,
+                    z: tz,
+                    radius: r?.radius ?? 2.6,
+                    dirX: r?.dirX ?? this.lastPlayerPos.fx,
+                    dirZ: r?.dirZ ?? this.lastPlayerPos.fz,
+                    isFreehand: true,
+                    composite: compKey,
+                    compositeBaseShape: partnerShape,
+                });
+                this.resetChalkDraft();
+            }
+            else if (act === 'confirm') {
+                if (this.chalkLastMode === 'line') {
+                    const linePts = this.chalkStrokesWorld[0] ?? [];
+                    if (linePts.length >= 2)
+                        this.cb.onChalkCommitLine(linePts);
+                    this.resetChalkDraft();
+                }
+                else if (this.chalkLastMode === 'shape' && this.chalkRecognized?.shape) {
+                    const r = this.chalkRecognized;
+                    const comp = this.chalkCompositeBase ? (0, chalkShapes_1.resolveChalkComposite)(this.chalkCompositeBase, r.shape) : null;
+                    this.cb.onChalkCommitShape({
+                        shape: r.shape,
+                        x: r.centerX,
+                        z: r.centerZ,
+                        radius: r.radius,
+                        dirX: r.dirX,
+                        dirZ: r.dirZ,
+                        isFreehand: true,
+                        composite: comp,
+                        compositeBaseShape: this.chalkCompositeBase,
+                    });
+                    this.resetChalkDraft();
+                }
+                else if (this.chalkLastMode === 'ult') {
+                    if (this.chalkRecognized?.shape && this.chalkUltDraft.length < 5) {
+                        const r = this.chalkRecognized;
+                        this.chalkUltDraft.push({
+                            shape: r.shape,
+                            x: r.centerX,
+                            z: r.centerZ,
+                            radius: r.radius,
+                            dirX: r.dirX,
+                            dirZ: r.dirZ,
+                        });
+                        this.chalkStrokesScreen = [];
+                        this.chalkStrokesWorld = [];
+                        this.chalkRecognized = null;
+                        this.renderChalkCanvas();
+                        if (this.chalkUltDraft.length >= 5) {
+                            this.cb.onChalkUltCommit([...this.chalkUltDraft]);
+                            this.resetChalkDraft();
+                        }
+                        else {
+                            this.updateChalkOverlayUI(0);
+                        }
+                    }
+                }
+            }
+            else if (act?.startsWith('ult_nb_')) {
+                const slotIdx = Number(act.slice('ult_nb_'.length));
+                const nb = this.save.chalkNotebook;
+                const entry = nb[slotIdx];
+                if (entry && this.chalkUltDraft.length < 5) {
+                    const step = this.chalkUltDraft.length;
+                    const spread = (step - 2) * 0.75;
+                    const px = -this.lastPlayerPos.fz;
+                    const pz = this.lastPlayerPos.fx;
+                    const dist = 4.6 + (step % 2) * 1.4;
+                    const dirX = entry.shape === 'arrow' ? Math.cos(entry.angle) : this.lastPlayerPos.fx;
+                    const dirZ = entry.shape === 'arrow' ? Math.sin(entry.angle) : this.lastPlayerPos.fz;
+                    this.chalkUltDraft.push({
+                        shape: entry.shape,
+                        x: this.lastPlayerPos.x + this.lastPlayerPos.fx * dist + px * spread,
+                        z: this.lastPlayerPos.z + this.lastPlayerPos.fz * dist + pz * spread,
+                        radius: entry.radius,
+                        dirX,
+                        dirZ,
+                    });
+                    if (this.chalkUltDraft.length >= 5) {
+                        this.cb.onChalkUltCommit([...this.chalkUltDraft]);
+                        this.resetChalkDraft();
+                    }
+                    else {
+                        this.updateChalkOverlayUI(0);
+                    }
+                }
+            }
+            else if (act === 'ult_auto5') {
+                const nb = this.save.chalkNotebook;
+                const picks = [];
+                for (let i = 0; i < Math.min(5, nb.length); i++) {
+                    const entry = nb[i];
+                    const spread = (i - 2) * 0.8;
+                    const px = -this.lastPlayerPos.fz;
+                    const pz = this.lastPlayerPos.fx;
+                    const dist = 4.4 + (i % 2) * 1.5;
+                    picks.push({
+                        shape: entry.shape,
+                        x: this.lastPlayerPos.x + this.lastPlayerPos.fx * dist + px * spread,
+                        z: this.lastPlayerPos.z + this.lastPlayerPos.fz * dist + pz * spread,
+                        radius: entry.radius,
+                        dirX: entry.shape === 'arrow' ? Math.cos(entry.angle) : this.lastPlayerPos.fx,
+                        dirZ: entry.shape === 'arrow' ? Math.sin(entry.angle) : this.lastPlayerPos.fz,
+                    });
+                }
+                if (picks.length > 0) {
+                    this.cb.onChalkUltCommit(picks);
+                }
+                this.resetChalkDraft();
+            }
+            else if (act === 'ult_fire') {
+                if (this.chalkRecognized?.shape && this.chalkUltDraft.length < 5) {
+                    const r = this.chalkRecognized;
+                    this.chalkUltDraft.push({
+                        shape: r.shape,
+                        x: r.centerX,
+                        z: r.centerZ,
+                        radius: r.radius,
+                        dirX: r.dirX,
+                        dirZ: r.dirZ,
+                    });
+                }
+                if (this.chalkUltDraft.length > 0) {
+                    this.cb.onChalkUltCommit([...this.chalkUltDraft]);
+                }
+                else {
+                    this.cb.onChalkCancelDraw();
+                }
+                this.resetChalkDraft();
+            }
+            else if (act?.startsWith('fix_')) {
+                const fixed = act.slice(4);
+                if (this.chalkRecognized) {
+                    this.chalkRecognized = { ...this.chalkRecognized, shape: fixed };
+                }
+                else {
+                    const tx = this.lastPlayerPos.x + this.lastPlayerPos.fx * 4.2;
+                    const tz = this.lastPlayerPos.z + this.lastPlayerPos.fz * 4.2;
+                    this.chalkRecognized = {
+                        shape: fixed,
+                        confidence: 1,
+                        centerX: tx,
+                        centerZ: tz,
+                        radius: fixed === 'star' ? 3.5 : 2.3,
+                        dirX: this.lastPlayerPos.fx,
+                        dirZ: this.lastPlayerPos.fz,
+                        points: [],
+                    };
+                }
+                this.renderChalkCanvas();
+                this.updateChalkOverlayUI(0);
+            }
+        });
+    }
+    resetChalkDraft() {
+        this.chalkStrokesScreen = [];
+        this.chalkStrokesWorld = [];
+        this.chalkRecognized = null;
+        this.chalkCompositeBase = null;
+        this.chalkUltDraft = [];
+        this.chalkPointerId = null;
+        this.renderChalkCanvas();
+    }
+    syncChalkDrawOverlay(p) {
+        if (!this.hudChalkDrawEl)
+            return;
+        const mode = p.characterId === 'chalk' && p.alive && p.stunTimer <= 0 && p.chronosTimeStopTimer <= 0
+            ? p.chalkDrawMode
+            : 'none';
+        if (mode !== this.chalkLastMode) {
+            // If Ult timer just expired while player had drafted shapes, flush them!
+            if (this.chalkLastMode === 'ult' && mode === 'none' && this.chalkUltDraft.length > 0) {
+                this.cb.onChalkUltCommit([...this.chalkUltDraft]);
+            }
+            this.chalkLastMode = mode;
+            this.resetChalkDraft();
+            this.hudChalkDrawEl.style.display = mode === 'none' ? 'none' : 'block';
+            this.hudChalkDrawEl.classList.toggle('is-ult-board', mode === 'ult');
+            // In Ult mode, keep canvas pointer-events: none so CHALK can move & aim completely freely while selecting Notebook shapes!
+            this.chalkCanvas.style.pointerEvents = mode === 'ult' ? 'none' : 'auto';
+            if (mode !== 'none') {
+                this.chalkCanvas.width = window.innerWidth;
+                this.chalkCanvas.height = window.innerHeight;
+                this.renderChalkCanvas();
+                this.updateChalkOverlayUI(p.chalkUltOpenTimer);
+            }
+        }
+        else if (mode === 'ult') {
+            this.updateChalkOverlayUI(p.chalkUltOpenTimer);
+        }
+    }
+    renderChalkCanvas() {
+        const cv = this.chalkCanvas;
+        const ctx = cv.getContext('2d');
+        if (!ctx)
+            return;
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+        ctx.shadowColor = 'rgba(255,255,255,0.65)';
+        ctx.shadowBlur = 8;
+        ctx.lineWidth = 6;
+        for (const stroke of this.chalkStrokesScreen) {
+            if (stroke.length < 2)
+                continue;
+            ctx.beginPath();
+            ctx.moveTo(stroke[0].x, stroke[0].y);
+            for (let i = 1; i < stroke.length; i++) {
+                ctx.lineTo(stroke[i].x, stroke[i].y);
+            }
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+    updateChalkOverlayUI(ultTimer) {
+        if (this.chalkLastMode === 'line') {
+            const len = (0, chalkShapes_1.pathLength)(this.chalkStrokesWorld[0] ?? []);
+            this.chalkStatusEl.innerHTML = `✏ <b>ここから先は通行禁止（自由描画）</b>：移動しながらボードが線を描画！（長さ ${len.toFixed(1)}m / 最大12m・消費15）`;
+            this.chalkActionsEl.innerHTML = `
+        <button type="button" class="chalk-btn chalk-btn-ok" data-chalk-act="confirm">✓ 確定</button>
+        <button type="button" class="chalk-btn" data-chalk-act="clear">↺ 描き直し</button>
+        <button type="button" class="chalk-btn chalk-btn-cancel" data-chalk-act="cancel">✕ キャンセル</button>
+      `;
+        }
+        else if (this.chalkLastMode === 'shape') {
+            const rec = this.chalkRecognized?.shape ? chalkShapes_1.CHALK_SHAPES[this.chalkRecognized.shape] : null;
+            const compKind = this.chalkCompositeBase && rec ? (0, chalkShapes_1.resolveChalkComposite)(this.chalkCompositeBase, rec.kind) : null;
+            const compMeta = compKind ? chalkShapes_1.CHALK_COMPOSITES[compKind] : null;
+            if (compMeta) {
+                this.chalkStatusEl.innerHTML = `✨ <b>複合図形成立！</b> <b style="color:${compMeta.color}">${compMeta.icon} ${compMeta.jpName}</b>（消費${Math.round(compMeta.cost * 0.8)}）— ${compMeta.shortDesc}`;
+            }
+            else if (this.chalkCompositeBase) {
+                const baseM = chalkShapes_1.CHALK_SHAPES[this.chalkCompositeBase];
+                this.chalkStatusEl.innerHTML = `✨ 重ね描き中：1つ目 <b style="color:${baseM.color}">${baseM.icon}${baseM.jpName}</b> → 2つ目の図形を描いて複合図形を発動！`;
+            }
+            else if (rec) {
+                const discCost = Math.round(rec.cost * 0.8);
+                this.chalkStatusEl.innerHTML = `✏ 自由描画認識：<b style="color:${rec.color}">${rec.icon} ${rec.jpName}</b> 威力<b>125%</b>・消費<b>${discCost}</b>(20%OFF) — 既存図形に重ねると複合発動！`;
+            }
+            else {
+                this.chalkStatusEl.innerHTML = `✏ <b>自由描画モード</b>（威力125%・範囲自由・消費80%・複合図形OK！）：地面に図形を描こう`;
+            }
+            // Show valid quick-composite partner buttons if 1st shape is recognized
+            let compQuickHtml = '';
+            if (rec && !this.chalkCompositeBase) {
+                const partners = chalkShapes_1.CHALK_SHAPE_LIST.map((sk) => {
+                    const ck = (0, chalkShapes_1.resolveChalkComposite)(rec.kind, sk);
+                    if (!ck)
+                        return '';
+                    const cm = chalkShapes_1.CHALK_COMPOSITES[ck];
+                    return `<button type="button" class="chalk-btn chalk-btn-ult" data-chalk-act="comp_quick_${ck}">✨+${chalkShapes_1.CHALK_SHAPES[sk].icon}→${cm.jpName}</button>`;
+                }).join('');
+                compQuickHtml = partners;
+            }
+            const fixBtns = chalkShapes_1.CHALK_SHAPE_LIST.map((sk) => {
+                const m = chalkShapes_1.CHALK_SHAPES[sk];
+                return `<button type="button" class="chalk-btn chalk-btn-mini" data-chalk-act="fix_${sk}">${m.icon}${m.jpName}</button>`;
+            }).join('');
+            this.chalkActionsEl.innerHTML = `
+        ${compMeta ? `<button type="button" class="chalk-btn chalk-btn-ult" data-chalk-act="confirm">✨ ${compMeta.icon}${compMeta.jpName}を発動！</button>` : rec ? `<button type="button" class="chalk-btn chalk-btn-ok" data-chalk-act="confirm">✓ ${rec.icon}${rec.jpName}を実体化</button>` : ''}
+        ${rec && !this.chalkCompositeBase ? `<button type="button" class="chalk-btn" data-chalk-act="composite_layer">＋重ね描き(複合)</button>` : ''}
+        ${compQuickHtml}
+        <button type="button" class="chalk-btn" data-chalk-act="clear">↺ 描き直し</button>
+        <button type="button" class="chalk-btn chalk-btn-cancel" data-chalk-act="cancel">✕ キャンセル</button>
+        <span style="margin-left:4px;font-size:11px;color:#cbd5e1">修正:</span>${fixBtns}
+      `;
+        }
+        else if (this.chalkLastMode === 'ult') {
+            const queuedTags = this.chalkUltDraft.map((q) => chalkShapes_1.CHALK_SHAPES[q.shape].icon).join(' → ');
+            this.chalkStatusEl.innerHTML = `🖍 <b>黒板いっぱいの落書き</b> 残り <b>${ultTimer.toFixed(1)}s</b>（移動OK・消費0・ボードが連続描画！）| 選択: <b>${this.chalkUltDraft.length}/5</b> [${queuedTags || 'ノートから選択'}]`;
+            const nbBtns = this.save.chalkNotebook
+                .map((entry, idx) => {
+                const m = chalkShapes_1.CHALK_SHAPES[entry.shape];
+                return `<button type="button" class="chalk-btn" data-chalk-act="ult_nb_${idx}" style="border-color:${m.color}">${idx + 1}:${m.icon}${m.jpName}</button>`;
+            })
+                .join('');
+            this.chalkActionsEl.innerHTML = `
+        ${nbBtns}
+        <button type="button" class="chalk-btn chalk-btn-ult" data-chalk-act="ult_auto5">⚡ おまかせ5連発動</button>
+        ${this.chalkUltDraft.length > 0 ? `<button type="button" class="chalk-btn chalk-btn-ok" data-chalk-act="ult_fire">✓ ${this.chalkUltDraft.length}個を発動！</button>` : ''}
+        <button type="button" class="chalk-btn chalk-btn-cancel" data-chalk-act="cancel">✕ 閉じる</button>
+      `;
+        }
+    }
 }
 exports.UIManager = UIManager;
+
+},
+"src/ui/chalkNotebookModal.ts":function(module,exports,require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.ChalkNotebookModal = void 0;
+const chalkShapes_1 = require("src/sim/chalkShapes.ts");
+class ChalkNotebookModal {
+    root;
+    getSave;
+    onSaveUpdated;
+    backdrop;
+    slotGridEl;
+    detailEl;
+    canvas;
+    statusEl;
+    sizeInput;
+    sizeValEl;
+    angleInput;
+    angleValEl;
+    shapeBtnsEl;
+    draft = (0, chalkShapes_1.createDefaultChalkNotebook)();
+    activeIdx = 0;
+    strokes = [];
+    pointerId = null;
+    recognizedHint = '';
+    constructor(root, getSave, onSaveUpdated) {
+        this.root = root;
+        this.getSave = getSave;
+        this.onSaveUpdated = onSaveUpdated;
+        this.buildDOM();
+        this.bindEvents();
+    }
+    buildDOM() {
+        const bd = document.createElement('div');
+        bd.id = 'chalk-notebook-modal';
+        bd.className = 'chalk-nb-backdrop';
+        bd.style.display = 'none';
+        bd.innerHTML = `
+      <div class="chalk-nb-dialog" role="dialog" aria-label="CHALK 落書きノート">
+        <div class="chalk-nb-header">
+          <div class="chalk-nb-title">
+            <span>📓 CHALK — 落書きノート</span>
+            <span class="chalk-nb-count">6 / 6</span>
+          </div>
+          <button type="button" class="chalk-btn chalk-btn-cancel" data-nb-act="close">✕ 閉じる</button>
+        </div>
+        <div class="chalk-nb-body">
+          <div class="chalk-nb-left">
+            <div class="chalk-nb-section-label">保存スロット（タップで選択・試合に持ち込み）</div>
+            <div class="chalk-nb-grid" id="chalk-nb-grid"></div>
+            <div class="chalk-nb-detail" id="chalk-nb-detail"></div>
+          </div>
+          <div class="chalk-nb-right">
+            <div class="chalk-nb-section-label">黒板パッドに自由に描いて登録（形・大きさ・向きを保存）</div>
+            <canvas class="chalk-nb-canvas" width="320" height="200"></canvas>
+            <div class="chalk-nb-status" id="chalk-nb-status">ドラッグ / 指で図形を描くと自動認識してスロットへ反映されます</div>
+            <div class="chalk-nb-shape-row" id="chalk-nb-shape-row"></div>
+            <div class="chalk-nb-sliders">
+              <label class="chalk-nb-slider-row">
+                <span>大きさ</span>
+                <input type="range" id="chalk-nb-size" min="1.2" max="3.5" step="0.1" value="2.5">
+                <span id="chalk-nb-size-val">2.5m</span>
+              </label>
+              <label class="chalk-nb-slider-row">
+                <span>向き</span>
+                <input type="range" id="chalk-nb-angle" min="0" max="355" step="5" value="0">
+                <span id="chalk-nb-angle-val">0°</span>
+              </label>
+            </div>
+            <div class="chalk-nb-footer-actions">
+              <button type="button" class="chalk-btn" data-nb-act="clear-canvas">書き直す</button>
+              <button type="button" class="chalk-btn" data-nb-act="reset-default">初期6種に戻す</button>
+              <button type="button" class="chalk-btn chalk-btn-ok" data-nb-act="save-close">✓ 保存して閉じる</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+        this.root.appendChild(bd);
+        this.backdrop = bd;
+        this.slotGridEl = bd.querySelector('#chalk-nb-grid');
+        this.detailEl = bd.querySelector('#chalk-nb-detail');
+        this.canvas = bd.querySelector('.chalk-nb-canvas');
+        this.statusEl = bd.querySelector('#chalk-nb-status');
+        this.sizeInput = bd.querySelector('#chalk-nb-size');
+        this.sizeValEl = bd.querySelector('#chalk-nb-size-val');
+        this.angleInput = bd.querySelector('#chalk-nb-angle');
+        this.angleValEl = bd.querySelector('#chalk-nb-angle-val');
+        this.shapeBtnsEl = bd.querySelector('#chalk-nb-shape-row');
+    }
+    open() {
+        const save = this.getSave();
+        this.draft = (0, chalkShapes_1.sanitizeChalkNotebook)(save.chalkNotebook).map((e) => ({ ...e }));
+        this.activeIdx = Math.max(0, Math.min(5, this.activeIdx));
+        this.strokes = [];
+        this.recognizedHint = '';
+        this.backdrop.style.display = 'flex';
+        this.renderUI();
+        this.renderCanvas();
+    }
+    close() {
+        this.backdrop.style.display = 'none';
+        this.pointerId = null;
+    }
+    isOpen() {
+        return this.backdrop.style.display !== 'none';
+    }
+    commitSave() {
+        const save = this.getSave();
+        const updated = {
+            ...save,
+            chalkNotebook: (0, chalkShapes_1.sanitizeChalkNotebook)(this.draft),
+        };
+        this.onSaveUpdated(updated);
+    }
+    bindEvents() {
+        this.backdrop.addEventListener('pointerdown', (e) => {
+            if (e.target === this.backdrop) {
+                this.commitSave();
+                this.close();
+            }
+        });
+        this.backdrop.addEventListener('click', (e) => {
+            const btn = e.target?.closest('button');
+            if (!btn)
+                return;
+            const act = btn.dataset.nbAct;
+            const slotStr = btn.dataset.nbSlot;
+            const shapeStr = btn.dataset.nbShape;
+            if (slotStr !== undefined) {
+                this.activeIdx = Math.max(0, Math.min(5, Number(slotStr)));
+                this.strokes = [];
+                this.recognizedHint = '';
+                this.renderUI();
+                this.renderCanvas();
+                return;
+            }
+            if (shapeStr) {
+                const cur = this.draft[this.activeIdx];
+                if (cur) {
+                    cur.shape = shapeStr;
+                    this.recognizedHint = `${chalkShapes_1.CHALK_SHAPES[shapeStr].icon}${chalkShapes_1.CHALK_SHAPES[shapeStr].jpName} を選択しました`;
+                    this.commitSave();
+                    this.renderUI();
+                    this.renderCanvas();
+                }
+                return;
+            }
+            if (act === 'close' || act === 'save-close') {
+                this.commitSave();
+                this.close();
+            }
+            else if (act === 'clear-canvas') {
+                this.strokes = [];
+                this.recognizedHint = 'パッドをクリアしました';
+                this.renderUI();
+                this.renderCanvas();
+            }
+            else if (act === 'reset-default') {
+                this.draft = (0, chalkShapes_1.createDefaultChalkNotebook)();
+                this.strokes = [];
+                this.recognizedHint = '初期の6種類の図形セットに戻しました';
+                this.commitSave();
+                this.renderUI();
+                this.renderCanvas();
+            }
+        });
+        this.sizeInput.addEventListener('input', () => {
+            const cur = this.draft[this.activeIdx];
+            if (!cur)
+                return;
+            cur.radius = Math.max(1.2, Math.min(3.5, Number(this.sizeInput.value)));
+            this.sizeValEl.textContent = `${cur.radius.toFixed(1)}m`;
+            this.commitSave();
+            this.renderUI();
+            this.renderCanvas();
+        });
+        this.angleInput.addEventListener('input', () => {
+            const cur = this.draft[this.activeIdx];
+            if (!cur)
+                return;
+            const deg = Number(this.angleInput.value);
+            cur.angle = (deg * Math.PI) / 180;
+            this.angleValEl.textContent = `${deg}°`;
+            this.commitSave();
+            this.renderUI();
+            this.renderCanvas();
+        });
+        const cv = this.canvas;
+        const toLocal = (e) => {
+            const rect = cv.getBoundingClientRect();
+            return {
+                x: ((e.clientX - rect.left) / Math.max(1, rect.width)) * cv.width,
+                y: ((e.clientY - rect.top) / Math.max(1, rect.height)) * cv.height,
+            };
+        };
+        cv.addEventListener('pointerdown', (e) => {
+            if (this.pointerId !== null)
+                return;
+            e.preventDefault();
+            e.stopPropagation();
+            this.pointerId = e.pointerId;
+            cv.setPointerCapture?.(e.pointerId);
+            const pt = toLocal(e);
+            if (this.strokes.length >= 2)
+                this.strokes = [];
+            this.strokes.push([pt]);
+            this.renderCanvas();
+        });
+        cv.addEventListener('pointermove', (e) => {
+            if (this.pointerId !== e.pointerId)
+                return;
+            e.preventDefault();
+            const pt = toLocal(e);
+            const cur = this.strokes[this.strokes.length - 1];
+            if (!cur)
+                return;
+            const last = cur[cur.length - 1];
+            if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 4) {
+                cur.push(pt);
+                this.renderCanvas();
+            }
+        });
+        const finish = (e) => {
+            if (this.pointerId !== e.pointerId)
+                return;
+            e.preventDefault();
+            this.pointerId = null;
+            // Convert pixel strokes into world-scale meters (320px ~ 6.4m) so recognizeChalkShape measures size accurately
+            const worldStrokes = this.strokes.map((s) => s.map((p) => ({
+                x: (p.x - cv.width * 0.5) / 48,
+                z: (p.y - cv.height * 0.5) / 48,
+            })));
+            const res = (0, chalkShapes_1.recognizeChalkShape)(worldStrokes);
+            if (res.shape) {
+                const cur = this.draft[this.activeIdx];
+                if (cur) {
+                    cur.shape = res.shape;
+                    cur.radius = Math.max(1.2, Math.min(3.5, Math.round(res.radius * 10) / 10));
+                    cur.angle = Math.atan2(res.dirZ, res.dirX);
+                    const deg = Math.round((((cur.angle * 180) / Math.PI) % 360 + 360) % 360);
+                    this.recognizedHint = `✓ 認識＆登録：${chalkShapes_1.CHALK_SHAPES[res.shape].icon}${chalkShapes_1.CHALK_SHAPES[res.shape].jpName}（大きさ ${cur.radius.toFixed(1)}m / 向き ${deg}°）`;
+                    this.commitSave();
+                    this.renderUI();
+                    this.renderCanvas();
+                }
+            }
+            else {
+                this.recognizedHint = 'もう少し大きくはっきり描くか、下の図形ボタンで選べます';
+                this.renderUI();
+            }
+        };
+        cv.addEventListener('pointerup', finish);
+        cv.addEventListener('pointercancel', finish);
+    }
+    renderUI() {
+        const cur = this.draft[this.activeIdx] ?? this.draft[0];
+        this.slotGridEl.innerHTML = this.draft
+            .map((entry, idx) => {
+            const meta = chalkShapes_1.CHALK_SHAPES[entry.shape];
+            const sel = idx === this.activeIdx;
+            const deg = Math.round((((entry.angle * 180) / Math.PI) % 360 + 360) % 360);
+            return `
+          <button type="button" class="chalk-nb-slot ${sel ? 'selected' : ''}" data-nb-slot="${idx}">
+            <div class="chalk-nb-slot-num">${idx + 1}</div>
+            <div class="chalk-nb-slot-icon" style="color:${meta.color}">${meta.icon}</div>
+            <div class="chalk-nb-slot-name">${meta.jpName}</div>
+            <div class="chalk-nb-slot-meta">${entry.radius.toFixed(1)}m・${deg}° / 消費${meta.cost}</div>
+          </button>
+        `;
+        })
+            .join('');
+        if (cur) {
+            const meta = chalkShapes_1.CHALK_SHAPES[cur.shape];
+            const deg = Math.round((((cur.angle * 180) / Math.PI) % 360 + 360) % 360);
+            this.detailEl.innerHTML = `
+        <div style="font-weight:800;font-size:14px;color:${meta.color}">${meta.icon} ${meta.jpName} — ${meta.shortDesc}</div>
+        <div style="font-size:12px;color:#e2e8f0;margin-top:4px">
+          チョーク消費：<b>${meta.cost}</b> ／ 大きさ：<b>${cur.radius.toFixed(1)}m</b> ／ 向き：<b>${deg}°</b>
+        </div>
+      `;
+            this.sizeInput.value = String(cur.radius);
+            this.sizeValEl.textContent = `${cur.radius.toFixed(1)}m`;
+            this.angleInput.value = String(Math.round(deg / 5) * 5);
+            this.angleValEl.textContent = `${deg}°`;
+        }
+        this.shapeBtnsEl.innerHTML = chalkShapes_1.CHALK_SHAPE_LIST.map((sk) => {
+            const m = chalkShapes_1.CHALK_SHAPES[sk];
+            const active = cur?.shape === sk;
+            return `<button type="button" class="chalk-btn ${active ? 'chalk-btn-ok' : ''}" data-nb-shape="${sk}">${m.icon}${m.jpName}</button>`;
+        }).join('');
+        this.statusEl.textContent =
+            this.recognizedHint || '黒板パッドに図形を描くと、形・大きさ・向きを自動認識して選択スロットへ保存します';
+    }
+    renderCanvas() {
+        const cv = this.canvas;
+        const ctx = cv.getContext('2d');
+        if (!ctx)
+            return;
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        // Subtle chalk grid
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.lineWidth = 1;
+        for (let x = 32; x < cv.width; x += 32) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, cv.height);
+            ctx.stroke();
+        }
+        for (let y = 32; y < cv.height; y += 32) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(cv.width, y);
+            ctx.stroke();
+        }
+        // Draw saved shape preview silhouette in center
+        const cur = this.draft[this.activeIdx];
+        if (cur) {
+            const cx = cv.width * 0.5;
+            const cy = cv.height * 0.5;
+            const rPx = Math.max(24, Math.min(76, cur.radius * 22));
+            const meta = chalkShapes_1.CHALK_SHAPES[cur.shape];
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(cur.angle);
+            ctx.strokeStyle = meta.color;
+            ctx.globalAlpha = this.strokes.length > 0 ? 0.3 : 0.85;
+            ctx.lineWidth = 3.5;
+            ctx.setLineDash([6, 4]);
+            if (cur.shape === 'circle') {
+                ctx.beginPath();
+                ctx.arc(0, 0, rPx, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            else if (cur.shape === 'triangle') {
+                ctx.beginPath();
+                for (let i = 0; i < 3; i++) {
+                    const a = (i / 3) * Math.PI * 2 - Math.PI / 2;
+                    const x = Math.cos(a) * rPx;
+                    const y = Math.sin(a) * rPx;
+                    if (i === 0)
+                        ctx.moveTo(x, y);
+                    else
+                        ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.stroke();
+            }
+            else if (cur.shape === 'square') {
+                ctx.strokeRect(-rPx * 0.8, -rPx * 0.8, rPx * 1.6, rPx * 1.6);
+            }
+            else if (cur.shape === 'arrow') {
+                ctx.beginPath();
+                ctx.moveTo(-rPx * 0.85, 0);
+                ctx.lineTo(rPx * 0.85, 0);
+                ctx.lineTo(rPx * 0.35, -rPx * 0.45);
+                ctx.moveTo(rPx * 0.85, 0);
+                ctx.lineTo(rPx * 0.35, rPx * 0.45);
+                ctx.stroke();
+            }
+            else if (cur.shape === 'star') {
+                ctx.beginPath();
+                for (let i = 0; i < 10; i++) {
+                    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+                    const rr = i % 2 === 0 ? rPx : rPx * 0.44;
+                    const x = Math.cos(a) * rr;
+                    const y = Math.sin(a) * rr;
+                    if (i === 0)
+                        ctx.moveTo(x, y);
+                    else
+                        ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.stroke();
+            }
+            else if (cur.shape === 'cross') {
+                const s = rPx * 0.72;
+                ctx.beginPath();
+                ctx.moveTo(-s, -s);
+                ctx.lineTo(s, s);
+                ctx.moveTo(s, -s);
+                ctx.lineTo(-s, s);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+        // Draw live user chalk strokes
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+        ctx.shadowColor = 'rgba(255,255,255,0.6)';
+        ctx.shadowBlur = 6;
+        ctx.lineWidth = 4.5;
+        for (const s of this.strokes) {
+            if (s.length < 2)
+                continue;
+            ctx.beginPath();
+            ctx.moveTo(s[0].x, s[0].y);
+            for (let i = 1; i < s.length; i++) {
+                ctx.lineTo(s[i].x, s[i].y);
+            }
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+}
+exports.ChalkNotebookModal = ChalkNotebookModal;
 
 },
 "src/ui/portraits.ts":function(module,exports,require){
@@ -31981,6 +42567,211 @@ function renderCharacterPortraitSVG(charId, compact = false) {
           </g>
         </svg>
       `;
+        case 'strider':
+            return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="STRIDER portrait">
+          <defs>
+            <linearGradient id="bg-strider" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#061428"/>
+              <stop offset="55%" stop-color="#0e2a47"/>
+              <stop offset="100%" stop-color="#083344"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-strider)"/>
+          <!-- High-speed diagonal cyan & orange speed lines -->
+          <g stroke="#06b6d4" stroke-opacity="0.45" stroke-width="2.2" stroke-linecap="round">
+            <line x1="8" y1="42" x2="62" y2="28"/>
+            <line x1="112" y1="154" x2="174" y2="138"/>
+            <line x1="6" y1="128" x2="48" y2="116"/>
+          </g>
+          <g stroke="#f97316" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round">
+            <line x1="16" y1="54" x2="54" y2="44"/>
+            <line x1="124" y1="168" x2="172" y2="156"/>
+          </g>
+          <!-- Aerodynamic navy & electric cyan runner suit with kinetic orange V-stripes -->
+          <path d="M22 200 C28 140, 50 126, 90 126 C130 126, 152 140, 158 200 Z" fill="#0f172a" stroke="#06b6d4" stroke-width="2.6"/>
+          <path d="M52 128 L90 176 L128 128" fill="none" stroke="#f97316" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M64 128 L90 160 L116 128" fill="none" stroke="#22d3ee" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Neck & Head -->
+          <rect x="79" y="114" width="22" height="18" rx="7" fill="#f5d4be"/>
+          <ellipse cx="90" cy="84" rx="30" ry="34" fill="#fbe1ce" stroke="#0f172a" stroke-width="2"/>
+          <!-- Wind-swept silver-white runner hair with cyan streak -->
+          <path d="M50 84 C52 44, 72 30, 96 32 C122 34, 134 52, 136 82 L120 66 L104 56 L86 68 L70 58 Z" fill="#e2e8f0" stroke="#06b6d4" stroke-width="1.6"/>
+          <!-- Aero visor headband resting on forehead -->
+          <rect x="61" y="57" width="58" height="11" rx="5.5" fill="#0f172a" stroke="#06b6d4" stroke-width="1.8"/>
+          <line x1="68" y1="62.5" x2="112" y2="62.5" stroke="#22d3ee" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Bright determined cyan eyes & energetic grin -->
+          <circle cx="76" cy="87" r="3.6" fill="#06b6d4"/>
+          <circle cx="104" cy="87" r="3.6" fill="#06b6d4"/>
+          <path d="M68 80 L83 82" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M112 80 L97 82" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M80 101 Q90 110 101 100" fill="none" stroke="#8c5a4c" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Sprint (streamlined cyan-orange speed spirit with trailing aero wings!) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#06b6d4" fill-opacity="0.32"/>
+            <path d="M-20 -4 L-6 -10 L-12 0 L-6 10 L-20 4 Z" fill="#f97316" fill-opacity="0.85"/>
+            <circle cx="2" cy="0" r="11" fill="#ecfeff" stroke="#06b6d4" stroke-width="2"/>
+            <path d="M-2 -2 L6 -2" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M0 4 Q4 7 8 4" fill="none" stroke="#f97316" stroke-width="1.8" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+        case 'drinker':
+            return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="DRINKER portrait">
+          <defs>
+            <linearGradient id="bg-drinker" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#07223a"/>
+              <stop offset="52%" stop-color="#0c4a6e"/>
+              <stop offset="100%" stop-color="#7c2d12"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-drinker)"/>
+          <!-- Pop carbonated fizz bubbles -->
+          <g fill="#ffffff" fill-opacity="0.28">
+            <circle cx="24" cy="40" r="7"/>
+            <circle cx="38" cy="24" r="4"/>
+            <circle cx="152" cy="148" r="9"/>
+            <circle cx="164" cy="128" r="4.5"/>
+            <circle cx="26" cy="156" r="6"/>
+          </g>
+          <g fill="#fde047" fill-opacity="0.22">
+            <circle cx="136" cy="170" r="6"/>
+            <circle cx="44" cy="176" r="5"/>
+          </g>
+          <!-- Pop colorful street hoodie with sky-blue, orange & lime panels -->
+          <path d="M22 200 C28 142, 52 128, 90 128 C128 128, 152 142, 158 200 Z" fill="#0ea5e9" stroke="#fef08a" stroke-width="2.6"/>
+          <path d="M26 172 L58 142 L52 200 L22 200 Z" fill="#f97316"/>
+          <path d="M154 172 L122 142 L128 200 L158 200 Z" fill="#22c55e"/>
+          <path d="M56 132 L90 170 L124 132 L114 120 L66 120 Z" fill="#fef08a" stroke="#f97316" stroke-width="2"/>
+          <!-- Mini colorful drink bottles clipped on chest strap -->
+          <rect x="66" y="168" width="9" height="18" rx="3" fill="#dc2626" stroke="#fff" stroke-width="1.2"/>
+          <rect x="79" y="168" width="9" height="18" rx="3" fill="#38bdf8" stroke="#fff" stroke-width="1.2"/>
+          <rect x="92" y="168" width="9" height="18" rx="3" fill="#a855f7" stroke="#fff" stroke-width="1.2"/>
+          <rect x="105" y="168" width="9" height="18" rx="3" fill="#22c55e" stroke="#fff" stroke-width="1.2"/>
+          <!-- Neck & Head -->
+          <rect x="80" y="114" width="20" height="18" rx="7" fill="#f6d8c5"/>
+          <ellipse cx="90" cy="85" rx="31" ry="34" fill="#fde5d4" stroke="#0f172a" stroke-width="2"/>
+          <!-- Cheerful tousled dark hair with pop cyan & orange highlights -->
+          <path d="M50 92 C48 46, 68 30, 92 30 C116 30, 134 46, 130 92 L118 68 L104 58 L92 74 L80 56 L64 68 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+          <path d="M62 46 Q88 34 114 48" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+          <!-- Pop backwards cap brim -->
+          <path d="M56 54 Q90 42 124 54 L118 62 Q90 52 62 62 Z" fill="#f97316" stroke="#fef08a" stroke-width="1.6"/>
+          <!-- Bright lively eyes & big cheerful smile -->
+          <circle cx="75" cy="87" r="4" fill="#0284c7"/>
+          <circle cx="76.5" cy="85.2" r="1.5" fill="#fff"/>
+          <circle cx="105" cy="87" r="4" fill="#ea580c"/>
+          <circle cx="106.5" cy="85.2" r="1.5" fill="#fff"/>
+          <path d="M79 101 Q90 112 101 101" fill="none" stroke="#7c5a4a" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Fizz (bubbly translucent soda spirit!) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#38bdf8" fill-opacity="0.34"/>
+            <circle cx="0" cy="0" r="11.5" fill="#e0f2fe" stroke="#38bdf8" stroke-width="2"/>
+            <circle cx="-11" cy="-12" r="3.5" fill="#fde047"/>
+            <circle cx="11" cy="-10" r="3" fill="#f97316"/>
+            <circle cx="0" cy="-16" r="2.6" fill="#22c55e"/>
+            <circle cx="-3.5" cy="-1" r="1.6" fill="#0f172a"/>
+            <circle cx="3.5" cy="-1" r="1.6" fill="#0f172a"/>
+            <path d="M-4 4 Q0 8 4 4" fill="none" stroke="#0f172a" stroke-width="1.6" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+        case 'chalk':
+            return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="CHALK portrait">
+          <defs>
+            <linearGradient id="bg-chalk" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#0f291e"/>
+              <stop offset="55%" stop-color="#1f4d3a"/>
+              <stop offset="100%" stop-color="#133326"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-chalk)"/>
+          <!-- Hand-drawn white chalk doodles on blackboard background -->
+          <g fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="28" cy="40" r="13"/>
+            <polygon points="154,142 140,168 168,168"/>
+            <path d="M18 156 L38 144 M32 142 L38 144 L34 151"/>
+            <polygon points="148,18 151,26 160,26 153,31 156,39 148,34 140,39 143,31 136,26 145,26"/>
+          </g>
+          <!-- School blazer uniform with chalk-dusted sleeves & white shirt collar -->
+          <path d="M22 200 C28 142, 52 128, 90 128 C128 128, 152 142, 158 200 Z" fill="#1b3a2e" stroke="#e2e8f0" stroke-width="2.4"/>
+          <path d="M62 132 L90 174 L118 132 L110 120 L70 120 Z" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.6"/>
+          <path d="M84 142 L90 178 L96 142 Z" fill="#14532d" stroke="#fef08a" stroke-width="1.2"/>
+          <!-- Chalk dust smudges on sleeves -->
+          <ellipse cx="40" cy="176" rx="12" ry="7" fill="#ffffff" fill-opacity="0.34"/>
+          <ellipse cx="140" cy="178" rx="11" ry="6" fill="#ffffff" fill-opacity="0.30"/>
+          <!-- Neck & Head -->
+          <rect x="80" y="114" width="20" height="18" rx="7" fill="#f6d8c5"/>
+          <ellipse cx="90" cy="85" rx="31" ry="34" fill="#fde5d4" stroke="#0f172a" stroke-width="2"/>
+          <!-- Tousled student dark hair with white chalk dust fleck -->
+          <path d="M52 92 C49 48, 68 32, 92 32 C116 32, 134 48, 128 92 L118 70 L105 60 L92 75 L79 58 L65 70 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+          <circle cx="72" cy="52" r="2.5" fill="#ffffff" fill-opacity="0.8"/>
+          <circle cx="108" cy="48" r="2" fill="#ffffff" fill-opacity="0.7"/>
+          <!-- Bright curious green-slate eyes & playful grin -->
+          <circle cx="75" cy="87" r="3.8" fill="#166534"/>
+          <circle cx="76.4" cy="85.4" r="1.4" fill="#fff"/>
+          <circle cx="105" cy="87" r="3.8" fill="#166534"/>
+          <circle cx="106.4" cy="85.4" r="1.4" fill="#fff"/>
+          <path d="M81 102 Q90 110 99 102" fill="none" stroke="#7c5a4a" stroke-width="2.2" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Board (chalkboard spirit with wooden frame & pointer) -->
+          <g transform="translate(144, 46)">
+            <circle cx="0" cy="0" r="18" fill="#ffffff" fill-opacity="0.22"/>
+            <rect x="-14" y="-12" width="28" height="22" rx="3" fill="#1f4d3a" stroke="#d97706" stroke-width="2.4"/>
+            <circle cx="-4.5" cy="-2" r="1.8" fill="#ffffff"/>
+            <circle cx="4.5" cy="-2" r="1.8" fill="#ffffff"/>
+            <path d="M-4 4 Q0 7 4 4" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>
+            <line x1="-18" y1="12" x2="-8" y2="2" stroke="#fef08a" stroke-width="2" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
+        case 'ren':
+            return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="REN portrait">
+          <defs>
+            <linearGradient id="bg-ren" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#2b0916"/>
+              <stop offset="55%" stop-color="#58122b"/>
+              <stop offset="100%" stop-color="#1e3112"/>
+            </linearGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-ren)"/>
+          <!-- Retro red & lime-green signal lines, arrows, and pixel mail icons -->
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 46 L42 46 L34 38 M42 46 L34 54" stroke="#84cc16" stroke-width="2.4" stroke-opacity="0.55"/>
+            <path d="M168 154 L138 154 L146 146 M138 154 L146 162" stroke="#fb7185" stroke-width="2.4" stroke-opacity="0.55"/>
+            <rect x="16" y="148" width="24" height="16" rx="2" stroke="#bef264" stroke-width="1.8" stroke-opacity="0.5"/>
+            <path d="M16 148 L28 157 L40 148" stroke="#bef264" stroke-width="1.5" stroke-opacity="0.5"/>
+          </g>
+          <!-- Heisei-retro red cardigan & lime-green ribbon/trim outfit -->
+          <path d="M22 200 C28 144, 52 130, 90 130 C128 130, 152 144, 158 200 Z" fill="#e11d48" stroke="#84cc16" stroke-width="2.6"/>
+          <path d="M60 132 L90 172 L120 132 L112 120 L68 120 Z" fill="#fff1f2" stroke="#f43f5e" stroke-width="1.8"/>
+          <path d="M78 148 L90 158 L102 148 L96 162 L90 156 L84 162 Z" fill="#84cc16" stroke="#ecfccb" stroke-width="1.4"/>
+          <!-- Neck & Head -->
+          <rect x="80" y="114" width="20" height="18" rx="7" fill="#fae0cc"/>
+          <ellipse cx="90" cy="85" rx="31" ry="34" fill="#fee8d8" stroke="#0f172a" stroke-width="2"/>
+          <!-- Energetic twin-clip bob hair with crimson & lime hairpins -->
+          <path d="M48 112 C46 54, 66 32, 90 32 C114 32, 134 54, 132 112 L120 98 C120 70, 110 58, 96 62 L88 74 L80 60 C68 62, 60 72, 60 98 Z" fill="#3b1224" stroke="#180812" stroke-width="2"/>
+          <rect x="110" y="54" width="14" height="5" rx="2.5" fill="#84cc16" stroke="#ecfccb" stroke-width="1" transform="rotate(18 117 56)"/>
+          <rect x="56" y="56" width="14" height="5" rx="2.5" fill="#f43f5e" stroke="#ffe4e6" stroke-width="1" transform="rotate(-18 63 58)"/>
+          <!-- Bright friendly eyes & cheerful smile -->
+          <circle cx="75" cy="87" r="4" fill="#e11d48"/>
+          <circle cx="76.5" cy="85.2" r="1.5" fill="#fff"/>
+          <circle cx="105" cy="87" r="4" fill="#65a30d"/>
+          <circle cx="106.5" cy="85.2" r="1.5" fill="#fff"/>
+          <path d="M80 101 Q90 111 100 101" fill="none" stroke="#8c5a4c" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Floating Clone Soul: Call (red & lime-green signal spirit with antenna waves) -->
+          <g transform="translate(144, 44)">
+            <circle cx="0" cy="0" r="18" fill="#84cc16" fill-opacity="0.28"/>
+            <circle cx="0" cy="0" r="11.5" fill="#e11d48" stroke="#bef264" stroke-width="2"/>
+            <line x1="6" y1="-10" x2="11" y2="-18" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="11.5" cy="-19" r="2.6" fill="#84cc16"/>
+            <circle cx="-3.5" cy="-1" r="1.6" fill="#fff"/>
+            <circle cx="3.5" cy="-1" r="1.6" fill="#fff"/>
+            <path d="M-3.5 4 Q0 7.5 3.5 4" fill="none" stroke="#bef264" stroke-width="1.6" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
     }
 }
 
@@ -32442,6 +43233,7 @@ exports.persistSaveData = persistSaveData;
 exports.registerAutoSave = registerAutoSave;
 const characters_1 = require("src/data/characters.ts");
 const cardAndDeckSystem_1 = require("src/data/cardAndDeckSystem.ts");
+const chalkShapes_1 = require("src/sim/chalkShapes.ts");
 const STORAGE_KEY = 'phantom_vessel_save_v2';
 const VALID_CHARACTERS = new Set(characters_1.CHARACTER_LIST);
 exports.DEFAULT_SETTINGS = {
@@ -32469,6 +43261,7 @@ exports.DEFAULT_SAVE = {
     savedCards: [],
     duelistDecks: [(0, cardAndDeckSystem_1.createDefaultDuelistDeck)()],
     activeDuelistDeckId: 'deck_default_balanced',
+    chalkNotebook: (0, chalkShapes_1.createDefaultChalkNotebook)(),
 };
 const memFallback = new Map();
 function sanitizeSave(raw) {
@@ -32520,6 +43313,7 @@ function sanitizeSave(raw) {
     const activeDuelistDeckId = typeof obj.activeDuelistDeckId === 'string' && duelistDecks.some((d) => d.id === obj.activeDuelistDeckId)
         ? obj.activeDuelistDeckId
         : duelistDecks[0].id;
+    const chalkNotebook = (0, chalkShapes_1.sanitizeChalkNotebook)(obj.chalkNotebook);
     return {
         schemaVersion: 2,
         selectedCharacter,
@@ -32534,6 +43328,7 @@ function sanitizeSave(raw) {
         savedCards,
         duelistDecks,
         activeDuelistDeckId,
+        chalkNotebook,
     };
 }
 async function loadSaveData() {
@@ -32602,6 +43397,7 @@ function tryLocalStorageSet(key, val) {
 
 },
 "eventemitter3":function(module,exports,require){
+
 'use strict';
 
 var has = Object.prototype.hasOwnProperty
@@ -32938,6 +43734,7 @@ EventEmitter.EventEmitter = EventEmitter;
 if ('undefined' !== typeof module) {
   module.exports = EventEmitter;
 }
+
 
 }
 };

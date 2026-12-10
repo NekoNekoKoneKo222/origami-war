@@ -1,6 +1,7 @@
 import { CharacterId, CraftedCardDef, GameSettings, SaveData, SavedDuelistDeck, WeaponId } from './types';
 import { CHARACTER_LIST, WEAPON_TO_CHARACTER } from './data/characters';
 import { createDefaultDuelistDeck, sanitizeDuelistDeck, validateAndNormalizeCard } from './data/cardAndDeckSystem';
+import { createDefaultChalkNotebook, sanitizeChalkNotebook } from './sim/chalkShapes';
 
 const STORAGE_KEY = 'phantom_vessel_save_v2';
 const VALID_CHARACTERS: Set<CharacterId> = new Set(CHARACTER_LIST);
@@ -31,6 +32,7 @@ export const DEFAULT_SAVE: SaveData = {
   savedCards: [],
   duelistDecks: [createDefaultDuelistDeck()],
   activeDuelistDeckId: 'deck_default_balanced',
+  chalkNotebook: createDefaultChalkNotebook(),
 };
 
 const memFallback = new Map<string, string>();
@@ -90,6 +92,8 @@ function sanitizeSave(raw: unknown): SaveData {
       ? obj.activeDuelistDeckId
       : duelistDecks[0].id;
 
+  const chalkNotebook = sanitizeChalkNotebook(obj.chalkNotebook);
+
   return {
     schemaVersion: 2,
     selectedCharacter,
@@ -104,6 +108,7 @@ function sanitizeSave(raw: unknown): SaveData {
     savedCards,
     duelistDecks,
     activeDuelistDeckId,
+    chalkNotebook,
   };
 }
 

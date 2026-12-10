@@ -4,3 +4,5 @@ export { CHARACTERS } from '../src/data/characters';
 export { CITY_CROSSING_SPAWNS } from '../src/data/mapCityCrossing';
 
 export { validateAndNormalizeCard, sanitizeDuelistDeck, createDefaultDuelistDeck } from '../src/data/cardAndDeckSystem';
+
+export { sanitizeChalkNotebook } from '../src/sim/chalkShapes';
