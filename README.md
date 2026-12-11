@@ -91,3 +91,11 @@ LIGHT SWEEP: 照準方向3m以内に敵がいる場合、基礎18ダメージ、
 31キャラ・10マップ・既存スキル・iPad拡大防止・オンライン・GitHub更新手順を維持。
 テスト: npm run test:lightbearer, test:maps, test:volt, test:volt-aim, test:touch, test:online。
 
+
+## v1.10.4 — SLIME BALANCE
+
+SLIMEの攻撃ダメージを弱体化。粘着・拘束・引き寄せは維持。詳細は `UPDATE_v1.10.4_JP.txt`。
+
+- GitHub更新: `UPDATE_GITHUB.bat`
+- テスト: `npm run test:slime`
+- 公開: `npm run prepare:host` → `npm start`（Render Node Web Service）

@@ -7537,7 +7537,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           f.facingZ,
           speed,
           0.56,
-          14,
+          8,
           0,
           maxDist / speed,
           false,
@@ -10132,7 +10132,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
               }
             }
           }
-          // SLIME Skill 1 「粘着キャッチ」: wall-safe pull (giant robots receive slow + atk slow instead of full pull) + +16 bonus at 3 stacks!
+          // SLIME Skill 1 「粘着キャッチ」: wall-safe pull (giant robots receive slow + atk slow instead of full pull) + +6 bonus at 3 stacks!
           if (landed && owner && p.kind === 'slime_grab') {
             const wasMaxSticky = f.slimeStickyStacks >= 3;
             this.applySlimeStickyStack(f, 1);
@@ -10149,7 +10149,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
               f.positionControlImmunityTimer = 1.5;
             }
             if (wasMaxSticky) {
-              this.applyDamage(f, owner, 16, 0, 0, 0xf472b6, true, {
+              this.applyDamage(f, owner, 6, 0, 0, 0xf472b6, true, {
                 attackId: `${p.attackId}_sticky_bonus`,
                 hitStopTier: 'heavy',
               });
@@ -11694,7 +11694,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           if (!ft.alive || ft.id === owner.id || ft.team === owner.team) continue;
           if (Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.45) {
             sprung = true;
-            const dmg = z.slimeEnhanced ? 20 : 14;
+            const dmg = z.slimeEnhanced ? 12 : 8;
             const stacks = z.slimeEnhanced ? 2 : 1;
             const landed = this.applyDamage(ft, owner, dmg, 0, 0, 0x34d399, true, { attackId: `strap_${z.id}`, hitStopTier: 'normal' });
             if (landed) {
@@ -11722,7 +11722,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             const d = Math.hypot(dx, dz);
             if (d <= z.radius + ft.radius) {
               const len = d || 1;
-              const landed = this.applyDamage(ft, owner, 34, (dx / len) * 14.0, (dz / len) * 14.0, 0xf472b6, true, {
+              const landed = this.applyDamage(ft, owner, 24, (dx / len) * 14.0, (dz / len) * 14.0, 0xf472b6, true, {
                 attackId: atkId,
                 hitStopTier: 'ult',
                 noUltCharge: true,

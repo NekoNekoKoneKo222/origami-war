@@ -8056,7 +8056,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 // SLIME Skill 1: 「粘着キャッチ」 (CD 11s, Imag 20) — stretchy slime arm up to 12m (15.5m in Slime Pool) pulling enemy safely!
                 const maxDist = f.slimeInPool ? 15.5 : 12.0;
                 const speed = 26.0;
-                this.spawnProjectile(f, 'slime_grab', f.facingX, f.facingZ, speed, 0.56, 14, 0, maxDist / speed, false, true, 0x34d399, attackId, false, 0, { maxTravelDist: maxDist });
+                this.spawnProjectile(f, 'slime_grab', f.facingX, f.facingZ, speed, 0.56, 8, 0, maxDist / speed, false, true, 0x34d399, attackId, false, 0, { maxTravelDist: maxDist });
                 break;
             }
             case 'blankcards': {
@@ -10588,7 +10588,7 @@ class BattleSimulation extends eventemitter3_1.default {
                             }
                         }
                     }
-                    // SLIME Skill 1 「粘着キャッチ」: wall-safe pull (giant robots receive slow + atk slow instead of full pull) + +16 bonus at 3 stacks!
+                    // SLIME Skill 1 「粘着キャッチ」: wall-safe pull (giant robots receive slow + atk slow instead of full pull) + +6 bonus at 3 stacks!
                     if (landed && owner && p.kind === 'slime_grab') {
                         const wasMaxSticky = f.slimeStickyStacks >= 3;
                         this.applySlimeStickyStack(f, 1);
@@ -10606,7 +10606,7 @@ class BattleSimulation extends eventemitter3_1.default {
                             f.positionControlImmunityTimer = 1.5;
                         }
                         if (wasMaxSticky) {
-                            this.applyDamage(f, owner, 16, 0, 0, 0xf472b6, true, {
+                            this.applyDamage(f, owner, 6, 0, 0, 0xf472b6, true, {
                                 attackId: `${p.attackId}_sticky_bonus`,
                                 hitStopTier: 'heavy',
                             });
@@ -12013,7 +12013,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         continue;
                     if (Math.hypot(ft.x - z.x, ft.z - z.z) <= z.radius + ft.radius * 0.45) {
                         sprung = true;
-                        const dmg = z.slimeEnhanced ? 20 : 14;
+                        const dmg = z.slimeEnhanced ? 12 : 8;
                         const stacks = z.slimeEnhanced ? 2 : 1;
                         const landed = this.applyDamage(ft, owner, dmg, 0, 0, 0x34d399, true, { attackId: `strap_${z.id}`, hitStopTier: 'normal' });
                         if (landed) {
@@ -12045,7 +12045,7 @@ class BattleSimulation extends eventemitter3_1.default {
                         const d = Math.hypot(dx, dz);
                         if (d <= z.radius + ft.radius) {
                             const len = d || 1;
-                            const landed = this.applyDamage(ft, owner, 34, (dx / len) * 14.0, (dz / len) * 14.0, 0xf472b6, true, {
+                            const landed = this.applyDamage(ft, owner, 24, (dx / len) * 14.0, (dz / len) * 14.0, 0xf472b6, true, {
                                 attackId: atkId,
                                 hitStopTier: 'ult',
                                 noUltCharge: true,
@@ -22437,26 +22437,26 @@ exports.WEAPONS = {
                 revert: ['「ふぅ、容器に戻ってひとやすみ♪」'],
             },
         },
-        stats: { range: 3, power: 4, mobility: 4, control: 5 },
+        stats: { range: 3, power: 3, mobility: 4, control: 5 },
         combat: {
             preferredRange: 4.6,
             moveSpeedMult: 1.04,
             normalCooldown: 0.48,
-            normalDamage: 15,
+            normalDamage: 9,
             normalImagination: 3,
             chargeTime: 0.58,
-            chargeDamage: 28,
+            chargeDamage: 18,
             chargeImagination: 14,
             skill1Name: '粘着キャッチ',
-            skill1Desc: 'スライムの腕を最大12m（プール中15.5m）伸ばし壁すり抜けなしで引き寄せ！粘着MAX(3)に追加ダメ、巨大ロボには移動＆攻撃速度低下を付与。CD11秒・空想20。',
+            skill1Desc: 'スライムの腕を最大12m（プール中15.5m）伸ばし壁すり抜けなしで引き寄せ！8ダメ・粘着MAX(3)に追加6ダメ、巨大ロボには移動＆攻撃速度低下を付与。CD11秒・空想20。',
             skill1Cooldown: 11.0,
             skill1Imagination: 20,
             skill2Name: 'べたべたトラップ',
-            skill2Desc: '地面にスライムの罠を設置（最大3個）。踏んだ敵を1.5秒間拘束！スライムプール中は範囲＆威力強化。CD11.5秒・空想22。',
+            skill2Desc: '地面にスライムの罠を設置（最大3個）。踏んだ敵に8ダメ＆1.5秒間拘束！スライムプール中は範囲＆威力強化（12ダメ）。CD11.5秒・空想22。',
             skill2Cooldown: 11.5,
             skill2Imagination: 22,
             ultName: 'PREDATION — スライム捕食',
-            ultDesc: '巨大なスライムを召喚し周囲の敵を中心へ吸い寄せ、最後に弾けて範囲ダメージ＆粘着+2！CD35秒。',
+            ultDesc: '巨大なスライムを召喚し周囲の敵を中心へ吸い寄せ、最後に弾けて24範囲ダメージ＆粘着+2！CD35秒。',
             ultCooldown: 35.0,
         },
     },
@@ -25044,11 +25044,11 @@ exports.CHARACTERS = {
         passive: {
             name: '粘着性 — STICKINESS',
             shortTag: '粘着スロー(最大3)',
-            desc: '攻撃命中ごとに敵へスライムが付着（最大3段階・5秒持続）。段階ごとに移動速度低下（-10%/-20%/-32%）。最大段階の敵に「粘着キャッチ」を当てると追加ダメージ！巨大ロボには移動＆攻撃速度低下を付与。',
+            desc: '攻撃命中ごとに敵へスライムが付着（最大3段階・5秒持続）。段階ごとに移動速度低下（-10%/-20%/-32%）。最大段階の敵に「粘着キャッチ」を当てると追加6ダメージ！巨大ロボには移動＆攻撃速度低下を付与。',
         },
-        normalDesc: '【スライムスラップ】スライムの腕をびよんと伸ばして前方を叩く近中距離攻撃（間隔0.48秒・15ダメ・粘着+1）。',
-        chargeDesc: '【スライムハンマー】巨大なスライムハンマーを形成して地面に叩きつけ、周囲3.2mへ28ダメ＆ノックバック＋粘着+1。',
-        releaseDesc: '【スライムプール — SLIME POOL】周囲7.2mを巨大なスライムの沼へ変化（初回15・毎秒5・最大12秒・解除後CD25秒）。自身移動+28%・敵移動-28%・粘着キャッチ射程15.5m・スライムの罠を強化！',
+        normalDesc: '【スライムスラップ】スライムの腕をびよんと伸ばして前方を叩く近中距離攻撃（間隔0.48秒・9ダメ・粘着+1）。',
+        chargeDesc: '【スライムハンマー】巨大なスライムハンマーを形成して地面に叩きつけ、周囲3.2mへ18ダメ＆ノックバック＋粘着+1。',
+        releaseDesc: '【スライムプール — SLIME POOL】周囲7.2mを巨大なスライムの沼へ変化（最大12秒・解除後CD25秒）。自身移動+28%・敵移動-28%・粘着キャッチ射程15.5m・スライムの罠を強化！',
         appearance: {
             coatColor: 0xecfdf5,
             accentColor: 0x34d399,

@@ -18,23 +18,25 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'LIGHTBEARER guard checks failed' }
         & node tests/check-touch-zoom.cjs
         if ($LASTEXITCODE -ne 0) { throw 'Touch zoom checks failed' }
+        & node tests/check-slime-balance.cjs
+        if ($LASTEXITCODE -ne 0) { throw 'SLIME balance checks failed' }
     } finally { Pop-Location }
     Git-Checked clone --branch main --single-branch $repo $target
-    $backup = 'backup/pv-before-v1.10.3-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,6)
+    $backup = 'backup/pv-before-v1.10.4-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,6)
     Git-Checked -C $target push origin "HEAD:refs/heads/$backup"
     # Overlay only known project files; never delete unrelated repository content.
     foreach ($dir in @('assets','dist','pillowfort','scripts','server','src','tests')) {
         & robocopy (Join-Path $src $dir) (Join-Path $target $dir) /E /XD .git node_modules /XF *.log .env .env.* /NFL /NDL /NJH /NJS /NP
         if ($LASTEXITCODE -ge 8) { throw "Copy failed: $dir" }
     }
-    foreach ($file in @('.gitignore','LICENSES.txt','README.md','index.html','styles.css','package.json','tsconfig.json','render.yaml','START_HOST.bat','UPDATE_GITHUB.bat','UPDATE_GITHUB.ps1','UPDATE_v1.9.1_JP.txt','UPDATE_v1.10.0_JP.txt','UPDATE_v1.10.1_JP.txt','UPDATE_v1.10.2_JP.txt','UPDATE_v1.10.3_JP.txt','GITHUB_UPDATE_JP.txt')) {
+    foreach ($file in @('.gitignore','LICENSES.txt','README.md','index.html','styles.css','package.json','tsconfig.json','render.yaml','START_HOST.bat','UPDATE_GITHUB.bat','UPDATE_GITHUB.ps1','UPDATE_v1.9.1_JP.txt','UPDATE_v1.10.0_JP.txt','UPDATE_v1.10.1_JP.txt','UPDATE_v1.10.2_JP.txt','UPDATE_v1.10.3_JP.txt','UPDATE_v1.10.4_JP.txt','GITHUB_UPDATE_JP.txt')) {
         Copy-Item -LiteralPath (Join-Path $src $file) -Destination (Join-Path $target $file) -Force
     }
     Git-Checked -C $target add -A
     Git-Checked -C $target status --short
     & git -C $target diff --cached --quiet
     if ($LASTEXITCODE -eq 1) {
-        Git-Checked -C $target commit -m 'Phantom Vessel v1.10.3: LIGHTBEARER solar guard and sweep'
+        Git-Checked -C $target commit -m 'Phantom Vessel v1.10.4: SLIME damage balance'
         Git-Checked -C $target push origin HEAD:main
     } elseif ($LASTEXITCODE -ne 0) { throw 'Git diff failed' }
     Write-Host "Update successful. Backup: $backup"
