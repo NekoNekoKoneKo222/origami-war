@@ -773,7 +773,7 @@ export class UIManager {
         this.hudPassiveBadge.style.color = '#fde68a';
       } else {
         const depTag = p.lbLanternDeployed ? ' [設置中]' : '';
-        this.hudPassiveBadge.textContent = `✦ 小さな太陽 | 耐久:${Math.ceil(p.lbLanternHp)}/${p.lbLanternMaxHp} | 光量:${Math.round(p.lbLuminance)}%${depTag}${sunTag}`;
+        this.hudPassiveBadge.textContent = `✦ 小さな太陽 | 耐久:${Math.ceil(p.lbLanternHp)}/${p.lbLanternMaxHp} | 光量:${Math.round(p.lbLuminance)}%${depTag}${sunTag} | 守護:${p.lbLanternDeployed || p.lbLanternRecalling ? "停止" : p.lbGuardCooldown > 0 ? p.lbGuardCooldown.toFixed(1)+"s" : p.lbLuminance >= 10 ? "OK" : "光量不足"}`;
         this.hudPassiveBadge.classList.toggle('active', p.lbLuminance >= 20 || p.lbInLastSun);
         this.hudPassiveBadge.style.borderColor = '#ffd84d';
         this.hudPassiveBadge.style.color = '#fef08a';

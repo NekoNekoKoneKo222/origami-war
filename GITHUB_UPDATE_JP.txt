@@ -1,11 +1,11 @@
-PHANTOM VESSEL v1.10.1 — VOLT / GitHub更新対応版
+PHANTOM VESSEL v1.10.3 — LIGHTBEARER SOLAR GUARD / GitHub更新対応版
 
 対象: https://github.com/NekoNekoKoneKo222/origami-war (main)
 1. ZIPをすべて展開します。
 2. WindowsにGitとNode.js 22以上をインストールし、GitHubへの書き込み権限のあるアカウントでGitにログインします。
 3. UPDATE_GITHUB.batを実行します。GitHubログインが求められた場合は通常のGit認証を行います。
    必要なら初回だけ git config --global user.name と user.email を設定してください。
-4. 更新前のmainをbackup/pv-before-v1.10.1-...ブランチに保存してから、新規コミットを通常のpushで反映します。
+4. 更新前のmainをbackup/pv-before-v1.10.3-...ブランチに保存してから、新規コミットを通常のpushで反映します。
    強制pushはしません。エラー時は停止します。
 5. Render Web Serviceの設定:
    Build Command: npm run prepare:host
@@ -19,10 +19,8 @@ PHANTOM VESSEL v1.10.1 — VOLT / GitHub更新対応版
 オンライン: タイトル画面のONLINEから、ホストがマップとモードを選んでルーム作成。
 相手は6桁のルームコードで参加。最小2人、CPU補充は任意。
 
-動作確認: Node.js 22で10マップ初期化、LIGHTBEARERスキル2、壁停止、
-VOLT専用テスト、WORLD WITHOUT SUNでのWebSocket 2人対戦、VOLT電力同期、REIバッテリー、切断復帰。
-ブラウザ実機・iPad・Render上の実行、Windows BATの実行、GitHubへの実pushは未確認。
+動作確認: Node.js 22で光の守護・近接通常攻撃・全10マップ・VOLT・オンライン2人接続と再接続のテストを実行。
+ブラウザのWebGL描画・iPad実機・Render上の実行・Windows BAT・GitHub実pushは未確認。
 ビルド済みクライアント/サーバーを同梱。prepare:hostにnpm installは不要。
 ブラウザの3Dライブラリは既存のCDNを使用します。
-
-VOLT追加版: npm run test:volt で専用テスト。
+今回の追加修正: LIGHTBEARERの光の守護・LIGHT SWEEP。npm run test:lightbearer。

@@ -1150,6 +1150,13 @@ export class CpuController {
           return out;
         }
 
+        // At close range retain the bulb and use the quick defensive sweep rather than deploy it.
+        if (dist <= 3 && !f.lbLanternBroken && !f.lbLanternDeployed && !f.lbLanternRecalling && !f.isCharging) {
+          mem.wantCharge = false;
+          out.attackHeld = f.attackCooldown <= 0 && !f.wasAttackHeld && f.imagination >= wDef.combat.normalImagination;
+          return out;
+        }
+
         // 4. Skill 1: Deploy Stellar Lantern near injured ally or tactical fight spot
         if (!f.lbLanternDeployed && !f.lbLanternBroken && sim.canUseSkill1(f) && f.lbLuminance >= 25 && Math.random() < cfg.skillRate * 0.55) {
           const healTarget = injuredAllies[0] ?? (hpRatio < 0.72 ? f : null);

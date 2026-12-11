@@ -4,8 +4,27 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="pillowfort:mobile-ready">
+  <!-- Touch controls use Pointer Events; suppress Safari's separate native tap/zoom action. -->
+  <script id="pv-touch-zoom-guard">
+  (() => {
+    const controlSelector = '#touch-controls, #weapon-preview-canvas';
+    const isControl = target => target instanceof Element && target.closest(controlSelector) !== null;
+    const nonPassiveCapture = { capture: true, passive: false };
+    // Cancel the native tap action on pointer-driven controls, not the pointerup itself.
+    // Do not cancel ordinary menu clicks, text input or scrolling, even during rapid taps.
+    document.addEventListener('touchend', event => {
+      if (event.cancelable && isControl(event.target)) event.preventDefault();
+    }, nonPassiveCapture);
+    // Safari can ignore viewport zoom limits; explicitly cancel its proprietary gestures.
+    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+      document.addEventListener(type, event => {
+        if (event.cancelable) event.preventDefault();
+      }, nonPassiveCapture);
+    }
+  })();
+  </script>
   <title>PHANTOM VESSEL — 空想の器</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=1.10.3">
   <script type="importmap">
   {"imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",

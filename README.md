@@ -79,3 +79,15 @@ Local or Render Node Web Service: `npm run prepare:host` then `npm start`. This 
 ## v1.10.1 — VOLT AIM FIX
 VOLTの攻撃予測線（通常・チャージ・突進・給電・必殺技）とPC/タッチのオートエイムを修正。攻撃の種類に応じた範囲を利用し、遮蔽物の向こうの敵は捕捉しない。
 `npm run test:volt-aim` は同梱のオフラインビルドに対する入力・描画呼び出しのテスト（WebGL実描画なし）。
+
+## v1.10.2 — iPad TOUCH FIX
+戦闘タッチ操作のネイティブ拡大ジェスチャーを抑制し、メニューのタップ・スクロールと入力欄を維持。`npm run test:touch` でHTMLのガードを検証。iPad実機は未確認。
+
+## v1.10.3 — LIGHTBEARER SOLAR GUARD
+
+PHANTOM VESSEL v1.10.3 — LIGHTBEARER SOLAR GUARD
+光の守護: 近接被弾時、電球保持中のみ光量10%を消費し半径3.5mの守護波（基礎10ダメージ、吹き飛ばし、CD5秒）。致死ダメージや電球破壊、設置、回収中、光量不足、無敵、味方攻撃では発動しない。吹き飛ばし距離は既存の耐性・衝突に依存する。
+LIGHT SWEEP: 照準方向3m以内に敵がいる場合、基礎18ダメージ、120度、基本0.6秒間隔、小ノックバック。光量・疲労・空想解放等の既存補正を維持。電球保持時のみ。その他の状況は既存の光弾。予測線・CPU・HUD対応。
+31キャラ・10マップ・既存スキル・iPad拡大防止・オンライン・GitHub更新手順を維持。
+テスト: npm run test:lightbearer, test:maps, test:volt, test:volt-aim, test:touch, test:online。
+

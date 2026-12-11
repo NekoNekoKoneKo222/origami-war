@@ -21,6 +21,8 @@
 }
 
 * {
+  /* Disable double-tap zoom even inside independently scrolling menu panels. */
+  touch-action: manipulation;
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
@@ -2990,3 +2992,24 @@ html, body {
 @media(max-width:650px){.map-grid{grid-template-columns:repeat(3,minmax(0,1fr));max-height:125px;}}
 
 #pv-online-panel{position:fixed;inset:0;z-index:9000;background:#06101bea;display:grid;place-items:center;touch-action:manipulation}#pv-online-panel[hidden],#pv-online-panel [hidden],#pv-net-hud[hidden]{display:none!important}.pv-online-card{width:min(90vw,460px);max-height:88dvh;overflow:auto;padding:20px;background:#122336;border:1px solid #22d3ee;border-radius:14px;color:#e2f8ff;display:grid;gap:10px}.pv-online-card button,.pv-online-card input{font:inherit;border:1px solid #47a9c7;border-radius:8px;padding:10px;color:#e2f8ff;background:#18354a;touch-action:manipulation}.pv-online-card button:disabled{opacity:.4}.pv-online-card #pv-join,.pv-online-card #pv-lobby{display:grid;gap:10px}.pv-online-card label{display:flex;gap:8px;align-items:center}#pv-net-hud{position:fixed;top:max(5px,env(safe-area-inset-top));right:8px;z-index:8000;padding:5px 8px;border-radius:7px;background:#06101bd9;color:#a5f3fc;font:12px monospace;pointer-events:none}
+
+
+/* v1.10.2: iPad double-tap zoom guard. Pointer-driven controls must not
+   inherit the menu touch-action, including their nested icons and labels. */
+#touch-controls, #touch-controls *, #game-canvas, #weapon-preview-canvas {
+  touch-action: none !important;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Safari also zooms when focusing small text fields. Keep them editable. */
+@media (any-pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="color"]), textarea, select {
+    font-size: max(16px, 1em) !important;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+}

@@ -893,6 +893,7 @@ export interface FighterState {
   reiRivalBanterDone: boolean;
 
   // LIGHTBEARER-specific state (小さな太陽 / 大きな黄色い電球 / 光を届ける / 世界の案内人 / ONE CHOICE / THE LAST SUN)
+  lbGuardCooldown: number;                // light guard internal cooldown
   lbLanternHp: number;                    // 0..60 independent lantern durability
   lbLanternMaxHp: number;                 // 60
   lbLuminance: number;                    // 0..100% light charge (+3%/s, +6%/s in THE LAST SUN)

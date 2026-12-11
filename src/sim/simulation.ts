@@ -1310,6 +1310,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       voltEnergy: 50, voltHold: 0, voltOverdrive: 0, voltLock: 0, voltCombo: 0, voltLinks: [], voltLinkTime: 0, voltLinkTick: 0,
       reiBattery: REI_BATTERY_MAX,
       reiRivalBanterDone: false,
+      lbGuardCooldown: 0,
       lbLanternHp: 60,
       lbLanternMaxHp: 60,
       lbLuminance: 100,
@@ -1415,6 +1416,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       const dz = other.z - shooter.z;
       const dist = Math.hypot(dx, dz);
       if (dist <= 0.05 || dist > maxRange) continue;
+      if (shooter.characterId === 'lightbearer' && action === 'normal' && !this.voltVisible(shooter, other)) continue;
       if (shooter.characterId === 'volt') {
         if (!this.voltVisible(shooter, other)) continue;
         if (action === 'normal' && dist > ((shooter.voltCombo + 1) % 3 === 0 ? 3.7 : 3.1) + other.radius) continue;
@@ -1489,8 +1491,19 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     return best;
   }
 
+  // Shared by the authoritative attack and the client reticle; manual aim must actually face a nearby enemy.
+  public lightbearerCanSweep(f: FighterState, dirX = f.facingX, dirZ = f.facingZ): boolean {
+    if (f.characterId !== 'lightbearer' || f.lbLanternBroken || f.lbLanternDeployed || f.lbLanternRecalling) return false;
+    return this.fighters.some(t => {
+      if (!t.alive || t.id === f.id || t.team === f.team) return false;
+      const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz);
+      return d <= 3 && (d < 0.01 || (dx * dirX + dz * dirZ) / d >= 0.5) && this.voltVisible(f, t);
+    });
+  }
+
   private getAutoAimRange(f: FighterState, action: AimActionKind): number {
     const wid = f.weaponId;
+    if (wid === 'stellarlantern' && action === 'normal') return 13;
     if(wid==='powerbank')return action==='normal'?5:action==='charge'?18:action==='skill1'?6:action==='skill2'?12:5;
     if (action === 'normal' || action === 'charge') {
       if (wid === 'mouse') return 11.5;
@@ -4645,7 +4658,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     const isUnknownPossessed = f.characterId === 'unknown' && f.unknownPossessedTimer > 0;
     const isPurePhysical = f.characterId === 'unknown' && !isUnknownPossessed;
     const usesCommonFatigue = !isPurePhysical && f.characterId !== 'null';
-    const isRanged = isRangedNormalAttack(f);
+    const lbSweep = this.lightbearerCanSweep(f);
+    const isRanged = isRangedNormalAttack(f) && !lbSweep;
 
     // Common Imagination Fatigue (100% -> 100% -> 90% -> 80% -> 70%, never applied to UNKNOWN pure physical or NULL)
     let fatigueMult = 1.0;
@@ -4670,7 +4684,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     const interval =
       f.characterId === 'rei'
         ? REI_GAME_APP_DEFS[f.reiActiveApp].attackInterval
-        : computeNormalAttackInterval(f, postComboBonus);
+        : computeNormalAttackInterval(f, postComboBonus + (lbSweep ? 0.1 : 0));
     f.nextAttackAllowedTime = this.elapsed + interval;
     f.attackCooldown = interval;
 
@@ -4711,9 +4725,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     f.lastNormalAttack = {
       weaponId: f.weaponId,
       charId: f.characterId,
-      damage: w.combat.normalDamage,
+      damage: lbSweep ? 18 : w.combat.normalDamage,
       speed: isRanged ? 24 : 0,
-      range: isRanged ? 15.0 : 4.0,
+      range: lbSweep ? 3 : isRanged ? 15.0 : 4.0,
       kind: recKind,
       color: w.colorHex,
     };
@@ -5752,6 +5766,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         // Luminance scales power (0.85..1.15), THE LAST SUN +20%, broken lantern drops to 50% (Astra fallback)
         const lumMult = 0.85 + 0.30 * (f.lbLuminance / 100);
         const relMult = f.lbInLastSun ? 1.2 : 1.0;
+        if (lbSweep) {
+          const dmg = Math.max(1, Math.round(18 * lumMult * relMult * fatigueMult));
+          this.performMeleeArc(f, 3, Math.PI * 2 / 3, dmg, 9, 0xffd84d, false, attackId, 'normal');
+          break;
+        }
         const brokenMult = f.lbLanternBroken ? 0.5 : 1.0;
         const dmg = Math.max(5, Math.round(w.combat.normalDamage * lumMult * relMult * brokenMult * fatigueMult));
         const speed = 24.0;
@@ -9215,6 +9234,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       const dz = target.z - attacker.z;
       const dist = Math.hypot(dx, dz);
       if (dist > range + target.radius) continue;
+      if (attacker.characterId === 'lightbearer' && !this.voltVisible(attacker, target)) continue;
 
       if (arcRad < Math.PI * 1.99 && dist > 0.01) {
         const toAngle = Math.atan2(dz, dx);
@@ -13753,6 +13773,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     if (target.hp <= 0) {
       this.handleKO(target, attacker);
+    } else if (target.characterId === 'lightbearer' && isMelee && !isSharedDmg && finalDamage > 0 && attacker && attacker.id !== target.id && attacker.team !== target.team && Math.hypot(attacker.x - target.x, attacker.z - target.z) <= 3.5 + attacker.radius) {
+      this.triggerLightbearerGuard(target);
     }
     return true;
   }
@@ -14138,6 +14160,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     Object.assign(f, {voltEnergy:50,voltHold:0,voltOverdrive:0,voltLock:0,voltCombo:0,voltLinks:[],voltLinkTime:0,voltLinkTick:0});
     f.reiBattery = REI_BATTERY_MAX;
     if (f.characterId === 'lightbearer') {
+      f.lbGuardCooldown = 0;
       f.lbLanternHp = f.lbLanternMaxHp;
       f.lbLanternBroken = false;
       f.lbLanternRestoreTimer = 0;
@@ -20539,6 +20562,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   private updateLightbearer(f: FighterState, rawInp: FighterInput, dt: number): void {
     f.lbInLastSun = f.imaginationReleased;
+    f.lbGuardCooldown = Math.max(0, f.lbGuardCooldown - dt);
     if (f.lbMetaQuoteCd > 0) f.lbMetaQuoteCd = Math.max(0, f.lbMetaQuoteCd - dt);
     if (f.lbAstraGuidanceTimer > 0) {
       f.lbAstraGuidanceTimer = Math.max(0, f.lbAstraGuidanceTimer - dt);
@@ -20782,6 +20806,23 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     f.passiveReady = !f.lbLanternBroken && f.lbLuminance >= 20;
+  }
+
+  private triggerLightbearerGuard(f: FighterState): void {
+    if (!f.alive || f.lbLanternBroken || f.lbLanternDeployed || f.lbLanternRecalling || f.lbGuardCooldown > 0 || f.lbLuminance < 10) return;
+    // Commit cost and cooldown before counter damage, so simultaneous hits cannot duplicate the pulse.
+    f.lbGuardCooldown = 5;
+    f.lbLuminance = Math.max(0, f.lbLuminance - 10);
+    const attackId = `lb_guard_${this.nextAttackId++}`;
+    this.emit('slash', { x: f.x, z: f.z, angle: 0, radius: 3.5, arc: Math.PI * 2, color: 0xffd84d, weaponId: f.weaponId, isHeavy: false });
+    for (const t of this.fighters) {
+      if (!t.alive || t.id === f.id || t.team === f.team) continue;
+      const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz);
+      if (d > 3.5 + t.radius || !this.voltVisible(f, t)) continue;
+      const nx = d > 0.01 ? dx / d : f.facingX, nz = d > 0.01 ? dz / d : f.facingZ;
+      // Velocity-based knockback; existing wall collision and resistance still apply.
+      this.applyDamage(t, f, 10, nx * 26, nz * 26, 0xffd84d, false, { attackId, hitStopTier: 'light', noUltCharge: true });
+    }
   }
 
   private damageLightbearerLantern(f: FighterState, dmg: number): void {

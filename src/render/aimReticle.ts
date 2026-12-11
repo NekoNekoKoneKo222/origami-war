@@ -1148,7 +1148,8 @@ export class PredictiveAimReticle {
       case 'stellarlantern': {
         const col = 0xffd84d;
         if (action === 'normal') {
-          this.showLane(0, sim, p, dirX, dirZ, 13.0, 0.85, 0.38, false, false, col, opacity, elapsed);
+          if (sim.lightbearerCanSweep(p, dirX, dirZ)) this.showArc(p.x, p.z, aimYaw, 3, Math.PI * 2 / 3, col, opacity);
+          else this.showLane(0, sim, p, dirX, dirZ, 13.0, 0.85, 0.38, false, false, col, opacity, elapsed);
         } else if (action === 'charge') {
           const r = 2.2 + 2.3 * Math.min(1, p.chargeTimer / 1.5);
           this.showCircle(p.x, p.z, r, col, opacity, elapsed, false);
