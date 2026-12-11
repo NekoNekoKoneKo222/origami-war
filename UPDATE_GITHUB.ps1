@@ -12,23 +12,25 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Host preparation failed' }
         & node tests/check-maps-and-guiding-light.cjs
         if ($LASTEXITCODE -ne 0) { throw 'Map/skill checks failed' }
+        & node tests/check-volt.cjs
+        if ($LASTEXITCODE -ne 0) { throw 'VOLT checks failed' }
     } finally { Pop-Location }
     Git-Checked clone --branch main --single-branch $repo $target
-    $backup = 'backup/pv-before-v1.9.1-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,6)
+    $backup = 'backup/pv-before-v1.10.0-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,6)
     Git-Checked -C $target push origin "HEAD:refs/heads/$backup"
     # Overlay only known project files; never delete unrelated repository content.
     foreach ($dir in @('assets','dist','pillowfort','scripts','server','src','tests')) {
         & robocopy (Join-Path $src $dir) (Join-Path $target $dir) /E /XD .git node_modules /XF *.log .env .env.* /NFL /NDL /NJH /NJS /NP
         if ($LASTEXITCODE -ge 8) { throw "Copy failed: $dir" }
     }
-    foreach ($file in @('.gitignore','LICENSES.txt','README.md','index.html','styles.css','package.json','tsconfig.json','render.yaml','START_HOST.bat','UPDATE_GITHUB.bat','UPDATE_GITHUB.ps1','UPDATE_v1.9.1_JP.txt','GITHUB_UPDATE_JP.txt')) {
+    foreach ($file in @('.gitignore','LICENSES.txt','README.md','index.html','styles.css','package.json','tsconfig.json','render.yaml','START_HOST.bat','UPDATE_GITHUB.bat','UPDATE_GITHUB.ps1','UPDATE_v1.9.1_JP.txt','UPDATE_v1.10.0_JP.txt','GITHUB_UPDATE_JP.txt')) {
         Copy-Item -LiteralPath (Join-Path $src $file) -Destination (Join-Path $target $file) -Force
     }
     Git-Checked -C $target add -A
     Git-Checked -C $target status --short
     & git -C $target diff --cached --quiet
     if ($LASTEXITCODE -eq 1) {
-        Git-Checked -C $target commit -m 'Phantom Vessel v1.9.1: THE LITTLE LIGHT, 10 maps, online support'
+        Git-Checked -C $target commit -m 'Phantom Vessel v1.10.0: VOLT'
         Git-Checked -C $target push origin HEAD:main
     } elseif ($LASTEXITCODE -ne 0) { throw 'Git diff failed' }
     Write-Host "Update successful. Backup: $backup"

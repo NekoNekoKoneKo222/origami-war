@@ -759,6 +759,11 @@ export class UIManager {
       this.hudPassiveBadge.classList.toggle('active', p.renAddressBook.length > 0 || p.renInConnectedWorld);
       this.hudPassiveBadge.style.borderColor = p.renInConnectedWorld ? '#84cc16' : '#e11d48';
       this.hudPassiveBadge.style.color = '#f8fafc';
+    } else if (p.characterId === 'volt') {
+      this.hudCreativeStripEl.style.display='flex';
+      const cap=p.imaginationReleased||p.voltOverdrive>0?200:100;
+      const e=Math.floor(p.voltEnergy);const sig=`volt|${e}|${cap}|${Math.ceil(p.voltOverdrive)}|${Math.ceil(p.voltLock)}|${p.voltLinks.length}|${Math.round(p.voltHold*10)}`;
+      if(sig!==this.lastClickStripSig){this.lastClickStripSig=sig;this.hudCreativeStripEl.style.borderColor='#facc15';this.hudCreativeStripEl.innerHTML=`<div style="display:flex;gap:8px;align-items:center;color:#fde047"><b>⚡ VOLT ${e}/${cap}</b><span style="flex:1;min-width:70px;height:8px;background:#334155;border-radius:4px"><span style="display:block;height:100%;width:${100*e/cap}%;background:#facc15"></span></span><span>${p.voltOverdrive>0?'OVERCHARGE '+Math.ceil(p.voltOverdrive)+'s':p.voltLock>0?'再充電停止 '+Math.ceil(p.voltLock)+'s':p.voltHold>=.28?'急速充電中':'接続 '+p.voltLinks.length}</span></div><small>Q短押し：突進 / 長押し：充電　E：給電</small>`;}
     } else if (p.characterId === 'lightbearer') {
       const sunTag = p.lbInLastSun ? ' ✦THE LAST SUN' : '';
       if (p.lbLanternBroken) {

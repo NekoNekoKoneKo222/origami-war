@@ -1,6 +1,6 @@
 import { WeaponDef, WeaponId } from '../types';
 
-export const WEAPON_LIST: WeaponId[] = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone', 'stellarlantern'];
+export const WEAPON_LIST: WeaponId[] = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone', 'stellarlantern', 'powerbank'];
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   phone: {
@@ -1584,5 +1584,10 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       ultDesc: '戦場を止めずに2つの選択を表示！【世界を照らす】光量全消費で半径8mに大ダメージ(45)＋味方30/自分15回復。【家に帰る】光の扉で安全地点へ移動し自分45回復＋電球耐久＆光量全回復＋2秒加速！共通CD45秒。',
       ultCooldown: 45.0,
     },
+  },
+  powerbank: {
+    id:'powerbank', name:'モバイルバッテリー', enName:'POWER BANK',role:'高速近接・蓄電・給電',summary:'移動と命中で電力を蓄え、電撃拳・急速充電・給電で戦う。',color:'#facc15',colorHex:0xfacc15,accentHex:0x67e8f9,modelPath:'assets/models/weapon_powerbank.glb',
+    soul:{id:'soul_031',code:'CLONE-031',name:'アンペア',personality:'電子工作が大好きだった人物のクローン魂。元気だが電池切れに弱気。',hobby:'電子工作',favorite:'満充電',dislike:'電池切れ',catchphrase:'「充電は満タン！ いつでもいけるぞ！」',quotes:{start:['「充電完了！」'],skill:['「電力を流すぞ！」'],ult:['「OVERCHARGE！」'],ko:['「いい放電だ！」'],defeated:['「電池切れ……」'],release:['「INFINITE POWER！」'],revert:['「電力を整えよう。」']}},
+    stats:{range:3,power:4,mobility:5,control:3},combat:{preferredRange:2.8,moveSpeedMult:1.05,normalCooldown:0.48,normalDamage:13,normalImagination:2,chargeTime:1.5,chargeDamage:36,chargeImagination:8,skill1Name:'急速充電 — QUICK CHARGE',skill1Desc:'短押し：電力15で6m突進。長押し：最大3秒、毎秒25充電。被弾で中断。CD7秒。',skill1Cooldown:7,skill1Imagination:0,skill2Name:'給電 — POWER CONNECTION',skill2Desc:'12m以内の照準付近の敵・味方に接続。4秒間、毎秒電力8消費、敵へ7ダメージまたは味方へ給電。解放中最大3体。CD9秒。',skill2Cooldown:9,skill2Imagination:0,ultName:'OVERCHARGE',ultDesc:'8秒間電力200・移動と攻撃速度強化。終了時残電力で放電、電力0、3秒蓄電停止。',ultCooldown:45},
   },
 };

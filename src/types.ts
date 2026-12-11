@@ -1,5 +1,5 @@
-export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit' | 'toymousetrap' | 'redbutton' | 'slimejar' | 'blankcards' | 'deckcase' | 'kineticsneaker' | 'drinkbottle' | 'chalk' | 'flipphone' | 'stellarlantern';
-export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist' | 'mousetrap' | 'switch' | 'slime' | 'card_maker' | 'duelist' | 'strider' | 'drinker' | 'chalk' | 'ren' | 'lightbearer';
+export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit' | 'toymousetrap' | 'redbutton' | 'slimejar' | 'blankcards' | 'deckcase' | 'kineticsneaker' | 'drinkbottle' | 'chalk' | 'flipphone' | 'stellarlantern' | 'powerbank';
+export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist' | 'mousetrap' | 'switch' | 'slime' | 'card_maker' | 'duelist' | 'strider' | 'drinker' | 'chalk' | 'ren' | 'lightbearer' | 'volt';
 export type MapId = 'city_crossing' | 'training_grid' | 'school_courtyard' | 'toy_factory' | 'frozen_lake' | 'desert_ruins' | 'neon_rooftop' | 'library_hall' | 'clockwork_station' | 'glowing_valley';
 export type LightbearerUltChoice = 'save_world' | 'return_home' | 'cancel';
 export interface LittleLightEventProgress {
@@ -140,7 +140,7 @@ export interface CharacterAppearance {
   scaleX: number;
   scaleY: number;
   scaleZ: number;
-  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat' | 'prankster_hoodie' | 'gadget_vest' | 'slime_parka' | 'designer_apron' | 'duelist_coat' | 'aero_runner' | 'pop_soda' | 'school_chalk' | 'retro_flip' | 'celestial_cloak';
+  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat' | 'prankster_hoodie' | 'gadget_vest' | 'slime_parka' | 'designer_apron' | 'duelist_coat' | 'aero_runner' | 'pop_soda' | 'school_chalk' | 'retro_flip' | 'celestial_cloak' | 'volt_hoodie';
 }
 
 export interface CharacterDef {
@@ -881,6 +881,14 @@ export interface FighterState {
   reiGameWorldTimer: number;              // remaining 10s GAME WORLD 2.0 duration
   reiActionWorldFollowCd: number;         // >=0.8s CD for ACTION WORLD sword follow-up
   reiPuzzleJumpBoostTimer: number;        // PUZZLE+PLATFORMER chain jump boost
+  voltEnergy: number;
+  voltHold: number;
+  voltOverdrive: number;
+  voltLock: number;
+  voltCombo: number;
+  voltLinks: string[];
+  voltLinkTime: number;
+  voltLinkTick: number;
   reiBattery: number;                     // 0..100% smartphone battery gauge
   reiRivalBanterDone: boolean;
 

@@ -1,6 +1,6 @@
 import { CharacterDef, CharacterId, WeaponId } from '../types';
 
-export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer'];
+export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer', 'volt'];
 
 export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   phone: 'rei',
@@ -33,6 +33,7 @@ export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   chalk: 'chalk',
   flipphone: 'ren',
   stellarlantern: 'lightbearer',
+  powerbank: 'volt',
 };
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
@@ -3004,6 +3005,17 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
         },
       ],
     },
+  },
+  volt: {
+    id: 'volt', name: 'VOLT', jpName: 'ボルト', codename: 'DREAMER-31', role: '高速近接・蓄電・給電',
+    summary: '電子機器の改造が好きな少年とクローン魂アンペア。モバイルバッテリーに蓄えた電力で攻撃・仲間への給電を選択する。',
+    personality: '元気な電子工作少年。アンペアは電力が減ると弱気になる。', affinityNote: 'REI、REN、LIGHTBEARERの相棒として電力を分け合う。',
+    color: '#facc15', colorHex: 0xfacc15, accentHex: 0x67e8f9, weapons: ['powerbank'],
+    passive: {name:'蓄電 — ENERGY CHARGE', shortTag:'移動+2/s・命中+5',desc:'電力100、移動と通常攻撃命中で蓄電。25ごとに攻撃+5%、満充電で連鎖電撃。'},
+    normalDesc:'SPARK PUNCH：3段電撃拳。満充電・過充電で連鎖。', chargeDesc:'VOLT CANNON：1.5秒チャージ、36ダメージ、18m、電力20。',
+    releaseDesc:'INFINITE POWER：容量200、毎秒5回復、最大3体給電、充電中も移動可能。',
+    appearance:{coatColor:0x20242c, accentColor:0xfacc15, secondaryColor:0x67e8f9,hairColor:0xfacc15,scaleX:1,scaleY:1,scaleZ:1,outfitStyle:'volt_hoodie'},
+    banter:{lobby:[{dreamerLine:'「充電器なら任せろ！」',soulLine:'「充電は満タン！ いつでもいけるぞ！」'}],start:[{dreamerLine:'「電力、準備OK！」',soulLine:'「走って蓄電だ！」'}],skill:[{dreamerLine:'「アンペア、接続！」',soulLine:'「給電開始！」'}],ult:[{dreamerLine:'「限界突破！」',soulLine:'「オーバーチャージ！」'}],release:[{dreamerLine:'「無限電力！」',soulLine:'「INFINITE POWER！」'}],ko:[{dreamerLine:'「バッチリ！」',soulLine:'「充電完了！」'}],defeated:[{dreamerLine:'「電池切れか……」',soulLine:'「また充電しよう！」'}],respawn:[{dreamerLine:'「復活！」',soulLine:'「再起動！」'}]},
   },
 };
 

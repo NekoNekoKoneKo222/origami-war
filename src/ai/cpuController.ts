@@ -224,6 +224,19 @@ export class CpuController {
       }
     }
 
+    if(f.characterId==='volt') {
+      if(f.voltHold>0){out.skill1Held=f.voltHold<2.9&&f.voltEnergy< (f.imaginationReleased?195:95);return out;}
+      if(f.isCharging){out.attackHeld=f.chargeTimer<1.52;return out;}
+      if(f.imagination>=95&&!f.imaginationReleased&&f.releaseCooldown<=0){out.releaseTogglePressed=true;return out;}
+      if(sim.canUseUlt(f)&&dist<9){out.ultPressed=true;return out;}
+      if(f.voltEnergy<40&&sim.canUseSkill1(f)&&dist>5){out.skill1Held=true;out.skill1Pressed=true;return out;}
+      const ally=sim.fighters.find(t=>t.alive&&t.id!==f.id&&t.team===f.team&&Math.hypot(t.x-f.x,t.z-f.z)<11&&((t.characterId==='rei'&&t.reiBattery<70)||(t.characterId==='lightbearer'&&t.lbLuminance<70)||(t.characterId==='construction'&&t.constTitanTimer>0&&t.constTitanHp<65)||(t.characterId==='ren'&&t.skill1Cooldown>2)||(t.characterId==='switch'&&t.imagination<65)));
+      if(sim.canUseSkill2(f)&&f.voltEnergy>=32&&(ally||dist<10)){if(ally){const d=Math.hypot(ally.x-f.x,ally.z-f.z)||1;out.aimX=(ally.x-f.x)/d;out.aimZ=(ally.z-f.z)/d;}out.skill2Pressed=true;return out;}
+      if(sim.canUseSkill1(f)&&f.voltEnergy>=15&&dist>3.5&&dist<7){out.skill1Pressed=true;return out;}
+      if(dist<3.8)out.attackHeld=f.attackCooldown<=0&&!f.wasAttackHeld;
+      else if(dist<17&&f.voltEnergy>=35&&f.attackCooldown<=0&&f.imagination>=8)out.attackHeld=true;
+      return out;
+    }
     // Incoming projectile dodge / guard / universal parry check (imperfect timing by design)
     let incomingThreat = false;
     let incomingUnparryable = false;

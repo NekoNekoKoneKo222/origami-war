@@ -72,3 +72,6 @@ npm run preview
 On Windows, extract the ZIP and run `UPDATE_GITHUB.bat` to update the configured repository (requires Git, Node.js 22+, and your own GitHub write access). A backup branch is pushed first; no force push. See `GITHUB_UPDATE_JP.txt` for details.
 
 Local or Render Node Web Service: `npm run prepare:host` then `npm start`. This uses the checked-in bundles, so no npm install is required for deployment. `npm run test:maps` and `npm run test:online` (Node 22+) run the included tests. To rebuild source, use `npm install` and `npm run build` or the included offline compiler with TypeScript available.
+
+## v1.10.0 — VOLT
+31 characters, 10 maps. VOLT uses the original power bank GLB, electric melee, energy management, tap/hold Q, power connection E, OVERCHARGE and INFINITE POWER. Run `npm run test:volt`.

@@ -353,6 +353,7 @@ export class BattleRenderer3D {
       chalk,
       flipphone,
       stellarlantern,
+      powerbank,
       vending,
       trafficLight,
       planter,
@@ -386,6 +387,7 @@ export class BattleRenderer3D {
       loadModel(WEAPONS.chalk.modelPath, false),
       loadModel(WEAPONS.flipphone.modelPath, false),
       loadModel(WEAPONS.stellarlantern.modelPath, false),
+      loadModel(WEAPONS.powerbank.modelPath, false),
       loadModel('assets/models/prop_vending.glb', false),
       loadModel('assets/models/prop_traffic_light.glb', false),
       loadModel('assets/models/prop_planter.glb', false),
@@ -426,6 +428,7 @@ export class BattleRenderer3D {
       ['chalk', chalk],
       ['flipphone', flipphone],
       ['stellarlantern', stellarlantern],
+      ['powerbank', powerbank],
     ];
     for (const [id, obj] of wMap) {
       if (obj) this.weaponTemplates[id] = obj;
@@ -767,6 +770,8 @@ export class BattleRenderer3D {
         this.fighterVisuals.delete(id);
       }
     }
+    // At most three short lightweight cable lines per VOLT, reused across frames.
+    for(const f of sim.fighters){if(f.characterId!=='volt')continue;const v=this.fighterVisuals.get(f.id);if(!v)continue;let group=v.root.getObjectByName('VoltCables') as THREE.Group|undefined;if(!group){group=new THREE.Group();group.name='VoltCables';for(let i=0;i<3;i++){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(9),3));const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xfacc15}));line.frustumCulled=false;group.add(line);}v.root.add(group);}group.visible=f.alive;for(let i=0;i<3;i++){const line=group.children[i] as THREE.Line;const t=sim.fighters.find(x=>x.id===f.voltLinks?.[i]&&x.alive);line.visible=!!t;if(!t)continue;const a=line.geometry.getAttribute('position') as THREE.BufferAttribute;a.setXYZ(0,0,1,0);a.setXYZ(1,(t.x-f.x)*.5,1.3,(t.z-f.z)*.5);a.setXYZ(2,t.x-f.x,1,t.z-f.z);a.needsUpdate=true;(line.material as THREE.LineBasicMaterial).color.setHex(t.team===f.team?0x67e8f9:0xfacc15);}}
     this.updateStriderPooledVfx(sim, dt);
 
     // 2. Sync projectiles
@@ -2693,7 +2698,13 @@ export class BattleRenderer3D {
         gradientMap: this.tex.toonGradient,
       });
 
-    if (app.outfitStyle === 'tech_hoodie') {
+    if (app.outfitStyle === 'volt_hoodie') {
+      const hg=new THREE.Group();hg.position.y=headOffY;
+      for(let i=0;i<5;i++){const spike=new THREE.Mesh(new THREE.ConeGeometry(.11,.38,4),toon(i%2?0x262934:0xfacc15));spike.position.set((i-2)*.11,.29+(.05*(2-Math.abs(i-2))),0);spike.rotation.z=(2-i)*.24;hg.add(spike);}headParent.add(hg);
+      const tg=new THREE.Group();tg.position.y=torsoOffY;const hood=new THREE.Mesh(new THREE.TorusGeometry(.26,.08,8,16),toon(0x20242c));hood.rotation.x=1.2;hood.position.set(0,.44,-.04);tg.add(hood);
+      for(let i=0;i<3;i++){const strip=new THREE.Mesh(new THREE.BoxGeometry(.12,.23,.05),toon(0xfacc15,0xfacc15,.4));strip.position.set(.035-i*.045,.2-i*.13,.24);strip.rotation.z=i===1?-.85:.45;tg.add(strip);}const pack=new THREE.Group();pack.name='VoltReleasePack';pack.visible=false;const casing=new THREE.Mesh(new THREE.BoxGeometry(.42,.53,.23),toon(0x20242c));casing.position.set(0,.21,-.29);pack.add(casing);for(let i=0;i<3;i++){const led=new THREE.Mesh(new THREE.BoxGeometry(.28,.045,.025),toon(0xfacc15,0xfacc15,1));led.position.set(0,.08+i*.12,-.42);pack.add(led);}tg.add(pack);torsoParent.add(tg);
+      for(const arm of [rig.armR,rig.armL])if(arm){const cuff=new THREE.Mesh(new THREE.BoxGeometry(.17,.14,.17),toon(0xfacc15,0x67e8f9,.5));cuff.position.y=-.49;arm.add(cuff);}
+    } else if (app.outfitStyle === 'tech_hoodie') {
       // REI: Cyber hoodie cowl + glowing cyan headset/visor + back tech pouch
       const headGrp = new THREE.Group();
       headGrp.position.y = headOffY;
@@ -4022,6 +4033,8 @@ export class BattleRenderer3D {
       );
       tip.position.set(0.18, 0.43, 0);
       grp.add(ring1, ring2, ant, tip);
+    } else if (wid === 'powerbank') {
+      const bolt=new THREE.Mesh(new THREE.OctahedronGeometry(.23),new THREE.MeshBasicMaterial({color:0xfacc15}));bolt.scale.set(.65,1.35,.65);grp.add(bolt);const ring=new THREE.Mesh(new THREE.TorusGeometry(.31,.025,6,16),new THREE.MeshBasicMaterial({color:0x67e8f9}));ring.rotation.x=1.2;grp.add(ring);
     } else if (wid === 'stellarlantern') {
       // LIGHTBEARER Clone Soul (ソル): Radiant golden 4-point star-spirit guide with celestial orbit ring!
       const starCore = new THREE.Mesh(
@@ -4045,6 +4058,10 @@ export class BattleRenderer3D {
   private buildProceduralWeapon(wid: WeaponId): THREE.Object3D {
     const grp = new THREE.Group();
     const wDef = WEAPONS[wid];
+    if (wid === 'powerbank') {
+      const base=new THREE.Mesh(new THREE.BoxGeometry(.38,.63,.17),new THREE.MeshStandardMaterial({color:0x252831}));grp.add(base);
+      for(let i=0;i<4;i++){const led=new THREE.Mesh(new THREE.BoxGeometry(.055,.035,.025),new THREE.MeshBasicMaterial({color:0xfacc15}));led.position.set((i-1.5)*.08,.18,.1);grp.add(led);}return grp;
+    }
     if (wid === 'stellarlantern') {
       const bulb = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0,-0.24),new THREE.Vector2(0.17,-0.24),new THREE.Vector2(0.18,-0.12),new THREE.Vector2(0.31,0.04),new THREE.Vector2(0.42,0.25),new THREE.Vector2(0.40,0.43),new THREE.Vector2(0.29,0.57),new THREE.Vector2(0,0.65)],24),new THREE.MeshStandardMaterial({color:0xffdf51,emissive:0xffbf25,emissiveIntensity:1.2,roughness:0.32}));
       grp.add(bulb);
@@ -4634,6 +4651,7 @@ export class BattleRenderer3D {
         relGrp.rotation.y = animT * (f.imaginationReleased ? 6.5 : 4.5);
       }
     }
+    if(f.characterId==='volt'){const pack=vis.bodyGroup.getObjectByName('VoltReleasePack');if(pack)pack.visible=f.imaginationReleased||f.voltOverdrive>0;const battery=vis.weaponMeshes['powerbank'];if(battery)battery.scale.setScalar(f.imaginationReleased?1.35:.92);}
     const hideWeaponHalo = f.characterId === 'null' || (f.characterId === 'unknown' && !isUnknownPossessed);
     vis.weaponSoulHalo.visible = !hideWeaponHalo;
     if (!hideWeaponHalo) {

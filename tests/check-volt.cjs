@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');const {BattleSimulation,CHARACTERS,WEAPONS,CpuController}=require('../server/engine.cjs');
+assert.equal(Object.keys(CHARACTERS).length,31);assert.equal(WEAPONS.powerbank.soul.name,'アンペア');
+function setup(){const s=new BattleSimulation();s.reset('duel','volt','training_grid');const f=s.getPlayer(),e=s.fighters.find(t=>t!==f);Object.assign(f,{x:0,z:0,facingX:1,facingZ:0,imagination:100,voltEnergy:50,invulnTimer:0});Object.assign(e,{x:2,z:0,invulnTimer:0,hp:e.maxHp});s.elapsed=10;return [s,f,e]}
+const neutral={moveX:0,moveZ:0,aimX:1,aimZ:0,attackHeld:false,dashPressed:false,skill1Pressed:false,skill2Pressed:false,ultPressed:false,releaseTogglePressed:false,parryPressed:false,switchSlot:-1};
+let [s,f,e]=setup();let hp=e.hp;s.executeNormalAttack(f);assert(e.hp<hp);assert.equal(f.voltEnergy,55);console.log('PASS SPARK PUNCH');
+[s,f,e]=setup();s.executeChargeAttack(f);assert.equal(f.voltEnergy,30);assert(s.projectiles.some(p=>p.ownerId===f.id));console.log('PASS VOLT CANNON');
+[s,f,e]=setup();s.updateVolt(f,{...neutral,skill1Pressed:true},1/60);assert.equal(f.voltEnergy,35);assert(f.x>4);assert(e.hp<e.maxHp);console.log('PASS QUICK CHARGE dash');
+[s,f,e]=setup();for(let i=0;i<120;i++)s.updateVolt(f,{...neutral,skill1Held:true},1/60);assert(f.voltEnergy>85);s.updateVolt(f,neutral,1/60);assert.equal(f.skill1Cooldown,7);console.log('PASS QUICK CHARGE hold');
+[s,f,e]=setup();s.executeSkill2(f);assert.equal(f.voltLinks[0],e.id);s.updateVolt(f,neutral,1/60);assert(e.hp<e.maxHp);assert.equal(f.voltEnergy,42);console.log('PASS enemy link');
+for(const [id,field,initial] of [['rei','reiBattery',30],['lightbearer','lbLuminance',30],['ren','skill1Cooldown',5],['construction','constTitanHp',40],['switch','imagination',40]]){[s,f,e]=setup();Object.assign(e,{team:f.team,characterId:id,[field]:initial});if(id==='construction')e.constTitanTimer=5;s.executeSkill2(f);s.updateVolt(f,neutral,1/60);assert(id==='ren'?e[field]<initial:e[field]>initial,id);console.log('PASS ally',id);}
+[s,f,e]=setup();f.ultGauge=100;s.executeUltimate(f);assert.equal(f.voltEnergy,200);assert.equal(f.voltOverdrive,8);f.voltOverdrive=.01;s.updateVolt(f,neutral,1/60);assert.equal(f.voltEnergy,0);assert(f.voltLock>2.9);console.log('PASS OVERCHARGE');
+[s,f,e]=setup();f.imaginationReleased=true;f.voltEnergy=150;s.updateVolt(f,neutral,1);assert.equal(f.voltEnergy,155);f.imaginationReleased=false;s.updateVolt(f,neutral,1/60);assert.equal(f.voltEnergy,100);console.log('PASS release capacity');
+[s,f,e]=setup();f.isPlayer=false;f.imagination=50;f.voltEnergy=20;e.x=7;let input=new CpuController().computeInput(s,f,1/60);assert(input.skill1Held);console.log('PASS CPU charge');

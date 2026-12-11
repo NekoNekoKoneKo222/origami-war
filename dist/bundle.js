@@ -1642,6 +1642,7 @@ function isMeleeArchetype(charId) {
         charId === 'chronos' ||
         charId === 'crusher' ||
         charId === 'slime' ||
+        charId === 'volt' ||
         charId === 'strider');
 }
 function isRangedNormalAttack(f) {
@@ -1669,6 +1670,7 @@ function isRangedNormalAttack(f) {
 }
 function getFighterCombatArchetype(f) {
     switch (f.characterId) {
+        case 'volt':
         case 'cattia':
         case 'editor':
         case 'strider':
@@ -1721,6 +1723,8 @@ function getOptimalRangeMultiplier(travelDist) {
     return 0.88 + ((travelDist - 2.0) / 2.0) * 0.12;
 }
 function computeNormalAttackInterval(f, postComboBonus = 0) {
+    if (f.characterId === 'volt')
+        return f.voltOverdrive > 0 ? 0.36 : 0.48;
     // LIGHTBEARER: 0.50s LIGHT SHOT interval
     if (f.characterId === 'lightbearer') {
         const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
@@ -2555,6 +2559,7 @@ class BattleSimulation extends eventemitter3_1.default {
             reiGameWorldTimer: 0,
             reiActionWorldFollowCd: 0,
             reiPuzzleJumpBoostTimer: 0,
+            voltEnergy: 50, voltHold: 0, voltOverdrive: 0, voltLock: 0, voltCombo: 0, voltLinks: [], voltLinkTime: 0, voltLinkTick: 0,
             reiBattery: reiGames_1.REI_BATTERY_MAX,
             reiRivalBanterDone: false,
             lbLanternHp: 60,
@@ -2678,6 +2683,14 @@ class BattleSimulation extends eventemitter3_1.default {
                 };
             }
         }
+        if (shooter.characterId === 'volt' && action === 'skill2') {
+            const ally = this.fighters.filter(t => t.alive && t.id !== shooter.id && t.team === shooter.team && this.voltVisible(shooter, t) && Math.hypot(t.x - shooter.x, t.z - shooter.z) <= 12).filter(t => t.characterId === 'rei' ? t.reiBattery < 70 : t.characterId === 'lightbearer' ? t.lbLuminance < 70 : t.characterId === 'construction' ? t.constTitanTimer > 0 && t.constTitanHp < 65 : t.characterId === 'ren' ? t.skill1Cooldown > 2 : t.imagination < 60).sort((a, b) => Math.hypot(a.x - shooter.x, a.z - shooter.z) - Math.hypot(b.x - shooter.x, b.z - shooter.z))[0];
+            if (ally) {
+                const dx = ally.x - shooter.x, dz = ally.z - shooter.z, dist = Math.hypot(dx, dz);
+                if (dist > .05)
+                    return { id: ally.id, x: ally.x, z: ally.z, dirX: dx / dist, dirZ: dz / dist, dist };
+            }
+        }
         // Also allow targeting hostile summons (unknown_soul gets normal priority; other summons slight penalty so fighters win ties)
         for (const s of this.summons) {
             if (s.hp <= 0 || s.ownerId === shooter.id)
@@ -2727,6 +2740,8 @@ class BattleSimulation extends eventemitter3_1.default {
     }
     getAutoAimRange(f, action) {
         const wid = f.weaponId;
+        if (wid === 'powerbank')
+            return action === 'normal' ? 4.5 : action === 'charge' ? 18 : action === 'skill1' ? 6 : action === 'skill2' ? 12 : 9;
         if (action === 'normal' || action === 'charge') {
             if (wid === 'mouse')
                 return 11.5;
@@ -4037,6 +4052,8 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             f.passiveReady = f.chalkAmount >= 15 || f.chalkInBlackboardWorld;
         }
+        if (f.characterId === 'volt')
+            this.updateVolt(f, rawInp, dt);
         // LIGHTBEARER update: Stellar Lantern passive, Luminance regen, Light Aura, Shards, ONE CHOICE, THE LAST SUN, Meta dialogue
         if (f.characterId === 'lightbearer') {
             this.updateLightbearer(f, rawInp, dt);
@@ -5541,6 +5558,12 @@ class BattleSimulation extends eventemitter3_1.default {
             const baseSpeed = BASE_MOVE_SPEED * wDef.combat.moveSpeedMult * (isMeleeChar ? exports.MELEE_SPEED_MULT : 1.0);
             // Compute positive speed buffs with global cap (MAX_MOVE_SPEED_BUFF_MULT = 1.45)
             let buffMult = 1.0;
+            if (f.characterId === 'volt') {
+                if (f.voltOverdrive > 0)
+                    buffMult *= 1.25;
+                if (f.voltHold >= 0.28 && !f.imaginationReleased)
+                    buffMult *= 0.55;
+            }
             if (f.characterId === 'unknown' && f.unknownPossessedTimer > 0)
                 buffMult *= 1.15;
             if (f.progOptimizeTimer > 0)
@@ -5757,7 +5780,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.executeUltimate(f);
             }
             // Skill 1 (Q) — DRINKER, REI & CHALK handle S1 hold/tap via their own state machines above
-            else if (f.characterId !== 'drinker' && f.characterId !== 'rei' && f.characterId !== 'chalk' && !f.striderUltCharging && inp.skill1Pressed && this.canUseSkill1(f)) {
+            else if (f.characterId !== 'volt' && f.characterId !== 'drinker' && f.characterId !== 'rei' && f.characterId !== 'chalk' && !f.striderUltCharging && inp.skill1Pressed && this.canUseSkill1(f)) {
                 this.executeSkill1(f);
             }
             // Skill 2 (E) — REN, REI & CHALK handle S2 tap/hold via their own state machines above
@@ -5767,6 +5790,7 @@ class BattleSimulation extends eventemitter3_1.default {
             // Normal / Charge attack (Left Click / Hold; blocked by ATTACK.exe seal or DRINKER drinking motion)
             else if (!f.striderUltCharging &&
                 f.drinkerDrinkMotionTimer <= 0 &&
+                !(f.characterId === 'volt' && f.voltHold > 0) &&
                 !lockedByParryRecovery &&
                 f.universalParryTimer <= 0 &&
                 f.sealAttackTimer <= 0) {
@@ -5855,7 +5879,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 ((f.characterId === 'chalk' || f.characterId === 'ren') && f.chargeTimer >= 0.35) ||
                 (f.characterId === 'lightbearer' && !f.lbLanternBroken && !f.lbLanternDeployed && f.chargeTimer >= 0.35) ||
                 (f.characterId === 'rei' && f.chargeTimer >= 0.42);
-            const hasReiChargeBattery = f.characterId !== 'rei' || f.reiBattery >= reiGames_1.REI_BATTERY_COST_CHARGE;
+            const hasReiChargeBattery = (f.characterId !== 'rei' || f.reiBattery >= reiGames_1.REI_BATTERY_COST_CHARGE) && (f.characterId !== 'volt' || f.voltEnergy >= 20);
             const canLbCharge = f.characterId !== 'lightbearer' || (!f.lbLanternBroken && !f.lbLanternDeployed);
             if (canAttackNow && canLbCharge && (f.chargeTimer >= effectiveChargeTime || drinkerPartialCharge) && f.imagination >= chargeCost && hasReiChargeBattery) {
                 this.executeChargeAttack(f);
@@ -6569,6 +6593,19 @@ class BattleSimulation extends eventemitter3_1.default {
                 });
                 break;
             }
+            case 'powerbank': {
+                f.voltCombo = (f.voltCombo + 1) % 3;
+                const full = f.voltEnergy >= 100 || f.voltOverdrive > 0;
+                const hits = this.performMeleeArc(f, f.voltCombo === 0 ? 3.7 : 3.1, f.voltCombo === 0 ? Math.PI : 1.5, Math.round((f.voltCombo === 0 ? 17 : 13) * (1 + Math.min(4, Math.floor(f.voltEnergy / 25)) * .05) * fatigueMult), f.voltCombo === 0 ? 8 : 4, 0xfacc15, f.voltCombo === 0, attackId);
+                if (hits && f.voltLock <= 0)
+                    f.voltEnergy = Math.min(this.voltCap(f), f.voltEnergy + 5);
+                if (hits && (f.voltOverdrive > 0 || (full && f.voltCombo === 0) || (f.imaginationReleased && f.voltCombo === 0))) {
+                    const chain = this.fighters.filter(t => t.alive && t.team !== f.team && Math.hypot(t.x - f.x, t.z - f.z) <= 7 && Math.hypot(t.x - f.x, t.z - f.z) > 3.2 && this.voltVisible(f, t)).slice(0, f.imaginationReleased ? 3 : 2);
+                    for (const t of chain)
+                        this.voltShock(f, t, f.imaginationReleased ? 10 : 7, 'chain');
+                }
+                break;
+            }
             case 'stellarlantern': {
                 // LIGHTBEARER Normal Attack: 「LIGHT SHOT」 (14 base dmg, 0.5s interval, 13m range, 0% luminance cost)
                 // Luminance scales power (0.85..1.15), THE LAST SUN +20%, broken lantern drops to 50% (Astra fallback)
@@ -6586,6 +6623,8 @@ class BattleSimulation extends eventemitter3_1.default {
     }
     executeChargeAttack(f) {
         if (this.elapsed < f.nextAttackAllowedTime)
+            return;
+        if (f.characterId === 'volt' && f.voltEnergy < 20)
             return;
         const w = weapons_1.WEAPONS[f.weaponId];
         const rel = f.imaginationReleased;
@@ -6783,6 +6822,11 @@ class BattleSimulation extends eventemitter3_1.default {
                         }
                     }
                 }
+                break;
+            }
+            case 'powerbank': {
+                f.voltEnergy = Math.max(0, f.voltEnergy - 20);
+                this.spawnProjectile(f, 'switch_laser', f.facingX, f.facingZ, 30, 0.55, Math.round(36 * (f.voltOverdrive > 0 ? 1.15 : 1)), 10, 0.6, false, true, 0xfacc15, attackId);
                 break;
             }
             case 'stellarlantern': {
@@ -8056,6 +8100,10 @@ class BattleSimulation extends eventemitter3_1.default {
     executeSkill2(f, lbGuidingLightPath) {
         if (!this.canUseSkill2(f))
             return;
+        if (f.characterId === 'volt') {
+            this.voltConnect(f);
+            return;
+        }
         const w = weapons_1.WEAPONS[f.weaponId];
         const rel = f.imaginationReleased;
         // CONSTRUCTION Skill 2 「組み立て」 (normal mode): opening the build menu alone does NOT consume CD or imagination!
@@ -8720,6 +8768,15 @@ class BattleSimulation extends eventemitter3_1.default {
     executeUltimate(f) {
         if (!this.canUseUlt(f))
             return;
+        if (f.characterId === 'volt') {
+            f.ultGauge = 0;
+            f.ultCooldown = 45;
+            f.voltOverdrive = 8;
+            f.voltEnergy = 200;
+            f.voltLock = 0;
+            this.emit('slash', { x: f.x, z: f.z, angle: 0, radius: 4, arc: Math.PI * 2, color: 0xfacc15, weaponId: f.weaponId, isHeavy: true });
+            return;
+        }
         if (f.weaponId === 'mouse') {
             this.openClickTaskManager(f);
             return;
@@ -13884,6 +13941,10 @@ class BattleSimulation extends eventemitter3_1.default {
         // Apply smooth velocity-based knockback (with melee/Titan resistance & rapid-hit diminishing returns)
         const isSharedDmg = Boolean(opts?.noRelay || opts?.isSharedDamage);
         this.applySmoothKnockback(target, kbX, kbZ, { applyResist: true });
+        if (target.characterId === 'volt' && target.voltHold > 0) {
+            target.voltHold = 0;
+            target.skill1Cooldown = Math.max(target.skill1Cooldown, 7);
+        }
         target.flashTimer = 0.16;
         if (!isSharedDmg) {
             target.invulnTimer = isHeavy ? 0.26 : 0.14;
@@ -14383,6 +14444,7 @@ class BattleSimulation extends eventemitter3_1.default {
         f.vz = 0;
         f.vy = 0;
         f.hp = f.maxHp;
+        Object.assign(f, { voltEnergy: 50, voltHold: 0, voltOverdrive: 0, voltLock: 0, voltCombo: 0, voltLinks: [], voltLinkTime: 0, voltLinkTick: 0 });
         f.reiBattery = reiGames_1.REI_BATTERY_MAX;
         if (f.characterId === 'lightbearer') {
             f.lbLanternHp = f.lbLanternMaxHp;
@@ -16405,6 +16467,12 @@ class BattleSimulation extends eventemitter3_1.default {
         let speed = BASE_MOVE_SPEED * weapons_1.WEAPONS[f.weaponId].combat.moveSpeedMult * (isMeleeArchetype(f.characterId) ? exports.MELEE_SPEED_MULT : 1);
         if (f.isCharging)
             speed *= .62;
+        if (f.characterId === 'volt') {
+            if (f.voltOverdrive > 0)
+                speed *= 1.25;
+            if (f.voltHold >= .28 && !f.imaginationReleased)
+                speed *= .55;
+        }
         if (f.slowTimer > 0)
             speed *= Math.max(.5, f.slowFactor);
         if (f.speedBuffTimer > 0)
@@ -17310,6 +17378,8 @@ class BattleSimulation extends eventemitter3_1.default {
             return f.renGroupCallTimer > 0;
         if (f.weaponId === 'stellarlantern')
             return f.lbUltChoiceOpen || f.lbUltSaveWorldTelegraph > 0;
+        if (f.characterId === 'volt')
+            return f.voltOverdrive > 0;
         return false;
     }
     canUseSkill1(f) {
@@ -17329,6 +17399,8 @@ class BattleSimulation extends eventemitter3_1.default {
         if (f.weaponId === 'stellarlantern' && f.lbLanternDeployed && !f.lbLanternRecalling)
             return true;
         if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0)
+            return false;
+        if (f.characterId === 'volt' && f.voltLock > 0)
             return false;
         if (f.characterId === 'lightbearer') {
             if (f.lbLanternBroken || f.lbLanternRecalling)
@@ -17361,6 +17433,8 @@ class BattleSimulation extends eventemitter3_1.default {
         if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0)
             return false;
         if (f.characterId === 'lightbearer' && (f.lbLanternBroken || (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20)))
+            return false;
+        if (f.characterId === 'volt' && (f.voltEnergy < 8 || f.voltLinks.length > 0))
             return false;
         if (f.characterId === 'rei' && (f.reiInventory.length === 0 || f.reiBattery < reiGames_1.REI_BATTERY_COST_ITEM))
             return false;
@@ -20298,6 +20372,132 @@ class BattleSimulation extends eventemitter3_1.default {
         return true;
     }
     // ==================== LIGHTBEARER (DREAMER-30) SYSTEMS ====================
+    voltCap(f) { return f.imaginationReleased || f.voltOverdrive > 0 ? 200 : 100; }
+    voltVisible(f, t) { const d = Math.hypot(t.x - f.x, t.z - f.z); return !this.clipLightbearerPathPreview(f.x, f.z, [{ x: t.x, z: t.z }], d, f.id).hitWall; }
+    voltShock(f, t, damage, label) {
+        this.applyDamage(t, f, damage, 0, 0, 0xfacc15, false, { attackId: `volt_${label}_${this.nextAttackId++}`, hitStopTier: 'light', noRelay: true });
+    }
+    voltConnect(f) {
+        const targets = this.fighters.filter(t => t.alive && t.id !== f.id && Math.hypot(t.x - f.x, t.z - f.z) <= 12 && this.voltVisible(f, t)).map(t => ({ t, score: ((t.x - f.x) * f.facingX + (t.z - f.z) * f.facingZ) / Math.max(.1, Math.hypot(t.x - f.x, t.z - f.z)) })).filter(v => v.score > 0.45).sort((a, b) => b.score - a.score);
+        if (!targets.length)
+            return;
+        f.voltLinks = targets.slice(0, f.imaginationReleased ? 3 : 1).map(v => v.t.id);
+        f.voltLinkTime = 4;
+        f.voltLinkTick = 0;
+        f.skill2Cooldown = 9;
+    }
+    updateVolt(f, inp, dt) {
+        if (f.voltOverdrive > 0) {
+            f.voltOverdrive = Math.max(0, f.voltOverdrive - dt);
+            if (f.voltOverdrive === 0) {
+                const dmg = Math.round(12 + f.voltEnergy * .12);
+                this.performMeleeArc(f, 5, Math.PI * 2, dmg, 10, 0xfacc15, true);
+                f.voltEnergy = 0;
+                f.voltLock = 3;
+            }
+        }
+        f.voltLock = Math.max(0, f.voltLock - dt);
+        const cap = this.voltCap(f);
+        f.voltEnergy = Math.min(cap, f.voltEnergy);
+        const blocked = f.stunTimer > 0 || f.chronosTimeStopTimer > 0 || f.sealSkillTimer > 0 || f.universalParryTimer > 0 || f.universalParryRecoveryTimer > 0;
+        if (f.voltLock <= 0) {
+            f.voltEnergy = Math.min(cap, f.voltEnergy + (Math.hypot(inp.moveX, inp.moveZ) > .1 && !blocked ? 2 : 0) * dt + (f.imaginationReleased ? 5 * dt : 0));
+        }
+        if (blocked && f.voltHold > 0) {
+            f.voltHold = 0;
+            f.skill1Cooldown = Math.max(f.skill1Cooldown, 7);
+        }
+        if (!blocked && f.voltHold === 0 && (inp.skill1Pressed || inp.skill1Held) && this.canUseSkill1(f) && f.voltLock <= 0) {
+            f.voltHold = .001;
+            f.isCharging = false;
+            f.chargeTimer = 0;
+        }
+        if (f.voltHold > 0 && !blocked) {
+            if (inp.skill1Held) {
+                f.voltHold += dt;
+                if (f.voltHold >= .28 && f.voltLock <= 0)
+                    f.voltEnergy = Math.min(cap, f.voltEnergy + 25 * dt);
+                if (f.voltHold >= 3) {
+                    f.voltHold = 0;
+                    f.skill1Cooldown = 7;
+                }
+            }
+            else {
+                if (f.voltHold < .28 && f.voltEnergy >= 15 && f.voltLock <= 0) {
+                    f.voltEnergy -= 15;
+                    const aim = Math.hypot(inp.aimX, inp.aimZ);
+                    if (aim > .1) {
+                        f.facingX = inp.aimX / aim;
+                        f.facingZ = inp.aimZ / aim;
+                    }
+                    const sx = f.x, sz = f.z;
+                    const path = this.clipLightbearerPathPreview(sx, sz, [{ x: sx + f.facingX * 6, z: sz + f.facingZ * 6 }], 6, f.id);
+                    const end = path.points[path.points.length - 1];
+                    for (const t of this.fighters) {
+                        if (!t.alive || t.team === f.team || !this.voltVisible(f, t))
+                            continue;
+                        const dx = end.x - sx, dz = end.z - sz;
+                        const u = Math.max(0, Math.min(1, ((t.x - sx) * dx + (t.z - sz) * dz) / Math.max(.001, dx * dx + dz * dz)));
+                        if (Math.hypot(t.x - sx - u * dx, t.z - sz - u * dz) < 1.4 + t.radius)
+                            this.voltShock(f, t, f.voltOverdrive > 0 ? 23 : 20, 'dash');
+                    }
+                    f.x = end.x;
+                    f.z = end.z;
+                    this.resolveFighterCollisions(f);
+                    this.emit('dash', { fighterId: f.id, x: sx, z: sz, dirX: f.facingX, dirZ: f.facingZ, color: 0xfacc15 });
+                }
+                f.voltHold = 0;
+                f.skill1Cooldown = 7;
+            }
+        }
+        if (blocked) {
+            f.voltLinks = [];
+            f.voltLinkTime = 0;
+        }
+        if (f.voltLinkTime > 0) {
+            f.voltLinkTime = Math.max(0, f.voltLinkTime - dt);
+            f.voltLinks = f.voltLinks.slice(0, f.imaginationReleased ? 3 : 1).filter(id => { const t = this.fighters.find(v => v.id === id); return !!t && t.alive && Math.hypot(t.x - f.x, t.z - f.z) <= 12 && this.voltVisible(f, t); });
+            f.voltLinkTick -= dt;
+            if (f.voltLinkTick <= 0) {
+                f.voltLinkTick += 1;
+                for (const id of f.voltLinks.slice()) {
+                    if (f.voltEnergy < 8) {
+                        f.voltLinks = [];
+                        break;
+                    }
+                    const t = this.fighters.find(v => v.id === id);
+                    f.voltEnergy -= 8;
+                    if (t.team !== f.team)
+                        this.voltShock(f, t, f.voltOverdrive > 0 ? 9 : 7, 'link');
+                    else if (t.characterId === 'rei')
+                        t.reiBattery = Math.min(100, t.reiBattery + 12);
+                    else if (t.characterId === 'lightbearer')
+                        t.lbLuminance = Math.min(100, t.lbLuminance + 12);
+                    else if (t.characterId === 'ren') {
+                        t.skill1Cooldown = Math.max(0, t.skill1Cooldown - 1);
+                        t.skill2Cooldown = Math.max(0, t.skill2Cooldown - 1);
+                    }
+                    else if (t.characterId === 'construction' && t.constTitanTimer > 0)
+                        t.constTitanHp = Math.min(90, t.constTitanHp + 8);
+                    else if (t.characterId === 'switch') {
+                        for (const z of this.zones)
+                            if (z.ownerId === t.id && z.kind === 'switch_device') {
+                                z.life = Math.min(z.maxLife, z.life + 1);
+                                z.switchRetriggerCd = Math.max(0, (z.switchRetriggerCd ?? 0) - .5);
+                            }
+                        t.imagination = Math.min(t.maxImagination, t.imagination + 6);
+                    }
+                    else
+                        t.imagination = Math.min(t.maxImagination, t.imagination + 8);
+                }
+            }
+        }
+        if (f.voltLinkTime <= 0 || blocked) {
+            f.voltLinks = [];
+            f.voltLinkTime = 0;
+        }
+        f.passiveReady = f.voltEnergy >= 100;
+    }
     emitLightbearerMetaLine(f, line, force = false) {
         if (!f.isPlayer)
             return;
@@ -21006,7 +21206,7 @@ exports.BattleSimulation = BattleSimulation;
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.WEAPONS = exports.WEAPON_LIST = void 0;
-exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone', 'stellarlantern'];
+exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone', 'stellarlantern', 'powerbank'];
 exports.WEAPONS = {
     phone: {
         id: 'phone',
@@ -22561,6 +22761,11 @@ exports.WEAPONS = {
             ultCooldown: 45.0,
         },
     },
+    powerbank: {
+        id: 'powerbank', name: 'モバイルバッテリー', enName: 'POWER BANK', role: '高速近接・蓄電・給電', summary: '移動と命中で電力を蓄え、電撃拳・急速充電・給電で戦う。', color: '#facc15', colorHex: 0xfacc15, accentHex: 0x67e8f9, modelPath: 'assets/models/weapon_powerbank.glb',
+        soul: { id: 'soul_031', code: 'CLONE-031', name: 'アンペア', personality: '電子工作が大好きだった人物のクローン魂。元気だが電池切れに弱気。', hobby: '電子工作', favorite: '満充電', dislike: '電池切れ', catchphrase: '「充電は満タン！ いつでもいけるぞ！」', quotes: { start: ['「充電完了！」'], skill: ['「電力を流すぞ！」'], ult: ['「OVERCHARGE！」'], ko: ['「いい放電だ！」'], defeated: ['「電池切れ……」'], release: ['「INFINITE POWER！」'], revert: ['「電力を整えよう。」'] } },
+        stats: { range: 3, power: 4, mobility: 5, control: 3 }, combat: { preferredRange: 2.8, moveSpeedMult: 1.05, normalCooldown: 0.48, normalDamage: 13, normalImagination: 2, chargeTime: 1.5, chargeDamage: 36, chargeImagination: 8, skill1Name: '急速充電 — QUICK CHARGE', skill1Desc: '短押し：電力15で6m突進。長押し：最大3秒、毎秒25充電。被弾で中断。CD7秒。', skill1Cooldown: 7, skill1Imagination: 0, skill2Name: '給電 — POWER CONNECTION', skill2Desc: '12m以内の照準付近の敵・味方に接続。4秒間、毎秒電力8消費、敵へ7ダメージまたは味方へ給電。解放中最大3体。CD9秒。', skill2Cooldown: 9, skill2Imagination: 0, ultName: 'OVERCHARGE', ultDesc: '8秒間電力200・移動と攻撃速度強化。終了時残電力で放電、電力0、3秒蓄電停止。', ultCooldown: 45 },
+    },
 };
 
 },
@@ -22569,7 +22774,7 @@ exports.WEAPONS = {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CHARACTERS = exports.WEAPON_TO_CHARACTER = exports.CHARACTER_LIST = void 0;
 exports.getCharacterPrimaryWeapon = getCharacterPrimaryWeapon;
-exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer'];
+exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer', 'volt'];
 exports.WEAPON_TO_CHARACTER = {
     phone: 'rei',
     umbrella: 'shigure',
@@ -22601,6 +22806,7 @@ exports.WEAPON_TO_CHARACTER = {
     chalk: 'chalk',
     flipphone: 'ren',
     stellarlantern: 'lightbearer',
+    powerbank: 'volt',
 };
 exports.CHARACTERS = {
     rei: {
@@ -25543,6 +25749,17 @@ exports.CHARACTERS = {
             ],
         },
     },
+    volt: {
+        id: 'volt', name: 'VOLT', jpName: 'ボルト', codename: 'DREAMER-31', role: '高速近接・蓄電・給電',
+        summary: '電子機器の改造が好きな少年とクローン魂アンペア。モバイルバッテリーに蓄えた電力で攻撃・仲間への給電を選択する。',
+        personality: '元気な電子工作少年。アンペアは電力が減ると弱気になる。', affinityNote: 'REI、REN、LIGHTBEARERの相棒として電力を分け合う。',
+        color: '#facc15', colorHex: 0xfacc15, accentHex: 0x67e8f9, weapons: ['powerbank'],
+        passive: { name: '蓄電 — ENERGY CHARGE', shortTag: '移動+2/s・命中+5', desc: '電力100、移動と通常攻撃命中で蓄電。25ごとに攻撃+5%、満充電で連鎖電撃。' },
+        normalDesc: 'SPARK PUNCH：3段電撃拳。満充電・過充電で連鎖。', chargeDesc: 'VOLT CANNON：1.5秒チャージ、36ダメージ、18m、電力20。',
+        releaseDesc: 'INFINITE POWER：容量200、毎秒5回復、最大3体給電、充電中も移動可能。',
+        appearance: { coatColor: 0x20242c, accentColor: 0xfacc15, secondaryColor: 0x67e8f9, hairColor: 0xfacc15, scaleX: 1, scaleY: 1, scaleZ: 1, outfitStyle: 'volt_hoodie' },
+        banter: { lobby: [{ dreamerLine: '「充電器なら任せろ！」', soulLine: '「充電は満タン！ いつでもいけるぞ！」' }], start: [{ dreamerLine: '「電力、準備OK！」', soulLine: '「走って蓄電だ！」' }], skill: [{ dreamerLine: '「アンペア、接続！」', soulLine: '「給電開始！」' }], ult: [{ dreamerLine: '「限界突破！」', soulLine: '「オーバーチャージ！」' }], release: [{ dreamerLine: '「無限電力！」', soulLine: '「INFINITE POWER！」' }], ko: [{ dreamerLine: '「バッチリ！」', soulLine: '「充電完了！」' }], defeated: [{ dreamerLine: '「電池切れか……」', soulLine: '「また充電しよう！」' }], respawn: [{ dreamerLine: '「復活！」', soulLine: '「再起動！」' }] },
+    },
 };
 function getCharacterPrimaryWeapon(charId) {
     return exports.CHARACTERS[charId].weapons[0];
@@ -27908,6 +28125,48 @@ class CpuController {
                 out.moveX = moveX / mLen;
                 out.moveZ = moveZ / mLen;
             }
+        }
+        if (f.characterId === 'volt') {
+            if (f.voltHold > 0) {
+                out.skill1Held = f.voltHold < 2.9 && f.voltEnergy < (f.imaginationReleased ? 195 : 95);
+                return out;
+            }
+            if (f.isCharging) {
+                out.attackHeld = f.chargeTimer < 1.52;
+                return out;
+            }
+            if (f.imagination >= 95 && !f.imaginationReleased && f.releaseCooldown <= 0) {
+                out.releaseTogglePressed = true;
+                return out;
+            }
+            if (sim.canUseUlt(f) && dist < 9) {
+                out.ultPressed = true;
+                return out;
+            }
+            if (f.voltEnergy < 40 && sim.canUseSkill1(f) && dist > 5) {
+                out.skill1Held = true;
+                out.skill1Pressed = true;
+                return out;
+            }
+            const ally = sim.fighters.find(t => t.alive && t.id !== f.id && t.team === f.team && Math.hypot(t.x - f.x, t.z - f.z) < 11 && ((t.characterId === 'rei' && t.reiBattery < 70) || (t.characterId === 'lightbearer' && t.lbLuminance < 70) || (t.characterId === 'construction' && t.constTitanTimer > 0 && t.constTitanHp < 65) || (t.characterId === 'ren' && t.skill1Cooldown > 2) || (t.characterId === 'switch' && t.imagination < 65)));
+            if (sim.canUseSkill2(f) && f.voltEnergy >= 32 && (ally || dist < 10)) {
+                if (ally) {
+                    const d = Math.hypot(ally.x - f.x, ally.z - f.z) || 1;
+                    out.aimX = (ally.x - f.x) / d;
+                    out.aimZ = (ally.z - f.z) / d;
+                }
+                out.skill2Pressed = true;
+                return out;
+            }
+            if (sim.canUseSkill1(f) && f.voltEnergy >= 15 && dist > 3.5 && dist < 7) {
+                out.skill1Pressed = true;
+                return out;
+            }
+            if (dist < 3.8)
+                out.attackHeld = f.attackCooldown <= 0 && !f.wasAttackHeld;
+            else if (dist < 17 && f.voltEnergy >= 35 && f.attackCooldown <= 0 && f.imagination >= 8)
+                out.attackHeld = true;
+            return out;
         }
         // Incoming projectile dodge / guard / universal parry check (imperfect timing by design)
         let incomingThreat = false;
@@ -31105,7 +31364,7 @@ class BattleRenderer3D {
                 return null;
             }
         };
-        const [fighter, phone, umbrella, stopsign, paintbrush, railway, laptop, glasses, flipbook, headphones, blocks, bowling, pocketwatch, toolbox, chemkit, toymousetrap, redbutton, slimejar, blankcards, deckcase, kineticsneaker, drinkbottle, chalk, flipphone, stellarlantern, vending, trafficLight, planter, utilityPole, car, trainGiant, demoArm,] = await Promise.all([
+        const [fighter, phone, umbrella, stopsign, paintbrush, railway, laptop, glasses, flipbook, headphones, blocks, bowling, pocketwatch, toolbox, chemkit, toymousetrap, redbutton, slimejar, blankcards, deckcase, kineticsneaker, drinkbottle, chalk, flipphone, stellarlantern, powerbank, vending, trafficLight, planter, utilityPole, car, trainGiant, demoArm,] = await Promise.all([
             loadModel('assets/models/fighter.glb', true),
             loadModel(weapons_1.WEAPONS.phone.modelPath, false),
             loadModel(weapons_1.WEAPONS.umbrella.modelPath, false),
@@ -31131,6 +31390,7 @@ class BattleRenderer3D {
             loadModel(weapons_1.WEAPONS.chalk.modelPath, false),
             loadModel(weapons_1.WEAPONS.flipphone.modelPath, false),
             loadModel(weapons_1.WEAPONS.stellarlantern.modelPath, false),
+            loadModel(weapons_1.WEAPONS.powerbank.modelPath, false),
             loadModel('assets/models/prop_vending.glb', false),
             loadModel('assets/models/prop_traffic_light.glb', false),
             loadModel('assets/models/prop_planter.glb', false),
@@ -31169,6 +31429,7 @@ class BattleRenderer3D {
             ['chalk', chalk],
             ['flipphone', flipphone],
             ['stellarlantern', stellarlantern],
+            ['powerbank', powerbank],
         ];
         for (const [id, obj] of wMap) {
             if (obj)
@@ -31454,6 +31715,41 @@ class BattleRenderer3D {
             if (!activeFighterIds.has(id)) {
                 this.scene.remove(vis.root);
                 this.fighterVisuals.delete(id);
+            }
+        }
+        // At most three short lightweight cable lines per VOLT, reused across frames.
+        for (const f of sim.fighters) {
+            if (f.characterId !== 'volt')
+                continue;
+            const v = this.fighterVisuals.get(f.id);
+            if (!v)
+                continue;
+            let group = v.root.getObjectByName('VoltCables');
+            if (!group) {
+                group = new THREE.Group();
+                group.name = 'VoltCables';
+                for (let i = 0; i < 3; i++) {
+                    const geo = new THREE.BufferGeometry();
+                    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+                    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xfacc15 }));
+                    line.frustumCulled = false;
+                    group.add(line);
+                }
+                v.root.add(group);
+            }
+            group.visible = f.alive;
+            for (let i = 0; i < 3; i++) {
+                const line = group.children[i];
+                const t = sim.fighters.find(x => x.id === f.voltLinks?.[i] && x.alive);
+                line.visible = !!t;
+                if (!t)
+                    continue;
+                const a = line.geometry.getAttribute('position');
+                a.setXYZ(0, 0, 1, 0);
+                a.setXYZ(1, (t.x - f.x) * .5, 1.3, (t.z - f.z) * .5);
+                a.setXYZ(2, t.x - f.x, 1, t.z - f.z);
+                a.needsUpdate = true;
+                line.material.color.setHex(t.team === f.team ? 0x67e8f9 : 0xfacc15);
             }
         }
         this.updateStriderPooledVfx(sim, dt);
@@ -33170,7 +33466,49 @@ class BattleRenderer3D {
             emissiveIntensity: emInt,
             gradientMap: this.tex.toonGradient,
         });
-        if (app.outfitStyle === 'tech_hoodie') {
+        if (app.outfitStyle === 'volt_hoodie') {
+            const hg = new THREE.Group();
+            hg.position.y = headOffY;
+            for (let i = 0; i < 5; i++) {
+                const spike = new THREE.Mesh(new THREE.ConeGeometry(.11, .38, 4), toon(i % 2 ? 0x262934 : 0xfacc15));
+                spike.position.set((i - 2) * .11, .29 + (.05 * (2 - Math.abs(i - 2))), 0);
+                spike.rotation.z = (2 - i) * .24;
+                hg.add(spike);
+            }
+            headParent.add(hg);
+            const tg = new THREE.Group();
+            tg.position.y = torsoOffY;
+            const hood = new THREE.Mesh(new THREE.TorusGeometry(.26, .08, 8, 16), toon(0x20242c));
+            hood.rotation.x = 1.2;
+            hood.position.set(0, .44, -.04);
+            tg.add(hood);
+            for (let i = 0; i < 3; i++) {
+                const strip = new THREE.Mesh(new THREE.BoxGeometry(.12, .23, .05), toon(0xfacc15, 0xfacc15, .4));
+                strip.position.set(.035 - i * .045, .2 - i * .13, .24);
+                strip.rotation.z = i === 1 ? -.85 : .45;
+                tg.add(strip);
+            }
+            const pack = new THREE.Group();
+            pack.name = 'VoltReleasePack';
+            pack.visible = false;
+            const casing = new THREE.Mesh(new THREE.BoxGeometry(.42, .53, .23), toon(0x20242c));
+            casing.position.set(0, .21, -.29);
+            pack.add(casing);
+            for (let i = 0; i < 3; i++) {
+                const led = new THREE.Mesh(new THREE.BoxGeometry(.28, .045, .025), toon(0xfacc15, 0xfacc15, 1));
+                led.position.set(0, .08 + i * .12, -.42);
+                pack.add(led);
+            }
+            tg.add(pack);
+            torsoParent.add(tg);
+            for (const arm of [rig.armR, rig.armL])
+                if (arm) {
+                    const cuff = new THREE.Mesh(new THREE.BoxGeometry(.17, .14, .17), toon(0xfacc15, 0x67e8f9, .5));
+                    cuff.position.y = -.49;
+                    arm.add(cuff);
+                }
+        }
+        else if (app.outfitStyle === 'tech_hoodie') {
             // REI: Cyber hoodie cowl + glowing cyan headset/visor + back tech pouch
             const headGrp = new THREE.Group();
             headGrp.position.y = headOffY;
@@ -34306,6 +34644,14 @@ class BattleRenderer3D {
             tip.position.set(0.18, 0.43, 0);
             grp.add(ring1, ring2, ant, tip);
         }
+        else if (wid === 'powerbank') {
+            const bolt = new THREE.Mesh(new THREE.OctahedronGeometry(.23), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+            bolt.scale.set(.65, 1.35, .65);
+            grp.add(bolt);
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(.31, .025, 6, 16), new THREE.MeshBasicMaterial({ color: 0x67e8f9 }));
+            ring.rotation.x = 1.2;
+            grp.add(ring);
+        }
         else if (wid === 'stellarlantern') {
             // LIGHTBEARER Clone Soul (ソル): Radiant golden 4-point star-spirit guide with celestial orbit ring!
             const starCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), new THREE.MeshBasicMaterial({ color: 0xfff3b0 }));
@@ -34319,6 +34665,16 @@ class BattleRenderer3D {
     buildProceduralWeapon(wid) {
         const grp = new THREE.Group();
         const wDef = weapons_1.WEAPONS[wid];
+        if (wid === 'powerbank') {
+            const base = new THREE.Mesh(new THREE.BoxGeometry(.38, .63, .17), new THREE.MeshStandardMaterial({ color: 0x252831 }));
+            grp.add(base);
+            for (let i = 0; i < 4; i++) {
+                const led = new THREE.Mesh(new THREE.BoxGeometry(.055, .035, .025), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+                led.position.set((i - 1.5) * .08, .18, .1);
+                grp.add(led);
+            }
+            return grp;
+        }
         if (wid === 'stellarlantern') {
             const bulb = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0, -0.24), new THREE.Vector2(0.17, -0.24), new THREE.Vector2(0.18, -0.12), new THREE.Vector2(0.31, 0.04), new THREE.Vector2(0.42, 0.25), new THREE.Vector2(0.40, 0.43), new THREE.Vector2(0.29, 0.57), new THREE.Vector2(0, 0.65)], 24), new THREE.MeshStandardMaterial({ color: 0xffdf51, emissive: 0xffbf25, emissiveIntensity: 1.2, roughness: 0.32 }));
             grp.add(bulb);
@@ -34834,6 +35190,14 @@ class BattleRenderer3D {
             if (isFantasyRelease) {
                 relGrp.rotation.y = animT * (f.imaginationReleased ? 6.5 : 4.5);
             }
+        }
+        if (f.characterId === 'volt') {
+            const pack = vis.bodyGroup.getObjectByName('VoltReleasePack');
+            if (pack)
+                pack.visible = f.imaginationReleased || f.voltOverdrive > 0;
+            const battery = vis.weaponMeshes['powerbank'];
+            if (battery)
+                battery.scale.setScalar(f.imaginationReleased ? 1.35 : .92);
         }
         const hideWeaponHalo = f.characterId === 'null' || (f.characterId === 'unknown' && !isUnknownPossessed);
         vis.weaponSoulHalo.visible = !hideWeaponHalo;
@@ -38022,6 +38386,7 @@ class AssetTextureBank {
             chalk: this.vfxSpark,
             flipphone: this.vfxDigitalNoise,
             stellarlantern: this.vfxSpark,
+            powerbank: this.vfxSpark,
         };
         // Clone Soul emotion faces
         this.soulFaces = {
@@ -40954,6 +41319,17 @@ class UIManager {
             this.hudPassiveBadge.classList.toggle('active', p.renAddressBook.length > 0 || p.renInConnectedWorld);
             this.hudPassiveBadge.style.borderColor = p.renInConnectedWorld ? '#84cc16' : '#e11d48';
             this.hudPassiveBadge.style.color = '#f8fafc';
+        }
+        else if (p.characterId === 'volt') {
+            this.hudCreativeStripEl.style.display = 'flex';
+            const cap = p.imaginationReleased || p.voltOverdrive > 0 ? 200 : 100;
+            const e = Math.floor(p.voltEnergy);
+            const sig = `volt|${e}|${cap}|${Math.ceil(p.voltOverdrive)}|${Math.ceil(p.voltLock)}|${p.voltLinks.length}|${Math.round(p.voltHold * 10)}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.style.borderColor = '#facc15';
+                this.hudCreativeStripEl.innerHTML = `<div style="display:flex;gap:8px;align-items:center;color:#fde047"><b>⚡ VOLT ${e}/${cap}</b><span style="flex:1;min-width:70px;height:8px;background:#334155;border-radius:4px"><span style="display:block;height:100%;width:${100 * e / cap}%;background:#facc15"></span></span><span>${p.voltOverdrive > 0 ? 'OVERCHARGE ' + Math.ceil(p.voltOverdrive) + 's' : p.voltLock > 0 ? '再充電停止 ' + Math.ceil(p.voltLock) + 's' : p.voltHold >= .28 ? '急速充電中' : '接続 ' + p.voltLinks.length}</span></div><small>Q短押し：突進 / 長押し：充電　E：給電</small>`;
+            }
         }
         else if (p.characterId === 'lightbearer') {
             const sunTag = p.lbInLastSun ? ' ✦THE LAST SUN' : '';
@@ -45949,6 +46325,7 @@ function renderCharacterPortraitSVG(charId, compact = false) {
           </g>
         </svg>
       `;
+        case 'volt': return `<svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg"><rect width="180" height="200" fill="#192231"/><path d="M12 54L38 12 31 48 55 45 26 90 34 55Z M143 103L169 61 162 98 178 94 151 140 156 106Z" fill="#67e8f9" opacity=".5"/><path d="M20 200Q35 132 90 126Q145 132 160 200Z" fill="#242830" stroke="#facc15" stroke-width="3"/><path d="M62 140L90 165 117 140 103 200H77Z" fill="#facc15"/><ellipse cx="90" cy="91" rx="39" ry="47" fill="#f2c8aa" stroke="#40343a" stroke-width="2"/><path d="M47 95L43 48 60 57 55 22 80 43 96 14 110 41 137 27 129 58 144 66 132 95 116 69 95 83 82 65 62 88Z" fill="#facc15" stroke="#20242c" stroke-width="3"/><path d="M55 79L60 55 80 43 68 73 83 65 92 79 106 52 117 70 132 66 130 93 117 77 96 91 80 79 65 97Z" fill="#262934"/><ellipse cx="74" cy="95" rx="7" ry="10" fill="#67e8f9"/><ellipse cx="108" cy="95" rx="7" ry="10" fill="#67e8f9"/><circle cx="75" cy="93" r="3" fill="white"/><circle cx="109" cy="93" r="3" fill="white"/><path d="M80 116Q91 125 103 113" fill="none" stroke="#8a5140" stroke-width="3"/><rect x="113" y="142" width="35" height="49" rx="5" fill="#252831" stroke="#facc15" stroke-width="3"/><path d="M132 150L122 168H132L127 181 141 161H132Z" fill="#facc15"/><circle cx="148" cy="35" r="19" fill="#facc15" opacity=".25"/><path d="M149 15L134 36 148 34 139 57 163 31 149 32Z" fill="#fde047" stroke="#67e8f9" stroke-width="2"/><circle cx="145" cy="32" r="2" fill="#20242c"/><circle cx="153" cy="31" r="2" fill="#20242c"/></svg>`;
         case 'lightbearer':
             return `
         <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="LIGHTBEARER portrait">
