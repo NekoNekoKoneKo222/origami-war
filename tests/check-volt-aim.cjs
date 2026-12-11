@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const {BattleSimulation,WEAPONS}=require('../server/engine.cjs');
+const bundle=fs.readFileSync(path.join(__dirname,'../dist/bundle.js'),'utf8');
+function loadModule(name){const marker=JSON.stringify(name)+':function(module,exports,require){\n',start=bundle.indexOf(marker);assert(start>=0,name);const end=bundle.indexOf('\n},\n"',start);assert(end>start);const module={exports:{}};vm.runInNewContext('(function(module,exports,require){'+bundle.slice(start+marker.length,end)+'\n})',{navigator:{getGamepads:()=>[]},Math,console,performance})(module,module.exports,id=>id.endsWith('weapons.ts')?{WEAPONS}:{});return module.exports;}
+const {InputManager}=loadModule('src/input/inputManager.ts');
+const sim=new BattleSimulation();sim.reset('duel','volt','training_grid');const f=sim.getPlayer(),e=sim.fighters.find(t=>t!==f);Object.assign(f,{x:0,z:0,facingX:1,facingZ:0,voltEnergy:50,isCharging:true,chargeTimer:1.6,invulnTimer:0});Object.assign(e,{x:0,z:10,invulnTimer:0});
+InputManager.prototype.bindKeyboardAndMouse=function(){};InputManager.prototype.buildTouchControls=function(){};InputManager.prototype.detectTouchDevice=function(){return false;};
+const input=new InputManager({},()=>null,()=>{},()=>{},a=>sim.findAutoAimTarget(f,a));input.setPcAutoAim(true);input.updateLightbearerDraw=()=>{};
+input.wasPcAttackHeld=true;let sampled=input.sampleInput(0,0,1,0,f);assert(sampled.autoAimUsed&&sampled.aimZ>.99&&sampled.aimTargetDist===10);assert.equal(input.getAimPreview(f).action,'charge');assert(input.getAimPreview(f).autoAimLocked);console.log('PASS PC charge release aim and preview');
+Object.assign(f,{isCharging:false,chargeTimer:0,voltHold:.1});e.z=5;sampled=input.sampleInput(0,0,1,0,f);assert(sampled.autoAimUsed&&sampled.aimZ>.99);assert.equal(input.getAimPreview(f).action,'skill1');console.log('PASS PC dash release aim');
+f.voltHold=0;input.skill2Queued=true;e.z=10;sampled=input.sampleInput(0,0,1,0,f);assert(sampled.autoAimUsed&&sampled.skill2Pressed);console.log('PASS PC connection aim');
+Object.assign(f,{isCharging:true,chargeTimer:1.6});input.rightStickPointerId=1;input.isTouchDevice=true;input.touchFiring=true;input.setPcAutoAim(false);sampled=input.sampleInput(0,0,1,0,f);assert(sampled.autoAimUsed&&sampled.aimZ>.99);assert.equal(input.getAimPreview(f).action,'charge');console.log('PASS touch charge aim and preview');
+const {PredictiveAimReticle}=loadModule('src/render/aimReticle.ts');const r=Object.create(PredictiveAimReticle.prototype);const shapes=[];r.showArc=(...a)=>shapes.push(['arc',...a]);r.showLane=(...a)=>shapes.push(['lane',...a]);r.showCircle=(...a)=>shapes.push(['circle',...a]);r.currentPreview={targetX:0,targetZ:10};
+for(const [action,shape] of [['normal','arc'],['charge','lane'],['skill1','lane'],['skill2','lane'],['ult','circle']]){shapes.length=0;r.renderShapeForWeapon(sim,f,'powerbank',action,0,1,0,0xfacc15,1,0);assert(shapes.some(s=>s[0]===shape),action);}
+console.log('PASS all five VOLT aim shapes (geometry calls; no WebGL)');

@@ -1247,6 +1247,12 @@ class BattleSimulation extends eventemitter3_1.default {
             const dist = Math.hypot(dx, dz);
             if (dist <= 0.05 || dist > maxRange)
                 continue;
+            if (shooter.characterId === 'volt') {
+                if (!this.voltVisible(shooter, other))
+                    continue;
+                if (action === 'normal' && dist > ((shooter.voltCombo + 1) % 3 === 0 ? 3.7 : 3.1) + other.radius)
+                    continue;
+            }
             // CHALK 「黒板消し」 chalk dust stealth conceals CHALK from distant enemy auto-aim
             if (other.chalkStealthTimer > 0 && dist > 4.0)
                 continue;
@@ -1272,6 +1278,9 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         // Also allow targeting hostile summons (unknown_soul gets normal priority; other summons slight penalty so fighters win ties)
         for (const s of this.summons) {
+            // VOLT's connection and dash only hit fighters, never summons.
+            if (shooter.characterId === 'volt' && (action === 'skill1' || action === 'skill2' || action === 'ult'))
+                break;
             if (s.hp <= 0 || s.ownerId === shooter.id)
                 continue;
             if (s.kind !== 'unknown_soul' &&
@@ -1320,7 +1329,7 @@ class BattleSimulation extends eventemitter3_1.default {
     getAutoAimRange(f, action) {
         const wid = f.weaponId;
         if (wid === 'powerbank')
-            return action === 'normal' ? 4.5 : action === 'charge' ? 18 : action === 'skill1' ? 6 : action === 'skill2' ? 12 : 9;
+            return action === 'normal' ? 5 : action === 'charge' ? 18 : action === 'skill1' ? 6 : action === 'skill2' ? 12 : 5;
         if (action === 'normal' || action === 'charge') {
             if (wid === 'mouse')
                 return 11.5;
@@ -18957,7 +18966,13 @@ class BattleSimulation extends eventemitter3_1.default {
         this.applyDamage(t, f, damage, 0, 0, 0xfacc15, false, { attackId: `volt_${label}_${this.nextAttackId++}`, hitStopTier: 'light', noRelay: true });
     }
     voltConnect(f) {
-        const targets = this.fighters.filter(t => t.alive && t.id !== f.id && Math.hypot(t.x - f.x, t.z - f.z) <= 12 && this.voltVisible(f, t)).map(t => ({ t, score: ((t.x - f.x) * f.facingX + (t.z - f.z) * f.facingZ) / Math.max(.1, Math.hypot(t.x - f.x, t.z - f.z)) })).filter(v => v.score > 0.45).sort((a, b) => b.score - a.score);
+        const targets = this.fighters.filter(t => t.alive && t.id !== f.id && Math.hypot(t.x - f.x, t.z - f.z) <= 12 && this.voltVisible(f, t)).map(t => ({ t, score: ((t.x - f.x) * f.facingX + (t.z - f.z) * f.facingZ) / Math.max(.1, Math.hypot(t.x - f.x, t.z - f.z)) })).filter(v => v.score > 0.45 && (v.t.team === f.team || v.t.invulnTimer <= 0)).sort((a, b) => {
+            const da = Math.hypot(a.t.x - f.x, a.t.z - f.z), db = Math.hypot(b.t.x - f.x, b.t.z - f.z);
+            // Aim distance is only a preference; targets still require server-validated range and angle.
+            const aimDist = f.autoAimTargetDist;
+            const rank = (score, d) => score - (aimDist !== null ? Math.min(12, Math.abs(d - aimDist)) * 0.08 : 0);
+            return rank(b.score, db) - rank(a.score, da) || da - db;
+        });
         if (!targets.length)
             return;
         f.voltLinks = targets.slice(0, f.imaginationReleased ? 3 : 1).map(v => v.t.id);

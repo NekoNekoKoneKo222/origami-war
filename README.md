@@ -75,3 +75,7 @@ Local or Render Node Web Service: `npm run prepare:host` then `npm start`. This 
 
 ## v1.10.0 — VOLT
 31 characters, 10 maps. VOLT uses the original power bank GLB, electric melee, energy management, tap/hold Q, power connection E, OVERCHARGE and INFINITE POWER. Run `npm run test:volt`.
+
+## v1.10.1 — VOLT AIM FIX
+VOLTの攻撃予測線（通常・チャージ・突進・給電・必殺技）とPC/タッチのオートエイムを修正。攻撃の種類に応じた範囲を利用し、遮蔽物の向こうの敵は捕捉しない。
+`npm run test:volt-aim` は同梱のオフラインビルドに対する入力・描画呼び出しのテスト（WebGL実描画なし）。

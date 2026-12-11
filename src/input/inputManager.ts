@@ -443,6 +443,21 @@ export class InputManager {
     return this.touchLayer !== null && this.touchLayer.style.display !== 'none';
   }
 
+  // VOLT must use the action that will actually execute on button release.
+  private voltAttackAim(player: FighterState | undefined): AimActionKind {
+    return player?.characterId === 'volt' && player.isCharging &&
+      player.chargeTimer >= WEAPONS[player.weaponId].combat.chargeTime && player.voltEnergy >= 20
+      ? 'charge' : 'normal';
+  }
+
+  private voltPcAim(player: FighterState | undefined): AimActionKind | null {
+    if (player?.characterId !== 'volt') return null;
+    if (this.ultQueued || this.keys.has('KeyR')) return 'ult';
+    if (this.skill1Queued || this.keys.has('KeyQ') || player.voltHold > 0) return 'skill1';
+    if (this.skill2Queued || this.keys.has('KeyE')) return 'skill2';
+    return this.voltAttackAim(player);
+  }
+
   public getAimPreview(player: FighterState | undefined): AimPreviewState {
     if (!player || !player.alive) {
       return { active: false, strong: false, action: 'normal', dirX: 0, dirZ: -1, chargeRatio: 0 };
@@ -496,7 +511,7 @@ export class InputManager {
     }
 
     if (this.rightStickPointerId !== null) {
-      const action: AimActionKind = chargeRatio >= 1 ? 'charge' : 'normal';
+      const action: AimActionKind = player.characterId === 'volt' ? this.voltAttackAim(player) : chargeRatio >= 1 ? 'charge' : 'normal';
       if (this.rightStickMoved && Math.hypot(this.touchAimX, this.touchAimZ) > 0.1) {
         return {
           active: true,
@@ -522,8 +537,15 @@ export class InputManager {
     }
 
     const pcAuto = this.isPcAutoAimActive();
+    const voltAction = this.voltPcAim(player);
+    if (voltAction && voltAction !== 'normal' && voltAction !== 'charge' && (!this.isTouchDevice || this.hasMouseMoved || pcAuto)) {
+      const target = pcAuto ? this.autoAimResolver(voltAction) : null;
+      return { active: true, strong: true, action: voltAction,
+        dirX: target?.dirX ?? this.lastAimX, dirZ: target?.dirZ ?? this.lastAimZ,
+        chargeRatio: 0, autoAimLocked: target !== null, targetX: target?.x, targetZ: target?.z };
+    }
     if (this.mouseDown || player.isCharging) {
-      const action: AimActionKind = chargeRatio >= 1 ? 'charge' : 'normal';
+      const action: AimActionKind = player.characterId === 'volt' ? this.voltAttackAim(player) : chargeRatio >= 1 ? 'charge' : 'normal';
       if (pcAuto) {
         const target = this.autoAimResolver(action);
         if (target) {
@@ -787,28 +809,28 @@ export class InputManager {
       aimX = this.touchAimX;
       aimZ = this.touchAimZ;
     } else if (this.rightStickPointerId !== null || this.activeSkillAim !== null) {
-      const target = this.autoAimResolver(this.activeSkillAim ?? 'normal');
+      const target = this.autoAimResolver(this.activeSkillAim ?? this.voltAttackAim(player));
       if (target) {
         aimX = target.dirX;
         aimZ = target.dirZ;
         aimTargetDist = target.dist;
         autoAimUsed = true;
       }
-    } else if (!this.isTouchDevice || this.hasMouseMoved) {
+    } else if (!this.isTouchDevice || this.hasMouseMoved || (player?.characterId === 'volt' && this.isPcAutoAimActive())) {
       const pcAuto = this.isPcAutoAimActive();
-      const pcAction: AimActionKind = this.ultQueued
+      const pcAction: AimActionKind = this.voltPcAim(player) ?? (this.ultQueued
         ? 'ult'
         : this.skill1Queued
           ? 'skill1'
           : this.skill2Queued
             ? 'skill2'
-            : 'normal';
+            : 'normal');
       const pcTriggering =
         this.mouseDown ||
         this.wasPcAttackHeld ||
         this.skill1Queued ||
         this.skill2Queued ||
-        this.ultQueued;
+        this.ultQueued || (player?.characterId === 'volt' && player.voltHold > 0);
       if (pcAuto && (this.pcAutoAim || pcTriggering || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'))) {
         const target = this.autoAimResolver(pcAction);
         if (target) {
@@ -1683,7 +1705,7 @@ export class InputManager {
             this.preserveFacingOnNextSample = false;
           } else {
             // Quick tap without drag: auto-aim at nearest valid enemy, or current facing if none in range
-            const target = this.autoAimResolver('normal');
+            const target = this.autoAimResolver(this.voltAttackAim(this.lbLastPlayer));
             if (target) {
               this.oneShotAimX = target.dirX;
               this.oneShotAimZ = target.dirZ;

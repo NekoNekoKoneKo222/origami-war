@@ -2668,6 +2668,12 @@ class BattleSimulation extends eventemitter3_1.default {
             const dist = Math.hypot(dx, dz);
             if (dist <= 0.05 || dist > maxRange)
                 continue;
+            if (shooter.characterId === 'volt') {
+                if (!this.voltVisible(shooter, other))
+                    continue;
+                if (action === 'normal' && dist > ((shooter.voltCombo + 1) % 3 === 0 ? 3.7 : 3.1) + other.radius)
+                    continue;
+            }
             // CHALK 「黒板消し」 chalk dust stealth conceals CHALK from distant enemy auto-aim
             if (other.chalkStealthTimer > 0 && dist > 4.0)
                 continue;
@@ -2693,6 +2699,9 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         // Also allow targeting hostile summons (unknown_soul gets normal priority; other summons slight penalty so fighters win ties)
         for (const s of this.summons) {
+            // VOLT's connection and dash only hit fighters, never summons.
+            if (shooter.characterId === 'volt' && (action === 'skill1' || action === 'skill2' || action === 'ult'))
+                break;
             if (s.hp <= 0 || s.ownerId === shooter.id)
                 continue;
             if (s.kind !== 'unknown_soul' &&
@@ -2741,7 +2750,7 @@ class BattleSimulation extends eventemitter3_1.default {
     getAutoAimRange(f, action) {
         const wid = f.weaponId;
         if (wid === 'powerbank')
-            return action === 'normal' ? 4.5 : action === 'charge' ? 18 : action === 'skill1' ? 6 : action === 'skill2' ? 12 : 9;
+            return action === 'normal' ? 5 : action === 'charge' ? 18 : action === 'skill1' ? 6 : action === 'skill2' ? 12 : 5;
         if (action === 'normal' || action === 'charge') {
             if (wid === 'mouse')
                 return 11.5;
@@ -20378,7 +20387,13 @@ class BattleSimulation extends eventemitter3_1.default {
         this.applyDamage(t, f, damage, 0, 0, 0xfacc15, false, { attackId: `volt_${label}_${this.nextAttackId++}`, hitStopTier: 'light', noRelay: true });
     }
     voltConnect(f) {
-        const targets = this.fighters.filter(t => t.alive && t.id !== f.id && Math.hypot(t.x - f.x, t.z - f.z) <= 12 && this.voltVisible(f, t)).map(t => ({ t, score: ((t.x - f.x) * f.facingX + (t.z - f.z) * f.facingZ) / Math.max(.1, Math.hypot(t.x - f.x, t.z - f.z)) })).filter(v => v.score > 0.45).sort((a, b) => b.score - a.score);
+        const targets = this.fighters.filter(t => t.alive && t.id !== f.id && Math.hypot(t.x - f.x, t.z - f.z) <= 12 && this.voltVisible(f, t)).map(t => ({ t, score: ((t.x - f.x) * f.facingX + (t.z - f.z) * f.facingZ) / Math.max(.1, Math.hypot(t.x - f.x, t.z - f.z)) })).filter(v => v.score > 0.45 && (v.t.team === f.team || v.t.invulnTimer <= 0)).sort((a, b) => {
+            const da = Math.hypot(a.t.x - f.x, a.t.z - f.z), db = Math.hypot(b.t.x - f.x, b.t.z - f.z);
+            // Aim distance is only a preference; targets still require server-validated range and angle.
+            const aimDist = f.autoAimTargetDist;
+            const rank = (score, d) => score - (aimDist !== null ? Math.min(12, Math.abs(d - aimDist)) * 0.08 : 0);
+            return rank(b.score, db) - rank(a.score, da) || da - db;
+        });
         if (!targets.length)
             return;
         f.voltLinks = targets.slice(0, f.imaginationReleased ? 3 : 1).map(v => v.t.id);
@@ -29736,6 +29751,23 @@ class InputManager {
     isTouchVisible() {
         return this.touchLayer !== null && this.touchLayer.style.display !== 'none';
     }
+    // VOLT must use the action that will actually execute on button release.
+    voltAttackAim(player) {
+        return player?.characterId === 'volt' && player.isCharging &&
+            player.chargeTimer >= weapons_1.WEAPONS[player.weaponId].combat.chargeTime && player.voltEnergy >= 20
+            ? 'charge' : 'normal';
+    }
+    voltPcAim(player) {
+        if (player?.characterId !== 'volt')
+            return null;
+        if (this.ultQueued || this.keys.has('KeyR'))
+            return 'ult';
+        if (this.skill1Queued || this.keys.has('KeyQ') || player.voltHold > 0)
+            return 'skill1';
+        if (this.skill2Queued || this.keys.has('KeyE'))
+            return 'skill2';
+        return this.voltAttackAim(player);
+    }
     getAimPreview(player) {
         if (!player || !player.alive) {
             return { active: false, strong: false, action: 'normal', dirX: 0, dirZ: -1, chargeRatio: 0 };
@@ -29785,7 +29817,7 @@ class InputManager {
             };
         }
         if (this.rightStickPointerId !== null) {
-            const action = chargeRatio >= 1 ? 'charge' : 'normal';
+            const action = player.characterId === 'volt' ? this.voltAttackAim(player) : chargeRatio >= 1 ? 'charge' : 'normal';
             if (this.rightStickMoved && Math.hypot(this.touchAimX, this.touchAimZ) > 0.1) {
                 return {
                     active: true,
@@ -29810,8 +29842,15 @@ class InputManager {
             };
         }
         const pcAuto = this.isPcAutoAimActive();
+        const voltAction = this.voltPcAim(player);
+        if (voltAction && voltAction !== 'normal' && voltAction !== 'charge' && (!this.isTouchDevice || this.hasMouseMoved || pcAuto)) {
+            const target = pcAuto ? this.autoAimResolver(voltAction) : null;
+            return { active: true, strong: true, action: voltAction,
+                dirX: target?.dirX ?? this.lastAimX, dirZ: target?.dirZ ?? this.lastAimZ,
+                chargeRatio: 0, autoAimLocked: target !== null, targetX: target?.x, targetZ: target?.z };
+        }
         if (this.mouseDown || player.isCharging) {
-            const action = chargeRatio >= 1 ? 'charge' : 'normal';
+            const action = player.characterId === 'volt' ? this.voltAttackAim(player) : chargeRatio >= 1 ? 'charge' : 'normal';
             if (pcAuto) {
                 const target = this.autoAimResolver(action);
                 if (target) {
@@ -30110,7 +30149,7 @@ class InputManager {
             aimZ = this.touchAimZ;
         }
         else if (this.rightStickPointerId !== null || this.activeSkillAim !== null) {
-            const target = this.autoAimResolver(this.activeSkillAim ?? 'normal');
+            const target = this.autoAimResolver(this.activeSkillAim ?? this.voltAttackAim(player));
             if (target) {
                 aimX = target.dirX;
                 aimZ = target.dirZ;
@@ -30118,20 +30157,20 @@ class InputManager {
                 autoAimUsed = true;
             }
         }
-        else if (!this.isTouchDevice || this.hasMouseMoved) {
+        else if (!this.isTouchDevice || this.hasMouseMoved || (player?.characterId === 'volt' && this.isPcAutoAimActive())) {
             const pcAuto = this.isPcAutoAimActive();
-            const pcAction = this.ultQueued
+            const pcAction = this.voltPcAim(player) ?? (this.ultQueued
                 ? 'ult'
                 : this.skill1Queued
                     ? 'skill1'
                     : this.skill2Queued
                         ? 'skill2'
-                        : 'normal';
+                        : 'normal');
             const pcTriggering = this.mouseDown ||
                 this.wasPcAttackHeld ||
                 this.skill1Queued ||
                 this.skill2Queued ||
-                this.ultQueued;
+                this.ultQueued || (player?.characterId === 'volt' && player.voltHold > 0);
             if (pcAuto && (this.pcAutoAim || pcTriggering || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'))) {
                 const target = this.autoAimResolver(pcAction);
                 if (target) {
@@ -30941,7 +30980,7 @@ class InputManager {
                     }
                     else {
                         // Quick tap without drag: auto-aim at nearest valid enemy, or current facing if none in range
-                        const target = this.autoAimResolver('normal');
+                        const target = this.autoAimResolver(this.voltAttackAim(this.lbLastPlayer));
                         if (target) {
                             this.oneShotAimX = target.dirX;
                             this.oneShotAimZ = target.dirZ;
@@ -38822,6 +38861,10 @@ class PredictiveAimReticle {
         const c = weapons_1.WEAPONS[p.weaponId].combat;
         const unknownPos = p.characterId === 'unknown' && p.unknownPossessedTimer > 0;
         const isConstTitan = p.characterId === 'construction' && p.constTitanTimer > 0;
+        if (p.characterId === 'volt' && action === 'charge' && p.voltEnergy < 20)
+            return false;
+        if (p.characterId === 'volt' && action === 'skill1' && p.voltHold < 0.28 && p.voltEnergy < 15)
+            return false;
         switch (action) {
             case 'normal':
                 return p.imagination >= (isConstTitan ? c.chargeImagination : unknownPos ? 3 : c.normalImagination);
@@ -39684,6 +39727,38 @@ class PredictiveAimReticle {
                 }
                 break;
             }
+            case 'powerbank': {
+                if (action === 'normal') {
+                    const finisher = (p.voltCombo + 1) % 3 === 0;
+                    this.showArc(p.x, p.z, aimYaw, finisher ? 3.7 : 3.1, finisher ? Math.PI : 1.5, colorHex, opacity);
+                }
+                else if (action === 'charge') {
+                    this.showLane(0, sim, p, dirX, dirZ, 18 + p.radius + 0.7, 1.1, 0.55, false, false, colorHex, opacity, elapsed);
+                }
+                else if (action === 'skill1') {
+                    if (p.voltHold >= 0.28) {
+                        // Long press is a recharge, not a dash.
+                        this.showCircle(p.x, p.z, 1.5, colorHex, opacity, elapsed, false);
+                    }
+                    else {
+                        const path = sim.clipLightbearerPathPreview(p.x, p.z, [{ x: p.x + dirX * 6, z: p.z + dirZ * 6 }], 6, p.id);
+                        const end = path.points[path.points.length - 1];
+                        if (path.totalLen > 0.04)
+                            this.showLane(0, sim, p, dirX, dirZ, path.totalLen, 2.8, 0.36, true, true, colorHex, opacity, elapsed, 0);
+                        this.showCircle(end.x, end.z, 1.4, colorHex, opacity, elapsed, false);
+                    }
+                }
+                else if (action === 'skill2') {
+                    const tx = this.currentPreview?.targetX;
+                    const tz = this.currentPreview?.targetZ;
+                    const distance = tx !== undefined && tz !== undefined ? Math.min(12, Math.hypot(tx - p.x, tz - p.z)) : 12;
+                    this.showLane(0, sim, p, dirX, dirZ, distance, 0.85, 0.36, false, false, colorHex, opacity, elapsed, 0);
+                }
+                else {
+                    this.showCircle(p.x, p.z, 5, colorHex, opacity, elapsed, false);
+                }
+                break;
+            }
             case 'stellarlantern': {
                 const col = 0xffd84d;
                 if (action === 'normal') {
@@ -39749,14 +39824,14 @@ class PredictiveAimReticle {
             }
         }
     }
-    showLane(slotIndex, sim, p, dirX, dirZ, maxRange, width, projRadius, ignoreStatic, ignoreWalls, colorHex, opacity, elapsed) {
+    showLane(slotIndex, sim, p, dirX, dirZ, maxRange, width, projRadius, ignoreStatic, ignoreWalls, colorHex, opacity, elapsed, originOffset) {
         const slot = this.lanes[slotIndex];
         if (!slot)
             return;
-        const startOffset = p.radius + 0.25;
+        const startOffset = originOffset ?? (p.radius + 0.25);
         const ox = p.x + dirX * startOffset;
         const oz = p.z + dirZ * startOffset;
-        const { dist, hitObstacle } = this.raycastLane(ox, oz, dirX, dirZ, Math.max(1.2, maxRange - startOffset), projRadius, ignoreStatic, ignoreWalls, p.id, sim.walls, sim.getStaticObstacles());
+        const { dist, hitObstacle } = this.raycastLane(ox, oz, dirX, dirZ, Math.max(originOffset === undefined ? 1.2 : 0.04, maxRange - startOffset), projRadius, ignoreStatic, ignoreWalls, p.id, sim.walls, sim.getStaticObstacles());
         const yaw = Math.atan2(dirX, dirZ);
         slot.mesh.visible = true;
         slot.mesh.position.set(ox, 0, oz);

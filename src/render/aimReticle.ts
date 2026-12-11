@@ -331,6 +331,8 @@ export class PredictiveAimReticle {
     const c = WEAPONS[p.weaponId].combat;
     const unknownPos = p.characterId === 'unknown' && p.unknownPossessedTimer > 0;
     const isConstTitan = p.characterId === 'construction' && p.constTitanTimer > 0;
+    if (p.characterId === 'volt' && action === 'charge' && p.voltEnergy < 20) return false;
+    if (p.characterId === 'volt' && action === 'skill1' && p.voltHold < 0.28 && p.voltEnergy < 15) return false;
     switch (action) {
       case 'normal':
         return p.imagination >= (isConstTitan ? c.chargeImagination : unknownPos ? 3 : c.normalImagination);
@@ -1116,6 +1118,33 @@ export class PredictiveAimReticle {
         break;
       }
 
+      case 'powerbank': {
+        if (action === 'normal') {
+          const finisher = (p.voltCombo + 1) % 3 === 0;
+          this.showArc(p.x, p.z, aimYaw, finisher ? 3.7 : 3.1, finisher ? Math.PI : 1.5, colorHex, opacity);
+        } else if (action === 'charge') {
+          this.showLane(0, sim, p, dirX, dirZ, 18 + p.radius + 0.7, 1.1, 0.55, false, false, colorHex, opacity, elapsed);
+        } else if (action === 'skill1') {
+          if (p.voltHold >= 0.28) {
+            // Long press is a recharge, not a dash.
+            this.showCircle(p.x, p.z, 1.5, colorHex, opacity, elapsed, false);
+          } else {
+            const path = sim.clipLightbearerPathPreview(p.x, p.z, [{x:p.x + dirX*6,z:p.z + dirZ*6}],6,p.id);
+            const end = path.points[path.points.length - 1];
+            if (path.totalLen > 0.04) this.showLane(0, sim, p, dirX, dirZ, path.totalLen, 2.8, 0.36, true, true, colorHex, opacity, elapsed, 0);
+            this.showCircle(end.x, end.z, 1.4, colorHex, opacity, elapsed, false);
+          }
+        } else if (action === 'skill2') {
+          const tx = this.currentPreview?.targetX;
+          const tz = this.currentPreview?.targetZ;
+          const distance = tx !== undefined && tz !== undefined ? Math.min(12, Math.hypot(tx-p.x,tz-p.z)) : 12;
+          this.showLane(0, sim, p, dirX, dirZ, distance, 0.85, 0.36, false, false, colorHex, opacity, elapsed, 0);
+        } else {
+          this.showCircle(p.x, p.z, 5, colorHex, opacity, elapsed, false);
+        }
+        break;
+      }
+
       case 'stellarlantern': {
         const col = 0xffd84d;
         if (action === 'normal') {
@@ -1194,12 +1223,13 @@ export class PredictiveAimReticle {
     ignoreWalls: boolean,
     colorHex: number,
     opacity: number,
-    elapsed: number
+    elapsed: number,
+    originOffset?: number
   ): void {
     const slot = this.lanes[slotIndex];
     if (!slot) return;
 
-    const startOffset = p.radius + 0.25;
+    const startOffset = originOffset ?? (p.radius + 0.25);
     const ox = p.x + dirX * startOffset;
     const oz = p.z + dirZ * startOffset;
     const { dist, hitObstacle } = this.raycastLane(
@@ -1207,7 +1237,7 @@ export class PredictiveAimReticle {
       oz,
       dirX,
       dirZ,
-      Math.max(1.2, maxRange - startOffset),
+      Math.max(originOffset === undefined ? 1.2 : 0.04, maxRange - startOffset),
       projRadius,
       ignoreStatic,
       ignoreWalls,
