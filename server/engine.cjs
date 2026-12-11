@@ -245,7 +245,7 @@ function isRangedNormalAttack(f) {
         f.characterId === 'drinker' ||
         f.characterId === 'chalk' ||
         f.characterId === 'ren' ||
-        f.characterId === 'lightbearer');
+        f.characterId === 'lightbearer' || f.characterId === 'bug');
 }
 function getFighterCombatArchetype(f) {
     switch (f.characterId) {
@@ -287,6 +287,7 @@ function getFighterCombatArchetype(f) {
         case 'rail':
         case 'mirror':
         case 'programmer':
+        case 'bug':
             return 'ranged';
     }
 }
@@ -304,6 +305,8 @@ function getOptimalRangeMultiplier(travelDist) {
 function computeNormalAttackInterval(f, postComboBonus = 0) {
     if (f.characterId === 'volt')
         return f.voltOverdrive > 0 ? 0.36 : 0.48;
+    if (f.characterId === 'bug')
+        return .55 + postComboBonus;
     // LIGHTBEARER: 0.50s LIGHT SHOT interval
     if (f.characterId === 'lightbearer') {
         const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
@@ -1138,6 +1141,7 @@ class BattleSimulation extends eventemitter3_1.default {
             reiGameWorldTimer: 0,
             reiActionWorldFollowCd: 0,
             reiPuzzleJumpBoostTimer: 0,
+            bugGauge: 0, bugDup: 0, bugAnchorX: 0, bugAnchorZ: 0, bugAnchorTimer: 0, bugUltTimer: 0, bugUltTick: 0, bugUltCount: 0, bugUltX: 0, bugUltZ: 0, bugUltSerial: 0, bugUltHits: {},
             voltEnergy: 50, voltHold: 0, voltOverdrive: 0, voltLock: 0, voltCombo: 0, voltLinks: [], voltLinkTime: 0, voltLinkTick: 0,
             reiBattery: reiGames_1.REI_BATTERY_MAX,
             reiRivalBanterDone: false,
@@ -1250,6 +1254,8 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             if (shooter.characterId === 'lightbearer' && action === 'normal' && !this.voltVisible(shooter, other))
                 continue;
+            if (shooter.characterId === 'bug' && action !== 'skill1' && !this.voltVisible(shooter, other))
+                continue;
             if (shooter.characterId === 'volt') {
                 if (!this.voltVisible(shooter, other))
                     continue;
@@ -1344,6 +1350,8 @@ class BattleSimulation extends eventemitter3_1.default {
         const wid = f.weaponId;
         if (wid === 'stellarlantern' && action === 'normal')
             return 13;
+        if (wid === 'glitchcart')
+            return action === 'normal' ? 14 : action === 'charge' ? 16 : action === 'skill1' ? (f.imaginationReleased ? 10 : 7) : action === 'skill2' ? 16 : 12;
         if (wid === 'powerbank')
             return action === 'normal' ? 5 : action === 'charge' ? 18 : action === 'skill1' ? 6 : action === 'skill2' ? 12 : 5;
         if (action === 'normal' || action === 'charge') {
@@ -2658,6 +2666,8 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         if (f.characterId === 'volt')
             this.updateVolt(f, rawInp, dt);
+        if (f.characterId === 'bug')
+            this.updateBug(f, dt);
         // LIGHTBEARER update: Stellar Lantern passive, Luminance regen, Light Aura, Shards, ONE CHOICE, THE LAST SUN, Meta dialogue
         if (f.characterId === 'lightbearer') {
             this.updateLightbearer(f, rawInp, dt);
@@ -4349,7 +4359,24 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.chargeTimer = 0;
             }
             // Dash / Dodge (never resets nextAttackAllowedTime!; blocked by DASH.exe seal or REN CROSSTALK root)
+            else if (!lockedByParryRecovery && !rootedByCrosstalk && f.sealDashTimer <= 0 && inp.dashPressed && f.characterId === 'bug' && f.imaginationReleased && f.bugAnchorTimer > 0) {
+                if (this.bugSafe(f, f.bugAnchorX, f.bugAnchorZ)) {
+                    f.x = f.bugAnchorX;
+                    f.z = f.bugAnchorZ;
+                    f.vx = 0;
+                    f.vz = 0;
+                    f.dashTimer = 0;
+                }
+                f.bugAnchorTimer = 0;
+                this.zones = this.zones.filter(z => !(z.ownerId === f.id && z.kind === 'bug_anchor'));
+            }
             else if (!lockedByParryRecovery && !rootedByCrosstalk && f.sealDashTimer <= 0 && inp.dashPressed && f.dashCooldown <= 0) {
+                if (f.characterId === 'bug' && f.imaginationReleased) {
+                    f.bugAnchorX = f.x;
+                    f.bugAnchorZ = f.z;
+                    f.bugAnchorTimer = 3;
+                    this.bugZone(f, 'bug_anchor', f.x, f.z, .65, 3, 0);
+                }
                 const dx = mLen > 0.1 ? mx / mLen : f.facingX;
                 const dz = mLen > 0.1 ? mz / mLen : f.facingZ;
                 f.dashDirX = dx;
@@ -5198,6 +5225,10 @@ class BattleSimulation extends eventemitter3_1.default {
                 });
                 break;
             }
+            case 'glitchcart': {
+                this.bugShot(f, false, attackId, fatigueMult);
+                break;
+            }
             case 'powerbank': {
                 f.voltCombo = (f.voltCombo + 1) % 3;
                 const full = f.voltEnergy >= 100 || f.voltOverdrive > 0;
@@ -5432,6 +5463,10 @@ class BattleSimulation extends eventemitter3_1.default {
                         }
                     }
                 }
+                break;
+            }
+            case 'glitchcart': {
+                this.bugShot(f, true, attackId, 1);
                 break;
             }
             case 'powerbank': {
@@ -5711,6 +5746,10 @@ class BattleSimulation extends eventemitter3_1.default {
     executeSkill1(f) {
         if (!this.canUseSkill1(f))
             return;
+        if (f.characterId === 'bug') {
+            this.bugClip(f);
+            return;
+        }
         if (f.weaponId === 'catheadband') {
             const feintProj = this.getCattiaFeintProjectile(f);
             if (feintProj) {
@@ -6714,6 +6753,15 @@ class BattleSimulation extends eventemitter3_1.default {
             this.voltConnect(f);
             return;
         }
+        if (f.characterId === 'bug') {
+            const g = f.bugGauge;
+            f.bugDup = f.imaginationReleased ? Math.min(7, 2 + Math.floor(g / 25)) : g >= 100 ? 5 : g >= 75 ? 4 : g >= 50 ? 3 : 2;
+            f.bugGauge -= 20;
+            f.skill2Cooldown = 8;
+            if (f.isPlayer)
+                this.emitBanter(f, 'skill', false, 1);
+            return;
+        }
         const w = weapons_1.WEAPONS[f.weaponId];
         const rel = f.imaginationReleased;
         // CONSTRUCTION Skill 2 「組み立て」 (normal mode): opening the build menu alone does NOT consume CD or imagination!
@@ -7378,7 +7426,24 @@ class BattleSimulation extends eventemitter3_1.default {
     executeUltimate(f) {
         if (!this.canUseUlt(f))
             return;
+        if (f.characterId === 'bug') {
+            f.ultGauge = 0;
+            f.ultCooldown = 40;
+            f.bugUltCount = 4 + Math.floor(f.bugGauge / 20);
+            f.bugGauge = 0;
+            f.bugUltTimer = 6;
+            f.bugUltTick = 0;
+            f.bugUltX = f.x;
+            f.bugUltZ = f.z;
+            f.bugUltSerial++;
+            f.bugUltHits = {};
+            if (f.isPlayer)
+                this.emitBanter(f, 'ult', true);
+            return;
+        }
         if (f.characterId === 'volt') {
+            if (f.isPlayer)
+                this.emitBanter(f, 'ult', true);
             f.ultGauge = 0;
             f.ultCooldown = 45;
             f.voltOverdrive = 8;
@@ -8922,6 +8987,11 @@ class BattleSimulation extends eventemitter3_1.default {
                         titanPartDmgMult: p.titanPartDmgMult,
                     });
                     if (landed) {
+                        if (owner?.alive && owner.characterId === 'bug' && p.weaponId === 'glitchcart' && p.bugPrimary) {
+                            owner.bugGauge = Math.min(this.bugCap(owner), owner.bugGauge + (p.bugCharged ? 12 : 5));
+                            if (p.bugEcho)
+                                this.bugZone(owner, 'bug_echo', f.x, f.z, 1.25, .28, 0);
+                        }
                         if (p.kind === 'chalk_slash') {
                             // CHALK Normal Attack 「白いチョークの印」: +10% damage from CHALK shape attacks for 5s!
                             f.chalkMarkTimer = Math.max(f.chalkMarkTimer, 5.0);
@@ -10248,6 +10318,23 @@ class BattleSimulation extends eventemitter3_1.default {
             const z = this.zones[i];
             z.life -= dt;
             if (z.life <= 0) {
+                if (z.kind === 'bug_warning' || z.kind === 'bug_echo' || z.kind === 'bug_anchor') {
+                    this.zones.splice(i, 1);
+                    const owner = this.fighters.find(f => f.id === z.ownerId);
+                    if (owner?.alive && z.kind !== 'bug_anchor') {
+                        this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: z.radius, arc: Math.PI * 2, color: z.color, weaponId: 'glitchcart', isHeavy: false });
+                        for (const t of this.fighters) {
+                            if (!t.alive || t.team === owner.team || Math.hypot(t.x - z.x, t.z - z.z) > z.radius + t.radius)
+                                continue;
+                            if (z.kind === 'bug_warning' && (z.phase !== owner.bugUltSerial || (owner.bugUltHits[t.id] ?? 0) >= 3))
+                                continue;
+                            const hit = this.applyDamage(t, owner, z.kind === 'bug_warning' ? 12 : 4, 0, 0, z.color, false, { attackId: z.id, hitStopTier: 'light' });
+                            if (hit && z.kind === 'bug_warning')
+                                owner.bugUltHits[t.id] = (owner.bugUltHits[t.id] ?? 0) + 1;
+                        }
+                    }
+                    continue;
+                }
                 if (z.kind === 'rei_area_magic') {
                     this.detonateReiAreaMagic(z);
                     this.zones.splice(i, 1);
@@ -12717,6 +12804,14 @@ class BattleSimulation extends eventemitter3_1.default {
         return true;
     }
     handleKO(victim, killer) {
+        if (victim.characterId === 'bug') {
+            victim.bugDup = 0;
+            victim.bugAnchorTimer = 0;
+            victim.bugUltTimer = 0;
+            for (const z of this.zones)
+                if (z.ownerId === victim.id && ['bug_warning', 'bug_echo', 'bug_anchor'].includes(z.kind))
+                    z.life = 0;
+        }
         // Auto-deactivate Imagination Release on KO (sets 10s cooldown & cleans up DREAM LEAK / DESKTOP WORLD)
         if (victim.imaginationReleased) {
             this.deactivateRelease(victim, false);
@@ -12914,6 +13009,8 @@ class BattleSimulation extends eventemitter3_1.default {
         const wDef = weapons_1.WEAPONS[weaponId];
         if (resolvedKiller && resolvedKiller.id !== victim.id) {
             resolvedKiller.kos++;
+            if (resolvedKiller.characterId === 'bug')
+                resolvedKiller.bugGauge = Math.min(this.bugCap(resolvedKiller), resolvedKiller.bugGauge + 20);
             this.addUltGauge(resolvedKiller, 18);
             if (resolvedKiller.characterId === 'editor') {
                 const lowHpComeback = resolvedKiller.hp / resolvedKiller.maxHp < 0.4 ? 5 : 0;
@@ -13059,6 +13156,7 @@ class BattleSimulation extends eventemitter3_1.default {
         f.vz = 0;
         f.vy = 0;
         f.hp = f.maxHp;
+        Object.assign(f, { bugGauge: 0, bugDup: 0, bugAnchorTimer: 0, bugUltTimer: 0, bugUltTick: 0, bugUltCount: 0, bugUltHits: {} });
         Object.assign(f, { voltEnergy: 50, voltHold: 0, voltOverdrive: 0, voltLock: 0, voltCombo: 0, voltLinks: [], voltLinkTime: 0, voltLinkTick: 0 });
         f.reiBattery = reiGames_1.REI_BATTERY_MAX;
         if (f.characterId === 'lightbearer') {
@@ -15994,6 +16092,8 @@ class BattleSimulation extends eventemitter3_1.default {
             return f.renGroupCallTimer > 0;
         if (f.weaponId === 'stellarlantern')
             return f.lbUltChoiceOpen || f.lbUltSaveWorldTelegraph > 0;
+        if (f.characterId === 'bug')
+            return f.bugUltTimer > 0;
         if (f.characterId === 'volt')
             return f.voltOverdrive > 0;
         return false;
@@ -16015,6 +16115,8 @@ class BattleSimulation extends eventemitter3_1.default {
         if (f.weaponId === 'stellarlantern' && f.lbLanternDeployed && !f.lbLanternRecalling)
             return true;
         if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0)
+            return false;
+        if (f.characterId === 'bug' && f.bugGauge < 15)
             return false;
         if (f.characterId === 'volt' && f.voltLock > 0)
             return false;
@@ -16049,6 +16151,8 @@ class BattleSimulation extends eventemitter3_1.default {
         if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0)
             return false;
         if (f.characterId === 'lightbearer' && (f.lbLanternBroken || (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20)))
+            return false;
+        if (f.characterId === 'bug' && (f.bugGauge < 20 || f.bugDup > 0))
             return false;
         if (f.characterId === 'volt' && (f.voltEnergy < 8 || f.voltLinks.length > 0))
             return false;
@@ -18988,6 +19092,72 @@ class BattleSimulation extends eventemitter3_1.default {
         return true;
     }
     // ==================== LIGHTBEARER (DREAMER-30) SYSTEMS ====================
+    bugCap(f) { return f.imaginationReleased ? 150 : 100; }
+    bugSafe(f, x, z) { return this.clampArena(x) === x && this.clampArena(z) === z && !this.pointHitsStaticObstacle(x, z, f.radius + .04) && !this.walls.some(w => this.pointHitsWall(x, z, f.radius + .04, w)); }
+    bugClipPreview(f, dx, dz) {
+        const len = Math.hypot(dx, dz) || 1;
+        dx /= len;
+        dz /= len;
+        const max = f.imaginationReleased ? 10 : 7;
+        let end = { x: f.x, z: f.z };
+        let entered = -1;
+        let thick = 0;
+        let crossed = false;
+        for (let d = .08; d <= max + .001; d += .08) {
+            const x = f.x + dx * d, z = f.z + dz * d;
+            if (this.clampArena(x) !== x || this.clampArena(z) !== z || this.walls.some(w => this.pointHitsWall(x, z, f.radius + .04, w)))
+                break;
+            const block = this.pointHitsStaticObstacle(x, z, f.radius + .04);
+            if (block) {
+                if (crossed)
+                    break;
+                if (entered < 0) {
+                    entered = d;
+                    thick = 0;
+                }
+                if (this.pointHitsStaticObstacle(x, z, 0))
+                    thick += .08;
+                if (thick > 2.5 + .001 || d - entered > 2.5 + 2 * (f.radius + .04) + .16)
+                    break;
+                continue;
+            }
+            if (entered >= 0) {
+                crossed = true;
+                entered = -1;
+            }
+            end = { x, z };
+        }
+        return end;
+    }
+    bugClip(f) { if (f.renCrosstalkRootTimer > 0)
+        return; const sx = f.x, sz = f.z, end = this.bugClipPreview(f, f.facingX, f.facingZ); const dx = end.x - sx, dz = end.z - sz, d = Math.hypot(dx, dz); if (d < .12)
+        return; f.bugGauge -= 15; f.skill1Cooldown = 7; const id = 'bugclip_' + this.nextAttackId++; for (const t of this.fighters) {
+        if (!t.alive || t.team === f.team)
+            continue;
+        const u = Math.max(0, Math.min(1, ((t.x - sx) * dx + (t.z - sz) * dz) / (d * d)));
+        if (Math.hypot(t.x - sx - u * dx, t.z - sz - u * dz) <= .8 + t.radius)
+            this.applyDamage(t, f, 14, 0, 0, 0xa855f7, false, { attackId: id, hitStopTier: 'light' });
+    } f.x = end.x; f.z = end.z; f.vx = 0; f.vz = 0; this.emit('dash', { fighterId: f.id, x: sx, z: sz, dirX: f.facingX, dirZ: f.facingZ, color: 0xa855f7 }); if (f.isPlayer)
+        this.emitBanter(f, 'skill', false, 0); }
+    bugShot(f, charged, id, fatigue) { const ratio = charged ? Math.max(.2, Math.min(1, f.chargeTimer / 1.4)) : 1; const radius = charged ? .36 * (1 + ratio * (f.imaginationReleased ? 2 : 1.5)) : .36 * (f.bugGauge >= 50 ? 1.2 : 1); const dmg = Math.max(1, Math.round((charged ? 12 + 16 * ratio : 12) * fatigue)); const count = Math.max(1, Math.min(f.imaginationReleased ? 7 : 5, f.bugDup)); f.bugDup = 0; const angle = Math.atan2(f.facingZ, f.facingX); for (let i = 0; i < count; i++) {
+        const offset = i === 0 ? 0 : Math.ceil(i / 2) * (i % 2 ? 1 : -1) * .13;
+        const a = angle + offset;
+        this.spawnProjectile(f, charged ? 'digital_burst' : 'digital', Math.cos(a), Math.sin(a), 24, radius, i === 0 ? dmg : Math.max(1, Math.round(dmg * .45)), 4, (charged ? 16 : 14) / 24, false, true, i === 0 ? 0xa855f7 : 0xa3e635, i === 0 ? id : id + '_copy', false, 0, { bugPrimary: i === 0, bugCharged: charged, bugEcho: !charged && (f.bugGauge >= 25 || f.imaginationReleased), deflectable: true });
+    } }
+    bugZone(f, kind, x, z, radius, life, phase) { this.zones.push({ id: 'bugz_' + this.nextEntityId++, ownerId: f.id, kind, x, z, radius, life, maxLife: life, dirX: 1, dirZ: 0, tickTimer: 0, phase, color: kind === 'bug_warning' ? 0xe879f9 : kind === 'bug_anchor' ? 0x67e8f9 : 0xa3e635 }); }
+    updateBug(f, dt) { f.bugGauge = Math.min(this.bugCap(f), f.bugGauge + (f.imaginationReleased ? 5 * dt : 0)); f.passiveReady = f.bugGauge >= 100; f.bugAnchorTimer = f.imaginationReleased ? Math.max(0, f.bugAnchorTimer - dt) : 0; if (f.bugAnchorTimer <= 0 && this.zones.some(z => z.ownerId === f.id && z.kind === 'bug_anchor'))
+        this.zones = this.zones.filter(z => z.ownerId !== f.id || z.kind !== 'bug_anchor'); if (f.bugUltTimer <= 0)
+        return; f.bugUltTimer = Math.max(0, f.bugUltTimer - dt); f.bugUltTick -= dt; if (f.bugUltTick <= 0 && f.bugUltTimer > .49) {
+        f.bugUltTick += 1;
+        const wave = Math.floor(6 - f.bugUltTimer);
+        const n = Math.min(9, f.bugUltCount);
+        for (let i = 0; i < n; i++) {
+            const a = (i * 2.399963 + wave * 1.37 + f.bugUltSerial * .71), r = i === 0 ? 0 : Math.sqrt(i / n) * 10.4;
+            const x = this.clampArena(f.bugUltX + Math.cos(a) * r), z = this.clampArena(f.bugUltZ + Math.sin(a) * r);
+            if (Math.hypot(x - f.bugUltX, z - f.bugUltZ) <= 10.4 && !this.pointHitsStaticObstacle(x, z, .3))
+                this.bugZone(f, 'bug_warning', x, z, 1.6, .5, f.bugUltSerial);
+        }
+    } }
     voltCap(f) { return f.imaginationReleased || f.voltOverdrive > 0 ? 200 : 100; }
     voltVisible(f, t) { const d = Math.hypot(t.x - f.x, t.z - f.z); return !this.clipLightbearerPathPreview(f.x, f.z, [{ x: t.x, z: t.z }], d, f.id).hitWall; }
     voltShock(f, t, damage, label) {
@@ -19007,6 +19177,13 @@ class BattleSimulation extends eventemitter3_1.default {
         f.voltLinkTime = 4;
         f.voltLinkTick = 0;
         f.skill2Cooldown = 9;
+        if (f.isPlayer) {
+            const t = targets[0].t;
+            if (t.team === f.team && t.characterId === 'rei')
+                this.emitCustomBanter(f, '「REI、バッテリーは俺に任せろ。好きなゲームを続けていいぞ！」', '「ピコにも伝えとけ！ ただし充電しながら無茶なデバッグはするなよ！」', '#facc15', false);
+            else
+                this.emitBanter(f, 'skill', false, t.team === f.team ? 0 : 3);
+        }
     }
     updateVolt(f, inp, dt) {
         if (f.voltOverdrive > 0) {
@@ -19037,6 +19214,8 @@ class BattleSimulation extends eventemitter3_1.default {
         if (f.voltHold > 0 && !blocked) {
             if (inp.skill1Held) {
                 f.voltHold += dt;
+                if (f.voltHold >= .28 && f.voltHold - dt < .28 && f.isPlayer)
+                    this.emitBanter(f, 'skill', false, 1);
                 if (f.voltHold >= .28 && f.voltLock <= 0)
                     f.voltEnergy = Math.min(cap, f.voltEnergy + 25 * dt);
                 if (f.voltHold >= 3) {
@@ -19066,6 +19245,8 @@ class BattleSimulation extends eventemitter3_1.default {
                     f.x = end.x;
                     f.z = end.z;
                     this.resolveFighterCollisions(f);
+                    if (f.isPlayer)
+                        this.emitBanter(f, 'skill', false, 2);
                     this.emit('dash', { fighterId: f.id, x: sx, z: sz, dirX: f.facingX, dirZ: f.facingZ, color: 0xfacc15 });
                 }
                 f.voltHold = 0;
@@ -19848,7 +20029,7 @@ exports.BattleSimulation = BattleSimulation;
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.WEAPONS = exports.WEAPON_LIST = void 0;
-exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone', 'stellarlantern', 'powerbank'];
+exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone', 'stellarlantern', 'powerbank', 'glitchcart'];
 exports.WEAPONS = {
     phone: {
         id: 'phone',
@@ -21405,9 +21586,11 @@ exports.WEAPONS = {
     },
     powerbank: {
         id: 'powerbank', name: 'モバイルバッテリー', enName: 'POWER BANK', role: '高速近接・蓄電・給電', summary: '移動と命中で電力を蓄え、電撃拳・急速充電・給電で戦う。', color: '#facc15', colorHex: 0xfacc15, accentHex: 0x67e8f9, modelPath: 'assets/models/weapon_powerbank.glb',
-        soul: { id: 'soul_031', code: 'CLONE-031', name: 'アンペア', personality: '電子工作が大好きだった人物のクローン魂。元気だが電池切れに弱気。', hobby: '電子工作', favorite: '満充電', dislike: '電池切れ', catchphrase: '「充電は満タン！ いつでもいけるぞ！」', quotes: { start: ['「充電完了！」'], skill: ['「電力を流すぞ！」'], ult: ['「OVERCHARGE！」'], ko: ['「いい放電だ！」'], defeated: ['「電池切れ……」'], release: ['「INFINITE POWER！」'], revert: ['「電力を整えよう。」'] } },
+        soul: { id: 'soul_031', code: 'CLONE-031', name: 'アンペア', personality: '電子工作が大好きだった人物のクローン魂。元気だが電池切れに弱気。', hobby: '電子工作', favorite: '満充電', dislike: '電池切れ', catchphrase: '「充電は満タン！ いつでもいけるぞ！」', quotes: { "start": ["「了解！ 電力は有限、勢いは無限！ まずは残量を見ていこうぜ。」", "「それなら気兼ねなく行けるな。でも帰りの充電は残しておけよ！」"], "skill": ["「接続確認！ 相手が敵なら放電、味方なら給電。流し先は間違えるなよ！」", "「充電回路オン！ ここは俺に任せろ。周りの敵には気をつけてな！」", "「高速放電スタート！ 壁に頭から突っ込むんじゃないぞ！」", "「電流の向き確認！ ケーブルが届く間に攻めろ、無理に追うなよ！」", "「ちょっと待て、相棒！ お前が倒れたら次の充電ができないだろ！」"], "ult": ["「OVERCHARGE！ 終わったらすっからかんだぞ。最後の一滴まで使い切れ！」", "「了解、限界を超えるぞ！ 反動は二人で受け止めような。」"], "release": ["「INFINITE POWER！ ケーブルを展開するぞ。今なら三人まとめて繋げる！」", "「任せろ相棒！ 電力を届けることも、立派な戦いだからな！」"], "ko": ["「いい放電だったな！ ただし満足して電力確認を忘れるなよ。」", "「実戦テスト成功だ！ 次はもっと効率よく電気を流そうぜ。」"], "defeated": ["「電池切れは終わりじゃない。もう一回充電すれば、また走れるって！」", "「その気持ちは間違ってないさ。次は自分の分も残しておこう。」"], "revert": ["「出力を通常に戻すぞ。しっかり休ませてからまた充電しよう！」", "「限界まで頑張ったな。残量が戻るまで焦らなくていいぞ。」"] } },
         stats: { range: 3, power: 4, mobility: 5, control: 3 }, combat: { preferredRange: 2.8, moveSpeedMult: 1.05, normalCooldown: 0.48, normalDamage: 13, normalImagination: 2, chargeTime: 1.5, chargeDamage: 36, chargeImagination: 8, skill1Name: '急速充電 — QUICK CHARGE', skill1Desc: '短押し：電力15で6m突進。長押し：最大3秒、毎秒25充電。被弾で中断。CD7秒。', skill1Cooldown: 7, skill1Imagination: 0, skill2Name: '給電 — POWER CONNECTION', skill2Desc: '12m以内の照準付近の敵・味方に接続。4秒間、毎秒電力8消費、敵へ7ダメージまたは味方へ給電。解放中最大3体。CD9秒。', skill2Cooldown: 9, skill2Imagination: 0, ultName: 'OVERCHARGE', ultDesc: '8秒間電力200・移動と攻撃速度強化。終了時残電力で放電、電力0、3秒蓄電停止。', ultCooldown: 45 },
     },
+    glitchcart: { id: 'glitchcart', name: '壊れたゲームカセット', enName: 'BROKEN GAME CARTRIDGE', role: '特殊挙動・奇襲', summary: '異常な空想を制御して戦う。', color: '#a855f7', colorHex: 0xa855f7, accentHex: 0xa3e635, modelPath: 'assets/models/weapon_glitchcart.glb',
+        soul: { id: 'soul_032', code: 'CLONE-032', name: 'エラー', personality: 'バグ研究が好きだった人物のクローン魂。冷静に異常を制御する。', hobby: '不具合の再現', favorite: '想定外の攻略', dislike: '無限増殖と進行不能', catchphrase: '「それ、仕様だから。」', quotes: { "start": ["「了解。異常を蓄積中……まだカセットを抜くなよ。」", "「壁厚を確認しろ。どこでも抜けられるわけじゃない。」"], "skill": ["「CLIPPING。出口は確認済みだ。戻れない場所には行かせないぞ。」", "「DUPLICATION！ コピーのコピーは禁止。無限増殖は本物の不具合だからな。」"], "ult": ["「FATAL ERROR。攻撃予告を出すぞ。仕様だから避けられる。」", "「異常領域を生成。ゲーム本体は正常です。安心して戦え。」"], "release": ["「GLITCH WORLD起動。戻る場所は一つだけ、体力は巻き戻さないぞ。」", "「そうだな。修正不要、これが俺たちの仕様だ。」"], "ko": ["「予告通りだ。仕様に勝利判定を追加しておこう。」", "「ログ保存完了。再現性はばっちりだな。」"], "defeated": ["「想定外の操作です。次はゲージと出口を確認しよう。」", "「できたら本物のバグだろ。コンティニューしてやり直せ。」"], "revert": ["「正常モードに復帰。異常データはまた集めればいい。」"] } }, stats: { range: 4, power: 3, mobility: 4, control: 4 }, combat: { preferredRange: 9, moveSpeedMult: 1, normalCooldown: .55, normalDamage: 12, normalImagination: 3, chargeTime: 1.4, chargeDamage: 28, chargeImagination: 8, skill1Name: 'CLIPPING — 壁抜け', skill1Desc: '7m移動、厚さ2.5mまでの壁を通過。敵に14ダメージ。ゲージ15、CD7秒。', skill1Cooldown: 7, skill1Imagination: 0, skill2Name: 'DUPLICATION — 増殖バグ', skill2Desc: '次の弾を2〜5発（解放中最大7発）に複製。複製45%威力、同一対象最大2発。ゲージ20、CD8秒。', skill2Cooldown: 8, skill2Imagination: 0, ultName: 'FATAL ERROR', ultDesc: 'ゲージ全消費。半径12mに6秒間、予告0.5秒の異常判定を生成。各12ダメージ、同一対象最大3回。', ultCooldown: 40 } },
 };
 
 },
@@ -21416,7 +21599,7 @@ exports.WEAPONS = {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CHARACTERS = exports.WEAPON_TO_CHARACTER = exports.CHARACTER_LIST = void 0;
 exports.getCharacterPrimaryWeapon = getCharacterPrimaryWeapon;
-exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer', 'volt'];
+exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer', 'volt', 'bug'];
 exports.WEAPON_TO_CHARACTER = {
     phone: 'rei',
     umbrella: 'shigure',
@@ -21449,6 +21632,7 @@ exports.WEAPON_TO_CHARACTER = {
     flipphone: 'ren',
     stellarlantern: 'lightbearer',
     powerbank: 'volt',
+    glitchcart: 'bug',
 };
 exports.CHARACTERS = {
     rei: {
@@ -24400,7 +24584,230 @@ exports.CHARACTERS = {
         normalDesc: 'SPARK PUNCH：3段電撃拳。満充電・過充電で連鎖。', chargeDesc: 'VOLT CANNON：1.5秒チャージ、36ダメージ、18m、電力20。',
         releaseDesc: 'INFINITE POWER：容量200、毎秒5回復、最大3体給電、充電中も移動可能。',
         appearance: { coatColor: 0x20242c, accentColor: 0xfacc15, secondaryColor: 0x67e8f9, hairColor: 0xfacc15, scaleX: 1, scaleY: 1, scaleZ: 1, outfitStyle: 'volt_hoodie' },
-        banter: { lobby: [{ dreamerLine: '「充電器なら任せろ！」', soulLine: '「充電は満タン！ いつでもいけるぞ！」' }], start: [{ dreamerLine: '「電力、準備OK！」', soulLine: '「走って蓄電だ！」' }], skill: [{ dreamerLine: '「アンペア、接続！」', soulLine: '「給電開始！」' }], ult: [{ dreamerLine: '「限界突破！」', soulLine: '「オーバーチャージ！」' }], release: [{ dreamerLine: '「無限電力！」', soulLine: '「INFINITE POWER！」' }], ko: [{ dreamerLine: '「バッチリ！」', soulLine: '「充電完了！」' }], defeated: [{ dreamerLine: '「電池切れか……」', soulLine: '「また充電しよう！」' }], respawn: [{ dreamerLine: '「復活！」', soulLine: '「再起動！」' }] },
+        banter: {
+            "lobby": [
+                {
+                    "dreamerLine": "「アンペア、今日は充電だけじゃなくて配線の取り回しも改善したぞ。」",
+                    "soulLine": "「おっ、いいね！ でもケーブルを引っ掛けて転ぶのはもう勘弁な！」"
+                },
+                {
+                    "dreamerLine": "「REIのスマホもRENのガラケーも、俺が満タンにしてやる。」",
+                    "soulLine": "「頼もしいけど、自分の分まで配り切るなよ？ 残量ゼロは俺も怖いんだ。」"
+                },
+                {
+                    "dreamerLine": "「電球にどれだけ電力を流せば世界を照らせるんだろう。」",
+                    "soulLine": "「ソルに聞いてみようぜ。まずは壊さないこと、これ基本な！」"
+                },
+                {
+                    "dreamerLine": "「アンペア、電力が満タンだと安心する？」",
+                    "soulLine": "「そりゃあもう！ でも空っぽでもお前が隣にいれば、また充電できるからな。」"
+                },
+                {
+                    "dreamerLine": "「新品のバッテリーに替えたら、お前はどうなるんだ？」",
+                    "soulLine": "「俺は残量表示じゃないぞ。今の器に宿る魂だ。大事に扱ってくれよな！」"
+                }
+            ],
+            "start": [
+                {
+                    "dreamerLine": "「開幕は走って蓄電、接近したら一気に放電だ。」",
+                    "soulLine": "「了解！ 電力は有限、勢いは無限！ まずは残量を見ていこうぜ。」"
+                },
+                {
+                    "dreamerLine": "「今日はひとりで戦うのか。じゃあ全部、自分の拳に回す！」",
+                    "soulLine": "「それなら気兼ねなく行けるな。でも帰りの充電は残しておけよ！」"
+                },
+                {
+                    "dreamerLine": "「先に敵へ突っ込む？ それとも味方を充電する？」",
+                    "soulLine": "「相手を見て決めようぜ。電力は使い道を選んでこそ価値があるんだ。」"
+                }
+            ],
+            "skill": [
+                {
+                    "dreamerLine": "「アンペア、ケーブルを繋ぐぞ。こっちの電力を分けてやる！」",
+                    "soulLine": "「接続確認！ 相手が敵なら放電、味方なら給電。流し先は間違えるなよ！」"
+                },
+                {
+                    "dreamerLine": "「今は電力不足だ。少し止まって急速充電する。」",
+                    "soulLine": "「充電回路オン！ ここは俺に任せろ。周りの敵には気をつけてな！」"
+                },
+                {
+                    "dreamerLine": "「溜めた電力、移動に回す！ 一気に距離を詰めるぞ。」",
+                    "soulLine": "「高速放電スタート！ 壁に頭から突っ込むんじゃないぞ！」"
+                },
+                {
+                    "dreamerLine": "「敵に接続した！ 給電モードから放電に切り替えるぞ。」",
+                    "soulLine": "「電流の向き確認！ ケーブルが届く間に攻めろ、無理に追うなよ！」"
+                },
+                {
+                    "dreamerLine": "「残りわずかでも、仲間が動けるなら十分だ。」",
+                    "soulLine": "「ちょっと待て、相棒！ お前が倒れたら次の充電ができないだろ！」"
+                }
+            ],
+            "ult": [
+                {
+                    "dreamerLine": "「安全装置を空想で解除する。8秒だけ、全出力を貸してくれ！」",
+                    "soulLine": "「OVERCHARGE！ 終わったらすっからかんだぞ。最後の一滴まで使い切れ！」"
+                },
+                {
+                    "dreamerLine": "「今しかない。みんなの分もまとめて、この一撃に賭ける！」",
+                    "soulLine": "「了解、限界を超えるぞ！ 反動は二人で受け止めような。」"
+                },
+                {
+                    "dreamerLine": "「お前の力、信じてる。ここで全部使い切ろう！」",
+                    "soulLine": "「電力200！ 短い時間だけど、俺たちなら全部使いこなせる！」"
+                }
+            ],
+            "release": [
+                {
+                    "dreamerLine": "「一人分じゃ足りないなら、もっと大きな器を空想すればいい。」",
+                    "soulLine": "「INFINITE POWER！ ケーブルを展開するぞ。今なら三人まとめて繋げる！」"
+                },
+                {
+                    "dreamerLine": "「アンペア、俺たちの電力で仲間の道を開こう。」",
+                    "soulLine": "「任せろ相棒！ 電力を届けることも、立派な戦いだからな！」"
+                },
+                {
+                    "dreamerLine": "「この電力、俺一人で独占するなんてもったいないよな。」",
+                    "soulLine": "「よし、三人分の回線を開くぞ。空想ならもっと遠くまで届けられる！」"
+                }
+            ],
+            "ko": [
+                {
+                    "dreamerLine": "「電撃命中！ よし、次の接続先を探そう。」",
+                    "soulLine": "「いい放電だったな！ ただし満足して電力確認を忘れるなよ。」"
+                },
+                {
+                    "dreamerLine": "「やったぞ、アンペア！ 俺たちの改造は間違ってなかった。」",
+                    "soulLine": "「実戦テスト成功だ！ 次はもっと効率よく電気を流そうぜ。」"
+                },
+                {
+                    "dreamerLine": "「勝ったけど、さっきの配線はもう少し工夫できたな。」",
+                    "soulLine": "「その調子！ 次の実験でもっと効率を上げようぜ。」"
+                }
+            ],
+            "defeated": [
+                {
+                    "dreamerLine": "「くそっ、使い切るタイミングを間違えたか……。」",
+                    "soulLine": "「電池切れは終わりじゃない。もう一回充電すれば、また走れるって！」"
+                },
+                {
+                    "dreamerLine": "「仲間に電力を分けたかっただけなんだけどな。」",
+                    "soulLine": "「その気持ちは間違ってないさ。次は自分の分も残しておこう。」"
+                },
+                {
+                    "dreamerLine": "「あと少し電力があれば、勝てたかな……。」",
+                    "soulLine": "「残量より大事なのは使うタイミング。次はそこを変えてみよう！」"
+                }
+            ],
+            "respawn": [
+                {
+                    "dreamerLine": "「回路チェック、接続よし。今度は無駄に電力を使わないぞ。」",
+                    "soulLine": "「再起動完了！ さっきの失敗も、次の改造のためのデータだ！」"
+                },
+                {
+                    "dreamerLine": "「アンペア、まだ一緒に走れるか？」",
+                    "soulLine": "「もちろん！ 俺たちの回路はまだ切れてないぞ、相棒！」"
+                },
+                {
+                    "dreamerLine": "「よし、また50から始めるぞ。」",
+                    "soulLine": "「半分もあるんだぞ！ 俺たちなら満充電まで持っていける！」"
+                }
+            ]
+        },
+    },
+    bug: {
+        id: 'bug', name: 'BUG', jpName: 'バグ', codename: 'DREAMER-32', role: '異常判定・壁抜け・複製',
+        summary: '壊れたゲームカセットに宿るエラーと共に、空想の不具合を意図的に利用する少年。', personality: '好奇心旺盛で、常識外の攻略を楽しむ。エラーは冷静なツッコミ役。', affinityNote: 'バグ研究が好きだった魂エラーと、壊れたカセットの異常を楽しむ少年の名コンビ。REIの正常なゲーム、UNKNOWNの制御不能な異常とは対照的。',
+        color: '#a855f7', colorHex: 0xa855f7, accentHex: 0xa3e635, weapons: ['glitchcart'],
+        passive: { name: '不具合 — BUG SYSTEM', shortTag: 'バグゲージ', desc: '通常命中+5、チャージ+12、KO+20。25以上で残像、50以上で判定拡張、75以上で複製強化。' },
+        normalDesc: 'GLITCH SHOT：14m、12ダメージ。ゲージ25以上で遅延残像4ダメージ。', chargeDesc: 'HITBOX ERROR：16m、28ダメージ、最大判定2.5倍。', releaseDesc: 'GLITCH WORLD：最大150、毎秒5回復、壁抜け10m、最大7発複製、ダッシュ再入力で3秒以内に位置復帰。',
+        appearance: { coatColor: 0x171321, accentColor: 0xa855f7, secondaryColor: 0xa3e635, hairColor: 0x20192b, scaleX: 1, scaleY: 0.97, scaleZ: 1, outfitStyle: 'bug_hoodie' },
+        banter: {
+            "lobby": [
+                {
+                    "dreamerLine": "「このカセット、起動するたびに違う画面が出るんだ。面白いだろ？」",
+                    "soulLine": "「正常動作を期待したのか？ ここは不具合が正常だ。」"
+                },
+                {
+                    "dreamerLine": "「壁の向こうに敵がいるなら、遠回りする必要ないよな。」",
+                    "soulLine": "「通過先が安全ならな。マップの外に落ちるのは仕様外だぞ。」"
+                },
+                {
+                    "dreamerLine": "「REIに見せたら絶対バグだって言われるな。」",
+                    "soulLine": "「それ、仕様だから。ちゃんと攻撃予告もつけてある。」"
+                }
+            ],
+            "start": [
+                {
+                    "dreamerLine": "「まずは普通に撃って、バグゲージを集めよう。」",
+                    "soulLine": "「了解。異常を蓄積中……まだカセットを抜くなよ。」"
+                },
+                {
+                    "dreamerLine": "「このステージ、どこに抜け道があるかな？」",
+                    "soulLine": "「壁厚を確認しろ。どこでも抜けられるわけじゃない。」"
+                }
+            ],
+            "skill": [
+                {
+                    "dreamerLine": "「座標の衝突チェックを、ここだけ飛ばしてみる！」",
+                    "soulLine": "「CLIPPING。出口は確認済みだ。戻れない場所には行かせないぞ。」"
+                },
+                {
+                    "dreamerLine": "「この弾、コピーしたらもっと面白くならない？」",
+                    "soulLine": "「DUPLICATION！ コピーのコピーは禁止。無限増殖は本物の不具合だからな。」"
+                }
+            ],
+            "ult": [
+                {
+                    "dreamerLine": "「正常な空想は一旦停止。ここからは壊れたルールで遊ぼう！」",
+                    "soulLine": "「FATAL ERROR。攻撃予告を出すぞ。仕様だから避けられる。」"
+                },
+                {
+                    "dreamerLine": "「集めた異常データを全部使う。カセット、耐えてくれよ。」",
+                    "soulLine": "「異常領域を生成。ゲーム本体は正常です。安心して戦え。」"
+                }
+            ],
+            "release": [
+                {
+                    "dreamerLine": "「エラー、今ならもっと自由に座標をいじれるんじゃない？」",
+                    "soulLine": "「GLITCH WORLD起動。戻る場所は一つだけ、体力は巻き戻さないぞ。」"
+                },
+                {
+                    "dreamerLine": "「俺たちの空想、壊れてるんじゃなくて違うだけなんだ。」",
+                    "soulLine": "「そうだな。修正不要、これが俺たちの仕様だ。」"
+                }
+            ],
+            "ko": [
+                {
+                    "dreamerLine": "「やった！ 今の当たり判定、ちょっと広かったかな？」",
+                    "soulLine": "「予告通りだ。仕様に勝利判定を追加しておこう。」"
+                },
+                {
+                    "dreamerLine": "「攻略成功！ 次は別のルートで試すぞ。」",
+                    "soulLine": "「ログ保存完了。再現性はばっちりだな。」"
+                }
+            ],
+            "defeated": [
+                {
+                    "dreamerLine": "「あれっ、今のは抜けられると思ったんだけど……。」",
+                    "soulLine": "「想定外の操作です。次はゲージと出口を確認しよう。」"
+                },
+                {
+                    "dreamerLine": "「さすがに負けまでなかったことにはできないか。」",
+                    "soulLine": "「できたら本物のバグだろ。コンティニューしてやり直せ。」"
+                }
+            ],
+            "respawn": [
+                {
+                    "dreamerLine": "「カセット再起動！ さっきの負けは覚えてるぞ。」",
+                    "soulLine": "「記録は正常。リベンジの準備完了だ。」"
+                },
+                {
+                    "dreamerLine": "「エラー、まだ俺と遊んでくれる？」",
+                    "soulLine": "「もちろん。俺を修正しない限り、ずっと相棒だ。」"
+                }
+            ]
+        },
     },
 };
 function getCharacterPrimaryWeapon(charId) {
@@ -26767,6 +27174,48 @@ class CpuController {
                 out.moveX = moveX / mLen;
                 out.moveZ = moveZ / mLen;
             }
+        }
+        if (f.characterId === 'bug') {
+            if (f.isCharging) {
+                out.attackHeld = f.chargeTimer < 1.41;
+                return out;
+            }
+            if (f.imagination >= 95 && !f.imaginationReleased && f.releaseCooldown <= 0) {
+                out.releaseTogglePressed = true;
+                return out;
+            }
+            if (sim.canUseUlt(f) && dist < 11 && f.bugGauge >= 40) {
+                out.ultPressed = true;
+                return out;
+            }
+            if (f.imaginationReleased && f.bugAnchorTimer > 0 && dist < 3 && Math.hypot(f.bugAnchorX - f.x, f.bugAnchorZ - f.z) > 2) {
+                out.dashPressed = true;
+                return out;
+            }
+            if (f.imaginationReleased && f.bugAnchorTimer <= 0 && dist < 3 && f.dashCooldown <= 0) {
+                out.dashPressed = true;
+                return out;
+            }
+            if (sim.canUseSkill1(f) && dist > 3 && dist < 8 && f.bugGauge >= 15) {
+                const end = sim.bugClipPreview(f, out.aimX, out.aimZ);
+                if (Math.hypot(end.x - f.x, end.z - f.z) > 3) {
+                    out.skill1Pressed = true;
+                    return out;
+                }
+            }
+            if (sim.canUseSkill2(f) && dist < 14 && f.bugGauge >= 40) {
+                out.skill2Pressed = true;
+                return out;
+            }
+            if (dist < 14 && f.attackCooldown <= 0) {
+                if (f.wasAttackHeld)
+                    out.attackHeld = false;
+                else
+                    out.attackHeld = true;
+            }
+            if (dist >= 7 && dist < 16 && f.bugDup > 0 && f.imagination >= 8)
+                out.attackHeld = true;
+            return out;
         }
         if (f.characterId === 'volt') {
             if (f.voltHold > 0) {

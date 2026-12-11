@@ -1,6 +1,6 @@
 import { CharacterDef, CharacterId, WeaponId } from '../types';
 
-export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer', 'volt'];
+export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer', 'volt', 'bug'];
 
 export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   phone: 'rei',
@@ -34,6 +34,7 @@ export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   flipphone: 'ren',
   stellarlantern: 'lightbearer',
   powerbank: 'volt',
+  glitchcart: 'bug',
 };
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
@@ -3015,7 +3016,230 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     normalDesc:'SPARK PUNCH：3段電撃拳。満充電・過充電で連鎖。', chargeDesc:'VOLT CANNON：1.5秒チャージ、36ダメージ、18m、電力20。',
     releaseDesc:'INFINITE POWER：容量200、毎秒5回復、最大3体給電、充電中も移動可能。',
     appearance:{coatColor:0x20242c, accentColor:0xfacc15, secondaryColor:0x67e8f9,hairColor:0xfacc15,scaleX:1,scaleY:1,scaleZ:1,outfitStyle:'volt_hoodie'},
-    banter:{lobby:[{dreamerLine:'「充電器なら任せろ！」',soulLine:'「充電は満タン！ いつでもいけるぞ！」'}],start:[{dreamerLine:'「電力、準備OK！」',soulLine:'「走って蓄電だ！」'}],skill:[{dreamerLine:'「アンペア、接続！」',soulLine:'「給電開始！」'}],ult:[{dreamerLine:'「限界突破！」',soulLine:'「オーバーチャージ！」'}],release:[{dreamerLine:'「無限電力！」',soulLine:'「INFINITE POWER！」'}],ko:[{dreamerLine:'「バッチリ！」',soulLine:'「充電完了！」'}],defeated:[{dreamerLine:'「電池切れか……」',soulLine:'「また充電しよう！」'}],respawn:[{dreamerLine:'「復活！」',soulLine:'「再起動！」'}]},
+    banter:{
+  "lobby": [
+    {
+      "dreamerLine": "「アンペア、今日は充電だけじゃなくて配線の取り回しも改善したぞ。」",
+      "soulLine": "「おっ、いいね！ でもケーブルを引っ掛けて転ぶのはもう勘弁な！」"
+    },
+    {
+      "dreamerLine": "「REIのスマホもRENのガラケーも、俺が満タンにしてやる。」",
+      "soulLine": "「頼もしいけど、自分の分まで配り切るなよ？ 残量ゼロは俺も怖いんだ。」"
+    },
+    {
+      "dreamerLine": "「電球にどれだけ電力を流せば世界を照らせるんだろう。」",
+      "soulLine": "「ソルに聞いてみようぜ。まずは壊さないこと、これ基本な！」"
+    },
+    {
+      "dreamerLine": "「アンペア、電力が満タンだと安心する？」",
+      "soulLine": "「そりゃあもう！ でも空っぽでもお前が隣にいれば、また充電できるからな。」"
+    },
+    {
+      "dreamerLine": "「新品のバッテリーに替えたら、お前はどうなるんだ？」",
+      "soulLine": "「俺は残量表示じゃないぞ。今の器に宿る魂だ。大事に扱ってくれよな！」"
+    }
+  ],
+  "start": [
+    {
+      "dreamerLine": "「開幕は走って蓄電、接近したら一気に放電だ。」",
+      "soulLine": "「了解！ 電力は有限、勢いは無限！ まずは残量を見ていこうぜ。」"
+    },
+    {
+      "dreamerLine": "「今日はひとりで戦うのか。じゃあ全部、自分の拳に回す！」",
+      "soulLine": "「それなら気兼ねなく行けるな。でも帰りの充電は残しておけよ！」"
+    },
+    {
+      "dreamerLine": "「先に敵へ突っ込む？ それとも味方を充電する？」",
+      "soulLine": "「相手を見て決めようぜ。電力は使い道を選んでこそ価値があるんだ。」"
+    }
+  ],
+  "skill": [
+    {
+      "dreamerLine": "「アンペア、ケーブルを繋ぐぞ。こっちの電力を分けてやる！」",
+      "soulLine": "「接続確認！ 相手が敵なら放電、味方なら給電。流し先は間違えるなよ！」"
+    },
+    {
+      "dreamerLine": "「今は電力不足だ。少し止まって急速充電する。」",
+      "soulLine": "「充電回路オン！ ここは俺に任せろ。周りの敵には気をつけてな！」"
+    },
+    {
+      "dreamerLine": "「溜めた電力、移動に回す！ 一気に距離を詰めるぞ。」",
+      "soulLine": "「高速放電スタート！ 壁に頭から突っ込むんじゃないぞ！」"
+    },
+    {
+      "dreamerLine": "「敵に接続した！ 給電モードから放電に切り替えるぞ。」",
+      "soulLine": "「電流の向き確認！ ケーブルが届く間に攻めろ、無理に追うなよ！」"
+    },
+    {
+      "dreamerLine": "「残りわずかでも、仲間が動けるなら十分だ。」",
+      "soulLine": "「ちょっと待て、相棒！ お前が倒れたら次の充電ができないだろ！」"
+    }
+  ],
+  "ult": [
+    {
+      "dreamerLine": "「安全装置を空想で解除する。8秒だけ、全出力を貸してくれ！」",
+      "soulLine": "「OVERCHARGE！ 終わったらすっからかんだぞ。最後の一滴まで使い切れ！」"
+    },
+    {
+      "dreamerLine": "「今しかない。みんなの分もまとめて、この一撃に賭ける！」",
+      "soulLine": "「了解、限界を超えるぞ！ 反動は二人で受け止めような。」"
+    },
+    {
+      "dreamerLine": "「お前の力、信じてる。ここで全部使い切ろう！」",
+      "soulLine": "「電力200！ 短い時間だけど、俺たちなら全部使いこなせる！」"
+    }
+  ],
+  "release": [
+    {
+      "dreamerLine": "「一人分じゃ足りないなら、もっと大きな器を空想すればいい。」",
+      "soulLine": "「INFINITE POWER！ ケーブルを展開するぞ。今なら三人まとめて繋げる！」"
+    },
+    {
+      "dreamerLine": "「アンペア、俺たちの電力で仲間の道を開こう。」",
+      "soulLine": "「任せろ相棒！ 電力を届けることも、立派な戦いだからな！」"
+    },
+    {
+      "dreamerLine": "「この電力、俺一人で独占するなんてもったいないよな。」",
+      "soulLine": "「よし、三人分の回線を開くぞ。空想ならもっと遠くまで届けられる！」"
+    }
+  ],
+  "ko": [
+    {
+      "dreamerLine": "「電撃命中！ よし、次の接続先を探そう。」",
+      "soulLine": "「いい放電だったな！ ただし満足して電力確認を忘れるなよ。」"
+    },
+    {
+      "dreamerLine": "「やったぞ、アンペア！ 俺たちの改造は間違ってなかった。」",
+      "soulLine": "「実戦テスト成功だ！ 次はもっと効率よく電気を流そうぜ。」"
+    },
+    {
+      "dreamerLine": "「勝ったけど、さっきの配線はもう少し工夫できたな。」",
+      "soulLine": "「その調子！ 次の実験でもっと効率を上げようぜ。」"
+    }
+  ],
+  "defeated": [
+    {
+      "dreamerLine": "「くそっ、使い切るタイミングを間違えたか……。」",
+      "soulLine": "「電池切れは終わりじゃない。もう一回充電すれば、また走れるって！」"
+    },
+    {
+      "dreamerLine": "「仲間に電力を分けたかっただけなんだけどな。」",
+      "soulLine": "「その気持ちは間違ってないさ。次は自分の分も残しておこう。」"
+    },
+    {
+      "dreamerLine": "「あと少し電力があれば、勝てたかな……。」",
+      "soulLine": "「残量より大事なのは使うタイミング。次はそこを変えてみよう！」"
+    }
+  ],
+  "respawn": [
+    {
+      "dreamerLine": "「回路チェック、接続よし。今度は無駄に電力を使わないぞ。」",
+      "soulLine": "「再起動完了！ さっきの失敗も、次の改造のためのデータだ！」"
+    },
+    {
+      "dreamerLine": "「アンペア、まだ一緒に走れるか？」",
+      "soulLine": "「もちろん！ 俺たちの回路はまだ切れてないぞ、相棒！」"
+    },
+    {
+      "dreamerLine": "「よし、また50から始めるぞ。」",
+      "soulLine": "「半分もあるんだぞ！ 俺たちなら満充電まで持っていける！」"
+    }
+  ]
+},
+  },
+  bug: {
+    id:'bug', name:'BUG', jpName:'バグ', codename:'DREAMER-32', role:'異常判定・壁抜け・複製',
+    summary:'壊れたゲームカセットに宿るエラーと共に、空想の不具合を意図的に利用する少年。', personality:'好奇心旺盛で、常識外の攻略を楽しむ。エラーは冷静なツッコミ役。', affinityNote:'バグ研究が好きだった魂エラーと、壊れたカセットの異常を楽しむ少年の名コンビ。REIの正常なゲーム、UNKNOWNの制御不能な異常とは対照的。',
+    color:'#a855f7',colorHex:0xa855f7,accentHex:0xa3e635,weapons:['glitchcart'],
+    passive:{name:'不具合 — BUG SYSTEM',shortTag:'バグゲージ',desc:'通常命中+5、チャージ+12、KO+20。25以上で残像、50以上で判定拡張、75以上で複製強化。'},
+    normalDesc:'GLITCH SHOT：14m、12ダメージ。ゲージ25以上で遅延残像4ダメージ。',chargeDesc:'HITBOX ERROR：16m、28ダメージ、最大判定2.5倍。',releaseDesc:'GLITCH WORLD：最大150、毎秒5回復、壁抜け10m、最大7発複製、ダッシュ再入力で3秒以内に位置復帰。',
+    appearance:{coatColor:0x171321,accentColor:0xa855f7,secondaryColor:0xa3e635,hairColor:0x20192b,scaleX:1,scaleY:0.97,scaleZ:1,outfitStyle:'bug_hoodie'},
+    banter:{
+  "lobby": [
+    {
+      "dreamerLine": "「このカセット、起動するたびに違う画面が出るんだ。面白いだろ？」",
+      "soulLine": "「正常動作を期待したのか？ ここは不具合が正常だ。」"
+    },
+    {
+      "dreamerLine": "「壁の向こうに敵がいるなら、遠回りする必要ないよな。」",
+      "soulLine": "「通過先が安全ならな。マップの外に落ちるのは仕様外だぞ。」"
+    },
+    {
+      "dreamerLine": "「REIに見せたら絶対バグだって言われるな。」",
+      "soulLine": "「それ、仕様だから。ちゃんと攻撃予告もつけてある。」"
+    }
+  ],
+  "start": [
+    {
+      "dreamerLine": "「まずは普通に撃って、バグゲージを集めよう。」",
+      "soulLine": "「了解。異常を蓄積中……まだカセットを抜くなよ。」"
+    },
+    {
+      "dreamerLine": "「このステージ、どこに抜け道があるかな？」",
+      "soulLine": "「壁厚を確認しろ。どこでも抜けられるわけじゃない。」"
+    }
+  ],
+  "skill": [
+    {
+      "dreamerLine": "「座標の衝突チェックを、ここだけ飛ばしてみる！」",
+      "soulLine": "「CLIPPING。出口は確認済みだ。戻れない場所には行かせないぞ。」"
+    },
+    {
+      "dreamerLine": "「この弾、コピーしたらもっと面白くならない？」",
+      "soulLine": "「DUPLICATION！ コピーのコピーは禁止。無限増殖は本物の不具合だからな。」"
+    }
+  ],
+  "ult": [
+    {
+      "dreamerLine": "「正常な空想は一旦停止。ここからは壊れたルールで遊ぼう！」",
+      "soulLine": "「FATAL ERROR。攻撃予告を出すぞ。仕様だから避けられる。」"
+    },
+    {
+      "dreamerLine": "「集めた異常データを全部使う。カセット、耐えてくれよ。」",
+      "soulLine": "「異常領域を生成。ゲーム本体は正常です。安心して戦え。」"
+    }
+  ],
+  "release": [
+    {
+      "dreamerLine": "「エラー、今ならもっと自由に座標をいじれるんじゃない？」",
+      "soulLine": "「GLITCH WORLD起動。戻る場所は一つだけ、体力は巻き戻さないぞ。」"
+    },
+    {
+      "dreamerLine": "「俺たちの空想、壊れてるんじゃなくて違うだけなんだ。」",
+      "soulLine": "「そうだな。修正不要、これが俺たちの仕様だ。」"
+    }
+  ],
+  "ko": [
+    {
+      "dreamerLine": "「やった！ 今の当たり判定、ちょっと広かったかな？」",
+      "soulLine": "「予告通りだ。仕様に勝利判定を追加しておこう。」"
+    },
+    {
+      "dreamerLine": "「攻略成功！ 次は別のルートで試すぞ。」",
+      "soulLine": "「ログ保存完了。再現性はばっちりだな。」"
+    }
+  ],
+  "defeated": [
+    {
+      "dreamerLine": "「あれっ、今のは抜けられると思ったんだけど……。」",
+      "soulLine": "「想定外の操作です。次はゲージと出口を確認しよう。」"
+    },
+    {
+      "dreamerLine": "「さすがに負けまでなかったことにはできないか。」",
+      "soulLine": "「できたら本物のバグだろ。コンティニューしてやり直せ。」"
+    }
+  ],
+  "respawn": [
+    {
+      "dreamerLine": "「カセット再起動！ さっきの負けは覚えてるぞ。」",
+      "soulLine": "「記録は正常。リベンジの準備完了だ。」"
+    },
+    {
+      "dreamerLine": "「エラー、まだ俺と遊んでくれる？」",
+      "soulLine": "「もちろん。俺を修正しない限り、ずっと相棒だ。」"
+    }
+  ]
+},
   },
 };
 

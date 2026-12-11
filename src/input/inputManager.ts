@@ -695,7 +695,10 @@ export class InputManager {
       }
     }
     if (this.btnDash) {
-      this.btnDash.classList.toggle('on-cd', player.dashCooldown > 0);
+      const bugReturn=player.characterId==='bug'&&player.imaginationReleased&&player.bugAnchorTimer>0&&player.dashTimer<=0;
+      this.btnDash.classList.toggle('on-cd', !bugReturn&&player.dashCooldown > 0);
+      this.btnDash.classList.toggle('recast-ready',bugReturn);
+      const label=this.btnDash.querySelector('span');if(label)label.textContent=bugReturn?'復帰':'回避';
     }
     if (this.btnRelease) {
       const title = this.btnRelease.querySelector('span');

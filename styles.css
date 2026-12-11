@@ -3013,3 +3013,11 @@ html, body {
     -webkit-touch-callout: default;
   }
 }
+
+/* v1.11.0: combat bottom HUD. Pointer-driven controls keep their normal events;
+   native tap action is cancelled by the capture touchend guard. */
+.hud-bottom, .hud-bottom * { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.hud-bottom button, .hud-bottom .skill-chip { touch-action: none !important; }
+.hud-bottom input, .hud-bottom textarea, .hud-bottom [contenteditable="true"] { -webkit-user-select: text; user-select: text; touch-action: manipulation; }
+.hud-soul-row { flex-wrap: wrap; min-width:0; }
+.hud-passive-badge { max-width:100%; white-space:normal; overflow-wrap:anywhere; min-width:0; flex-shrink:1; }

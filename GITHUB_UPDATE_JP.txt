@@ -1,11 +1,11 @@
-PHANTOM VESSEL v1.10.4 — SLIME BALANCE / GitHub更新対応版
+PHANTOM VESSEL v1.11.0 — INTENDED BUG / GitHub更新対応版
 
 対象: https://github.com/NekoNekoKoneKo222/origami-war (main)
 1. ZIPをすべて展開します。
 2. WindowsにGitとNode.js 22以上をインストールし、GitHubへの書き込み権限のあるアカウントでGitにログインします。
 3. UPDATE_GITHUB.batを実行します。GitHubログインが求められた場合は通常のGit認証を行います。
    必要なら初回だけ git config --global user.name と user.email を設定してください。
-4. 更新前のmainをbackup/pv-before-v1.10.4-...ブランチに保存してから、新規コミットを通常のpushで反映します。
+4. 更新前のmainをbackup/pv-before-v1.11.0-...ブランチに保存してから、新規コミットを通常のpushで反映します。
    強制pushはしません。エラー時は停止します。
 5. Render Web Serviceの設定:
    Build Command: npm run prepare:host
@@ -23,4 +23,4 @@ PHANTOM VESSEL v1.10.4 — SLIME BALANCE / GitHub更新対応版
 ブラウザのWebGL描画・iPad実機・Render上の実行・Windows BAT・GitHub実pushは未確認。
 ビルド済みクライアント/サーバーを同梱。prepare:hostにnpm installは不要。
 ブラウザの3Dライブラリは既存のCDNを使用します。
-今回の追加修正: SLIMEの攻撃ダメージ弱体化。npm run test:slime。
+今回の追加: BUG、VOLT会話とHUD修正、下部GUI連打ズーム防止。npm run test:bug / node tests/check-volt-hud.cjs / npm run test:touch。

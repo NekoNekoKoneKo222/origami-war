@@ -1118,6 +1118,13 @@ export class PredictiveAimReticle {
         break;
       }
 
+      case 'glitchcart': {
+        if(action==='skill1'){const end=sim.bugClipPreview(p,dirX,dirZ);this.showLane(0,sim,p,dirX,dirZ,Math.hypot(end.x-p.x,end.z-p.z),1.6,.36,true,true,colorHex,opacity,elapsed,0);this.showCircle(end.x,end.z,.8,colorHex,opacity,elapsed,false);}
+        else if(action==='ult')this.showCircle(p.x,p.z,12,colorHex,opacity,elapsed,false);
+        else if(action==='skill2')this.showCircle(p.x,p.z,1.4,colorHex,opacity,elapsed,false);
+        else {const r=action==='charge'?.36*(1+Math.max(.2,Math.min(1,p.chargeTimer/1.4))*(p.imaginationReleased?2:1.5)):.36*(p.bugGauge>=50?1.2:1);this.showLane(0,sim,p,dirX,dirZ,action==='charge'?16:14,r*2,r,false,false,colorHex,opacity,elapsed);}
+        break;
+      }
       case 'powerbank': {
         if (action === 'normal') {
           const finisher = (p.voltCombo + 1) % 3 === 0;

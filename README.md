@@ -99,3 +99,7 @@ SLIMEの攻撃ダメージを弱体化。粘着・拘束・引き寄せは維持
 - GitHub更新: `UPDATE_GITHUB.bat`
 - テスト: `npm run test:slime`
 - 公開: `npm run prepare:host` → `npm start`（Render Node Web Service）
+
+## v1.11.0 — INTENDED BUG
+
+32体・10マップ。BUGのゲージ、GLITCH SHOT、HITBOX ERROR、CLIPPING、DUPLICATION、FATAL ERROR、GLITCH WORLDと位置復帰を追加。VOLTの会話増加、HUDの重複表示・電力ストリップ修正、下部GUIのタップ拡大防止。静的障害物のみ壁抜け可能。詳細は `UPDATE_v1.11.0_JP.txt`。

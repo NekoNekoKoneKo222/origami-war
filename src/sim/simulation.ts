@@ -307,7 +307,7 @@ export function isRangedNormalAttack(f: FighterState): boolean {
     f.characterId === 'drinker' ||
     f.characterId === 'chalk' ||
     f.characterId === 'ren' ||
-    f.characterId === 'lightbearer'
+    f.characterId === 'lightbearer' || f.characterId === 'bug'
   );
 }
 
@@ -351,6 +351,7 @@ export function getFighterCombatArchetype(f: FighterState): CombatArchetype {
     case 'rail':
     case 'mirror':
     case 'programmer':
+    case 'bug':
       return 'ranged';
   }
 }
@@ -368,6 +369,7 @@ export function getOptimalRangeMultiplier(travelDist: number): number {
 
 export function computeNormalAttackInterval(f: FighterState, postComboBonus = 0): number {
   if (f.characterId === 'volt') return f.voltOverdrive > 0 ? 0.36 : 0.48;
+  if (f.characterId === 'bug') return .55+postComboBonus;
   // LIGHTBEARER: 0.50s LIGHT SHOT interval
   if (f.characterId === 'lightbearer') {
     const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
@@ -1307,6 +1309,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       reiGameWorldTimer: 0,
       reiActionWorldFollowCd: 0,
       reiPuzzleJumpBoostTimer: 0,
+      bugGauge: 0, bugDup: 0, bugAnchorX: 0, bugAnchorZ: 0, bugAnchorTimer: 0, bugUltTimer: 0, bugUltTick: 0, bugUltCount: 0, bugUltX: 0, bugUltZ: 0, bugUltSerial: 0, bugUltHits: {},
       voltEnergy: 50, voltHold: 0, voltOverdrive: 0, voltLock: 0, voltCombo: 0, voltLinks: [], voltLinkTime: 0, voltLinkTick: 0,
       reiBattery: REI_BATTERY_MAX,
       reiRivalBanterDone: false,
@@ -1417,6 +1420,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       const dist = Math.hypot(dx, dz);
       if (dist <= 0.05 || dist > maxRange) continue;
       if (shooter.characterId === 'lightbearer' && action === 'normal' && !this.voltVisible(shooter, other)) continue;
+      if (shooter.characterId === 'bug' && action !== 'skill1' && !this.voltVisible(shooter,other)) continue;
       if (shooter.characterId === 'volt') {
         if (!this.voltVisible(shooter, other)) continue;
         if (action === 'normal' && dist > ((shooter.voltCombo + 1) % 3 === 0 ? 3.7 : 3.1) + other.radius) continue;
@@ -1504,6 +1508,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private getAutoAimRange(f: FighterState, action: AimActionKind): number {
     const wid = f.weaponId;
     if (wid === 'stellarlantern' && action === 'normal') return 13;
+    if(wid==='glitchcart')return action==='normal'?14:action==='charge'?16:action==='skill1'?(f.imaginationReleased?10:7):action==='skill2'?16:12;
     if(wid==='powerbank')return action==='normal'?5:action==='charge'?18:action==='skill1'?6:action==='skill2'?12:5;
     if (action === 'normal' || action === 'charge') {
       if (wid === 'mouse') return 11.5;
@@ -2823,6 +2828,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     if (f.characterId === 'volt') this.updateVolt(f, rawInp, dt);
+    if (f.characterId === 'bug') this.updateBug(f, dt);
     // LIGHTBEARER update: Stellar Lantern passive, Luminance regen, Light Aura, Shards, ONE CHOICE, THE LAST SUN, Meta dialogue
     if (f.characterId === 'lightbearer') {
       this.updateLightbearer(f, rawInp, dt);
@@ -4492,7 +4498,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         f.chargeTimer = 0;
       }
       // Dash / Dodge (never resets nextAttackAllowedTime!; blocked by DASH.exe seal or REN CROSSTALK root)
-      else if (!lockedByParryRecovery && !rootedByCrosstalk && f.sealDashTimer <= 0 && inp.dashPressed && f.dashCooldown <= 0) {
+      else if (!lockedByParryRecovery && !rootedByCrosstalk && f.sealDashTimer <= 0 && inp.dashPressed && f.characterId==='bug' && f.imaginationReleased && f.bugAnchorTimer>0) {
+        if(this.bugSafe(f,f.bugAnchorX,f.bugAnchorZ)){f.x=f.bugAnchorX;f.z=f.bugAnchorZ;f.vx=0;f.vz=0;f.dashTimer=0;}
+        f.bugAnchorTimer=0;this.zones=this.zones.filter(z=>!(z.ownerId===f.id&&z.kind==='bug_anchor'));
+      } else if (!lockedByParryRecovery && !rootedByCrosstalk && f.sealDashTimer <= 0 && inp.dashPressed && f.dashCooldown <= 0) {
+        if(f.characterId==='bug'&&f.imaginationReleased){f.bugAnchorX=f.x;f.bugAnchorZ=f.z;f.bugAnchorTimer=3;this.bugZone(f,'bug_anchor',f.x,f.z,.65,3,0);}
         const dx = mLen > 0.1 ? mx / mLen : f.facingX;
         const dz = mLen > 0.1 ? mz / mLen : f.facingZ;
         f.dashDirX = dx;
@@ -5750,6 +5760,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         );
         break;
       }
+      case 'glitchcart': { this.bugShot(f,false,attackId,fatigueMult); break; }
       case 'powerbank': {
         f.voltCombo = (f.voltCombo + 1) % 3;
         const full = f.voltEnergy >= 100 || f.voltOverdrive > 0;
@@ -6101,6 +6112,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         }
         break;
       }
+      case 'glitchcart': { this.bugShot(f,true,attackId,1); break; }
       case 'powerbank': {
         f.voltEnergy=Math.max(0,f.voltEnergy-20);
         this.spawnProjectile(f,'switch_laser',f.facingX,f.facingZ,30,0.55,Math.round(36*(f.voltOverdrive>0?1.15:1)),10,0.6,false,true,0xfacc15,attackId);
@@ -6517,6 +6529,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   private executeSkill1(f: FighterState): void {
     if (!this.canUseSkill1(f)) return;
+    if(f.characterId==='bug'){this.bugClip(f);return;}
     if (f.weaponId === 'catheadband') {
       const feintProj = this.getCattiaFeintProjectile(f);
       if (feintProj) {
@@ -7643,6 +7656,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   ): void {
     if (!this.canUseSkill2(f)) return;
     if (f.characterId === 'volt') { this.voltConnect(f); return; }
+    if(f.characterId==='bug'){const g=f.bugGauge;f.bugDup=f.imaginationReleased?Math.min(7,2+Math.floor(g/25)):g>=100?5:g>=75?4:g>=50?3:2;f.bugGauge-=20;f.skill2Cooldown=8;if(f.isPlayer)this.emitBanter(f,'skill',false,1);return;}
     const w = WEAPONS[f.weaponId];
     const rel = f.imaginationReleased;
 
@@ -8328,7 +8342,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   private executeUltimate(f: FighterState): void {
     if (!this.canUseUlt(f)) return;
-    if (f.characterId === 'volt') { f.ultGauge=0; f.ultCooldown=45; f.voltOverdrive=8; f.voltEnergy=200; f.voltLock=0; this.emit('slash',{x:f.x,z:f.z,angle:0,radius:4,arc:Math.PI*2,color:0xfacc15,weaponId:f.weaponId,isHeavy:true}); return; }
+    if(f.characterId==='bug'){f.ultGauge=0;f.ultCooldown=40;f.bugUltCount=4+Math.floor(f.bugGauge/20);f.bugGauge=0;f.bugUltTimer=6;f.bugUltTick=0;f.bugUltX=f.x;f.bugUltZ=f.z;f.bugUltSerial++;f.bugUltHits={};if(f.isPlayer)this.emitBanter(f,'ult',true);return;}
+    if (f.characterId === 'volt') { if(f.isPlayer)this.emitBanter(f,'ult',true); f.ultGauge=0; f.ultCooldown=45; f.voltOverdrive=8; f.voltEnergy=200; f.voltLock=0; this.emit('slash',{x:f.x,z:f.z,angle:0,radius:4,arc:Math.PI*2,color:0xfacc15,weaponId:f.weaponId,isHeavy:true}); return; }
     if (f.weaponId === 'mouse') {
       this.openClickTaskManager(f);
       return;
@@ -9298,7 +9313,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     attackId = `proj_${this.nextAttackId++}`,
     unparryable = false,
     backOffset = 0,
-    extra?: Partial<Pick<ProjectileEntity, 'slowDuration' | 'slowFactor' | 'bouncesLeft' | 'reflectedCloneIds' | 'cracked' | 'isMimic' | 'isSplitChild' | 'noUltCharge' | 'homing' | 'maxPierceHits' | 'deflectable' | 'applyOptimalRange' | 'beatRating' | 'curveAccel' | 'pierceDmgDecay' | 'perEnemyHitCooldown' | 'isBowlerFrameThrow' | 'isBowlerTurkey' | 'isBowlerUltBall' | 'spinAngle' | 'wallBounceable' | 'maxTravelDist' | 'lingerStopped' | 'isCopiedAttack' | 'structDmgMult' | 'armorPiercePct' | 'titanPartDmgMult' | 'chemKind' | 'cardElement' | 'cardEffect' | 'cardSecondaryEffect' | 'drinkA' | 'drinkB' | 'drinkSecondaryColor' | 'renTargetId' | 'renIsHeal' | 'renIgnoreWalls' | 'reiPuzzleColor' | 'reiRhythmRating' | 'reiSubProc' | 'reiStormBatchId' | 'reiDamageCap'>>,
+    extra?: Partial<Pick<ProjectileEntity, 'slowDuration' | 'slowFactor' | 'bouncesLeft' | 'reflectedCloneIds' | 'cracked' | 'isMimic' | 'isSplitChild' | 'noUltCharge' | 'homing' | 'maxPierceHits' | 'deflectable' | 'applyOptimalRange' | 'beatRating' | 'curveAccel' | 'pierceDmgDecay' | 'perEnemyHitCooldown' | 'isBowlerFrameThrow' | 'isBowlerTurkey' | 'isBowlerUltBall' | 'spinAngle' | 'wallBounceable' | 'maxTravelDist' | 'lingerStopped' | 'isCopiedAttack' | 'structDmgMult' | 'armorPiercePct' | 'titanPartDmgMult' | 'chemKind' | 'cardElement' | 'cardEffect' | 'cardSecondaryEffect' | 'drinkA' | 'drinkB' | 'drinkSecondaryColor' | 'renTargetId' | 'renIsHeal' | 'renIgnoreWalls' | 'reiPuzzleColor' | 'reiRhythmRating' | 'reiSubProc' | 'reiStormBatchId' | 'reiDamageCap' | 'bugPrimary' | 'bugCharged' | 'bugEcho'>>,
     originOverride?: { x: number; z: number }
   ): void {
     const startOffset = owner.radius + radius + 0.15 - backOffset;
@@ -9894,6 +9909,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             titanPartDmgMult: p.titanPartDmgMult,
           });
           if (landed) {
+            if(owner?.alive&&owner.characterId==='bug'&&p.weaponId==='glitchcart'&&p.bugPrimary){owner.bugGauge=Math.min(this.bugCap(owner),owner.bugGauge+(p.bugCharged?12:5));if(p.bugEcho)this.bugZone(owner,'bug_echo',f.x,f.z,1.25,.28,0);}
             if (p.kind === 'chalk_slash') {
               // CHALK Normal Attack 「白いチョークの印」: +10% damage from CHALK shape attacks for 5s!
               f.chalkMarkTimer = Math.max(f.chalkMarkTimer, 5.0);
@@ -11358,6 +11374,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       const z = this.zones[i];
       z.life -= dt;
       if (z.life <= 0) {
+        if(z.kind==='bug_warning'||z.kind==='bug_echo'||z.kind==='bug_anchor'){this.zones.splice(i,1);const owner=this.fighters.find(f=>f.id===z.ownerId);if(owner?.alive&&z.kind!=='bug_anchor'){this.emit('slash',{x:z.x,z:z.z,angle:0,radius:z.radius,arc:Math.PI*2,color:z.color,weaponId:'glitchcart',isHeavy:false});for(const t of this.fighters){if(!t.alive||t.team===owner.team||Math.hypot(t.x-z.x,t.z-z.z)>z.radius+t.radius)continue;if(z.kind==='bug_warning'&&(z.phase!==owner.bugUltSerial||(owner.bugUltHits[t.id]??0)>=3))continue;const hit=this.applyDamage(t,owner,z.kind==='bug_warning'?12:4,0,0,z.color,false,{attackId:z.id,hitStopTier:'light'});if(hit&&z.kind==='bug_warning')owner.bugUltHits[t.id]=(owner.bugUltHits[t.id]??0)+1;}}continue;}
         if (z.kind === 'rei_area_magic') {
           this.detonateReiAreaMagic(z);
           this.zones.splice(i, 1);
@@ -13780,6 +13797,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   }
 
   private handleKO(victim: FighterState, killer: FighterState | null): void {
+    if(victim.characterId==='bug'){victim.bugDup=0;victim.bugAnchorTimer=0;victim.bugUltTimer=0;for(const z of this.zones)if(z.ownerId===victim.id&&['bug_warning','bug_echo','bug_anchor'].includes(z.kind))z.life=0;}
     // Auto-deactivate Imagination Release on KO (sets 10s cooldown & cleans up DREAM LEAK / DESKTOP WORLD)
     if (victim.imaginationReleased) {
       this.deactivateRelease(victim, false);
@@ -14000,6 +14018,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     if (resolvedKiller && resolvedKiller.id !== victim.id) {
       resolvedKiller.kos++;
+      if(resolvedKiller.characterId==='bug')resolvedKiller.bugGauge=Math.min(this.bugCap(resolvedKiller),resolvedKiller.bugGauge+20);
       this.addUltGauge(resolvedKiller, 18);
       if (resolvedKiller.characterId === 'editor') {
         const lowHpComeback = resolvedKiller.hp / resolvedKiller.maxHp < 0.4 ? 5 : 0;
@@ -14157,6 +14176,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     f.vz = 0;
     f.vy = 0;
     f.hp = f.maxHp;
+    Object.assign(f,{bugGauge:0,bugDup:0,bugAnchorTimer:0,bugUltTimer:0,bugUltTick:0,bugUltCount:0,bugUltHits:{}});
     Object.assign(f, {voltEnergy:50,voltHold:0,voltOverdrive:0,voltLock:0,voltCombo:0,voltLinks:[],voltLinkTime:0,voltLinkTick:0});
     f.reiBattery = REI_BATTERY_MAX;
     if (f.characterId === 'lightbearer') {
@@ -17338,6 +17358,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.weaponId === 'chalk') return f.chalkDrawMode === 'ult' || f.chalkUltQueue.length > 0;
     if (f.weaponId === 'flipphone') return f.renGroupCallTimer > 0;
     if (f.weaponId === 'stellarlantern') return f.lbUltChoiceOpen || f.lbUltSaveWorldTelegraph > 0;
+    if(f.characterId==='bug')return f.bugUltTimer>0;
     if(f.characterId==='volt')return f.voltOverdrive>0;
     return false;
   }
@@ -17352,6 +17373,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.weaponId === 'chalk' && f.chalkDrawMode === 'line') return true;
     if (f.weaponId === 'stellarlantern' && f.lbLanternDeployed && !f.lbLanternRecalling) return true;
     if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0) return false;
+    if(f.characterId==='bug'&&f.bugGauge<15)return false;
     if(f.characterId==='volt'&&f.voltLock>0)return false;
     if (f.characterId === 'lightbearer') {
       if (f.lbLanternBroken || f.lbLanternRecalling) return false;
@@ -17373,6 +17395,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.weaponId === 'chalk' && f.chalkDrawMode === 'shape') return true;
     if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0) return false;
     if (f.characterId === 'lightbearer' && (f.lbLanternBroken || (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20))) return false;
+    if(f.characterId==='bug'&&(f.bugGauge<20||f.bugDup>0))return false;
     if (f.characterId === 'volt' && (f.voltEnergy < 8 || f.voltLinks.length > 0)) return false;
     if (f.characterId === 'rei' && (f.reiInventory.length === 0 || f.reiBattery < REI_BATTERY_COST_ITEM)) return false;
     if (f.characterId === 'chalk' && !f.chalkInBlackboardWorld && f.chalkAmount < 12) return false;
@@ -20499,6 +20522,19 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   // ==================== LIGHTBEARER (DREAMER-30) SYSTEMS ====================
 
+  private bugCap(f:FighterState):number {return f.imaginationReleased?150:100;}
+  private bugSafe(f:FighterState,x:number,z:number):boolean {return this.clampArena(x)===x&&this.clampArena(z)===z&&!this.pointHitsStaticObstacle(x,z,f.radius+.04)&&!this.walls.some(w=>this.pointHitsWall(x,z,f.radius+.04,w));}
+  public bugClipPreview(f:FighterState,dx:number,dz:number):{x:number;z:number} {
+    const len=Math.hypot(dx,dz)||1;dx/=len;dz/=len;const max=f.imaginationReleased?10:7;let end={x:f.x,z:f.z};let entered=-1;let thick=0;let crossed=false;
+    for(let d=.08;d<=max+.001;d+=.08){const x=f.x+dx*d,z=f.z+dz*d;if(this.clampArena(x)!==x||this.clampArena(z)!==z||this.walls.some(w=>this.pointHitsWall(x,z,f.radius+.04,w)))break;
+      const block=this.pointHitsStaticObstacle(x,z,f.radius+.04);if(block){if(crossed)break;if(entered<0){entered=d;thick=0;}if(this.pointHitsStaticObstacle(x,z,0))thick+=.08;if(thick>2.5+.001||d-entered>2.5+2*(f.radius+.04)+.16)break;continue;}
+      if(entered>=0){crossed=true;entered=-1;}end={x,z};}
+    return end;
+  }
+  private bugClip(f:FighterState):void {if(f.renCrosstalkRootTimer>0)return;const sx=f.x,sz=f.z,end=this.bugClipPreview(f,f.facingX,f.facingZ);const dx=end.x-sx,dz=end.z-sz,d=Math.hypot(dx,dz);if(d<.12)return;f.bugGauge-=15;f.skill1Cooldown=7;const id='bugclip_'+this.nextAttackId++;for(const t of this.fighters){if(!t.alive||t.team===f.team)continue;const u=Math.max(0,Math.min(1,((t.x-sx)*dx+(t.z-sz)*dz)/(d*d)));if(Math.hypot(t.x-sx-u*dx,t.z-sz-u*dz)<=.8+t.radius)this.applyDamage(t,f,14,0,0,0xa855f7,false,{attackId:id,hitStopTier:'light'});}f.x=end.x;f.z=end.z;f.vx=0;f.vz=0;this.emit('dash',{fighterId:f.id,x:sx,z:sz,dirX:f.facingX,dirZ:f.facingZ,color:0xa855f7});if(f.isPlayer)this.emitBanter(f,'skill',false,0);}
+  private bugShot(f:FighterState,charged:boolean,id:string,fatigue:number):void {const ratio=charged?Math.max(.2,Math.min(1,f.chargeTimer/1.4)):1;const radius=charged?.36*(1+ratio*(f.imaginationReleased?2:1.5)):.36*(f.bugGauge>=50?1.2:1);const dmg=Math.max(1,Math.round((charged?12+16*ratio:12)*fatigue));const count=Math.max(1,Math.min(f.imaginationReleased?7:5,f.bugDup));f.bugDup=0;const angle=Math.atan2(f.facingZ,f.facingX);for(let i=0;i<count;i++){const offset=i===0?0:Math.ceil(i/2)*(i%2?1:-1)*.13;const a=angle+offset;this.spawnProjectile(f,charged?'digital_burst':'digital',Math.cos(a),Math.sin(a),24,radius,i===0?dmg:Math.max(1,Math.round(dmg*.45)),4,(charged?16:14)/24,false,true,i===0?0xa855f7:0xa3e635,i===0?id:id+'_copy',false,0,{bugPrimary:i===0,bugCharged:charged,bugEcho:!charged&&(f.bugGauge>=25||f.imaginationReleased),deflectable:true});}}
+  private bugZone(f:FighterState,kind:'bug_warning'|'bug_echo'|'bug_anchor',x:number,z:number,radius:number,life:number,phase:number):void{this.zones.push({id:'bugz_'+this.nextEntityId++,ownerId:f.id,kind,x,z,radius,life,maxLife:life,dirX:1,dirZ:0,tickTimer:0,phase,color:kind==='bug_warning'?0xe879f9:kind==='bug_anchor'?0x67e8f9:0xa3e635});}
+  private updateBug(f:FighterState,dt:number):void{f.bugGauge=Math.min(this.bugCap(f),f.bugGauge+(f.imaginationReleased?5*dt:0));f.passiveReady=f.bugGauge>=100;f.bugAnchorTimer=f.imaginationReleased?Math.max(0,f.bugAnchorTimer-dt):0;if(f.bugAnchorTimer<=0&&this.zones.some(z=>z.ownerId===f.id&&z.kind==='bug_anchor'))this.zones=this.zones.filter(z=>z.ownerId!==f.id||z.kind!=='bug_anchor');if(f.bugUltTimer<=0)return;f.bugUltTimer=Math.max(0,f.bugUltTimer-dt);f.bugUltTick-=dt;if(f.bugUltTick<=0&&f.bugUltTimer>.49){f.bugUltTick+=1;const wave=Math.floor(6-f.bugUltTimer);const n=Math.min(9,f.bugUltCount);for(let i=0;i<n;i++){const a=(i*2.399963+wave*1.37+f.bugUltSerial*.71),r=i===0?0:Math.sqrt(i/n)*10.4;const x=this.clampArena(f.bugUltX+Math.cos(a)*r),z=this.clampArena(f.bugUltZ+Math.sin(a)*r);if(Math.hypot(x-f.bugUltX,z-f.bugUltZ)<=10.4&&!this.pointHitsStaticObstacle(x,z,.3))this.bugZone(f,'bug_warning',x,z,1.6,.5,f.bugUltSerial);}}}
   private voltCap(f:FighterState):number {return f.imaginationReleased||f.voltOverdrive>0?200:100;}
   private voltVisible(f:FighterState,t:FighterState):boolean {const d=Math.hypot(t.x-f.x,t.z-f.z); return !this.clipLightbearerPathPreview(f.x,f.z,[{x:t.x,z:t.z}],d,f.id).hitWall;}
   private voltShock(f:FighterState,t:FighterState,damage:number,label:string):void {
@@ -20513,7 +20549,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       return rank(b.score,db)-rank(a.score,da)||da-db;
     });
     if(!targets.length)return;
-    f.voltLinks=targets.slice(0,f.imaginationReleased?3:1).map(v=>v.t.id); f.voltLinkTime=4;f.voltLinkTick=0;f.skill2Cooldown=9;
+    f.voltLinks=targets.slice(0,f.imaginationReleased?3:1).map(v=>v.t.id); f.voltLinkTime=4;f.voltLinkTick=0;f.skill2Cooldown=9;if(f.isPlayer){const t=targets[0].t;if(t.team===f.team&&t.characterId==='rei')this.emitCustomBanter(f,'「REI、バッテリーは俺に任せろ。好きなゲームを続けていいぞ！」','「ピコにも伝えとけ！ ただし充電しながら無茶なデバッグはするなよ！」','#facc15',false);else this.emitBanter(f,'skill',false,t.team===f.team?0:3);}
   }
   private updateVolt(f:FighterState,inp:FighterInput,dt:number):void {
     if(f.voltOverdrive>0){f.voltOverdrive=Math.max(0,f.voltOverdrive-dt);if(f.voltOverdrive===0){const dmg=Math.round(12+f.voltEnergy*.12);this.performMeleeArc(f,5,Math.PI*2,dmg,10,0xfacc15,true);f.voltEnergy=0;f.voltLock=3;}}
@@ -20523,10 +20559,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if(blocked&&f.voltHold>0){f.voltHold=0;f.skill1Cooldown=Math.max(f.skill1Cooldown,7);}
     if(!blocked&&f.voltHold===0&&(inp.skill1Pressed||inp.skill1Held)&&this.canUseSkill1(f)&&f.voltLock<=0){f.voltHold=.001;f.isCharging=false;f.chargeTimer=0;}
     if(f.voltHold>0&&!blocked){
-      if(inp.skill1Held){f.voltHold+=dt;if(f.voltHold>=.28&&f.voltLock<=0)f.voltEnergy=Math.min(cap,f.voltEnergy+25*dt);if(f.voltHold>=3){f.voltHold=0;f.skill1Cooldown=7;}}
+      if(inp.skill1Held){f.voltHold+=dt;if(f.voltHold>=.28&&f.voltHold-dt<.28&&f.isPlayer)this.emitBanter(f,'skill',false,1);if(f.voltHold>=.28&&f.voltLock<=0)f.voltEnergy=Math.min(cap,f.voltEnergy+25*dt);if(f.voltHold>=3){f.voltHold=0;f.skill1Cooldown=7;}}
       else {if(f.voltHold<.28&&f.voltEnergy>=15&&f.voltLock<=0){f.voltEnergy-=15;const aim=Math.hypot(inp.aimX,inp.aimZ);if(aim>.1){f.facingX=inp.aimX/aim;f.facingZ=inp.aimZ/aim;}const sx=f.x,sz=f.z;const path=this.clipLightbearerPathPreview(sx,sz,[{x:sx+f.facingX*6,z:sz+f.facingZ*6}],6,f.id);const end=path.points[path.points.length-1];
           for(const t of this.fighters){if(!t.alive||t.team===f.team||!this.voltVisible(f,t))continue;const dx=end.x-sx,dz=end.z-sz;const u=Math.max(0,Math.min(1,((t.x-sx)*dx+(t.z-sz)*dz)/Math.max(.001,dx*dx+dz*dz)));if(Math.hypot(t.x-sx-u*dx,t.z-sz-u*dz)<1.4+t.radius)this.voltShock(f,t,f.voltOverdrive>0?23:20,'dash');}
-          f.x=end.x;f.z=end.z;this.resolveFighterCollisions(f);this.emit('dash',{fighterId:f.id,x:sx,z:sz,dirX:f.facingX,dirZ:f.facingZ,color:0xfacc15});}
+          f.x=end.x;f.z=end.z;this.resolveFighterCollisions(f);if(f.isPlayer)this.emitBanter(f,'skill',false,2);this.emit('dash',{fighterId:f.id,x:sx,z:sz,dirX:f.facingX,dirZ:f.facingZ,color:0xfacc15});}
         f.voltHold=0;f.skill1Cooldown=7;}
     }
     if(blocked){f.voltLinks=[];f.voltLinkTime=0;}

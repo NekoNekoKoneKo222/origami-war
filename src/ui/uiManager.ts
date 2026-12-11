@@ -760,10 +760,14 @@ export class UIManager {
       this.hudPassiveBadge.style.borderColor = p.renInConnectedWorld ? '#84cc16' : '#e11d48';
       this.hudPassiveBadge.style.color = '#f8fafc';
     } else if (p.characterId === 'volt') {
-      this.hudCreativeStripEl.style.display='flex';
       const cap=p.imaginationReleased||p.voltOverdrive>0?200:100;
-      const e=Math.floor(p.voltEnergy);const sig=`volt|${e}|${cap}|${Math.ceil(p.voltOverdrive)}|${Math.ceil(p.voltLock)}|${p.voltLinks.length}|${Math.round(p.voltHold*10)}`;
-      if(sig!==this.lastClickStripSig){this.lastClickStripSig=sig;this.hudCreativeStripEl.style.borderColor='#facc15';this.hudCreativeStripEl.innerHTML=`<div style="display:flex;gap:8px;align-items:center;color:#fde047"><b>⚡ VOLT ${e}/${cap}</b><span style="flex:1;min-width:70px;height:8px;background:#334155;border-radius:4px"><span style="display:block;height:100%;width:${100*e/cap}%;background:#facc15"></span></span><span>${p.voltOverdrive>0?'OVERCHARGE '+Math.ceil(p.voltOverdrive)+'s':p.voltLock>0?'再充電停止 '+Math.ceil(p.voltLock)+'s':p.voltHold>=.28?'急速充電中':'接続 '+p.voltLinks.length}</span></div><small>Q短押し：突進 / 長押し：充電　E：給電</small>`;}
+      this.hudPassiveBadge.textContent=`⚡ 電力 ${Math.floor(p.voltEnergy)}/${cap}`;
+      this.hudPassiveBadge.classList.toggle('active',p.voltEnergy>=100);
+      this.hudPassiveBadge.style.borderColor='#facc15';this.hudPassiveBadge.style.color='#fde047';
+    } else if (p.characterId === 'bug') {
+      this.hudPassiveBadge.textContent=`BUG ${Math.floor(p.bugGauge)}/${p.imaginationReleased?150:100}`;
+      this.hudPassiveBadge.classList.toggle('active',p.bugGauge>=100);
+      this.hudPassiveBadge.style.borderColor='#a855f7';this.hudPassiveBadge.style.color='#e9d5ff';
     } else if (p.characterId === 'lightbearer') {
       const sunTag = p.lbInLastSun ? ' ✦THE LAST SUN' : '';
       if (p.lbLanternBroken) {
@@ -870,7 +874,16 @@ export class UIManager {
     }
 
     // CREATIVE WORLD STRIP: ANIMATION 作画枚数 / MUSICIAN JUST BEAT Rhythm Bar / CONSTRUCTION Block & Titan Status
-    if (p.characterId === 'animation') {
+    if (p.characterId === 'volt') {
+      this.hudCreativeStripEl.style.display='flex';
+      const cap=p.imaginationReleased||p.voltOverdrive>0?200:100;
+      const e=Math.floor(p.voltEnergy);const sig=`volt|${e}|${cap}|${Math.ceil(p.voltOverdrive)}|${Math.ceil(p.voltLock)}|${p.voltLinks.length}|${Math.round(p.voltHold*10)}`;
+      if(sig!==this.lastClickStripSig){this.lastClickStripSig=sig;this.hudCreativeStripEl.style.borderColor='#facc15';this.hudCreativeStripEl.innerHTML=`<div style="display:flex;gap:8px;align-items:center;color:#fde047"><b>⚡ VOLT ${e}/${cap}</b><span style="flex:1;min-width:70px;height:8px;background:#334155;border-radius:4px"><span style="display:block;height:100%;width:${100*e/cap}%;background:#facc15"></span></span><span>${p.voltOverdrive>0?'OVERCHARGE '+Math.ceil(p.voltOverdrive)+'s':p.voltLock>0?'再充電停止 '+Math.ceil(p.voltLock)+'s':p.voltHold>=.28?'急速充電中':'接続 '+p.voltLinks.length}</span></div><small>Q短押し：突進 / 長押し：充電　E：給電</small>`;}
+    } else if (p.characterId === 'bug') {
+      this.hudCreativeStripEl.style.display='flex';
+      const cap=p.imaginationReleased?150:100,g=Math.floor(p.bugGauge);const sig=`bug|${g}|${cap}|${p.bugDup}|${Math.ceil(p.bugAnchorTimer)}|${Math.ceil(p.bugUltTimer)}`;
+      if(sig!==this.lastClickStripSig){this.lastClickStripSig=sig;this.hudCreativeStripEl.style.borderColor='#a855f7';this.hudCreativeStripEl.innerHTML=`<div class="creative-strip-row"><b style="color:#e9d5ff">BUG ${g}/${cap}</b><span style="flex:1;height:8px;background:#334155"><span style="display:block;height:100%;width:${100*g/cap}%;background:#a855f7"></span></span><span>${g>=100?'FATAL ERROR':g>=75?'CRITICAL BUG':g>=50?'GLITCH':g>=25?'WARNING':'NORMAL'}</span></div><small>Q:壁抜け / E:複製 ${p.bugDup||'未準備'} ${p.bugAnchorTimer>0?' / 復帰 '+Math.ceil(p.bugAnchorTimer)+'s':''} ${p.bugUltTimer>0?' / ERROR '+Math.ceil(p.bugUltTimer)+'s':''}</small>`;}
+    } else if (p.characterId === 'animation') {
       this.hudCreativeStripEl.style.display = 'flex';
       const tier = getAnimFrameTier(p.animFrameGauge);
       const pct = Math.round(p.animFrameGauge);
@@ -2011,8 +2024,9 @@ export class UIManager {
     this.hudEName.textContent = unknownPos ? '破壊衝動突進' : inTitan ? 'ブロックの盾' : wDef.combat.skill2Name;
     this.hudRName.textContent = wDef.combat.ultName;
 
-    this.hudCdDash.textContent = p.dashCooldown > 0 ? `${p.dashCooldown.toFixed(1)}s` : 'READY';
-    this.hudCdDash.parentElement!.classList.toggle('on-cd', p.dashCooldown > 0);
+    const bugReturn=p.characterId==='bug'&&p.imaginationReleased&&p.bugAnchorTimer>0&&p.dashTimer<=0;
+    this.hudCdDash.textContent = bugReturn?'復帰可':p.dashCooldown > 0 ? `${p.dashCooldown.toFixed(1)}s` : 'READY';
+    this.hudCdDash.parentElement!.classList.toggle('on-cd', !bugReturn&&p.dashCooldown > 0);
 
     const parryActive = p.universalParryTimer > 0;
     this.hudCdParry.textContent = parryActive
@@ -2034,7 +2048,7 @@ export class UIManager {
       this.hudReleaseRow.style.display = 'none';
     } else {
       this.hudReleaseName.textContent =
-        p.characterId === 'unknown'
+        p.characterId === 'bug' ? '✦ GLITCH WORLD' : p.characterId === 'volt' ? '✦ INFINITE POWER' : p.characterId === 'unknown'
           ? '✦ 空想漏出'
           : p.characterId === 'programmer'
             ? '✦ アップデート'
@@ -3128,7 +3142,9 @@ export class UIManager {
     });
     this.root.querySelector('#btn-hud-pause')!.addEventListener('click', () => this.cb.onPauseToggle());
     this.hudSlots.forEach((btn) => {
-      btn.addEventListener('click', () => this.cb.onSwitchWeaponSlot(Number(btn.dataset.slot)));
+      let lastTouch=-Infinity;
+      btn.addEventListener('click', e => {if(e.detail!==0&&performance.now()-lastTouch<600)return;this.cb.onSwitchWeaponSlot(Number(btn.dataset.slot));});
+      btn.addEventListener('pointerup', e => { if(e.pointerType==='touch'){e.preventDefault();lastTouch=performance.now();this.cb.onSwitchWeaponSlot(Number(btn.dataset.slot));} });
     });
 
     // Pause modal

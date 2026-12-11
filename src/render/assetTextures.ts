@@ -161,6 +161,7 @@ export class AssetTextureBank {
       flipphone: this.vfxDigitalNoise,
       stellarlantern: this.vfxSpark,
       powerbank: this.vfxSpark,
+      glitchcart: this.vfxDigitalNoise,
     };
 
     // Clone Soul emotion faces

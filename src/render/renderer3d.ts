@@ -354,6 +354,7 @@ export class BattleRenderer3D {
       flipphone,
       stellarlantern,
       powerbank,
+      glitchcart,
       vending,
       trafficLight,
       planter,
@@ -388,6 +389,7 @@ export class BattleRenderer3D {
       loadModel(WEAPONS.flipphone.modelPath, false),
       loadModel(WEAPONS.stellarlantern.modelPath, false),
       loadModel(WEAPONS.powerbank.modelPath, false),
+      loadModel(WEAPONS.glitchcart.modelPath, false),
       loadModel('assets/models/prop_vending.glb', false),
       loadModel('assets/models/prop_traffic_light.glb', false),
       loadModel('assets/models/prop_planter.glb', false),
@@ -429,6 +431,7 @@ export class BattleRenderer3D {
       ['flipphone', flipphone],
       ['stellarlantern', stellarlantern],
       ['powerbank', powerbank],
+      ['glitchcart', glitchcart],
     ];
     for (const [id, obj] of wMap) {
       if (obj) this.weaponTemplates[id] = obj;
@@ -2698,7 +2701,10 @@ export class BattleRenderer3D {
         gradientMap: this.tex.toonGradient,
       });
 
-    if (app.outfitStyle === 'volt_hoodie') {
+    if (app.outfitStyle === 'bug_hoodie') {
+      const hg=new THREE.Group();hg.position.y=headOffY;for(let i=0;i<7;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(.085,.23+(i%3)*.055,.19),toon(i===1?0xa3e635:i===4?0xa855f7:0x20192b));m.position.set((i-3)*.075,.25+(i%2)*.05,.04);m.rotation.z=(3-i)*.13;hg.add(m);}headParent.add(hg);
+      const tg=new THREE.Group();tg.position.y=torsoOffY;const hood=new THREE.Mesh(new THREE.TorusGeometry(.26,.075,8,16),toon(0x171321));hood.rotation.x=1.2;hood.position.set(0,.43,-.04);tg.add(hood);for(let i=0;i<6;i++){const patch=new THREE.Mesh(new THREE.BoxGeometry(.09+(i%3)*.04,.035,.035),toon(i%2?0xa3e635:0xa855f7,i%2?0xa3e635:0xa855f7,.5));patch.position.set((i%3-1)*.12,.05+Math.floor(i/3)*.15,.22);tg.add(patch);}const cubes=new THREE.Group();cubes.name='BugReleaseCubes';cubes.visible=false;for(let i=0;i<6;i++){const c=new THREE.Mesh(new THREE.BoxGeometry(.13,.13,.13),toon(i%2?0xa3e635:0xa855f7,i%2?0xa3e635:0xa855f7,.8));const a=i*Math.PI/3;c.position.set(Math.cos(a)*.58,.25+Math.sin(a*2)*.16,Math.sin(a)*.58);cubes.add(c);}tg.add(cubes);torsoParent.add(tg);
+    } else if (app.outfitStyle === 'volt_hoodie') {
       const hg=new THREE.Group();hg.position.y=headOffY;
       for(let i=0;i<5;i++){const spike=new THREE.Mesh(new THREE.ConeGeometry(.11,.38,4),toon(i%2?0x262934:0xfacc15));spike.position.set((i-2)*.11,.29+(.05*(2-Math.abs(i-2))),0);spike.rotation.z=(2-i)*.24;hg.add(spike);}headParent.add(hg);
       const tg=new THREE.Group();tg.position.y=torsoOffY;const hood=new THREE.Mesh(new THREE.TorusGeometry(.26,.08,8,16),toon(0x20242c));hood.rotation.x=1.2;hood.position.set(0,.44,-.04);tg.add(hood);
@@ -4033,6 +4039,8 @@ export class BattleRenderer3D {
       );
       tip.position.set(0.18, 0.43, 0);
       grp.add(ring1, ring2, ant, tip);
+    } else if (wid === 'glitchcart') {
+      for(let i=0;i<5;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(i===0?.3:.09,i===0?.3:.09,i===0?.3:.09),new THREE.MeshBasicMaterial({color:i%2?0xa3e635:0xa855f7}));m.position.set(i===0?0:Math.cos(i*1.6)*.24,i===0?0:Math.sin(i*1.6)*.24,0);grp.add(m);}
     } else if (wid === 'powerbank') {
       const bolt=new THREE.Mesh(new THREE.OctahedronGeometry(.23),new THREE.MeshBasicMaterial({color:0xfacc15}));bolt.scale.set(.65,1.35,.65);grp.add(bolt);const ring=new THREE.Mesh(new THREE.TorusGeometry(.31,.025,6,16),new THREE.MeshBasicMaterial({color:0x67e8f9}));ring.rotation.x=1.2;grp.add(ring);
     } else if (wid === 'stellarlantern') {
@@ -4058,6 +4066,7 @@ export class BattleRenderer3D {
   private buildProceduralWeapon(wid: WeaponId): THREE.Object3D {
     const grp = new THREE.Group();
     const wDef = WEAPONS[wid];
+    if (wid === 'glitchcart') {const shell=new THREE.Mesh(new THREE.BoxGeometry(.42,.48,.12),new THREE.MeshStandardMaterial({color:0x30283d}));grp.add(shell);const label=new THREE.Mesh(new THREE.BoxGeometry(.32,.23,.015),new THREE.MeshBasicMaterial({color:0xa855f7}));label.position.set(0,.065,.067);grp.add(label);return grp;}
     if (wid === 'powerbank') {
       const base=new THREE.Mesh(new THREE.BoxGeometry(.38,.63,.17),new THREE.MeshStandardMaterial({color:0x252831}));grp.add(base);
       for(let i=0;i<4;i++){const led=new THREE.Mesh(new THREE.BoxGeometry(.055,.035,.025),new THREE.MeshBasicMaterial({color:0xfacc15}));led.position.set((i-1.5)*.08,.18,.1);grp.add(led);}return grp;
@@ -4651,6 +4660,7 @@ export class BattleRenderer3D {
         relGrp.rotation.y = animT * (f.imaginationReleased ? 6.5 : 4.5);
       }
     }
+    if(f.characterId==='bug'){const cubes=vis.bodyGroup.getObjectByName('BugReleaseCubes');if(cubes){cubes.visible=f.imaginationReleased;cubes.rotation.y+=.025;}}
     if(f.characterId==='volt'){const pack=vis.bodyGroup.getObjectByName('VoltReleasePack');if(pack)pack.visible=f.imaginationReleased||f.voltOverdrive>0;const battery=vis.weaponMeshes['powerbank'];if(battery)battery.scale.setScalar(f.imaginationReleased?1.35:.92);}
     const hideWeaponHalo = f.characterId === 'null' || (f.characterId === 'unknown' && !isUnknownPossessed);
     vis.weaponSoulHalo.visible = !hideWeaponHalo;
@@ -6258,6 +6268,7 @@ export class BattleRenderer3D {
   private createZoneMesh(z: ZoneEntity): THREE.Group {
     const { kind, radius, color } = z;
     const grp = new THREE.Group();
+    if (kind==='bug_warning'||kind==='bug_echo'||kind==='bug_anchor'){const floor=new THREE.Mesh(new THREE.CircleGeometry(radius,24),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false}));floor.rotation.x=-Math.PI/2;const ring=new THREE.Mesh(new THREE.RingGeometry(radius*.9,radius,24),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.02;grp.add(floor,ring);for(let i=0;i<4;i++){const mark=new THREE.Mesh(new THREE.BoxGeometry(.19,.04,.19),new THREE.MeshBasicMaterial({color:0xa3e635}));const a=i*Math.PI/2;mark.position.set(Math.cos(a)*radius*.78,.03,Math.sin(a)*radius*.78);grp.add(mark);}return grp;}
     if (kind === 'aquarium_sky') {
       // AQUARIUM Release: 「空中水族館 — SKY AQUARIUM」 8m translucent light-blue aquatic domain with glowing bubble ring
       const floor = new THREE.Mesh(

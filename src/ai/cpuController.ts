@@ -224,6 +224,18 @@ export class CpuController {
       }
     }
 
+    if(f.characterId==='bug') {
+      if(f.isCharging){out.attackHeld=f.chargeTimer<1.41;return out;}
+      if(f.imagination>=95&&!f.imaginationReleased&&f.releaseCooldown<=0){out.releaseTogglePressed=true;return out;}
+      if(sim.canUseUlt(f)&&dist<11&&f.bugGauge>=40){out.ultPressed=true;return out;}
+      if(f.imaginationReleased&&f.bugAnchorTimer>0&&dist<3&&Math.hypot(f.bugAnchorX-f.x,f.bugAnchorZ-f.z)>2){out.dashPressed=true;return out;}
+      if(f.imaginationReleased&&f.bugAnchorTimer<=0&&dist<3&&f.dashCooldown<=0){out.dashPressed=true;return out;}
+      if(sim.canUseSkill1(f)&&dist>3&&dist<8&&f.bugGauge>=15){const end=sim.bugClipPreview(f,out.aimX,out.aimZ);if(Math.hypot(end.x-f.x,end.z-f.z)>3){out.skill1Pressed=true;return out;}}
+      if(sim.canUseSkill2(f)&&dist<14&&f.bugGauge>=40){out.skill2Pressed=true;return out;}
+      if(dist<14&&f.attackCooldown<=0){if(f.wasAttackHeld)out.attackHeld=false;else out.attackHeld=true;}
+      if(dist>=7&&dist<16&&f.bugDup>0&&f.imagination>=8)out.attackHeld=true;
+      return out;
+    }
     if(f.characterId==='volt') {
       if(f.voltHold>0){out.skill1Held=f.voltHold<2.9&&f.voltEnergy< (f.imaginationReleased?195:95);return out;}
       if(f.isCharging){out.attackHeld=f.chargeTimer<1.52;return out;}

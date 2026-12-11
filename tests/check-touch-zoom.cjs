@@ -15,8 +15,8 @@ assert.match(css, /#touch-controls, #touch-controls \*, #game-canvas, #weapon-pr
 assert.match(source, /maximum-scale=1\.0, user-scalable=no/);
 assert(deployed.includes(`styles.css?v=${require("../package.json").version}`));
 class Element {
-  constructor(control) { this.control = control; }
-  closest() { return this.control ? this : null; }
+  constructor(control, editable=false) { this.control = control; this.editable=editable; }
+  closest(selector) { return (selector.startsWith("input") ? this.editable : typeof this.control === "string" ? selector.split(",").map(x=>x.trim()).includes(this.control) : this.control) ? this : null; }
 }
 const listeners = {};
 vm.runInNewContext(script(source), {Element, document: { addEventListener(type, callback, options) {
@@ -28,9 +28,13 @@ function fire(type, target, cancelable = true, touches = []) {
   listeners[type](event); return event.prevented;
 }
 const control = new Element(true), menu = new Element(false);
-for (let i = 0; i < 20; i++) assert(fire('touchend', control));
+for (let i = 0; i < 20; i++) { assert(fire('touchend', control)); assert(fire('touchend', new Element('.hud-bottom'))); }
+assert(!fire('touchend', new Element('.hud-bottom',true)));
+assert(!fire('touchend', new Element('.screen-title')));
 assert(fire('touchend', control, true, [{identifier: 2}]));
 assert(!fire('touchend', menu)); assert(!fire('touchend', menu));
+assert(!fire('touchend', new Element(true,true)));
+assert.match(source,/\.hud-bottom/);
 assert(!fire('touchend', control, false)); assert(!fire('touchend', null));
 for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
   assert(fire(type, menu)); assert(!fire(type, menu, false));
