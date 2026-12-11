@@ -933,9 +933,7 @@ export class InputManager {
     let resolvedMousetrapTrap = this.mousetrapTrapQueued;
     let resolvedMousetrapGimmick = this.mousetrapGimmickQueued;
     if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'mousetrap' && !resolvedMousetrapTrap) {
-      const traps: MousetrapTrapKind[] = player.imaginationReleased
-        ? ['snare', 'spring', 'bomb_box', 'pitfall', 'fake_heal']
-        : ['snare', 'spring', 'bomb_box', 'pitfall'];
+      const traps: MousetrapTrapKind[] = ['snare','spring','bomb_box','pitfall','fake_heal','suction','wire','dummy'];
       if (this.clickMenuDigitQueued < traps.length) {
         resolvedMousetrapTrap = traps[this.clickMenuDigitQueued];
       }
@@ -1419,6 +1417,7 @@ export class InputManager {
         if (e.code === 'Digit7') {
           this.clickMenuDigitQueued = 6;
         }
+        if(e.code==='Digit8') this.clickMenuDigitQueued=7;
         if (e.code === 'Digit2') {
           this.clickMenuDigitQueued = 1;
           this.constBuildChoiceQueued = 'jumppad';

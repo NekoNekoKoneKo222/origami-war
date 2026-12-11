@@ -255,7 +255,7 @@ export function evaluateMusicBeat(elapsed: number, bpm: MusicBpm, widened: boole
   const dist = Math.min(phase, 1.0 - phase);
   const perfectWin = widened ? 0.2 : 0.12;
   const goodWin = widened ? 0.34 : 0.24;
-  if (dist <= perfectWin) return { rating: 'PERFECT', mult: 1.2 };
+  if (dist <= perfectWin) return { rating: 'PERFECT', mult: 1.25 };
   if (dist <= goodWin) return { rating: 'GOOD', mult: 1.1 };
   return { rating: 'NORMAL', mult: 1.0 };
 }
@@ -282,7 +282,7 @@ export function isMeleeArchetype(charId: CharacterId): boolean {
     charId === 'chronos' ||
     charId === 'crusher' ||
     charId === 'slime' ||
-    charId === 'volt' ||
+    charId === 'volt' || charId === 'broom' ||
     charId === 'strider'
   );
 }
@@ -307,7 +307,7 @@ export function isRangedNormalAttack(f: FighterState): boolean {
     f.characterId === 'drinker' ||
     f.characterId === 'chalk' ||
     f.characterId === 'ren' ||
-    f.characterId === 'lightbearer' || f.characterId === 'bug'
+    f.characterId === 'lightbearer' || f.characterId === 'bug' || f.characterId === 'patch'
   );
 }
 
@@ -352,7 +352,9 @@ export function getFighterCombatArchetype(f: FighterState): CombatArchetype {
     case 'mirror':
     case 'programmer':
     case 'bug':
+    case 'patch':
       return 'ranged';
+    case 'broom': return 'normal_melee';
   }
 }
 
@@ -369,7 +371,8 @@ export function getOptimalRangeMultiplier(travelDist: number): number {
 
 export function computeNormalAttackInterval(f: FighterState, postComboBonus = 0): number {
   if (f.characterId === 'volt') return f.voltOverdrive > 0 ? 0.36 : 0.48;
-  if (f.characterId === 'bug') return .55+postComboBonus;
+  if (f.characterId === 'bug'||f.characterId==='patch') return .55+postComboBonus;
+  if(f.characterId==='broom')return .60+postComboBonus;
   // LIGHTBEARER: 0.50s LIGHT SHOT interval
   if (f.characterId === 'lightbearer') {
     const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
@@ -441,7 +444,7 @@ export function computeNormalAttackInterval(f: FighterState, postComboBonus = 0)
   // CHRONOS 3-hand cycle: 時針 0.95s, 分針 0.65s, 秒針 0.45s (TIME DOMINION +25% atk spd, respects min floor)
   if (f.characterId === 'chronos') {
     const handBase = f.chronosHandStep === 0 ? 0.95 : f.chronosHandStep === 1 ? 0.65 : 0.45;
-    const domBoost = f.chronosInTimeDominion ? 1.25 : 1.0;
+    const domBoost = Math.max(f.chronosFast>0?1.35:1,f.chronosInTimeDominion?1.25:1);
     const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
     const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
     const spdMult = Math.min(MAX_STANDARD_ATTACK_SPEED_MULT, domBoost * optMult) * domSlow;
@@ -450,7 +453,7 @@ export function computeNormalAttackInterval(f: FighterState, postComboBonus = 0)
   }
 
   const arch = getFighterCombatArchetype(f);
-  const base = BASE_ATTACK_INTERVAL[arch] + postComboBonus;
+  const base = (f.characterId==='musician'?.60:BASE_ATTACK_INTERVAL[arch]) + postComboBonus;
   const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
   const domSlow = (f.chronosSlowedByDominion ? 0.85 : 1.0) * (f.slimeAtkSlowTimer > 0 ? 0.72 : 1.0);
 
@@ -467,7 +470,8 @@ export function computeNormalAttackInterval(f: FighterState, postComboBonus = 0)
     const tierSpd = tier === 12 ? 0.85 : tier === 60 ? 1.22 : 1.0;
     totalSpdMult = Math.min(MAX_STANDARD_ATTACK_SPEED_MULT, totalSpdMult * tierSpd);
   } else if (f.characterId === 'musician') {
-    const bpmSpd = f.musicBpm === 180 ? 1.2 : 1.0;
+    floor=.44;
+    const bpmSpd = Math.min(1.35,(f.musicBpm === 180 ? 1.15 : 1.0)*(f.musicFever>0?1.2:f.musicCombo>=10?1.1:1));
     totalSpdMult = Math.min(MAX_STANDARD_ATTACK_SPEED_MULT, totalSpdMult * bpmSpd);
   } else {
     totalSpdMult = Math.min(MAX_STANDARD_ATTACK_SPEED_MULT, totalSpdMult);
@@ -1073,7 +1077,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       animLastAttackRange: 3.6,
       animLastAttackStep: 0,
       animHasRecordedAttack: false,
-      musicBpm: 120,
+      musicBpm: 180,
+      musicGenre: 0, musicCombo: 0, musicFever: 0, musicUltHits: {}, musicPulseTargets: [], musicStagePulse: 0,
       musicBpmTimer: 0,
       musicClimaxTimer: 0,
       musicClimaxBeatTimer: 0,
@@ -1105,7 +1110,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       bowlerInMyLane: false,
       bowlerCurveSpin: 0.45,
       chronosHandStep: 0,
-      chronosClockHours: 0,
+      chronosClockHours: characterId==='chronos'?4:0,
+      chronosTick: 0, chronosFast: 0, fourHold1: 0, fourHold2: 0, fourHoldUlt: 0, chronosUsedSave: false, chronosPreview:null, chronosPreviewLong:null,
       chronosHistory: [],
       chronosHistoryTimer: 0,
       chronosTimeStopTimer: 0,
@@ -1115,7 +1121,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       chronosAfterimageTimer: 0,
       chronosAfterimageX: 0,
       chronosAfterimageZ: 0,
-      aquariumFishStacks: 0,
+      aquariumFishStacks: characterId==='aquarium'?3:0,
+      aquariumSchoolSerial: 0, aquariumSchoolHits: {},
       aquariumFishGainCd: 0,
       aquariumSkyTickTimer: 0,
       aquariumCreature: 'goldfish',
@@ -1241,6 +1248,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       chalkStealthTimer: 0,
       chalkUltOpenTimer: 0,
       chalkUltQueue: [],
+      chalkAutoUlt: false, chalkUltHits: {}, chalkUltZoneIds: [],
       chalkUltSpawnTimer: 0,
       chalkInBlackboardWorld: false,
       chalkMarkTimer: 0,
@@ -1309,6 +1317,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       reiGameWorldTimer: 0,
       reiActionWorldFollowCd: 0,
       reiPuzzleJumpBoostTimer: 0,
+      patchPoints:0, patchScanTimes:{}, patchNerf:0, patchGuard:0, dustGauge:0, mtSkillHold:0, mtUltHold:0, mtCombo:0, mtComboTimer:0, mtLastTrap:"",
       bugGauge: 0, bugDup: 0, bugAnchorX: 0, bugAnchorZ: 0, bugAnchorTimer: 0, bugUltTimer: 0, bugUltTick: 0, bugUltCount: 0, bugUltX: 0, bugUltZ: 0, bugUltSerial: 0, bugUltHits: {},
       voltEnergy: 50, voltHold: 0, voltOverdrive: 0, voltLock: 0, voltCombo: 0, voltLinks: [], voltLinkTime: 0, voltLinkTick: 0,
       reiBattery: REI_BATTERY_MAX,
@@ -1420,7 +1429,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       const dist = Math.hypot(dx, dz);
       if (dist <= 0.05 || dist > maxRange) continue;
       if (shooter.characterId === 'lightbearer' && action === 'normal' && !this.voltVisible(shooter, other)) continue;
-      if (shooter.characterId === 'bug' && action !== 'skill1' && !this.voltVisible(shooter,other)) continue;
+      if ((shooter.characterId === 'bug' || shooter.characterId==='patch') && action !== 'skill1' && !this.voltVisible(shooter,other)) continue;
       if (shooter.characterId === 'volt') {
         if (!this.voltVisible(shooter, other)) continue;
         if (action === 'normal' && dist > ((shooter.voltCombo + 1) % 3 === 0 ? 3.7 : 3.1) + other.radius) continue;
@@ -1507,13 +1516,18 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   private getAutoAimRange(f: FighterState, action: AimActionKind): number {
     const wid = f.weaponId;
+    if(wid==='headphones')return action==='normal'?13:action==='charge'?18:action==='skill1'?10:action==='skill2'?12:12;
+    if(wid==='fishbowl')return action==='skill1'?16:action==='skill2'?15:action==='ult'?25:12;
+    if(wid==='chalk')return action==='skill1'?10:action==='skill2'?12:action==='ult'?15:10;
     if (wid === 'stellarlantern' && action === 'normal') return 13;
+    if(wid==='usbdrive')return action==='normal'?14:action==='charge'?16:action==='skill1'?8:action==='skill2'?12:8;
+    if(wid==='broomstick')return action==='normal'?4:action==='charge'?13:action==='skill1'?5:action==='skill2'?7:6;
     if(wid==='glitchcart')return action==='normal'?14:action==='charge'?16:action==='skill1'?(f.imaginationReleased?10:7):action==='skill2'?16:12;
     if(wid==='powerbank')return action==='normal'?5:action==='charge'?18:action==='skill1'?6:action==='skill2'?12:5;
     if (action === 'normal' || action === 'charge') {
       if (wid === 'mouse') return 11.5;
       if (wid === 'railway' || wid === 'handmirror' || wid === 'laptop') return 24.0;
-      if (wid === 'phone' || wid === 'paintbrush' || wid === 'headphones') return 21.5;
+      if (wid === 'phone' || wid === 'paintbrush') return 21.5;
       if (wid === 'eraser') return f.nullForm === 'shot' ? 21.0 : 12.0;
       if (wid === 'umbrella' && f.imaginationReleased) return 15.0;
       if (wid === 'catheadband' && (action === 'charge' || f.cattiaPounceReadyTimer > 0)) return 13.5;
@@ -1704,6 +1718,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'bowler_my_lane'));
       f.bowlerInMyLane = false;
     } else if (f.characterId === 'chronos') {
+      f.chronosClockHours=Math.min(12,f.chronosClockHours);f.chronosUsedSave=false;
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chronos_time_dominion'));
       f.chronosInTimeDominion = false;
     } else if (f.characterId === 'aquarium') {
@@ -1711,7 +1726,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.releaseCooldown = 25.0;
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'aquarium_sky'));
       this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.isReleaseSummon));
-      f.aquariumFishStacks = Math.min(5, f.aquariumFishStacks);
+      f.aquariumFishStacks = Math.min(8, f.aquariumFishStacks);
       f.aquariumInSky = false;
       f.aquariumSkyTickTimer = 0;
     } else if (f.characterId === 'crusher') {
@@ -1725,18 +1740,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chem_lab'));
       f.chemInLab = false;
     } else if (f.characterId === 'mousetrap') {
-      // いたずら屋敷 ends: 25s CT & remove house domain + prank gimmicks
-      f.releaseCooldown = 25.0;
-      this.zones = this.zones.filter(
-        (z) =>
-          !(
-            z.ownerId === f.id &&
-            (z.kind === 'mousetrap_house' ||
-              z.kind === 'mousetrap_pitfall' ||
-              z.kind === 'mousetrap_spring' ||
-              z.kind === 'mousetrap_fake_heal')
-          )
-      );
+      f.releaseCooldown=25;this.zones=this.zones.filter(z=>!(z.ownerId===f.id&&z.kind==='mousetrap_house'));const excess=this.zones.filter(z=>z.ownerId===f.id&&this.isMouseTrap(z)&&z.kind!=='mousetrap_dummy');for(const z of excess.slice(0,Math.max(0,excess.length-6)))this.zones.splice(this.zones.indexOf(z),1);
       f.mousetrapInHouse = false;
     } else if (f.characterId === 'switch') {
       // からくり実験室 ends: 25s CT & remove lab domain
@@ -1821,6 +1825,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       return;
     }
 
+    this.updatePatchBroom(f,dt);
     // Update BOWLER curveSpin from input if provided
     if (f.characterId === 'bowler' && rawInp.curveSpin !== undefined) {
       f.bowlerCurveSpin = Math.max(-1, Math.min(1, rawInp.curveSpin));
@@ -1869,6 +1874,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     // CHRONOS fixed-length ring buffer (stores position, HP, status only at ~15Hz for 3.6s -> max 56 entries)
     if (f.characterId === 'chronos') {
+      f.chronosFast = Math.max(0,f.chronosFast-dt);
+      f.chronosTick += dt;
+      const interval=f.imaginationReleased?1:3;
+      if(f.chronosTick>=interval){f.chronosTick-=interval;f.chronosClockHours=Math.min(f.imaginationReleased?24:12,f.chronosClockHours+1);}
       f.chronosHistoryTimer -= dt;
       if (f.chronosHistoryTimer <= 0 || f.chronosHistory.length === 0) {
         f.chronosHistoryTimer = 1 / 15;
@@ -1880,9 +1889,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           slowTimer: f.slowTimer,
           stunTimer: f.stunTimer,
         });
-        while (f.chronosHistory.length > 56) {
+        while (f.chronosHistory.length > 96) {
           f.chronosHistory.shift();
         }
+        f.chronosPreview=this.getChronosRewindSample(f,4);f.chronosPreviewLong=this.getChronosRewindSample(f,6);
       }
     }
 
@@ -2155,12 +2165,13 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     // MUSICIAN timers, BPM CHANGE, CLIMAX rhythmic shockwaves, and LIVE STAGE check
     if (f.characterId === 'musician') {
+      f.musicFever=Math.max(0,f.musicFever-dt);
       f.musicLastRatingTimer = Math.max(0, f.musicLastRatingTimer - dt);
       if (f.musicLastRatingTimer <= 0) f.musicLastRating = '';
       if (f.musicBpmTimer > 0) {
         f.musicBpmTimer = Math.max(0, f.musicBpmTimer - dt);
         if (f.musicBpmTimer <= 0) {
-          f.musicBpm = 120;
+          f.musicBpm = ([180,150,90,120] as MusicBpm[])[f.musicGenre];
         }
       }
       // Tick per-target CLIMAX hit limiters
@@ -2168,61 +2179,13 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         f.musicClimaxHitTimers[tid] = Math.max(0, f.musicClimaxHitTimers[tid] - dt);
         if (f.musicClimaxHitTimers[tid] <= 0) delete f.musicClimaxHitTimers[tid];
       }
-      if (f.musicClimaxTimer > 0) {
-        f.musicClimaxTimer = Math.max(0, f.musicClimaxTimer - dt);
-        const beatInterval = (60 / f.musicBpm) * 2.0; // every 2 beats
-        f.musicClimaxBeatTimer -= dt;
-        if (f.musicClimaxBeatTimer <= 0.35 && f.musicClimaxTelegraph <= 0) {
-          f.musicClimaxTelegraph = 0.35;
-          this.zones.push({
-            id: `zone_${this.nextEntityId++}`,
-            ownerId: f.id,
-            kind: 'music_climax_ring',
-            x: f.x,
-            z: f.z,
-            dirX: 0,
-            dirZ: 1,
-            radius: 6.2,
-            life: 0.38,
-            maxLife: 0.38,
-            tickTimer: 0,
-            phase: 0,
-            color: 0x22d3ee,
-          });
-        }
-        if (f.musicClimaxBeatTimer <= 0) {
-          f.musicClimaxBeatTimer = Math.max(0.65, beatInterval);
-          f.musicClimaxTelegraph = 0;
-          const pulseId = `climax_${this.nextAttackId++}`;
-          this.emit('slash', {
-            x: f.x,
-            z: f.z,
-            angle: 0,
-            radius: 6.2,
-            arc: Math.PI * 2,
-            color: 0xa855f7,
-            weaponId: 'headphones',
-            isHeavy: true,
-          });
-          this.emit('creative_sfx', { kind: 'bass_boost', isPlayer: f.isPlayer });
-          for (const other of this.fighters) {
-            if (!other.alive || other.id === f.id || other.team === f.team) continue;
-            if ((f.musicClimaxHitTimers[other.id] ?? 0) > 0) continue;
-            const dx = other.x - f.x;
-            const dz = other.z - f.z;
-            const d = Math.hypot(dx, dz);
-            if (d <= 6.2 + other.radius) {
-              const len = d || 1;
-              f.musicClimaxHitTimers[other.id] = 0.85; // prevent multi-hit spam
-              this.applyDamage(other, f, 16, (dx / len) * 9.0, (dz / len) * 9.0, 0x22d3ee, true, {
-                attackId: pulseId,
-                hitStopTier: 'light',
-                noUltCharge: true,
-              });
-            }
-          }
-        }
+      if(f.musicClimaxTimer>0){
+        f.musicClimaxTimer=Math.max(0,f.musicClimaxTimer-dt);f.musicClimaxBeatTimer-=dt;
+        if(f.musicClimaxTimer===0)this.zones.push({id:`zone_${this.nextEntityId++}`,ownerId:f.id,kind:'music_climax_ring',x:f.x,z:f.z,dirX:0,dirZ:1,radius:8,life:.4,maxLife:.4,tickTimer:0,phase:0,color:0xa855f7,fourMusicDamage:24,fourMusicUlt:true});
+        if(f.musicClimaxBeatTimer<=0){f.musicClimaxBeatTimer=Math.max(.85,120/f.musicBpm);const targets=this.fighters.filter(e=>e.alive&&e.team!==f.team&&Math.hypot(e.x-f.x,e.z-f.z)<=12);const pts=[{x:f.x,z:f.z,r:5.5},...targets.map(e=>({x:e.x,z:e.z,r:2.6}))];for(const pt of pts)this.zones.push({id:`zone_${this.nextEntityId++}`,ownerId:f.id,kind:'music_climax_ring',x:pt.x,z:pt.z,dirX:0,dirZ:1,radius:pt.r,life:.4,maxLife:.4,tickTimer:0,phase:0,color:0x22d3ee,fourMusicDamage:16,fourMusicUlt:true});}
       }
+      f.musicStagePulse=Math.max(0,f.musicStagePulse-dt);
+      if(f.imaginationReleased&&f.musicStagePulse<=0){f.musicStagePulse=2;this.performMeleeArc(f,5,Math.PI*2,6,2,0xa855f7,false);}
       f.musicInLiveStage = false;
       for (const z of this.zones) {
         if (z.kind === 'music_stage') {
@@ -2345,16 +2308,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     // MOUSETRAP update: trap type selector, mindgame decay, escalating chain trap queue, prank house
     if (f.characterId === 'mousetrap') {
-      if (rawInp.mousetrapTrapChoice) {
-        if (rawInp.mousetrapTrapChoice === 'fake_heal' && !f.imaginationReleased) {
-          f.mousetrapSelectedTrap = 'snare';
-        } else {
-          f.mousetrapSelectedTrap = rawInp.mousetrapTrapChoice;
-        }
-      }
-      if (!f.imaginationReleased && f.mousetrapSelectedTrap === 'fake_heal') {
-        f.mousetrapSelectedTrap = 'snare';
-      }
+      if(rawInp.mousetrapTrapChoice)f.mousetrapSelectedTrap=rawInp.mousetrapTrapChoice;
+      f.mtComboTimer=Math.max(0,f.mtComboTimer-dt);if(f.mtComboTimer<=0){f.mtCombo=0;f.mtLastTrap='';}
+      if(rawInp.skill2Held)f.mtSkillHold=Math.min(2,f.mtSkillHold+dt);
+      if(rawInp.ultHeld)f.mtUltHold=Math.min(2,f.mtUltHold+dt);
       f.mousetrapGimmickCd = Math.max(0, f.mousetrapGimmickCd - dt);
       if (f.mousetrapMindStacks > 0) {
         f.mousetrapMindDecayTimer -= dt;
@@ -2768,9 +2725,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.55);
             f.chalkBoardTargetX = nextShape.x;
             f.chalkBoardTargetZ = nextShape.z;
-            this.commitChalkShape(f, nextShape, true, true);
+            if(f.chalkAutoUlt){const enemy=this.fourTarget(f,15);if(enemy){const pt=this.findSafePoint(enemy.x+enemy.vx*.25,enemy.z+enemy.vz*.25,.4);nextShape.x=pt.x;nextShape.z=pt.z;}}
+            const before=new Set(this.zones.map(z=>z.id));
+            f.chalkBoardTargetX=nextShape.x;f.chalkBoardTargetZ=nextShape.z;this.commitChalkShape(f, nextShape, true, true);
+            for(const z of this.zones)if(!before.has(z.id)&&z.ownerId===f.id)f.chalkUltZoneIds.push(z.id);
           }
-          f.chalkUltSpawnTimer = 0.38;
+          f.chalkUltSpawnTimer = 0.65;
           if (f.chalkUltQueue.length === 0 && f.ultPendingCd) {
             f.ultPendingCd = false;
             f.ultCooldown = getWeaponUltCooldown('chalk');
@@ -2793,12 +2753,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           }
         }
         if (nearestEnemy) {
-          const bdx = nearestEnemy.x - f.x;
-          const bdz = nearestEnemy.z - f.z;
+          const bdx = nearestEnemy.x + nearestEnemy.vx*.2 - f.x;
+          const bdz = nearestEnemy.z + nearestEnemy.vz*.2 - f.z;
           const bLen = Math.hypot(bdx, bdz) || 1;
           const bDmg = isFreehandDrawing ? 12 : 9;
           const bKb = isFreehandDrawing ? 7.5 : 4.5;
-          f.chalkBoardAttackCd = isFreehandDrawing ? 0.65 : 1.05;
+          f.chalkBoardAttackCd = isFreehandDrawing ? 0.65 : 0.8;
           f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.45);
           f.chalkBoardTargetX = nearestEnemy.x;
           f.chalkBoardTargetZ = nearestEnemy.z;
@@ -3238,17 +3198,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           break;
         }
       }
-      if (f.imaginationReleased && f.aquariumInSky) {
-        f.aquariumSkyTickTimer += dt;
-        if (f.aquariumSkyTickTimer >= 2.0) {
-          f.aquariumSkyTickTimer = 0;
-          if (f.aquariumFishStacks < 8) {
-            f.aquariumFishStacks = Math.min(8, f.aquariumFishStacks + 1);
-          }
-        }
-      } else {
-        f.aquariumSkyTickTimer = 0;
-      }
+      f.aquariumSkyTickTimer+=dt;
+      if(f.aquariumSkyTickTimer>=(f.imaginationReleased?1:4)){f.aquariumSkyTickTimer=0;f.aquariumFishStacks=Math.min(f.imaginationReleased?12:8,f.aquariumFishStacks+1);}
+
     }
 
     // Per-character Hit-Stop: pause ONLY this fighter's movement & attack animation while buffering inputs
@@ -3264,6 +3216,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       return;
     }
 
+    // Four-character tap/hold controls. Authoritative server uses existing held input fields.
+    if(['musician','chronos','aquarium','chalk'].includes(f.characterId)){
+      if(rawInp.skill1Held && ['musician','chronos','aquarium'].includes(f.characterId))f.fourHold1=Math.min(2,f.fourHold1+dt);
+      if(rawInp.skill2Held && ['musician','chronos','aquarium'].includes(f.characterId))f.fourHold2=Math.min(2,f.fourHold2+dt);
+      if(rawInp.ultHeld && f.characterId==='chalk')f.fourHoldUlt=Math.min(2,f.fourHoldUlt+dt);
+    }
     // Merge buffered inputs smoothly once hit-stop ends
     const inp: FighterInput = {
       ...rawInp,
@@ -3275,6 +3233,18 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       releaseTogglePressed: rawInp.releaseTogglePressed || f.bufferedRelease,
       switchSlot: rawInp.switchSlot >= 0 ? rawInp.switchSlot : f.bufferedSwitchSlot,
     };
+    if(['musician','chronos','aquarium'].includes(f.characterId)){
+      if(rawInp.skill1Held)inp.skill1Pressed=false;else if(f.fourHold1>0)inp.skill1Pressed=true;
+      if(rawInp.skill2Held)inp.skill2Pressed=false;else if(f.fourHold2>0)inp.skill2Pressed=true;
+    }
+    if(f.characterId==='musician'&&!rawInp.skill2Held&&f.fourHold2>=.4){
+      if(f.alive&&f.stunTimer<=0&&f.chronosTimeStopTimer<=0&&f.sealSkillTimer<=0){f.musicGenre=(f.musicGenre+1)%4;f.musicBpm=([180,150,90,120] as MusicBpm[])[f.musicGenre];this.emit('creative_sfx',{kind:'bpm_switch',bpm:f.musicBpm,isPlayer:f.isPlayer});}f.fourHold2=0;inp.skill2Pressed=false;
+    }
+    if(f.characterId==='chalk'){if(rawInp.ultHeld)inp.ultPressed=false;else if(f.fourHoldUlt>0)inp.ultPressed=true;}
+    if(f.characterId==='mousetrap'){
+      if(rawInp.skill2Held)inp.skill2Pressed=false;else if(f.mtSkillHold>0)inp.skill2Pressed=true;
+      if(rawInp.ultHeld)inp.ultPressed=false;else if(f.mtUltHold>0)inp.ultPressed=true;
+    }
     f.bufferedDash = false;
     f.bufferedSkill1 = false;
     f.bufferedSkill2 = false;
@@ -3608,7 +3578,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           this.tryTriggerSpecialResonance(f);
         } else if (f.characterId === 'aquarium') {
           // 空中水族館 — SKY AQUARIUM (8m radius, 15s duration, 25s CT after): max fish 5->8, +1 fish/2s, 6-creature selector
-          f.releaseTimer = 15.0;
+          f.releaseTimer = 20.0;
           f.aquariumSkyTickTimer = 0;
           this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'aquarium_sky'));
           this.zones.push({
@@ -3619,9 +3589,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             z: f.z,
             dirX: f.facingX,
             dirZ: f.facingZ,
-            radius: 8.0,
-            life: 15.0,
-            maxLife: 15.0,
+            radius: 10.0,
+            life: 20.0,
+            maxLife: 20.0,
             tickTimer: 0,
             phase: 0,
             color: 0x38bdf8,
@@ -4359,12 +4329,14 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         if (f.animOverdriveTimer > 0) buffMult *= 1.15;
       }
       if (f.characterId === 'musician' && f.musicBpm === 180) buffMult *= 1.15;
+      if(f.characterId==='musician'&&f.musicGenre===1)buffMult*=1.1;
+      if(f.characterId==='chronos'&&f.chronosFast>0)buffMult*=1.3;
       // BLOCK TITAN broken legs: -40% movement speed until repaired
       if (f.characterId === 'construction' && f.constTitanTimer > 0 && f.constTitanParts.legs.broken) {
         buffMult *= 0.6;
       }
       // Ally inside MUSICIAN LIVE STAGE gains +10% move speed; AQUARIUM Water Stream gives +30% to self/allies & gentle push to enemies; SLIME Predation smoothly pulls enemies inward
-      let streamPushX = 0;
+      let streamPushX = 0; let streamAlly=false,streamEnemy=false;
       let streamPushZ = 0;
       for (const lz of this.zones) {
         if (lz.kind === 'music_stage') {
@@ -4382,11 +4354,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           if (Math.abs(along) <= hd && Math.abs(across) <= hw) {
             const zOwner = this.fighters.find((ft) => ft.id === lz.ownerId);
             if (!zOwner || zOwner.id === f.id || zOwner.team === f.team) {
-              buffMult *= 1.3;
-            } else {
+              if(!streamAlly){buffMult*=1.4;streamAlly=true;}
+            } else if(!streamEnemy){
+              streamEnemy=true;buffMult*=.8;
               // Gentle push along stream direction (walkable against, never pushes through walls due to resolveFighterCollisions)
-              streamPushX += lz.dirX * 3.6;
-              streamPushZ += lz.dirZ * 3.6;
+              streamPushX += lz.dirX * 5;
+              streamPushZ += lz.dirZ * 5;
             }
           }
         } else if (lz.kind === 'slime_predation' && lz.ownerId !== f.id) {
@@ -4603,6 +4576,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     // Integrate horizontal movement & collide with arena/obstacles/walls
     f.x += f.vx * moveControlScale * dt;
     f.z += f.vz * moveControlScale * dt;
+    if(!rawInp.skill1Held)f.fourHold1=0;if(!rawInp.skill2Held)f.fourHold2=0;if(!rawInp.ultHeld)f.fourHoldUlt=0;
+    if(f.characterId==='mousetrap'){if(!rawInp.skill2Held)f.mtSkillHold=0;if(!rawInp.ultHeld)f.mtUltHold=0;}
     this.resolveFighterCollisions(f, f.nullWingTimer > 0);
   }
 
@@ -4632,7 +4607,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         f.isCharging = true;
         f.chargeTimer = 0;
       } else if (f.isCharging) {
-        f.chargeTimer += dt;
+        f.chargeTimer += dt*(f.characterId==='chronos'&&f.chronosFast>0?1.4:1);
       }
     } else if (f.wasAttackHeld && f.isCharging) {
       const drinkerPartialCharge =
@@ -5289,7 +5264,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'headphones': {
         // MUSICIAN Normal Attack: 「NOTE」 — rhythm-judged note projectile (PERFECT 120%, GOOD 110%, NORMAL 100%)
-        const beat = evaluateMusicBeat(this.elapsed, f.musicBpm, f.musicInLiveStage);
+        const beat = evaluateMusicBeat(this.elapsed, f.musicBpm, f.musicInLiveStage||f.musicGenre===3);
+        this.musicBeatCombo(f,beat.rating);
         f.musicLastRating = beat.rating;
         f.musicLastRatingTimer = 1.1;
 
@@ -5301,7 +5277,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         }
 
         const stageBonus = f.musicInLiveStage ? 1.1 : 1.0;
-        const dmg = Math.max(5, Math.round(w.combat.normalDamage * beat.mult * stageBonus * RANGED_NORMAL_DMG_MULT * fatigueMult));
+        const dmg = Math.max(5, Math.round(w.combat.normalDamage * beat.mult * Math.min(1.3,(f.musicFever>0?1.2:f.musicCombo>=5?1.05:1)*stageBonus) * RANGED_NORMAL_DMG_MULT * fatigueMult));
         const col = beat.rating === 'PERFECT' ? 0x22d3ee : beat.rating === 'GOOD' ? 0xc084fc : 0xa855f7;
         this.spawnProjectile(
           f,
@@ -5321,6 +5297,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           0,
           { applyOptimalRange: true, beatRating: beat.rating }
         );
+        if(f.musicCombo>=15||f.imaginationReleased){this.spawnProjectile(f,'music_note',f.facingX,f.facingZ,24,.4,5,2,.6,false,true,0x22d3ee,attackId+'_echo');}
         this.emit('creative_sfx', { kind: 'music_note', rating: beat.rating, isPlayer: f.isPlayer });
         break;
       }
@@ -5429,7 +5406,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         const dmg = Math.max(5, Math.round(baseDmg * fatigueMult));
         this.applySafeForwardLunge(f, step === 2 ? 0.45 : 0.25);
 
-        const midnightReady = f.chronosClockHours >= 12;
+        const midnightReady = f.chronosClockHours >= 4;
         const hitCount = this.performMeleeArc(
           f,
           range,
@@ -5449,8 +5426,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         if (midnightReady) {
           this.triggerChronosMidnightBell(f, attackId);
         } else if (hitCount > 0) {
-          f.chronosClockHours = Math.min(12, f.chronosClockHours + 1);
-          if (f.chronosClockHours >= 12 && f.isPlayer) {
+          f.chronosClockHours = Math.min(f.imaginationReleased?24:12, f.chronosClockHours + 1);
+          if (f.chronosClockHours >= 4 && f.isPlayer) {
             this.emit('time_strike_sfx', { kind: 'midnight_bell', isPlayer: true });
           }
         }
@@ -5760,6 +5737,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         );
         break;
       }
+      case 'usbdrive': { this.spawnProjectile(f,'digital',f.facingX,f.facingZ,24,.36,Math.max(1,Math.round(11*fatigueMult)),3,14/24,false,true,0x38bdf8,attackId,false); break; }
+      case 'broomstick': {const hits=this.performMeleeArc(f,3.8,2.2,Math.max(1,Math.round(13*fatigueMult)),5,0xeab308,false,attackId,'normal',0,false,true); if(hits>0)f.dustGauge=Math.min(100,f.dustGauge+5);this.broomClean(f,3,1);break;}
       case 'glitchcart': { this.bugShot(f,false,attackId,fatigueMult); break; }
       case 'powerbank': {
         f.voltCombo = (f.voltCombo + 1) % 3;
@@ -6112,6 +6091,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         }
         break;
       }
+      case 'usbdrive': {this.spawnProjectile(f,'digital_burst',f.facingX,f.facingZ,25,.65,25,5,16/25,false,true,0x38bdf8,attackId,false);break;}
+      case 'broomstick': {const spend=Math.min(25,f.dustGauge);f.dustGauge-=spend;this.spawnProjectile(f,'digital_burst',f.facingX,f.facingZ,22,.55+spend*.012,Math.round(12+16*spend/25),6,13/22,false,true,0xb99a55,attackId,false);break;}
       case 'glitchcart': { this.bugShot(f,true,attackId,1); break; }
       case 'powerbank': {
         f.voltEnergy=Math.max(0,f.voltEnergy-20);
@@ -6402,34 +6383,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'headphones': {
-        const beat = evaluateMusicBeat(this.elapsed, f.musicBpm, f.musicInLiveStage);
-        f.musicLastRating = beat.rating;
-        f.musicLastRatingTimer = 1.1;
-        const base = Math.atan2(f.facingZ, f.facingX);
-        const dmg = Math.round((w.combat.chargeDamage * 0.55) * beat.mult);
-        [-0.2, 0, 0.2].forEach((off, idx) => {
-          const a = base + off;
-          this.spawnProjectile(
-            f,
-            'music_note',
-            Math.cos(a),
-            Math.sin(a),
-            24.0,
-            0.85,
-            dmg,
-            6.5,
-            0.44,
-            false,
-            true,
-            idx === 1 ? 0x22d3ee : 0xa855f7,
-            `${attackId}_${idx}`,
-            false,
-            0,
-            { beatRating: beat.rating }
-          );
-        });
-        this.emit('creative_sfx', { kind: 'music_note', rating: beat.rating, isPlayer: f.isPlayer });
-        break;
+        const beat=evaluateMusicBeat(this.elapsed,f.musicBpm,f.musicInLiveStage||f.musicGenre===3);this.musicBeatCombo(f,beat.rating);f.musicLastRating=beat.rating;f.musicLastRatingTimer=1.1;
+        this.spawnProjectile(f,'music_note',f.facingX,f.facingZ,24,1.3,Math.round(32*beat.mult),7,18/24,true,false,0x22d3ee,attackId,false,0,{maxPierceHits:8,beatRating:beat.rating});
+        this.emit('creative_sfx',{kind:'music_note',rating:beat.rating,isPlayer:f.isPlayer});break;
       }
       case 'blocks': {
         const inTitan = f.constTitanTimer > 0;
@@ -6500,7 +6456,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         const step = f.chronosHandStep;
         const range = step === 0 ? 4.0 : step === 1 ? 4.8 : 5.6;
         const arc = step === 0 ? 1.9 : step === 1 ? 2.6 : 1.0;
-        const midnightReady = f.chronosClockHours >= 12;
+        const midnightReady = f.chronosClockHours >= 4;
         const hitCount = this.performMeleeArc(
           f,
           range,
@@ -6518,7 +6474,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         if (midnightReady) {
           this.triggerChronosMidnightBell(f, attackId);
         } else if (hitCount > 0) {
-          f.chronosClockHours = Math.min(12, f.chronosClockHours + 1);
+          f.chronosClockHours = Math.min(f.imaginationReleased?24:12, f.chronosClockHours + 3);
         }
         this.emit('time_strike_sfx', { kind: 'clock_tick', handStep: step, isPlayer: f.isPlayer });
         f.chronosHandStep = ((step + 1) % 3) as 0 | 1 | 2;
@@ -6573,7 +6529,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
     const w = WEAPONS[f.weaponId];
     const rel = f.imaginationReleased;
-    f.imagination = Math.max(0, f.imagination - getEffectiveImagCost(f, w.combat.skill1Imagination));
+    f.imagination = Math.max(0, f.imagination - (f.characterId==='mousetrap'&&f.mousetrapSelectedTrap==='dummy'?3:getEffectiveImagCost(f, w.combat.skill1Imagination)));
     // Duration skills lock via skill1PendingCd and start full CD after effect ends; instant skills lock CD immediately!
     const isDurationS1 = f.weaponId === 'umbrella' || f.weaponId === 'enigma' || f.weaponId === 'eraser' || f.weaponId === 'catheadband';
     if (isDurationS1) {
@@ -6581,7 +6537,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.skill1Cooldown = 0;
     } else {
       f.skill1PendingCd = false;
-      f.skill1Cooldown = Math.max(MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
+      f.skill1Cooldown = ['usbdrive','broomstick','toymousetrap','headphones','fishbowl','pocketwatch'].includes(f.weaponId) ? w.combat.skill1Cooldown : Math.max(MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
     }
     f.skillGlowTimer = 0.85;
     f.attackAnimTimer = 0.35;
@@ -6594,6 +6550,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     switch (f.weaponId) {
+      case 'usbdrive': {const t=this.patchAlly(f,8);if(t&&this.patchClean(t,false)){f.patchPoints-=15;this.newSpecialZone(f,'patch_scan',t.x,t.z,1.4,.45,0x38bdf8);}else{f.skill1Cooldown=0;f.imagination=Math.min(f.maxImagination,f.imagination+getEffectiveImagCost(f,w.combat.skill1Imagination));}break;}
+      case 'broomstick': {this.broomClean(f,rel?7:5,4);this.emit('slash',{x:f.x,z:f.z,angle:0,radius:rel?7:5,arc:Math.PI*2,color:0x34d399,weaponId:f.weaponId,isHeavy:false});break;}
       case 'phone': {
         // Game Sword Manifestation — released materializes wider dual-blade + energy wave!
         this.performMeleeArc(f, rel ? 6.4 : 5.4, rel ? 2.9 : 2.3, rel ? 34 : 30, 14.0, 0x38bdf8, true, attackId, 'heavy');
@@ -7005,9 +6963,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'headphones': {
         // MUSICIAN Skill 1: 「BASS BOOST」 — forward fan bass shockwave, damage + knockback + destroys small projectiles
-        const range = 7.2;
-        const arc = 1.75;
-        this.performMeleeArc(f, range, arc, 22, 13.5, 0x22d3ee, true, attackId, 'normal', 0, false, false);
+        if(f.imaginationReleased)f.skill1Cooldown=5.25;
+        const range = f.fourHold1>=.4?5:10;
+        const arc = f.fourHold1>=.4?Math.PI*2:1.75;
+        this.performMeleeArc(f, range, arc, f.fourHold1>=.4?24:30, 13.5, 0x22d3ee, true, attackId, 'normal', 0, false, false);
         // Destroy small enemy projectiles inside the forward fan cone
         const halfArc = arc * 0.52;
         for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
@@ -7113,6 +7072,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'pocketwatch': {
+        if(f.fourHold1>=.4 && f.chronosClockHours>=4){f.chronosClockHours-=4;f.chronosFast=f.imaginationReleased?8:5;f.skill1Cooldown=10;break;}
         // CHRONOS Skill 1: 「時間停止 — TIME STOP」 (CD 25s, Imag 35, radius 3.5m, 0.5s telegraph -> 2.0s freeze)
         const dist = this.resolveCastDist(f, 5.2, 1.5, 9.0);
         const tx = this.clampArena(f.x + f.facingX * dist);
@@ -7139,6 +7099,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'fishbowl': {
+        const oldFish=this.summons.filter(s=>s.ownerId===f.id&&s.kind==='aquarium_fish');while(oldFish.length>4){const old=oldFish.shift();this.summons=this.summons.filter(s=>s.id!==old!.id);}
         // AQUARIUM Skill 1: 「魚群 — FISH SCHOOL」 (or Sky Aquarium 6-creature summoning during Release)
         const baseAng = Math.atan2(f.facingZ, f.facingX);
         if (f.imaginationReleased) {
@@ -7150,12 +7111,14 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             dolphin: 2,
             ray: 3,
           };
+          f.skill1Cooldown=3;
           const creature = f.aquariumCreature;
+          const school=++f.aquariumSchoolSerial;f.aquariumSchoolHits[school]={};for(const k of Object.keys(f.aquariumSchoolHits))if(+k<school-8)delete f.aquariumSchoolHits[+k];
           const cost = costs[creature];
           if (f.aquariumFishStacks >= cost) {
             f.aquariumFishStacks -= cost;
             if (creature === 'goldfish') {
-              for (const off of [-0.18, 0.18]) {
+              for (const off of [-0.18, 0, 0.18]) {
                 const a = baseAng + off;
                 const sx = this.clampArena(f.x + Math.cos(a) * 1.4);
                 const sz = this.clampArena(f.z + Math.sin(a) * 1.4);
@@ -7170,15 +7133,15 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
                   facingX: Math.cos(a),
                   facingZ: Math.sin(a),
                   radius: 0.45,
-                  hp: 20,
-                  maxHp: 20,
-                  life: 4.0,
-                  maxLife: 4.0,
+                  hp: 25,
+                  maxHp: 25,
+                  life: 6.0,
+                  maxLife: 6.0,
                   color: 0xfb923c,
                   attackCooldown: 0,
                   telegraphTimer: 0,
                   spawnX: sx,
-                  spawnZ: sz,
+                  spawnZ: sz, fourSchool:school, fourDelay:(off+.18)/.18*.22,
                   isReleaseSummon: true,
                 });
               }
@@ -7295,7 +7258,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           }
         }
         // Standard Fish School (or fallback when stacks < creature cost)
-        const stacks = f.aquariumFishStacks;
+        const stacks = Math.min(f.aquariumFishStacks,f.fourHold1>=.4?8:3);
+        const school=++f.aquariumSchoolSerial; f.aquariumSchoolHits[school]={};
+        for(const k of Object.keys(f.aquariumSchoolHits))if(+k<school-5)delete f.aquariumSchoolHits[+k];
+        if(f.imaginationReleased)f.skill1Cooldown=3;
         if (stacks <= 0) {
           this.spawnProjectile(
             f,
@@ -7304,7 +7270,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             f.facingZ,
             23.0,
             0.46,
-            12,
+            18,
             6.0,
             0.52,
             false,
@@ -7316,7 +7282,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             { deflectable: true }
           );
         } else {
-          f.aquariumFishStacks = 0;
+          f.aquariumFishStacks -= stacks;
           for (let fi = 0; fi < stacks; fi++) {
             const spread =
               stacks >= 5
@@ -7339,15 +7305,15 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
               facingX: Math.cos(a),
               facingZ: Math.sin(a),
               radius: 0.45,
-              hp: 20,
-              maxHp: 20,
-              life: 4.0,
-              maxLife: 4.0,
+              hp: 25,
+              maxHp: 25,
+              life: 6.0,
+              maxLife: 6.0,
               color: 0xfb923c,
               attackCooldown: 0,
               telegraphTimer: 0,
               spawnX: sx,
-              spawnZ: sz,
+              spawnZ: sz, fourSchool:school, fourDelay:fi*.24,
             });
           }
         }
@@ -7428,68 +7394,15 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'toymousetrap': {
-        // MOUSETRAP Skill 1: 「仕掛け完了」 — selectable trap (snare/spring/bomb_box/pitfall, +fake_heal in Release), max 4 (8 in いたずら屋敷)
-        const dist = this.resolveCastDist(f, 5.0, 1.5, 7.5);
-        const tx = this.clampArena(f.x + f.facingX * dist);
-        const tz = this.clampArena(f.z + f.facingZ * dist);
-        const maxTraps = f.imaginationReleased ? 8 : 4;
-        const ownTraps = this.zones.filter(
-          (z) =>
-            z.ownerId === f.id &&
-            (z.kind === 'mousetrap_snare' ||
-              z.kind === 'mousetrap_spring' ||
-              z.kind === 'mousetrap_bomb_box' ||
-              z.kind === 'mousetrap_pitfall' ||
-              z.kind === 'mousetrap_fake_heal')
-        );
-        if (ownTraps.length >= maxTraps) {
-          const oldest = ownTraps[0];
-          const oi = this.zones.indexOf(oldest);
-          if (oi >= 0) this.zones.splice(oi, 1);
-        }
-        const sel = f.mousetrapSelectedTrap === 'fake_heal' && !f.imaginationReleased ? 'snare' : f.mousetrapSelectedTrap;
-        const zoneKind: ZoneEntity['kind'] =
-          sel === 'spring'
-            ? 'mousetrap_spring'
-            : sel === 'bomb_box'
-              ? 'mousetrap_bomb_box'
-              : sel === 'pitfall'
-                ? 'mousetrap_pitfall'
-                : sel === 'fake_heal'
-                  ? 'mousetrap_fake_heal'
-                  : 'mousetrap_snare';
-        const col =
-          sel === 'spring'
-            ? 0xa855f7
-            : sel === 'bomb_box'
-              ? 0xef4444
-              : sel === 'pitfall'
-                ? 0x1c1917
-                : sel === 'fake_heal'
-                  ? 0x22c55e
-                  : 0xf59e0b;
-        this.zones.push({
-          id: `zone_${this.nextEntityId++}`,
-          ownerId: f.id,
-          kind: zoneKind,
-          x: tx,
-          z: tz,
-          dirX: f.facingX,
-          dirZ: f.facingZ,
-          radius: sel === 'bomb_box' ? 2.1 : 1.75,
-          life: 20.0,
-          maxLife: 20.0,
-          tickTimer: 0,
-          phase: 0,
-          color: col,
-          trapArmedTimer: f.imaginationReleased ? 0.18 : 0.38,
-          trapLinked: f.mousetrapChainActiveTimer > 0,
-        });
-        // Faster trap placement during Release 「いたずら屋敷」
-        if (f.imaginationReleased && f.skill1Cooldown > 0) {
-          f.skill1Cooldown = Math.max(2.2, f.skill1Cooldown * 0.65);
-        }
-        break;
+        const sel=f.mousetrapSelectedTrap;
+        const dist=this.resolveCastDist(f,5,1.5,10);const tx=this.clampArena(f.x+f.facingX*dist),tz=this.clampArena(f.z+f.facingZ*dist);
+        if(this.pointHitsStaticObstacle(tx,tz,.4)){f.skill1Cooldown=0;f.imagination=Math.min(f.maxImagination,f.imagination+(sel==='dummy'?3:getEffectiveImagCost(f,w.combat.skill1Imagination)));break;}
+        const kinds:Record<MousetrapTrapKind,ZoneEntity['kind']>={snare:'mousetrap_snare',spring:'mousetrap_spring',bomb_box:'mousetrap_bomb_box',pitfall:'mousetrap_pitfall',fake_heal:'mousetrap_fake_heal',suction:'mousetrap_suction',wire:'mousetrap_wire',dummy:'mousetrap_dummy'};
+        const kind=kinds[sel]??'mousetrap_snare';const dummy=sel==='dummy';const cap=dummy?3:f.imaginationReleased?10:6;
+        const own=this.zones.filter(z=>z.ownerId===f.id&&this.isMouseTrap(z)&&((z.kind==='mousetrap_dummy')===dummy));if(own.length>=cap)this.zones.splice(this.zones.indexOf(own[0]),1);
+        
+        this.zones.push({id:`zone_${this.nextEntityId++}`,ownerId:f.id,kind,x:tx,z:tz,dirX:f.facingX,dirZ:f.facingZ,radius:sel==='suction'?4:sel==='wire'?3:sel==='bomb_box'?2.1:1.75,life:40,maxLife:40,tickTimer:0,phase:0,color:sel==='suction'?0xa855f7:sel==='wire'?0xfb7185:sel==='fake_heal'?0x22c55e:0xf59e0b,trapArmedTimer:.4,trapLinked:!dummy&&f.mousetrapChainActiveTimer>0});
+        f.skill1Cooldown=f.imaginationReleased?2.5:5;break;
       }
       case 'redbutton': {
         // SWITCH Skill 1: 「装置設置」 — 7 devices (bomb/spring/laser/emp/sensor/timer/button), max 6 (8 in Lab)
@@ -7655,6 +7568,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     lbGuidingLightPath?: Array<{ x: number; z: number }> | null
   ): void {
     if (!this.canUseSkill2(f)) return;
+    if(f.characterId==='mousetrap'&&f.mtSkillHold>=.45){const d=this.summons.filter(t=>t.ownerId===f.id&&t.kind==='mousetrap_decoy'&&t.life>0&&Math.hypot(t.x-f.x,t.z-f.z)<=15&&!this.pointHitsStaticObstacle(t.x,t.z,f.radius)).sort((a,b)=>Math.hypot(a.x-f.x,a.z-f.z)-Math.hypot(b.x-f.x,b.z-f.z))[0];if(d){const x=f.x,z=f.z;f.x=d.x;f.z=d.z;d.x=x;d.z=z;f.skill2Cooldown=9;f.imagination=Math.max(0,f.imagination-getEffectiveImagCost(f,22));this.resolveFighterCollisions(f);if(f.isPlayer)this.emitCustomBanter(f,'「残念！ そっちは偽物でした！」','「お前、本物の方が偽物っぽいぞ。」','#f59e0b',false);}return;}
     if (f.characterId === 'volt') { this.voltConnect(f); return; }
     if(f.characterId==='bug'){const g=f.bugGauge;f.bugDup=f.imaginationReleased?Math.min(7,2+Math.floor(g/25)):g>=100?5:g>=75?4:g>=50?3:2;f.bugGauge-=20;f.skill2Cooldown=8;if(f.isPlayer)this.emitBanter(f,'skill',false,1);return;}
     const w = WEAPONS[f.weaponId];
@@ -7700,7 +7614,6 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.weaponId === 'laptop' ||
       f.weaponId === 'glasses' ||
       f.weaponId === 'catheadband' ||
-      f.weaponId === 'headphones' ||
       (f.weaponId === 'blocks' && f.constTitanTimer > 0);
     if (isDurationS2) {
       f.skill2PendingCd = true;
@@ -7712,7 +7625,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       } else if (f.weaponId === 'drinkbottle') {
         f.skill2Cooldown = 4.0; // DRINK TIME exact 4s cooldown
       } else {
-        f.skill2Cooldown = f.weaponId === 'mouse' ? w.combat.skill2Cooldown : Math.max(MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
+        f.skill2Cooldown = ['mouse','usbdrive','broomstick','toymousetrap','headphones','fishbowl','pocketwatch'].includes(f.weaponId) ? w.combat.skill2Cooldown : Math.max(MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
       }
     }
     f.skillGlowTimer = 0.85;
@@ -7726,6 +7639,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     switch (f.weaponId) {
+      case 'usbdrive': {const t=this.patchEnemy(f,12);if(t){f.patchPoints-=20;t.patchNerf=Math.max(t.patchNerf,3);t.slowFactor=t.slowTimer>0?Math.min(t.slowFactor,.75):.75;t.slowTimer=Math.max(t.slowTimer,3);this.newSpecialZone(f,'patch_scan',t.x,t.z,1.5,.7,0x38bdf8);}else{f.skill2Cooldown=0;f.imagination=Math.min(f.maxImagination,f.imagination+getEffectiveImagCost(f,w.combat.skill2Imagination));}break;}
+      case 'broomstick': {const sx=f.x,sz=f.z;let ex=sx,ez=sz;for(let d=.2;d<=7.001;d+=.2){const x=this.clampArena(sx+f.facingX*d),z=this.clampArena(sz+f.facingZ*d);if(this.pointHitsStaticObstacle(x,z,f.radius))break;ex=x;ez=z;}const dx=ex-sx,dz=ez-sz,dd=dx*dx+dz*dz;for(const t of this.fighters){if(!t.alive||t.team===f.team||dd<.01)continue;const a=Math.max(0,Math.min(1,((t.x-sx)*dx+(t.z-sz)*dz)/dd));if(Math.hypot(t.x-sx-a*dx,t.z-sz-a*dz)<=.8+t.radius)this.applyDamage(t,f,14,0,0,0xeab308,false,{attackId,hitStopTier:'light'});}f.x=ex;f.z=ez;f.vx=f.vz=0;this.resolveFighterCollisions(f);this.emit('dash',{fighterId:f.id,x:sx,z:sz,dirX:f.facingX,dirZ:f.facingZ,color:0xeab308});break;}
       case 'phone': {
         // Summon Item Box (released drops 2 materialized game boxes side-by-side)
         const count = rel ? 2 : 1;
@@ -8011,12 +7926,13 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'headphones': {
-        // MUSICIAN Skill 2: 「BPM CHANGE」 — switches personal tempo for 8s (120 -> 180 -> 90 -> 180)
-        const nextBpm: MusicBpm = f.musicBpm === 120 ? 180 : f.musicBpm === 180 ? 90 : 180;
-        f.musicBpm = nextBpm;
-        f.musicBpmTimer = 8.0;
-        this.emit('creative_sfx', { kind: 'bpm_switch', bpm: nextBpm, isPlayer: f.isPlayer });
-        break;
+        if(f.fourHold2>=.4){f.musicGenre=(f.musicGenre+1)%4;f.musicBpm=([180,150,90,120] as MusicBpm[])[f.musicGenre];f.musicBpmTimer=0;f.skill2Cooldown=0;f.imagination=Math.min(f.maxImagination,f.imagination+s2Cost);this.emit('creative_sfx',{kind:'bpm_switch',bpm:f.musicBpm,isPlayer:f.isPlayer});break;}
+        const a=Math.atan2(f.facingZ,f.facingX);
+        if(f.musicGenre===0)this.performMeleeArc(f,10,1.9,30,8,0xef4444,true,attackId);
+        else if(f.musicGenre===1){const d=this.resolveCastDist(f,7,1,12);const pt=this.findSafePoint(f.x+f.facingX*d,f.z+f.facingZ*d,.4);for(let i=0;i<3;i++){this.zones.push({id:`zone_${this.nextEntityId++}`,ownerId:f.id,kind:'music_climax_ring',x:pt.x,z:pt.z,dirX:0,dirZ:1,radius:2.8,life:.45+i*.45,maxLife:.45+i*.45,tickTimer:0,phase:0,color:0xa855f7,fourMusicDamage:12});}}
+        else if(f.musicGenre===2){for(let i=0;i<5;i++){const q=a+(i-2)*.16;this.spawnProjectile(f,'music_note',Math.cos(q),Math.sin(q),19,.5,7,2,1,false,true,0xfacc15,attackId+'_'+i,false,0,{homing:true});}}
+        else this.performMeleeArc(f,4.5,Math.PI*2,32,7,0x14b8a6,true,attackId);
+        f.skill2Cooldown=f.imaginationReleased?6:8;break;
       }
       case 'blocks': {
         // BLOCK TITAN Skill 2: deploy 3s Block Shield + repair 1 broken part (or heal damaged parts) so breaks are never permanent!
@@ -8052,15 +7968,17 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         // Restores position from ~3s ago (wall-safe), heals 50% of HP lost in last 3s, clears recent debuffs.
         // Does NOT rewind Imagination, cooldowns, Ult gauge, Release gauge, KO count, match time, or Midnight Bell!
         if (!f.alive) break;
-        const sample = this.getChronosRewindSample(f);
+        const perfect=f.fourHold2>=.4 && f.chronosClockHours>=8;
+        const sample = this.getChronosRewindSample(f,perfect?6:4);
         f.chronosAfterimageX = f.x;
         f.chronosAfterimageZ = f.z;
         f.chronosAfterimageTimer = 1.4;
         if (sample) {
           const hpLost = Math.max(0, sample.hp - f.hp);
           if (hpLost > 0) {
-            f.hp = Math.min(f.maxHp, f.hp + Math.round(hpLost * 0.5));
+            f.hp = Math.min(f.maxHp, f.hp + Math.min(perfect?60:40,Math.round(hpLost * (perfect?1:.6))));
           }
+          if(perfect){f.chronosClockHours-=8;f.skill1Cooldown=Math.max(0,f.skill1Cooldown-3);}
           // Safely place at 3s-ago position and push out of any obstacle/wall so no wall-clipping occurs!
           f.x = this.clampArena(sample.x);
           f.z = this.clampArena(sample.z);
@@ -8069,34 +7987,23 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           this.resolveFighterCollisions(f, false);
           // Clear recent debuffs
           f.slowTimer = 0;
+          f.slowFactor=1;
           f.stunTimer = 0;
+          f.slimeStickyStacks=0;f.slimeAtkSlowTimer=0;f.patchNerf=0;
           f.bugHitboxTimer = 0;
           f.bugGhostTimer = 0;
+          f.chronosHistory=[];f.chronosPreview=null;f.chronosPreviewLong=null;
         }
         this.emit('time_strike_sfx', { kind: 'rewind', isPlayer: f.isPlayer });
         break;
       }
       case 'fishbowl': {
-        // AQUARIUM Skill 2: 「水流 — WATER STREAM」 (12m x 3m directional water stream for 6s)
-        const sx = this.clampArena(f.x + f.facingX * 6.0);
-        const sz = this.clampArena(f.z + f.facingZ * 6.0);
-        this.zones.push({
-          id: `zone_${this.nextEntityId++}`,
-          ownerId: f.id,
-          kind: 'aquarium_stream',
-          x: sx,
-          z: sz,
-          dirX: f.facingX,
-          dirZ: f.facingZ,
-          radius: 6.5,
-          width: 3.0,
-          depth: 12.0,
-          life: 6.0,
-          maxLife: 6.0,
-          tickTimer: 0,
-          phase: 0,
-          color: 0x38bdf8,
-        });
+        const surf=f.fourHold2>=.4, ox=f.x,oz=f.z,dx=f.facingX,dz=f.facingZ;let dist=0;
+        for(let d=.2;d<=(surf?10:15)+.001;d+=.2){const x=ox+dx*d,z=oz+dz*d;if(!this.bugSafe(f,x,z))break;dist=d;}
+        const width=5;
+        if(dist>.1){this.zones.push({id:`zone_${this.nextEntityId++}`,ownerId:f.id,kind:'aquarium_stream',x:ox+dx*dist/2,z:oz+dz*dist/2,dirX:dx,dirZ:dz,radius:dist/2,width,depth:dist,life:8,maxLife:8,tickTimer:0,phase:0,color:0x38bdf8});
+          for(const e of this.fighters){if(!e.alive||e.team===f.team)continue;const rx=e.x-ox,rz=e.z-oz,along=rx*dx+rz*dz,across=-rx*dz+rz*dx;if(along>=-e.radius&&along<=dist+e.radius&&Math.abs(across)<=width/2+e.radius&&this.voltVisible(f,e))this.applyDamage(e,f,surf?18:24,dx*9,dz*9,0x38bdf8,false,{attackId});}
+          if(surf){f.x=ox+dx*dist;f.z=oz+dz*dist;this.resolveFighterCollisions(f,false);}}
         break;
       }
       case 'toolbox': {
@@ -8130,12 +8037,13 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       case 'toymousetrap': {
         // MOUSETRAP Skill 2: 「おとり」 (CD 12.5s, Imag 22) — spawns decoy puppet (max 2) that explodes when attacked!
         const ownDecoys = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'mousetrap_decoy');
-        if (ownDecoys.length >= 2) {
+        if (ownDecoys.length >= (f.imaginationReleased?3:2)) {
           const oi = this.summons.indexOf(ownDecoys[0]);
           if (oi >= 0) this.summons.splice(oi, 1);
         }
-        const tx = this.clampArena(f.x + f.facingX * 2.6);
-        const tz = this.clampArena(f.z + f.facingZ * 2.6);
+        let tx = this.clampArena(f.x + f.facingX * 2.6);
+        let tz = this.clampArena(f.z + f.facingZ * 2.6);
+        if(this.pointHitsStaticObstacle(tx,tz,.72)){tx=f.x;tz=f.z;}
         this.summons.push({
           id: `sum_${this.nextEntityId++}`,
           ownerId: f.id,
@@ -8149,8 +8057,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           radius: 0.72,
           hp: 70,
           maxHp: 70,
-          life: 12.0,
-          maxLife: 12.0,
+          life: 18.0,
+          maxLife: 18.0,
           color: 0xf59e0b,
           attackCooldown: 0,
           telegraphTimer: 0,
@@ -8402,6 +8310,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     this.emitBanter(f, 'ult', true);
 
     switch (f.weaponId) {
+      case 'usbdrive': {for(const t of this.fighters){if(t.alive&&t.team===f.team&&Math.hypot(t.x-f.x,t.z-f.z)<=8){this.patchClean(t,true);t.patchGuard=Math.max(t.patchGuard,5);this.newSpecialZone(f,'patch_scan',t.x,t.z,1.4,.7,0x38bdf8);}}this.newSpecialZone(f,'patch_scan',f.x,f.z,8,.8,0x38bdf8);break;}
+      case 'broomstick': {const power=f.dustGauge;f.dustGauge=0;this.newSpecialZone(f,'broom_tornado',f.x,f.z,6,5,0xeab308,power);break;}
       case 'phone': {
         this.executeReiGameWorld2(f);
         break;
@@ -8716,7 +8626,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'headphones': {
         // MUSICIAN Ult: 「サビ突入 — CLIMAX」 (15s rhythmic shockwave aura with telegraph rings)
-        f.musicClimaxTimer = 15.0;
+        f.musicClimaxTimer = 12.0; f.musicUltHits={};
         f.musicClimaxBeatTimer = 0.55;
         f.musicClimaxTelegraph = 0;
         f.musicClimaxHitTimers = {};
@@ -8765,6 +8675,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'pocketwatch': {
+        f.chronosClockHours=f.imaginationReleased?24:12;
         // CHRONOS Ult: 「時間崩壊 — CLOCK BREAK」 (12s duration, 6m giant clock face with rotating Hour/Minute/Second hands, 40s CD after ending)
         const dist = this.resolveCastDist(f, 4.5, 0, 8.0);
         const cx = this.clampArena(f.x + f.facingX * dist);
@@ -8888,11 +8799,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         const ownTrapZones = this.zones.filter(
           (z) =>
             z.ownerId === f.id &&
-            (z.kind === 'mousetrap_snare' ||
-              z.kind === 'mousetrap_pitfall' ||
-              z.kind === 'mousetrap_spring' ||
-              z.kind === 'mousetrap_bomb_box' ||
-              z.kind === 'mousetrap_fake_heal')
+            (this.isMouseTrap(z) && z.kind !== 'mousetrap_dummy')
         );
         const ownDecoys = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'mousetrap_decoy');
         if (ownTrapZones.length + ownDecoys.length === 0) {
@@ -8919,14 +8826,14 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
               trapLinked: true,
             });
           }
-          this.triggerMousetrapChain(f, f.x + f.facingX * 4.8, f.z + f.facingZ * 4.8);
+          this.triggerMousetrapChain(f, f.x + f.facingX * 4.8, f.z + f.facingZ * 4.8);if(f.mtUltHold>=.45){f.mousetrapChainTimer=.5;for(const q of f.mousetrapChainQueue)this.newSpecialZone(f,'mt_warning',q.x,q.z,3.8,.5+q.step*.2,0xf97316);}
         } else {
           for (const z of ownTrapZones) z.trapLinked = true;
           for (const s of ownDecoys) s.trapLinked = true;
           const trigZone = ownTrapZones.find((z) =>
             this.fighters.some((e) => e.alive && e.team !== f.team && Math.hypot(e.x - z.x, e.z - z.z) <= z.radius + 2.4)
           );
-          if (trigZone) this.triggerMousetrapChain(f, trigZone.x, trigZone.z);
+          if(f.mtUltHold>=.45){this.triggerMousetrapChain(f);f.mousetrapChainTimer=.5;for(const q of f.mousetrapChainQueue)this.newSpecialZone(f,'mt_warning',q.x,q.z,3.8,.5+q.step*.2,0xf97316);}else if (trigZone) this.triggerMousetrapChain(f, trigZone.x, trigZone.z);
         }
         break;
       }
@@ -9090,10 +8997,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'chalk': {
         // CHALK Ultimate: 「黒板いっぱいの落書き」 — opens 6s giant blackboard for up to 5 free shapes at 75% DMG!
-        f.chalkDrawMode = 'ult';
-        f.chalkUltOpenTimer = 6.0;
-        f.chalkUltQueue = [];
-        f.chalkUltSpawnTimer = 0;
+        f.chalkUltHits={};f.chalkUltZoneIds=[];f.chalkAutoUlt=f.fourHoldUlt<.4;
+        f.chalkDrawMode=f.chalkAutoUlt?'none':'ult';f.chalkUltOpenTimer=f.chalkAutoUlt?0:6;
+        const attackNotes=f.chalkNotebook.filter(n=>['triangle','star','cross','arrow'].includes(n.shape));
+        f.chalkUltQueue=f.chalkAutoUlt?Array.from({length:5},(_,i)=>{const n=attackNotes.length?attackNotes[i%attackNotes.length]:null;return {shape:n?.shape??'triangle',x:f.x+f.facingX*5,z:f.z+f.facingZ*5,radius:n?.radius??3,dirX:f.facingX,dirZ:f.facingZ};}):[];
+        f.chalkUltSpawnTimer=0;
         break;
       }
       case 'flipphone': {
@@ -10030,7 +9938,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           }
           // AQUARIUM Passive 「小さな水族館」: normal/charge/skill hits add +1 fish (1s internal CD, max 5 or 8 in Sky Aquarium)
           if (landed && owner && owner.characterId === 'aquarium' && (p.kind === 'aqua_shot' || p.kind === 'aqua_burst' || p.kind === 'aqua_shark')) {
-            this.addAquariumFish(owner, 1);
+            this.addAquariumFish(owner, p.kind==='aqua_burst'?2:1);
           }
           // REI 2.0: PUZZLE block shot spawns color block on hit; DEBUG MODE SHOOTING+RPG / SHOOTING+PUZZLE triggers (no recursion)
           if (owner && owner.characterId === 'rei') {
@@ -10245,6 +10153,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       s.telegraphTimer = Math.max(0, s.telegraphTimer - dt);
 
       const owner = this.fighters.find((f) => f.id === s.ownerId) ?? null;
+      if(s.kind==='mousetrap_decoy'&&owner?.alive&&s.hp<=0){this.explodeMousetrapDecoy(owner,s);this.summons.splice(i,1);continue;}
       if (s.life <= 0 || s.hp <= 0 || !owner || !owner.alive) {
         if (s.kind === 'unknown_soul' && s.hp <= 0 && owner && owner.alive && owner.unknownSeparatedTimer > 0) {
           this.returnUnknownSoul(owner, 'defeated');
@@ -10264,13 +10173,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
 
       if (s.kind === 'mousetrap_decoy') {
-        // MOUSETRAP Skill 2 「おとり」: explodes if damaged (hp < maxHp) or enemy steps directly on it near end!
-        if (s.hp < s.maxHp) {
-          this.explodeMousetrapDecoy(owner, s);
-          this.summons.splice(i, 1);
-          continue;
-        }
-        continue;
+        if(s.hp<s.maxHp||this.fighters.some(t=>t.alive&&t.team!==owner.team&&Math.hypot(t.x-s.x,t.z-s.z)<=t.radius+s.radius)){this.explodeMousetrapDecoy(owner,s);this.summons.splice(i,1);continue;}
+        const trap=this.zones.filter(z=>z.ownerId===owner.id&&this.isMouseTrap(z)&&z.kind!=='mousetrap_dummy').sort((a,b)=>Math.hypot(a.x-s.x,a.z-s.z)-Math.hypot(b.x-s.x,b.z-s.z))[0];
+        const dx=trap?trap.x-s.x:s.facingX,dz=trap?trap.z-s.z:s.facingZ,d=Math.hypot(dx,dz);if(d>.65){const x=this.clampArena(s.x+dx/d*3.5*dt),z=this.clampArena(s.z+dz/d*3.5*dt);if(!this.pointHitsStaticObstacle(x,z,s.radius)){s.x=x;s.z=z;s.facingX=dx/d;s.facingZ=dz/d;s.vx=dx/d*3.5;s.vz=dz/d*3.5;}}else{s.vx=s.vz=0;}
+        if(s.attackCooldown<=0){s.attackCooldown=1.8;s.telegraphTimer=.25;}continue;
       }
 
       if (s.kind === 'rei_turret') {
@@ -10558,13 +10464,14 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
 
       if (s.kind === 'aquarium_fish') {
+        if((s.fourDelay??0)>0){s.fourDelay=Math.max(0,(s.fourDelay??0)-dt);continue;}
         // AQUARIUM Fish School summon: gentle homing up to 12m, +40% speed inside Water Stream, blocked by walls, 7 dmg (NEVER grants fish stacks!)
-        if (s.spawnX !== undefined && s.spawnZ !== undefined && Math.hypot(s.x - s.spawnX, s.z - s.spawnZ) > 12.0) {
+        if (s.spawnX !== undefined && s.spawnZ !== undefined && Math.hypot(s.x - s.spawnX, s.z - s.spawnZ) > 16.0) {
           this.summons.splice(i, 1);
           continue;
         }
         let nearest: FighterState | null = null;
-        let bestDist = 12.0;
+        let bestDist = 16.0;
         for (const f of this.fighters) {
           if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
           const d = Math.hypot(f.x - s.x, f.z - s.z);
@@ -10573,16 +10480,16 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             nearest = f;
           }
         }
-        let spd = 12.2;
+        let spd = 12.2; let inStream=false;
         // +40% move speed inside any AQUARIUM water stream
         for (const z of this.zones) {
-          if (z.kind !== 'aquarium_stream') continue;
+          if (z.kind !== 'aquarium_stream' || !this.fighters.some(f=>f.id===z.ownerId&&f.team===owner.team)) continue;
           const relX = s.x - z.x;
           const relZ = s.z - z.z;
           const along = relX * z.dirX + relZ * z.dirZ;
           const across = -z.dirZ * relX + z.dirX * relZ;
           if (Math.abs(along) <= (z.depth ?? 12) * 0.5 && Math.abs(across) <= (z.width ?? 3) * 0.5) {
-            spd *= 1.4;
+            spd *= 1.6;inStream=true;
             break;
           }
         }
@@ -10617,11 +10524,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         for (const f of this.fighters) {
           if (!f.alive || f.id === owner.id || f.team === owner.team) continue;
           if (Math.hypot(f.x - s.x, f.z - s.z) <= f.radius + s.radius + 0.12) {
-            this.applyDamage(f, owner, 7, s.facingX * 3.5, s.facingZ * 3.5, 0xfb923c, false, {
+            const hits=s.fourSchool?owner.aquariumSchoolHits[s.fourSchool]:undefined;const damage=Math.min(inStream?12:10,hits?45-(hits[f.id]||0):12);
+            if(damage>0&&this.applyDamage(f, owner, damage, s.facingX * 3.5, s.facingZ * 3.5, 0xfb923c, false, {
               attackId: `afish_${s.id}`,
               hitStopTier: 'light',
               noUltCharge: false,
-            });
+            })&&hits)hits[f.id]=(hits[f.id]||0)+damage;
             hitEnemy = true;
             break;
           }
@@ -11372,9 +11280,15 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private updateZones(dt: number): void {
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
+      if(!z)continue;
+      if(z.kind==='broom_tornado'){
+        const own=this.fighters.find(t=>t.id===z.ownerId);if(!own?.alive){this.zones.splice(i,1);continue;}
+        z.tickTimer-=dt;if(z.tickTimer<=0&&z.life>0){z.tickTimer=1.6;z.trapArmedTimer=(z.trapArmedTimer??0)+1;if(z.trapArmedTimer<=3){for(const t of this.fighters){const d=Math.hypot(t.x-z.x,t.z-z.z);if(!t.alive||t.team===own.team||d>z.radius+t.radius||!this.voltVisible(own,t))continue;const hit=this.applyDamage(t,own,Math.round(8+z.phase*.08),0,0,z.color,false,{attackId:z.id+'_'+z.trapArmedTimer,hitStopTier:'light'});if(hit)this.startSmoothPull(t,z.x,z.z,{duration:.35,afterHit:true,immunityDuration:.8});}}}
+      }
       z.life -= dt;
       if (z.life <= 0) {
-        if(z.kind==='bug_warning'||z.kind==='bug_echo'||z.kind==='bug_anchor'){this.zones.splice(i,1);const owner=this.fighters.find(f=>f.id===z.ownerId);if(owner?.alive&&z.kind!=='bug_anchor'){this.emit('slash',{x:z.x,z:z.z,angle:0,radius:z.radius,arc:Math.PI*2,color:z.color,weaponId:'glitchcart',isHeavy:false});for(const t of this.fighters){if(!t.alive||t.team===owner.team||Math.hypot(t.x-z.x,t.z-z.z)>z.radius+t.radius)continue;if(z.kind==='bug_warning'&&(z.phase!==owner.bugUltSerial||(owner.bugUltHits[t.id]??0)>=3))continue;const hit=this.applyDamage(t,owner,z.kind==='bug_warning'?12:4,0,0,z.color,false,{attackId:z.id,hitStopTier:'light'});if(hit&&z.kind==='bug_warning')owner.bugUltHits[t.id]=(owner.bugUltHits[t.id]??0)+1;}}continue;}
+        if(z.kind==='music_climax_ring'&&z.fourMusicDamage){const own=this.fighters.find(t=>t.id===z.ownerId);if(own?.alive){this.emit('slash',{x:z.x,z:z.z,angle:0,radius:z.radius,arc:Math.PI*2,color:z.color,weaponId:'headphones',isHeavy:false});for(const e of this.fighters){if(!e.alive||e.team===own.team||Math.hypot(e.x-z.x,e.z-z.z)>z.radius+e.radius)continue;const dmg=z.fourMusicUlt?Math.min(z.fourMusicDamage,80-(own.musicUltHits[e.id]||0)):z.fourMusicDamage;if(dmg>0&&this.applyDamage(e,own,dmg,0,0,z.color,false,{attackId:z.id,noUltCharge:z.fourMusicUlt})&&z.fourMusicUlt)own.musicUltHits[e.id]=(own.musicUltHits[e.id]||0)+dmg;}}this.zones.splice(i,1);continue;}
+        if(z.kind==='bug_warning' ||z.kind==='bug_echo'||z.kind==='bug_anchor'){this.zones.splice(i,1);const owner=this.fighters.find(f=>f.id===z.ownerId);if(owner?.alive&&z.kind!=='bug_anchor'){this.emit('slash',{x:z.x,z:z.z,angle:0,radius:z.radius,arc:Math.PI*2,color:z.color,weaponId:'glitchcart',isHeavy:false});for(const t of this.fighters){if(!t.alive||t.team===owner.team||Math.hypot(t.x-z.x,t.z-z.z)>z.radius+t.radius)continue;if(z.kind==='bug_warning'&&(z.phase!==owner.bugUltSerial||(owner.bugUltHits[t.id]??0)>=3))continue;const hit=this.applyDamage(t,owner,z.kind==='bug_warning'?12:4,0,0,z.color,false,{attackId:z.id,hitStopTier:'light'});if(hit&&z.kind==='bug_warning')owner.bugUltHits[t.id]=(owner.bugUltHits[t.id]??0)+1;}}continue;}
         if (z.kind === 'rei_area_magic') {
           this.detonateReiAreaMagic(z);
           this.zones.splice(i, 1);
@@ -11528,6 +11442,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
       const owner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
 
+
       if (z.kind === 'aquarium_sky') {
         if (!owner || !owner.alive || !owner.imaginationReleased) {
           this.zones.splice(i, 1);
@@ -11576,11 +11491,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         z.life = owner.releaseTimer;
         continue;
       } else if (
-        z.kind === 'mousetrap_snare' ||
-        z.kind === 'mousetrap_pitfall' ||
-        z.kind === 'mousetrap_spring' ||
-        z.kind === 'mousetrap_bomb_box' ||
-        z.kind === 'mousetrap_fake_heal'
+        this.isMouseTrap(z)
       ) {
         if (z.trapArmedTimer && z.trapArmedTimer > 0) {
           z.trapArmedTimer = Math.max(0, z.trapArmedTimer - dt);
@@ -11591,7 +11502,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         for (const ft of this.fighters) {
           if (!ft.alive || ft.id === owner.id) continue;
           const dist = Math.hypot(ft.x - z.x, ft.z - z.z);
-          if (dist > z.radius + ft.radius * 0.45) continue;
+          if(z.kind==='mousetrap_wire'){const dx=ft.x-z.x,dz=ft.z-z.z;if(Math.abs(dx*z.dirX+dz*z.dirZ)>.35+ft.radius||Math.abs(-dx*z.dirZ+dz*z.dirX)>z.radius+ft.radius)continue;}else if (dist > z.radius + ft.radius * 0.45) continue;
           if (ft.team === owner.team) {
             if (z.kind === 'mousetrap_spring') {
               ft.speedBuffTimer = Math.max(ft.speedBuffTimer, 1.8);
@@ -11601,15 +11512,17 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           // Enemy triggered the trap!
           triggered = true;
           this.fireMousetrapZoneEffect(owner, z, ft);
-          this.grantMousetrapMindStack(owner);
+          if(z.kind!=='mousetrap_dummy'){this.grantMousetrapMindStack(owner);if(owner.mtLastTrap!==z.kind){owner.mtCombo=Math.min(3,owner.mtCombo+1);owner.mtComboTimer=3;owner.mtLastTrap=z.kind;if(owner.mtCombo===3&&owner.isPlayer)this.emitCustomBanter(owner,'「全部計画どおり！」','「……最初のバネ床、逆向きだったけどな。」','#f59e0b',false);}}
           break;
         }
         if (triggered) {
-          const wasLinked = Boolean(z.trapLinked) || owner.mousetrapChainActiveTimer > 0;
+          const wasLinked = z.kind!=='mousetrap_dummy'&&(Boolean(z.trapLinked) || owner.mousetrapChainActiveTimer > 0);
           const zx = z.x;
           const zz = z.z;
           this.zones.splice(i, 1);
           if (wasLinked) this.triggerMousetrapChain(owner, zx, zz);
+          else if(z.kind==='mousetrap_wire'){const next=this.zones.find(q=>q.ownerId===owner.id&&this.isMouseTrap(q)&&q.kind!=='mousetrap_wire'&&q.kind!=='mousetrap_dummy'&&(q.trapArmedTimer??0)<=0&&Math.hypot(q.x-zx,q.z-zz)<=4);if(next){this.fireMousetrapZoneEffect(owner,next,this.fighters.find(t=>t.alive&&t.team!==owner.team&&Math.hypot(t.x-next.x,t.z-next.z)<=next.radius+t.radius));next.life=0;}}
+
         }
         continue;
       } else if (z.kind === 'switch_device') {
@@ -13072,11 +12985,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             const d = Math.hypot(dx, dz);
             if (d <= z.radius + f.radius) {
               const len = d || 1;
-              this.applyDamage(f, owner, dmg, (dx / len) * 10.5, (dz / len) * 10.5, 0xfef08a, true, {
+              const ult=owner?.chalkUltZoneIds.includes(z.id);const amount=ult?Math.min(dmg,75-(owner!.chalkUltHits[f.id]||0)):dmg;
+              if(amount>0&&this.applyDamage(f, owner, amount, (dx / len) * 10.5, (dz / len) * 10.5, 0xfef08a, true, {
                 attackId: atkId,
                 hitStopTier: 'normal',
                 isChalkShape: true,
-              });
+              })&&ult)owner!.chalkUltHits[f.id]=(owner!.chalkUltHits[f.id]||0)+amount;
             }
           }
         }
@@ -13087,6 +13001,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           const d = Math.hypot(f.x - z.x, f.z - z.z);
           if (d <= z.radius + f.radius * 0.4) {
             f.chalkArrowImmunityTimer = 1.25;
+            if(owner&&owner.team!==f.team){z.chalkHitCooldowns??={};if(!z.chalkHitCooldowns[f.id]){z.chalkHitCooldowns[f.id]=1;const ult=owner.chalkUltZoneIds.includes(z.id),dmg=ult?Math.min(10,75-(owner.chalkUltHits[f.id]||0)):10;if(dmg>0&&this.applyDamage(f,owner,dmg,0,0,0x7dd3fc,false,{attackId:`chalk_arrow_${z.id}_${f.id}`,isChalkShape:true})&&ult)owner.chalkUltHits[f.id]=(owner.chalkUltHits[f.id]||0)+dmg;}}
             const goalX = this.clampArena(f.x + z.dirX * 5.0);
             const goalZ = this.clampArena(f.z + z.dirZ * 5.0);
             this.startSmoothPull(f, goalX, goalZ, { duration: 0.28 });
@@ -13120,11 +13035,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             const d = Math.hypot(dx, dz);
             if (d <= z.radius + f.radius) {
               const len = d || 1;
-              this.applyDamage(f, owner, dmg, (dx / len) * 14.5, (dz / len) * 14.5, 0xfde047, true, {
+              const ult=owner?.chalkUltZoneIds.includes(z.id);const amount=ult?Math.min(dmg,75-(owner!.chalkUltHits[f.id]||0)):dmg;
+              if(amount>0&&this.applyDamage(f, owner, amount, (dx / len) * 14.5, (dz / len) * 14.5, 0xfde047, true, {
                 attackId: atkId,
                 hitStopTier: 'heavy',
                 isChalkShape: true,
-              });
+              })&&ult)owner!.chalkUltHits[f.id]=(owner!.chalkUltHits[f.id]||0)+amount;
             }
           }
         }
@@ -13495,7 +13411,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     // Damage modifiers split into Damage Reduction (drMult <= 1) and Vulnerability (vulnMult >= 1)
-    let drMult = 1.0;
+    let drMult = target.patchGuard>0?.8:1.0;
+    if(attacker&&attacker.patchNerf>0)damage*=.8;
     if (target.characterId === 'signal' && target.passiveBuffTimer > 0) drMult *= 0.8;
     if (target.cattiaPurrBuffTimer > 0) drMult *= target.cattiaPurrDrMult;
     if (target.characterId === 'musician' && target.musicBpm === 90) drMult *= 0.9;
@@ -13579,6 +13496,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     target.recentHitAttackIds.set(attackId, this.elapsed);
 
     // CARD MAKER Passive 「制作力」: taking damage reduces Craft Pt!
+    if(attacker?.characterId==='patch'&&opts?.attackId&&!opts.noUltCharge)attacker.patchPoints=Math.min(100,attacker.patchPoints+3);
     if (target.characterId === 'card_maker' && finalDamage > 0) {
       target.cardCraftPoints = Math.max(0, target.cardCraftPoints - Math.min(18, Math.round(finalDamage * 0.45)));
     }
@@ -13788,7 +13706,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
     }
 
+    if(target.hp<=0&&target.characterId==='chronos'&&target.imaginationReleased&&!target.chronosUsedSave&&target.chronosClockHours>=12){const sample=this.getChronosRewindSample(target,3);if(sample){target.chronosUsedSave=true;target.chronosClockHours-=12;target.hp=Math.min(target.maxHp,30);const pt=this.findSafePoint(sample.x,sample.z,target.radius);target.x=pt.x;target.z=pt.z;this.resolveFighterCollisions(target,false);target.chronosHistory=[];target.chronosPreview=null;target.chronosPreviewLong=null;target.invulnTimer=Math.max(target.invulnTimer,.35);}}
     if (target.hp <= 0) {
+      if(attacker?.characterId==='chronos'&&attacker.id!==target.id)attacker.chronosClockHours=Math.min(attacker.imaginationReleased?24:12,attacker.chronosClockHours+4);
       this.handleKO(target, attacker);
     } else if (target.characterId === 'lightbearer' && isMelee && !isSharedDmg && finalDamage > 0 && attacker && attacker.id !== target.id && attacker.team !== target.team && Math.hypot(attacker.x - target.x, attacker.z - target.z) <= 3.5 + attacker.radius) {
       this.triggerLightbearerGuard(target);
@@ -13797,6 +13717,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   }
 
   private handleKO(victim: FighterState, killer: FighterState | null): void {
+    victim.patchNerf=0;victim.patchGuard=0;victim.mtSkillHold=0;victim.mtUltHold=0;
     if(victim.characterId==='bug'){victim.bugDup=0;victim.bugAnchorTimer=0;victim.bugUltTimer=0;for(const z of this.zones)if(z.ownerId===victim.id&&['bug_warning','bug_echo','bug_anchor'].includes(z.kind))z.life=0;}
     // Auto-deactivate Imagination Release on KO (sets 10s cooldown & cleans up DREAM LEAK / DESKTOP WORLD)
     if (victim.imaginationReleased) {
@@ -13865,7 +13786,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     victim.cattiaFeintRecastTimer = 0;
     victim.cattiaFeintProjId = null;
     victim.cattiaBondDodgeCd = 0;
-    victim.aquariumFishStacks = 0;
+    victim.aquariumFishStacks = victim.characterId==='aquarium'?3:0; victim.aquariumSchoolHits={}; victim.aquariumSkyTickTimer=0;
+    victim.chronosHistory=[];victim.chronosPreview=null;victim.chronosPreviewLong=null;victim.chronosClockHours=victim.characterId==='chronos'?4:0;victim.chronosTick=0;victim.chronosFast=0;victim.chronosUsedSave=false;victim.fourHold1=0;victim.fourHold2=0;victim.fourHoldUlt=0;
+    victim.musicCombo=0;victim.musicFever=0;victim.musicGenre=0;victim.musicUltHits={};victim.chalkAutoUlt=false;victim.chalkUltHits={};victim.chalkUltZoneIds=[];
     victim.aquariumFishGainCd = 0;
     victim.aquariumInSky = false;
     victim.crusherAnalysisTargetId = null;
@@ -14005,7 +13928,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     victim.animOverdriveTimer = 0;
     victim.musicClimaxTimer = 0;
     victim.musicBpmTimer = 0;
-    victim.musicBpm = 120;
+    victim.musicBpm = 180;
     victim.constMenuTimer = 0;
     victim.constTitanTimer = 0;
     victim.constTitanHp = 0;
@@ -14176,6 +14099,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     f.vz = 0;
     f.vy = 0;
     f.hp = f.maxHp;
+    Object.assign(f,{patchPoints:0,patchScanTimes:{},patchNerf:0,patchGuard:0,dustGauge:0,mtSkillHold:0,mtUltHold:0,mtCombo:0,mtComboTimer:0,mtLastTrap:""});
     Object.assign(f,{bugGauge:0,bugDup:0,bugAnchorTimer:0,bugUltTimer:0,bugUltTick:0,bugUltCount:0,bugUltHits:{}});
     Object.assign(f, {voltEnergy:50,voltHold:0,voltOverdrive:0,voltLock:0,voltCombo:0,voltLinks:[],voltLinkTime:0,voltLinkTick:0});
     f.reiBattery = REI_BATTERY_MAX;
@@ -16977,9 +16901,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     return count;
   }
 
-  public getChronosRewindSample(f: FighterState): { t: number; x: number; z: number; hp: number; slowTimer: number; stunTimer: number } | null {
-    if (f.chronosHistory.length === 0) return null;
-    const targetTime = this.elapsed - 3.0;
+  public getChronosRewindSample(f: FighterState, seconds=4): { t: number; x: number; z: number; hp: number; slowTimer: number; stunTimer: number } | null {
+    if (!f.chronosHistory?.length) return seconds>=6?f.chronosPreviewLong:f.chronosPreview;
+    const targetTime = this.elapsed - seconds;
     let best = f.chronosHistory[0];
     for (const sample of f.chronosHistory) {
       if (sample.t <= targetTime) best = sample;
@@ -17180,8 +17104,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   }
 
   private triggerChronosMidnightBell(f: FighterState, attackId: string, isResonance = false): void {
+    const chargedBell=f.chronosClockHours>=12;
     if (!isResonance) {
-      f.chronosClockHours = 0;
+      f.chronosClockHours = Math.max(0,f.chronosClockHours-(f.chronosClockHours>=12?12:4));
     }
     this.zones.push({
       id: `zone_${this.nextEntityId++}`,
@@ -17206,7 +17131,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       const d = Math.hypot(dx, dz);
       if (d <= 4.8 + enemy.radius) {
         const len = d || 1;
-        this.applyDamage(enemy, f, 22, (dx / len) * 9.0, (dz / len) * 9.0, 0xfacc15, true, {
+        this.applyDamage(enemy, f, chargedBell?18:10, (dx / len) * 9.0, (dz / len) * 9.0, 0xfacc15, true, {
           attackId: bellAtkId,
           hitStopTier: 'heavy',
           noUltCharge: isResonance,
@@ -17247,10 +17172,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private addAquariumFish(f: FighterState, amount: number): void {
     if (f.characterId !== 'aquarium' || !f.alive || amount <= 0) return;
     if (f.aquariumFishGainCd > 0) return;
-    const maxStacks = f.imaginationReleased ? 8 : 5;
+    const maxStacks = f.imaginationReleased ? 12 : 8;
     if (f.aquariumFishStacks >= maxStacks) return;
     f.aquariumFishStacks = Math.min(maxStacks, f.aquariumFishStacks + amount);
-    f.aquariumFishGainCd = 1.0;
+    f.aquariumFishGainCd = 0.5;
   }
 
   private executeCattiaFeintLeap(f: FighterState, feintProj: ProjectileEntity): void {
@@ -17358,6 +17283,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.weaponId === 'chalk') return f.chalkDrawMode === 'ult' || f.chalkUltQueue.length > 0;
     if (f.weaponId === 'flipphone') return f.renGroupCallTimer > 0;
     if (f.weaponId === 'stellarlantern') return f.lbUltChoiceOpen || f.lbUltSaveWorldTelegraph > 0;
+    if(f.characterId==='broom')return this.zones.some(z=>z.ownerId===f.id&&z.kind==='broom_tornado'&&z.life>0);
     if(f.characterId==='bug')return f.bugUltTimer>0;
     if(f.characterId==='volt')return f.voltOverdrive>0;
     return false;
@@ -17373,6 +17299,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.weaponId === 'chalk' && f.chalkDrawMode === 'line') return true;
     if (f.weaponId === 'stellarlantern' && f.lbLanternDeployed && !f.lbLanternRecalling) return true;
     if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0) return false;
+    if(f.characterId==='patch'&&(f.patchPoints<15||!this.patchAlly(f,8)))return false;
     if(f.characterId==='bug'&&f.bugGauge<15)return false;
     if(f.characterId==='volt'&&f.voltLock>0)return false;
     if (f.characterId === 'lightbearer') {
@@ -17385,7 +17312,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.characterId === 'duelist' && f.duelistHand.length >= 5) return false;
     if (f.characterId === 'editor' && f.editorGlassesLostTimer > 0) return false;
     if (f.characterId === 'construction' && f.constTitanTimer > 0 && f.crusherMachineStopTimer > 0) return false;
-    const cost = getEffectiveImagCost(f, WEAPONS[f.weaponId].combat.skill1Imagination);
+    const cost = f.characterId==='mousetrap'&&f.mousetrapSelectedTrap==='dummy'?3:getEffectiveImagCost(f, WEAPONS[f.weaponId].combat.skill1Imagination);
     return f.imagination >= cost;
   }
 
@@ -17395,6 +17322,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.weaponId === 'chalk' && f.chalkDrawMode === 'shape') return true;
     if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0) return false;
     if (f.characterId === 'lightbearer' && (f.lbLanternBroken || (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20))) return false;
+    if(f.characterId==='patch'&&f.patchPoints<20)return false;
     if(f.characterId==='bug'&&(f.bugGauge<20||f.bugDup>0))return false;
     if (f.characterId === 'volt' && (f.voltEnergy < 8 || f.voltLinks.length > 0)) return false;
     if (f.characterId === 'rei' && (f.reiInventory.length === 0 || f.reiBattery < REI_BATTERY_COST_ITEM)) return false;
@@ -17900,6 +17828,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private fireMousetrapZoneEffect(owner: FighterState, z: ZoneEntity, primaryTarget?: FighterState): void {
     const mindMult = 1 + owner.mousetrapMindStacks * 0.06;
     const atkId = `mtrap_${z.id}_${this.nextAttackId++}`;
+    if(z.kind==='mousetrap_dummy')return;
+    if(z.kind==='mousetrap_suction'){for(const t of this.fighters)if(t.alive&&t.team!==owner.team&&Math.hypot(t.x-z.x,t.z-z.z)<=4+t.radius)this.startSmoothPull(t,z.x,z.z,{duration:1.2,immunityDuration:2.5});this.emit('slash',{x:z.x,z:z.z,angle:0,radius:4,arc:Math.PI*2,color:0xa855f7,weaponId:owner.weaponId,isHeavy:false});return;}
+    if(z.kind==='mousetrap_wire'){if(primaryTarget&&this.applyDamage(primaryTarget,owner,8,0,0,0xfb7185,false,{attackId:atkId,hitStopTier:'light'})&&primaryTarget.stunImmunityTimer<=0){primaryTarget.stunTimer=Math.max(primaryTarget.stunTimer,.8);primaryTarget.stunImmunityTimer=3.2;}this.emit('slash',{x:z.x,z:z.z,angle:0,radius:2,arc:Math.PI*2,color:0xfb7185,weaponId:owner.weaponId,isHeavy:false});return;}
     if (z.kind === 'mousetrap_snare') {
       if (primaryTarget) {
         const landed = this.applyDamage(primaryTarget, owner, Math.round(20 * mindMult), 0, 0, 0xf59e0b, true, {
@@ -17962,7 +17893,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         const dist = Math.hypot(ft.x - z.x, ft.z - z.z);
         if (dist <= blastRad + ft.radius) {
           const len = dist || 1;
-          this.applyDamage(ft, owner, Math.round(24 * mindMult), ((ft.x - z.x) / len) * 13.0, ((ft.z - z.z) / len) * 13.0, 0xf97316, true, {
+          this.applyDamage(ft, owner, Math.round(20 * mindMult), ((ft.x - z.x) / len) * 13.0, ((ft.z - z.z) / len) * 13.0, 0xf97316, true, {
             attackId: atkId,
             hitStopTier: 'heavy',
           });
@@ -17990,19 +17921,16 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
     // Skill 2 「おとり」 also triggers nearby traps around the decoy!
     const nearTrapRadius = owner.imaginationReleased ? 9.5 : 6.5;
+    let activated=0;
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
       if (
         z.ownerId === owner.id &&
-        (z.kind === 'mousetrap_snare' ||
-          z.kind === 'mousetrap_pitfall' ||
-          z.kind === 'mousetrap_spring' ||
-          z.kind === 'mousetrap_bomb_box' ||
-          z.kind === 'mousetrap_fake_heal') &&
-        Math.hypot(z.x - s.x, z.z - s.z) <= nearTrapRadius
+        (this.isMouseTrap(z) && z.kind !== 'mousetrap_dummy') &&
+        activated<2 && Math.hypot(z.x - s.x, z.z - s.z) <= nearTrapRadius
       ) {
         this.fireMousetrapZoneEffect(owner, z);
-        this.zones.splice(i, 1);
+        activated++;this.zones.splice(i, 1);
       }
     }
     this.grantMousetrapMindStack(owner);
@@ -18021,11 +17949,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       const z = this.zones[i];
       if (
         z.ownerId === owner.id &&
-        (z.kind === 'mousetrap_snare' ||
-          z.kind === 'mousetrap_pitfall' ||
-          z.kind === 'mousetrap_spring' ||
-          z.kind === 'mousetrap_bomb_box' ||
-          z.kind === 'mousetrap_fake_heal')
+        (this.isMouseTrap(z) && z.kind !== 'mousetrap_dummy')
       ) {
         const d = Math.hypot(z.x - ox, z.z - oz);
         if (d <= chainRange || z.trapLinked) {
@@ -18046,7 +17970,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
     // Order nearest-first and cap at 8 nodes to prevent infinite loops!
     candidates.sort((a, b) => a.dist - b.dist);
-    const capped = candidates.slice(0, 8);
+    const capped = candidates.slice(0, 10);
     if (capped.length > 0) {
       owner.mousetrapChainQueue = capped.map((c, idx) => ({ x: c.x, z: c.z, kind: c.kind, step: idx }));
       owner.mousetrapChainTimer = 0.08;
@@ -18084,15 +18008,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private spawnMousetrapPrankGimmick(owner: FighterState, gimmick: MousetrapGimmickKind, fx?: number, fz?: number): void {
     const kind =
       gimmick === 'pitfall' ? 'mousetrap_pitfall' : gimmick === 'spring' ? 'mousetrap_spring' : 'mousetrap_fake_heal';
-    const maxTraps = owner.imaginationReleased ? 8 : 4;
+    const maxTraps = owner.imaginationReleased ? 10 : 6;
     const ownTraps = this.zones.filter(
       (z) =>
         z.ownerId === owner.id &&
-        (z.kind === 'mousetrap_snare' ||
-          z.kind === 'mousetrap_pitfall' ||
-          z.kind === 'mousetrap_spring' ||
-          z.kind === 'mousetrap_bomb_box' ||
-          z.kind === 'mousetrap_fake_heal')
+        (this.isMouseTrap(z) && z.kind !== 'mousetrap_dummy')
     );
     if (ownTraps.length >= maxTraps) {
       const oi = this.zones.indexOf(ownTraps[0]);
@@ -19680,40 +19600,13 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   }
 
   /** Skill 1 Short Press: Instantly draw a frontal No-Entry Line and push back approaching enemies! */
-  private executeChalkInstantLine(f: FighterState): boolean {
-    if (!this.canChalkAct(f) || f.skill1Cooldown > 0) return false;
-    const chalkCost = f.chalkInBlackboardWorld ? 0 : 15;
-    if (f.chalkAmount < chalkCost) return false;
-    const fx = f.facingX || 0;
-    const fz = f.facingZ || -1;
-    const perpX = -fz;
-    const perpZ = fx;
-    const centerSafe = this.findSafePoint(f.x + fx * 2.8, f.z + fz * 2.8, 0.4);
-    const cx = centerSafe.x;
-    const cz = centerSafe.z;
-    const halfSpan = 3.2;
-    const p1 = this.findSafePoint(cx - perpX * halfSpan, cz - perpZ * halfSpan, 0.4);
-    const p3 = this.findSafePoint(cx + perpX * halfSpan, cz + perpZ * halfSpan, 0.4);
-    const pts = [p1, { x: cx, z: cz }, p3];
-    const ok = this.commitChalkLine(f, pts, true);
-    if (ok) {
-      // Immediate gentle pushback pulse to approaching enemies right in front of CHALK to buy drawing time!
-      const atkId = `chalk_qline_${this.nextAttackId++}`;
-      for (const other of this.fighters) {
-        if (!other.alive || other.id === f.id || other.team === f.team) continue;
-        const odx = other.x - cx;
-        const odz = other.z - cz;
-        const d = Math.hypot(odx, odz);
-        if (d <= 3.3 + other.radius) {
-          this.applyDamage(other, f, 16, fx * 14.0, fz * 14.0, 0xf8fafc, false, {
-            attackId: atkId,
-            hitStopTier: 'light',
-            isChalkShape: true,
-          });
-        }
-      }
-    }
-    return ok;
+  private executeChalkInstantLine(f:FighterState):boolean{
+    if(!this.canChalkAct(f)||f.skill1Cooldown>0)return false;const cost=f.chalkInBlackboardWorld?0:15;if(f.chalkAmount<cost)return false;
+    f.chalkAmount-=cost;f.skill1Cooldown=f.chalkInBlackboardWorld?2.8:4;f.chalkDrawMode='none';f.attackAnimTimer=.25;f.skillGlowTimer=.55;
+    const id=`chalk_qline_${this.nextAttackId++}`,fx=f.facingX,fz=f.facingZ;
+    // Shared attack ID means overlapping segments cannot multiply damage.
+    for(let i=-2;i<=2;i++){const origin={x:f.x-fz*i*1.35,z:f.z+fx*i*1.35};if(this.pointHitsStaticObstacle(origin.x,origin.z,.5))continue;this.spawnProjectile(f,'chalk_slash',fx,fz,20,.65,20,8,.5,false,true,0xffffff,id,false,0,{},origin);}
+    this.emit('skill',{fighterId:f.id,weaponId:'chalk',slot:1,x:f.x,z:f.z,color:0xffffff});return true;
   }
 
   /** Skill 2 Short Press: Instantly materialize the selected Sketchbook shape (100% power, saved size & angle, no composite) */
@@ -19723,8 +19616,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     const entry = f.chalkNotebook[slotIdx];
     if (!entry) return false;
     const dist = Math.max(1.8, Math.min(10.0, Number.isFinite(aimDist) ? Number(aimDist) : 4.8));
-    const rawTx = f.x + f.facingX * dist;
-    const rawTz = f.z + f.facingZ * dist;
+    const target=this.fourTarget(f,12,true);
+    const rawTx = target?target.x+target.vx*.2:f.x+f.facingX*dist;
+    const rawTz = target?target.z+target.vz*.2:f.z+f.facingZ*dist;
     const safe = this.findSafePoint(rawTx, rawTz, 0.55);
     if (!this.isValidChalkPosition(f, safe.x, safe.z, 12.0, 0.35)) return false;
     // Use saved orientation angle (or facing direction for arrow if angle is 0)
@@ -19782,7 +19676,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       return false;
     }
     f.chalkAmount = Math.max(0, f.chalkAmount - chalkCost);
-    f.skill1Cooldown = f.chalkInBlackboardWorld ? 2.8 : 5.0;
+    f.skill1Cooldown = f.chalkInBlackboardWorld ? 2.8 : 4.0;
     f.chalkDrawMode = 'none';
     f.attackAnimTimer = 0.25;
     f.skillGlowTimer = 0.55;
@@ -19820,6 +19714,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       chalkDamageScale: 1.0,
       chalkHitCooldowns: {},
     });
+    const lineId=`chalk_free_${this.nextAttackId++}`;for(const e of this.fighters){if(!e.alive||e.team===f.team)continue;for(let i=1;i<simplified.length;i++){const a=simplified[i-1],b=simplified[i],dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((e.x-a.x)*dx+(e.z-a.z)*dz)/(dx*dx+dz*dz||1)));if(Math.hypot(e.x-a.x-t*dx,e.z-a.z-t*dz)<=e.radius+.5){this.applyDamage(e,f,12,0,0,0xffffff,false,{attackId:lineId,isChalkShape:true});break;}}}
     this.emit('skill', { fighterId: f.id, weaponId: 'chalk', slot: 1, x: mid.x, z: mid.z, color: 0xffffff });
     if (f.isPlayer && Math.random() < 0.6) this.emitBanter(f, 'skill', false, 0);
     return true;
@@ -20047,7 +19942,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       return false;
     }
 
-    const CHALK_MAX_DRAW_RANGE = 12.0;
+    const CHALK_MAX_DRAW_RANGE = fromUlt?15:12;
     let cx = spec.x;
     let cz = spec.z;
     if (fromUlt) {
@@ -20062,7 +19957,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     const isFreehand = !fromUlt && !bypassModeCheck && Boolean(spec.isFreehand) && f.chalkDrawMode === 'shape';
-    const r = Math.max(1.2, Math.min(isFreehand ? 3.8 : 3.5, spec.radius || 2.0));
+    const r = Math.max(1.2, Math.min(isFreehand ? 3.8 : 3.5, spec.radius || 2.0))*(f.chalkInBlackboardWorld?1.2:1);
     const dl = Math.hypot(spec.dirX, spec.dirZ) || 1;
     const dx = (spec.dirX || f.facingX) / dl;
     const dz = (spec.dirZ || f.facingZ) / dl;
@@ -20108,7 +20003,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     // Power scaling: Freehand = 125%, Saved Sketchbook = 100%, Ult = 85%
-    const dmgScale = fromUlt ? 0.85 : isFreehand ? 1.25 : 1.0;
+    const dmgScale = fromUlt ? 1.0 : isFreehand ? 1.25 : 1.0;
 
     // Enforce total active chalk shapes limit (5 normally, 10 in BLACKBOARD WORLD!)
     const maxShapes = f.chalkInBlackboardWorld ? 10 : 5;
@@ -20152,6 +20047,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     switch (spec.shape) {
       case 'circle': {
+        for(const e of this.fighters){if(e.alive&&e.team!==f.team&&Math.hypot(e.x-cx,e.z-cz)<=r+e.radius)this.startSmoothPull(e,cx,cz,{duration:.3,immunityDuration:.8});}
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
@@ -20185,7 +20081,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           life: 0.95,
           maxLife: 0.95,
           tickTimer: 0,
-          telegraphTimer: 0.5,
+          telegraphTimer: 0.25,
           phase: 0,
           color: 0xfef08a,
           chalkDamageScale: dmgScale,
@@ -20194,6 +20090,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'square': {
+        for(const e of this.fighters){if(!e.alive||e.team===f.team)continue;const dx=e.x-cx,dz=e.z-cz,d=Math.hypot(dx,dz);if(d<=r+e.radius)this.applySmoothKnockback(e,dx/(d||1)*7,dz/(d||1)*7,{applyResist:true});}
         // Generate defensive chalk walls on the 4 sides of the square (HP 45, duration 10s, cap 8 / 16 in BLACKBOARD WORLD)
         const existingWalls = this.walls.filter((w) => w.ownerId === f.id && w.isChalkWall);
         const maxWalls = f.chalkInBlackboardWorld ? 16 : 8;
@@ -20262,7 +20159,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           life: 1.25,
           maxLife: 1.25,
           tickTimer: 0,
-          telegraphTimer: 0.8,
+          telegraphTimer: 0.4,
           phase: 0,
           color: 0xfde047,
           chalkDamageScale: dmgScale,
@@ -20295,11 +20192,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           if (!other.alive || other.id === f.id || other.team === f.team) continue;
           const dist = Math.hypot(other.x - cx, other.z - cz);
           if (dist <= crossRad + other.radius) {
-            this.applyDamage(other, f, Math.round(12 * dmgScale), 0, 0, 0xfca5a5, false, {
+            const amount=fromUlt?Math.min(Math.round(20*dmgScale),75-(f.chalkUltHits[other.id]||0)):Math.round(20*dmgScale);
+            if(amount>0&&this.applyDamage(other, f, amount, 0, 0, 0xfca5a5, false, {
               attackId: atkId,
               hitStopTier: 'light',
               isChalkShape: true,
-            });
+            })&&fromUlt)f.chalkUltHits[other.id]=(f.chalkUltHits[other.id]||0)+amount;
           }
         }
         break;
@@ -20340,11 +20238,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       const zOwner = this.fighters.find((ft) => ft.id === z.ownerId);
       if (zOwner && zOwner.team === attacker.team) continue;
       const isDeployableZone =
-        z.kind === 'mousetrap_snare' ||
-        z.kind === 'mousetrap_pitfall' ||
-        z.kind === 'mousetrap_spring' ||
-        z.kind === 'mousetrap_bomb_box' ||
-        z.kind === 'mousetrap_fake_heal' ||
+        this.isMouseTrap(z) ||
         z.kind === 'switch_device' ||
         z.kind === 'slime_trap' ||
         z.kind === 'card_trap' ||
@@ -20522,6 +20416,16 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   // ==================== LIGHTBEARER (DREAMER-30) SYSTEMS ====================
 
+  private isMouseTrap(z:ZoneEntity):boolean{return z.kind.startsWith('mousetrap_')&&z.kind!=='mousetrap_house';}
+  private newSpecialZone(f:FighterState,kind:ZoneEntity['kind'],x:number,z:number,radius:number,life:number,color:number,phase=0):void{this.zones.push({id:`zone_${this.nextEntityId++}`,ownerId:f.id,kind,x,z,dirX:f.facingX,dirZ:f.facingZ,radius,life,maxLife:life,tickTimer:0,phase,color});}
+  private patchStatus(t:FighterState):boolean{return t.slowTimer>0||t.stunTimer>0||t.slimeStickyStacks>0||t.sealAttackTimer>0||t.sealSkillTimer>0||t.sealDashTimer>0||t.bugHitboxTimer>0||t.patchNerf>0;}
+  private patchAlly(f:FighterState,r:number):FighterState|undefined{return this.fighters.filter(t=>t.alive&&t.team===f.team&&Math.hypot(t.x-f.x,t.z-f.z)<=r&&this.patchStatus(t)).sort((a,b)=>Math.hypot(a.x-f.x,a.z-f.z)-Math.hypot(b.x-f.x,b.z-f.z))[0];}
+  private patchEnemy(f:FighterState,r:number):FighterState|undefined{return this.fighters.filter(t=>{const dx=t.x-f.x,dz=t.z-f.z,d=Math.hypot(dx,dz);return t.alive&&t.team!==f.team&&d<=r&&(d<.1||(dx*f.facingX+dz*f.facingZ)/d>.55)&&this.voltVisible(f,t);}).sort((a,b)=>Math.hypot(a.x-f.x,a.z-f.z)-Math.hypot(b.x-f.x,b.z-f.z))[0];}
+  private patchClean(t:FighterState,all:boolean):boolean{let n=0;const keys=['stunTimer','sealAttackTimer','sealSkillTimer','sealDashTimer','slimeStickyStacks','slowTimer','bugHitboxTimer','patchNerf'] as const;for(const k of keys){if(t[k]<=0)continue;t[k]=0;n++;if(k==='slimeStickyStacks')t.slimeStickyTimer=0;if(k==='slowTimer')t.slowFactor=1;if(!all)break;}return n>0;}
+  private fourTarget(f:FighterState,range:number,front=false):FighterState|null{let best:FighterState|null=null,dist=range;for(const e of this.fighters){if(!e.alive||e.team===f.team)continue;const dx=e.x-f.x,dz=e.z-f.z,d=Math.hypot(dx,dz);if(d>dist||(front&&(dx*f.facingX+dz*f.facingZ)/(d||1)<.55))continue;let blocked=false;for(let t=.5;t<d;t+=.5)if(this.pointHitsStaticObstacle(f.x+dx*t/(d||1),f.z+dz*t/(d||1),.1)||this.pointHitsAnyEnemyWall(f.x+dx*t/(d||1),f.z+dz*t/(d||1),.1,f.id)){blocked=true;break;}if(!blocked){dist=d;best=e;}}return best;}
+  private musicBeatCombo(f:FighterState,rating:MusicBeatRating):void{if(f.musicFever>0)return;if(rating==='PERFECT'||rating==='GOOD'){f.musicCombo=Math.min(20,f.musicCombo+1);if(f.musicCombo===20){f.musicFever=6;f.musicCombo=0;}}}
+  private broomClean(f:FighterState,r:number,cap:number):number{let n=0;const cleanable=new Set(['paint_puddle','chem_trace','chem_reaction','slime_trap','chalk_dust_cloud','road_line']);for(let i=this.zones.length-1;i>=0&&n<cap;i--){const z=this.zones[i];const owner=this.fighters.find(t=>t.id===z.ownerId);if(!owner||owner.team===f.team||z.life<=0||!cleanable.has(z.kind)||Math.hypot(z.x-f.x,z.z-f.z)>r)continue;this.zones.splice(i,1);n++;f.dustGauge=Math.min(100,f.dustGauge+15);if(f.imaginationReleased)f.imagination=Math.min(f.maxImagination,f.imagination+6);this.newSpecialZone(f,'patch_scan',z.x,z.z,1,.25,0x34d399);}return n;}
+  private updatePatchBroom(f:FighterState,dt:number):void{f.patchGuard=Math.max(0,f.patchGuard-dt);f.patchNerf=Math.max(0,f.patchNerf-dt);if(f.characterId==='broom'&&f.imaginationReleased)this.broomClean(f,2.5,1);if(f.characterId==='patch'){if(f.imaginationReleased)f.patchPoints=Math.min(100,f.patchPoints+4*dt);for(const t of this.fighters){if(!t.alive||t.team===f.team||Math.hypot(t.x-f.x,t.z-f.z)>(f.imaginationReleased?18:12)||(!this.patchStatus(t)&&t.skillGlowTimer<=0))continue;if((f.patchScanTimes[t.id]??-100)>this.elapsed-3)continue;f.patchScanTimes[t.id]=this.elapsed;f.patchPoints=Math.min(100,f.patchPoints+8);if(f.imaginationReleased)this.newSpecialZone(f,'patch_scan',t.x,t.z,2,.7,0x38bdf8);}}}
   private bugCap(f:FighterState):number {return f.imaginationReleased?150:100;}
   private bugSafe(f:FighterState,x:number,z:number):boolean {return this.clampArena(x)===x&&this.clampArena(z)===z&&!this.pointHitsStaticObstacle(x,z,f.radius+.04)&&!this.walls.some(w=>this.pointHitsWall(x,z,f.radius+.04,w));}
   public bugClipPreview(f:FighterState,dx:number,dz:number):{x:number;z:number} {
@@ -21087,7 +20991,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       'mousetrap_pitfall',
       'mousetrap_spring',
       'mousetrap_bomb_box',
-      'mousetrap_fake_heal',
+      'mousetrap_fake_heal', 'mousetrap_suction','mousetrap_wire','mousetrap_dummy',
       'switch_device',
       'switch_big_button',
       'slime_trap',

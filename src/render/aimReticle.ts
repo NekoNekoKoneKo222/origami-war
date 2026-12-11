@@ -679,21 +679,11 @@ export class PredictiveAimReticle {
 
       case 'headphones': {
         // MUSICIAN: straight note lane (normal), 3-note chord fan (charge), 7.2m bass cone (S1), BPM aura (S2), 6.2m CLIMAX aura (Ult)
-        if (action === 'normal') {
-          this.showLane(0, sim, p, dirX, dirZ, 19.5, 1.05, 0.44, false, false, colorHex, opacity, elapsed);
-        } else if (action === 'charge') {
-          const base = Math.atan2(dirZ, dirX);
-          [-0.2, 0, 0.2].forEach((off, idx) => {
-            const a = base + off;
-            this.showLane(idx, sim, p, Math.cos(a), Math.sin(a), 18.5, 0.95, 0.42, false, false, 0x22d3ee, opacity, elapsed);
-          });
-        } else if (action === 'skill1') {
-          this.showArc(p.x, p.z, aimYaw, 7.2, 1.75, 0x22d3ee, opacity);
-        } else if (action === 'skill2') {
-          this.showCircle(p.x, p.z, 2.5, 0xa855f7, opacity, elapsed, false);
-        } else {
-          this.showCircle(p.x, p.z, 6.2, 0x22d3ee, opacity * 0.9, elapsed, false);
-        }
+        if(action==='normal')this.showLane(0,sim,p,dirX,dirZ,13,1.05,.44,false,false,colorHex,opacity,elapsed);
+        else if(action==='charge')this.showLane(0,sim,p,dirX,dirZ,18,2.6,1.3,true,false,0x22d3ee,opacity,elapsed);
+        else if(action==='skill1'){if(p.fourHold1>=.4)this.showCircle(p.x,p.z,5,0x22d3ee,opacity,elapsed,false);else this.showArc(p.x,p.z,aimYaw,10,1.75,0x22d3ee,opacity);}
+        else if(action==='skill2'){if(p.musicGenre===0)this.showArc(p.x,p.z,aimYaw,10,1.9,0xef4444,opacity);else if(p.musicGenre===1){const d=p.autoAimTargetDist??7;this.showCircle(this.clampArena(p.x+dirX*d),this.clampArena(p.z+dirZ*d),2.8,0xa855f7,opacity,elapsed,false);}else if(p.musicGenre===2)this.showLane(0,sim,p,dirX,dirZ,19,2.5,.5,false,false,0xfacc15,opacity,elapsed);else this.showCircle(p.x,p.z,4.5,0x14b8a6,opacity,elapsed,false);}
+        else this.showCircle(p.x,p.z,12,0x22d3ee,opacity*.9,elapsed,false);
         break;
       }
 
@@ -818,7 +808,7 @@ export class PredictiveAimReticle {
           const tz = this.clampArena(p.z + dirZ * 5.2);
           this.showCircle(tx, tz, 3.5, 0xeab308, opacity, elapsed, false);
         } else if (action === 'skill2') {
-          const sample = sim.getChronosRewindSample(p);
+          const sample = sim.getChronosRewindSample(p,p.fourHold2>=.4&&p.chronosClockHours>=8?6:4);
           if (sample) {
             this.showCircle(sample.x, sample.z, 1.45, 0xfacc15, opacity, elapsed, false);
             const dx = sample.x - p.x;
@@ -853,12 +843,12 @@ export class PredictiveAimReticle {
             const tz = this.clampArena(p.z + dirZ * 6.5);
             this.showCircle(tx, tz, p.aquariumCreature === 'octopus' ? 4.5 : 3.5, 0xfb923c, opacity, elapsed, false);
           } else {
-            this.showLane(0, sim, p, dirX, dirZ, 12.0, 2.2, 0.65, false, false, 0xfb923c, opacity, elapsed);
+            this.showLane(0, sim, p, dirX, dirZ, 16.0, 2.2, 0.65, false, false, 0xfb923c, opacity, elapsed);
           }
         } else if (action === 'skill2') {
-          const sx = this.clampArena(p.x + dirX * 6.0);
-          const sz = this.clampArena(p.z + dirZ * 6.0);
-          this.showRect(sx, sz, aimYaw, 3.0, 12.0, 0x38bdf8, opacity);
+          const d=p.fourHold2>=.4?10:15;const sx = this.clampArena(p.x + dirX * d/2);
+          const sz = this.clampArena(p.z + dirZ * d/2);
+          this.showRect(sx, sz, aimYaw, 5.0, d, 0x38bdf8, opacity);
         } else {
           this.showLane(0, sim, p, dirX, dirZ, 25.0, 5.0, 2.5, true, true, 0x38bdf8, opacity, elapsed);
         }
@@ -940,7 +930,7 @@ export class PredictiveAimReticle {
           const bz = this.clampArena(p.z + dirZ * 9.0);
           this.showCircle(bx, bz, 2.2, 0xa855f7, opacity, elapsed, false);
         } else if (action === 'skill1') {
-          const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(7.5, p.autoAimTargetDist)) : 5.0;
+          const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(10, p.autoAimTargetDist)) : 5.0;
           const tx = this.clampArena(p.x + dirX * castDist);
           const tz = this.clampArena(p.z + dirZ * castDist);
           this.showCircle(tx, tz, 1.7, 0xf59e0b, opacity, elapsed, true);
@@ -1098,8 +1088,9 @@ export class PredictiveAimReticle {
           const chR = Math.max(0.25, Math.min(1, p.chargeTimer / 1.2));
           const yaw = Math.atan2(dirX, dirZ);
           this.showArc(p.x, p.z, yaw, 3.2 + 0.9 * chR, 2.35, 0xfef08a, opacity);
-        } else {
-          this.showCircle(p.x + dirX * 4.0, p.z + dirZ * 4.0, 2.4, 0xffffff, opacity, elapsed, false);
+        } else if(action==='skill1'){this.showLane(0,sim,p,dirX,dirZ,10,6.4,.65,false,false,0xffffff,opacity,elapsed);
+        } else if(action==='ult'){this.showCircle(p.x,p.z,15,0xffffff,opacity,elapsed,false);
+        } else {const d=p.autoAimTargetDist??4.8;const entry=p.chalkNotebook[p.chalkActiveSlot];this.showCircle(p.x+dirX*d,p.z+dirZ*d,entry?.radius??2.4,0xffffff,opacity,elapsed,false);
         }
         break;
       }
@@ -1118,6 +1109,13 @@ export class PredictiveAimReticle {
         break;
       }
 
+      case 'usbdrive': {
+        if(action==='normal'||action==='charge')this.showLane(0,sim,p,dirX,dirZ,action==='charge'?16:14,action==='charge'?1.3:.72,action==='charge'?.65:.36,false,false,colorHex,opacity,elapsed);
+        else if(action==='skill2')this.showLane(0,sim,p,dirX,dirZ,12,1.4,.5,false,false,colorHex,opacity,elapsed);else this.showCircle(p.x,p.z,8,colorHex,opacity,elapsed,false);break;
+      }
+      case 'broomstick': {
+        if(action==='normal')this.showArc(p.x,p.z,aimYaw,3.8,2.2,colorHex,opacity);else if(action==='charge'||action==='skill2')this.showLane(0,sim,p,dirX,dirZ,action==='charge'?13:7,action==='charge'?1.6:1.6,.5,action==='skill2',false,colorHex,opacity,elapsed);else this.showCircle(p.x,p.z,action==='ult'?6:p.imaginationReleased?7:5,colorHex,opacity,elapsed,false);break;
+      }
       case 'glitchcart': {
         if(action==='skill1'){const end=sim.bugClipPreview(p,dirX,dirZ);this.showLane(0,sim,p,dirX,dirZ,Math.hypot(end.x-p.x,end.z-p.z),1.6,.36,true,true,colorHex,opacity,elapsed,0);this.showCircle(end.x,end.z,.8,colorHex,opacity,elapsed,false);}
         else if(action==='ult')this.showCircle(p.x,p.z,12,colorHex,opacity,elapsed,false);

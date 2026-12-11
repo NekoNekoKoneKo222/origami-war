@@ -670,11 +670,11 @@ export class UIManager {
       this.hudPassiveBadge.style.color = p.bowlerNextBonus === 'turkey' ? '#fef08a' : '#fca5a5';
     } else if (p.characterId === 'chronos') {
       const handName = p.chronosHandStep === 0 ? '時針' : p.chronosHandStep === 1 ? '分針' : '秒針';
-      const bellTag = p.chronosClockHours >= 12 ? ' 🔔12時発動可！' : ` ${p.chronosClockHours}/12時`;
+      const bellTag = p.chronosClockHours >= 4 ? ' 🔔鐘発動可！' : ` ${p.chronosClockHours}/4 発動`;
       this.hudPassiveBadge.textContent = `次:${handName} | 鐘${bellTag}`;
-      this.hudPassiveBadge.classList.toggle('active', p.chronosClockHours >= 12 || p.chronosInTimeDominion);
-      this.hudPassiveBadge.style.borderColor = p.chronosClockHours >= 12 ? '#fef08a' : '#eab308';
-      this.hudPassiveBadge.style.color = p.chronosClockHours >= 12 ? '#fef08a' : '#fde047';
+      this.hudPassiveBadge.classList.toggle('active', p.chronosClockHours >= 4 || p.chronosInTimeDominion);
+      this.hudPassiveBadge.style.borderColor = p.chronosClockHours >= 4 ? '#fef08a' : '#eab308';
+      this.hudPassiveBadge.style.color = p.chronosClockHours >= 4 ? '#fef08a' : '#fde047';
     } else if (p.characterId === 'crusher') {
       const pct = Math.min(100, p.crusherAnalysisStacks * 25);
       const pierce = Math.round(p.crusherAnalysisStacks * 12.5);
@@ -691,9 +691,9 @@ export class UIManager {
       this.hudPassiveBadge.style.borderColor = p.chemInLab ? '#22d3ee' : '#84cc16';
       this.hudPassiveBadge.style.color = p.chemInLab ? '#a5f3fc' : '#bef264';
     } else if (p.characterId === 'mousetrap') {
-      const traps = sim.zones.filter((z) => z.ownerId === p.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house').length;
+      const traps = sim.zones.filter((z) => z.ownerId === p.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house' && z.kind !== 'mousetrap_dummy').length;
       const houseTag = p.mousetrapInHouse ? ' 🏚いたずら屋敷' : '';
-      this.hudPassiveBadge.textContent = `罠:${traps}/${p.imaginationReleased ? 8 : 4} | いたずら成功:${p.mousetrapMindStacks}/4${houseTag}`;
+      this.hudPassiveBadge.textContent = `罠:${traps}/${p.imaginationReleased ? 10 : 6} | いたずら成功:${p.mousetrapMindStacks}/4${houseTag}`;
       this.hudPassiveBadge.classList.toggle('active', p.mousetrapMindStacks > 0 || p.mousetrapInHouse);
       this.hudPassiveBadge.style.borderColor = p.mousetrapInHouse ? '#a855f7' : '#f59e0b';
       this.hudPassiveBadge.style.color = p.mousetrapInHouse ? '#e9d5ff' : '#fde047';
@@ -764,6 +764,7 @@ export class UIManager {
       this.hudPassiveBadge.textContent=`⚡ 電力 ${Math.floor(p.voltEnergy)}/${cap}`;
       this.hudPassiveBadge.classList.toggle('active',p.voltEnergy>=100);
       this.hudPassiveBadge.style.borderColor='#facc15';this.hudPassiveBadge.style.color='#fde047';
+    } else if(p.characterId==='patch'||p.characterId==='broom'){const patch=p.characterId==='patch';const n=Math.floor(patch?p.patchPoints:p.dustGauge);this.hudPassiveBadge.textContent=`${patch?'修正':'ゴミ'} ${n}/100${p.patchGuard>0?' | 防御強化':''}`;this.hudPassiveBadge.classList.toggle('active',n>=20);this.hudPassiveBadge.style.color=patch?'#38bdf8':'#eab308';
     } else if (p.characterId === 'bug') {
       this.hudPassiveBadge.textContent=`BUG ${Math.floor(p.bugGauge)}/${p.imaginationReleased?150:100}`;
       this.hudPassiveBadge.classList.toggle('active',p.bugGauge>=100);
@@ -879,6 +880,8 @@ export class UIManager {
       const cap=p.imaginationReleased||p.voltOverdrive>0?200:100;
       const e=Math.floor(p.voltEnergy);const sig=`volt|${e}|${cap}|${Math.ceil(p.voltOverdrive)}|${Math.ceil(p.voltLock)}|${p.voltLinks.length}|${Math.round(p.voltHold*10)}`;
       if(sig!==this.lastClickStripSig){this.lastClickStripSig=sig;this.hudCreativeStripEl.style.borderColor='#facc15';this.hudCreativeStripEl.innerHTML=`<div style="display:flex;gap:8px;align-items:center;color:#fde047"><b>⚡ VOLT ${e}/${cap}</b><span style="flex:1;min-width:70px;height:8px;background:#334155;border-radius:4px"><span style="display:block;height:100%;width:${100*e/cap}%;background:#facc15"></span></span><span>${p.voltOverdrive>0?'OVERCHARGE '+Math.ceil(p.voltOverdrive)+'s':p.voltLock>0?'再充電停止 '+Math.ceil(p.voltLock)+'s':p.voltHold>=.28?'急速充電中':'接続 '+p.voltLinks.length}</span></div><small>Q短押し：突進 / 長押し：充電　E：給電</small>`;}
+    } else if(p.characterId==='patch'||p.characterId==='broom'){
+      this.hudCreativeStripEl.style.display='flex';const patch=p.characterId==='patch',n=Math.floor(patch?p.patchPoints:p.dustGauge),col=patch?'#38bdf8':'#eab308';const sig=`${p.characterId}|${n}|${Math.ceil(p.patchGuard)}|${Math.ceil(p.patchNerf)}`;if(sig!==this.lastClickStripSig){this.lastClickStripSig=sig;this.hudCreativeStripEl.innerHTML=`<div class="creative-strip-row"><b style="color:${col}">${patch?'修正ポイント':'ゴミ'} ${n}/100</b><span style="flex:1;height:8px;background:#334155"><span style="display:block;height:100%;width:${n}%;background:${col}"></span></span></div><small>${patch?'Q: HOTFIX 15 / E: PATCH NOTE 20':'Q: CLEAN UP / E: BROOM RIDE'}</small>`;}
     } else if (p.characterId === 'bug') {
       this.hudCreativeStripEl.style.display='flex';
       const cap=p.imaginationReleased?150:100,g=Math.floor(p.bugGauge);const sig=`bug|${g}|${cap}|${p.bugDup}|${Math.ceil(p.bugAnchorTimer)}|${Math.ceil(p.bugUltTimer)}`;
@@ -904,7 +907,7 @@ export class UIManager {
       // Map beat phase so 0.0 (exact beat) sits at center (50%)
       const shifted = (phase + 0.5) % 1.0;
       const cursorPct = Math.round(shifted * 100);
-      const sweetWidth = p.musicInLiveStage ? 40 : 24;
+      const sweetWidth = p.musicInLiveStage || p.musicGenre===3 ? 40 : 24;
       const ratingCls =
         p.musicLastRating === 'PERFECT'
           ? 'rhythm-rating-perfect'
@@ -914,8 +917,8 @@ export class UIManager {
       this.hudCreativeStripEl.style.borderColor = 'rgba(34, 211, 238, 0.55)';
       this.hudCreativeStripEl.innerHTML = `
         <div class="creative-strip-row">
-          <span style="color:#22d3ee">🎵 JUST BEAT (${p.musicBpm} BPM)</span>
-          <span class="${ratingCls}">${p.musicLastRating || '中央に合わせて攻撃！'}</span>
+          <span style="color:#22d3ee">🎵 ${["ROCK","EDM","CLASSICAL","JAZZ"][p.musicGenre]||"ROCK"} (${p.musicBpm} BPM) ｜ ${p.musicFever>0?"FEVER "+p.musicFever.toFixed(1)+"s":p.musicCombo+" COMBO"}</span>
+          <span class="${ratingCls}">${p.musicLastRating || 'E長押しでジャンル切替'}</span>
         </div>
         <div class="rhythm-track">
           <div class="rhythm-sweet-spot" style="width:${sweetWidth}%"></div>
@@ -1029,12 +1032,12 @@ export class UIManager {
     } else if (p.characterId === 'chronos') {
       this.hudCreativeStripEl.style.display = 'flex';
       const handName = p.chronosHandStep === 0 ? '時針 (高威力・強KB)' : p.chronosHandStep === 1 ? '分針 (広範囲)' : '秒針 (高速突き)';
-      const pct = Math.round((p.chronosClockHours / 12) * 100);
-      const isMidnight = p.chronosClockHours >= 12;
+      const pct = Math.round((p.chronosClockHours / (p.imaginationReleased?24:12)) * 100);
+      const isMidnight = p.chronosClockHours >= 4;
       this.hudCreativeStripEl.style.borderColor = isMidnight ? 'rgba(254, 240, 138, 0.95)' : 'rgba(234, 179, 8, 0.6)';
       this.hudCreativeStripEl.innerHTML = `
         <div class="creative-strip-row">
-          <span style="color:${isMidnight ? '#fef08a' : '#facc15'}">🕰️ 12時の鐘: ${p.chronosClockHours}:00 ${isMidnight ? '★鐘発動READY!' : ''}</span>
+          <span style="color:${isMidnight ? '#fef08a' : '#facc15'}">🕰️ 時計: ${p.chronosClockHours}/${p.imaginationReleased?24:12} ${isMidnight ? '★鐘発動READY!' : ''}</span>
           <span style="color:#86efac">次: ${handName}</span>
         </div>
         <div class="prog-bal-track">
@@ -1104,7 +1107,7 @@ export class UIManager {
       }
     } else if (p.characterId === 'aquarium') {
       this.hudCreativeStripEl.style.display = 'flex';
-      const maxFish = p.imaginationReleased ? 8 : 5;
+      const maxFish = p.imaginationReleased ? 12 : 8;
       const curFish = Math.max(0, Math.min(maxFish, p.aquariumFishStacks));
       const sig = `aqua|${maxFish}|${curFish}|${p.aquariumCreature}|${p.imaginationReleased ? 1 : 0}`;
       if (sig !== this.lastClickStripSig) {
@@ -1171,10 +1174,13 @@ export class UIManager {
     } else if (p.characterId === 'mousetrap') {
       this.lastPlayerRef = p;
       this.hudCreativeStripEl.style.display = 'flex';
-      const ownTraps = sim.zones.filter((z) => z.ownerId === p.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house');
+      const ownTraps = sim.zones.filter((z) => z.ownerId === p.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house' && z.kind !== 'mousetrap_dummy');
       const linkedCnt = ownTraps.filter((z) => z.trapLinked).length;
-      const maxTraps = p.imaginationReleased ? 8 : 4;
-      const sig = `mt|${p.mousetrapSelectedTrap}|${ownTraps.length}|${maxTraps}|${linkedCnt}|${p.mousetrapMindStacks}|${p.imaginationReleased ? 1 : 0}`;
+      const enemy=p.imaginationReleased?sim.fighters.filter(t=>t.alive&&t.team!==p.team).sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z))[0]:undefined;
+      const recommended=enemy?`${Math.round(enemy.x+(enemy.vx??0)*.45)}, ${Math.round(enemy.z+(enemy.vz??0)*.45)}`:"";
+      const dummyCount=sim.zones.filter(z=>z.ownerId===p.id&&z.kind==='mousetrap_dummy').length;
+      const maxTraps = p.imaginationReleased ? 10 : 6;
+      const sig = `mt|${p.mousetrapSelectedTrap}|${ownTraps.length}|${maxTraps}|${linkedCnt}|${p.mousetrapMindStacks}|${p.mtCombo}|${dummyCount}|${p.imaginationReleased ? 1 : 0}`;
       if (sig !== this.lastClickStripSig) {
         this.lastClickStripSig = sig;
         this.hudCreativeStripEl.style.borderColor = p.imaginationReleased ? 'rgba(168, 85, 247, 0.92)' : 'rgba(245, 158, 11, 0.85)';
@@ -1184,9 +1190,7 @@ export class UIManager {
           ['bomb_box', '[3]💣爆発箱', '#ef4444'],
           ['pitfall', '[4]🕳落とし穴', '#94a3b8'],
         ];
-        if (p.imaginationReleased) {
-          trapBtns.push(['fake_heal', '[5]🎁偽回復', '#22c55e']);
-        }
+        trapBtns.push(['fake_heal','[5]偽回復','#22c55e'],['suction','[6]吸引','#a855f7'],['wire','[7]ワイヤー','#fb7185'],['dummy','[8]ハズレ','#94a3b8']);
         const btnHtml = trapBtns
           .map(
             ([k, lbl, col]) =>
@@ -1197,11 +1201,12 @@ export class UIManager {
         this.hudCreativeStripEl.innerHTML = `
           <div class="creative-strip-row">
             <span style="color:#fde047">🪤 罠:${ownTraps.length}/${maxTraps} ${p.imaginationReleased ? '🏚屋敷展開中' : ''}</span>
-            <span style="color:#e9d5ff">${chainBadge}</span>
+            <span style="color:#e9d5ff">${chainBadge} / COMBO ${p.mtCombo}/3 / ダミー ${dummyCount}/3</span>
           </div>
-          <div class="click-taskbar-row">${btnHtml}</div>
+          <div class="click-taskbar-row" style="flex-wrap:wrap">${btnHtml}</div><small>E長押し：すり替え / R長押し：手動起爆 <span data-mt-advice></span></small>
         `;
       }
+      const advice=this.hudCreativeStripEl.querySelector('[data-mt-advice]');if(advice)advice.textContent=recommended?`トリックの予測地点 (${recommended})`:'';
     } else if (p.characterId === 'switch') {
       this.lastPlayerRef = p;
       this.hudCreativeStripEl.style.display = 'flex';
@@ -2048,7 +2053,7 @@ export class UIManager {
       this.hudReleaseRow.style.display = 'none';
     } else {
       this.hudReleaseName.textContent =
-        p.characterId === 'bug' ? '✦ GLITCH WORLD' : p.characterId === 'volt' ? '✦ INFINITE POWER' : p.characterId === 'unknown'
+        p.characterId==='patch'?'✦ DEBUGGER':p.characterId==='broom'?'✦ PERFECT CLEANING':p.characterId === 'bug' ? '✦ GLITCH WORLD' : p.characterId === 'volt' ? '✦ INFINITE POWER' : p.characterId === 'unknown'
           ? '✦ 空想漏出'
           : p.characterId === 'programmer'
             ? '✦ アップデート'

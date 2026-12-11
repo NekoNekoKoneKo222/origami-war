@@ -1617,7 +1617,7 @@ function evaluateMusicBeat(elapsed, bpm, widened) {
     const perfectWin = widened ? 0.2 : 0.12;
     const goodWin = widened ? 0.34 : 0.24;
     if (dist <= perfectWin)
-        return { rating: 'PERFECT', mult: 1.2 };
+        return { rating: 'PERFECT', mult: 1.25 };
     if (dist <= goodWin)
         return { rating: 'GOOD', mult: 1.1 };
     return { rating: 'NORMAL', mult: 1.0 };
@@ -1642,7 +1642,7 @@ function isMeleeArchetype(charId) {
         charId === 'chronos' ||
         charId === 'crusher' ||
         charId === 'slime' ||
-        charId === 'volt' ||
+        charId === 'volt' || charId === 'broom' ||
         charId === 'strider');
 }
 function isRangedNormalAttack(f) {
@@ -1666,7 +1666,7 @@ function isRangedNormalAttack(f) {
         f.characterId === 'drinker' ||
         f.characterId === 'chalk' ||
         f.characterId === 'ren' ||
-        f.characterId === 'lightbearer' || f.characterId === 'bug');
+        f.characterId === 'lightbearer' || f.characterId === 'bug' || f.characterId === 'patch');
 }
 function getFighterCombatArchetype(f) {
     switch (f.characterId) {
@@ -1709,7 +1709,9 @@ function getFighterCombatArchetype(f) {
         case 'mirror':
         case 'programmer':
         case 'bug':
+        case 'patch':
             return 'ranged';
+        case 'broom': return 'normal_melee';
     }
 }
 function getCommonFatigueMultiplier(stacks) {
@@ -1726,8 +1728,10 @@ function getOptimalRangeMultiplier(travelDist) {
 function computeNormalAttackInterval(f, postComboBonus = 0) {
     if (f.characterId === 'volt')
         return f.voltOverdrive > 0 ? 0.36 : 0.48;
-    if (f.characterId === 'bug')
+    if (f.characterId === 'bug' || f.characterId === 'patch')
         return .55 + postComboBonus;
+    if (f.characterId === 'broom')
+        return .60 + postComboBonus;
     // LIGHTBEARER: 0.50s LIGHT SHOT interval
     if (f.characterId === 'lightbearer') {
         const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
@@ -1795,7 +1799,7 @@ function computeNormalAttackInterval(f, postComboBonus = 0) {
     // CHRONOS 3-hand cycle: 時針 0.95s, 分針 0.65s, 秒針 0.45s (TIME DOMINION +25% atk spd, respects min floor)
     if (f.characterId === 'chronos') {
         const handBase = f.chronosHandStep === 0 ? 0.95 : f.chronosHandStep === 1 ? 0.65 : 0.45;
-        const domBoost = f.chronosInTimeDominion ? 1.25 : 1.0;
+        const domBoost = Math.max(f.chronosFast > 0 ? 1.35 : 1, f.chronosInTimeDominion ? 1.25 : 1);
         const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
         const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
         const spdMult = Math.min(exports.MAX_STANDARD_ATTACK_SPEED_MULT, domBoost * optMult) * domSlow;
@@ -1803,7 +1807,7 @@ function computeNormalAttackInterval(f, postComboBonus = 0) {
         return Math.max(floor, (handBase + postComboBonus) / spdMult);
     }
     const arch = getFighterCombatArchetype(f);
-    const base = exports.BASE_ATTACK_INTERVAL[arch] + postComboBonus;
+    const base = (f.characterId === 'musician' ? .60 : exports.BASE_ATTACK_INTERVAL[arch]) + postComboBonus;
     const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
     const domSlow = (f.chronosSlowedByDominion ? 0.85 : 1.0) * (f.slimeAtkSlowTimer > 0 ? 0.72 : 1.0);
     let totalSpdMult = optMult;
@@ -1820,7 +1824,8 @@ function computeNormalAttackInterval(f, postComboBonus = 0) {
         totalSpdMult = Math.min(exports.MAX_STANDARD_ATTACK_SPEED_MULT, totalSpdMult * tierSpd);
     }
     else if (f.characterId === 'musician') {
-        const bpmSpd = f.musicBpm === 180 ? 1.2 : 1.0;
+        floor = .44;
+        const bpmSpd = Math.min(1.35, (f.musicBpm === 180 ? 1.15 : 1.0) * (f.musicFever > 0 ? 1.2 : f.musicCombo >= 10 ? 1.1 : 1));
         totalSpdMult = Math.min(exports.MAX_STANDARD_ATTACK_SPEED_MULT, totalSpdMult * bpmSpd);
     }
     else {
@@ -2326,7 +2331,8 @@ class BattleSimulation extends eventemitter3_1.default {
             animLastAttackRange: 3.6,
             animLastAttackStep: 0,
             animHasRecordedAttack: false,
-            musicBpm: 120,
+            musicBpm: 180,
+            musicGenre: 0, musicCombo: 0, musicFever: 0, musicUltHits: {}, musicPulseTargets: [], musicStagePulse: 0,
             musicBpmTimer: 0,
             musicClimaxTimer: 0,
             musicClimaxBeatTimer: 0,
@@ -2358,7 +2364,8 @@ class BattleSimulation extends eventemitter3_1.default {
             bowlerInMyLane: false,
             bowlerCurveSpin: 0.45,
             chronosHandStep: 0,
-            chronosClockHours: 0,
+            chronosClockHours: characterId === 'chronos' ? 4 : 0,
+            chronosTick: 0, chronosFast: 0, fourHold1: 0, fourHold2: 0, fourHoldUlt: 0, chronosUsedSave: false, chronosPreview: null, chronosPreviewLong: null,
             chronosHistory: [],
             chronosHistoryTimer: 0,
             chronosTimeStopTimer: 0,
@@ -2368,7 +2375,8 @@ class BattleSimulation extends eventemitter3_1.default {
             chronosAfterimageTimer: 0,
             chronosAfterimageX: 0,
             chronosAfterimageZ: 0,
-            aquariumFishStacks: 0,
+            aquariumFishStacks: characterId === 'aquarium' ? 3 : 0,
+            aquariumSchoolSerial: 0, aquariumSchoolHits: {},
             aquariumFishGainCd: 0,
             aquariumSkyTickTimer: 0,
             aquariumCreature: 'goldfish',
@@ -2494,6 +2502,7 @@ class BattleSimulation extends eventemitter3_1.default {
             chalkStealthTimer: 0,
             chalkUltOpenTimer: 0,
             chalkUltQueue: [],
+            chalkAutoUlt: false, chalkUltHits: {}, chalkUltZoneIds: [],
             chalkUltSpawnTimer: 0,
             chalkInBlackboardWorld: false,
             chalkMarkTimer: 0,
@@ -2562,6 +2571,7 @@ class BattleSimulation extends eventemitter3_1.default {
             reiGameWorldTimer: 0,
             reiActionWorldFollowCd: 0,
             reiPuzzleJumpBoostTimer: 0,
+            patchPoints: 0, patchScanTimes: {}, patchNerf: 0, patchGuard: 0, dustGauge: 0, mtSkillHold: 0, mtUltHold: 0, mtCombo: 0, mtComboTimer: 0, mtLastTrap: "",
             bugGauge: 0, bugDup: 0, bugAnchorX: 0, bugAnchorZ: 0, bugAnchorTimer: 0, bugUltTimer: 0, bugUltTick: 0, bugUltCount: 0, bugUltX: 0, bugUltZ: 0, bugUltSerial: 0, bugUltHits: {},
             voltEnergy: 50, voltHold: 0, voltOverdrive: 0, voltLock: 0, voltCombo: 0, voltLinks: [], voltLinkTime: 0, voltLinkTick: 0,
             reiBattery: reiGames_1.REI_BATTERY_MAX,
@@ -2675,7 +2685,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             if (shooter.characterId === 'lightbearer' && action === 'normal' && !this.voltVisible(shooter, other))
                 continue;
-            if (shooter.characterId === 'bug' && action !== 'skill1' && !this.voltVisible(shooter, other))
+            if ((shooter.characterId === 'bug' || shooter.characterId === 'patch') && action !== 'skill1' && !this.voltVisible(shooter, other))
                 continue;
             if (shooter.characterId === 'volt') {
                 if (!this.voltVisible(shooter, other))
@@ -2769,8 +2779,18 @@ class BattleSimulation extends eventemitter3_1.default {
     }
     getAutoAimRange(f, action) {
         const wid = f.weaponId;
+        if (wid === 'headphones')
+            return action === 'normal' ? 13 : action === 'charge' ? 18 : action === 'skill1' ? 10 : action === 'skill2' ? 12 : 12;
+        if (wid === 'fishbowl')
+            return action === 'skill1' ? 16 : action === 'skill2' ? 15 : action === 'ult' ? 25 : 12;
+        if (wid === 'chalk')
+            return action === 'skill1' ? 10 : action === 'skill2' ? 12 : action === 'ult' ? 15 : 10;
         if (wid === 'stellarlantern' && action === 'normal')
             return 13;
+        if (wid === 'usbdrive')
+            return action === 'normal' ? 14 : action === 'charge' ? 16 : action === 'skill1' ? 8 : action === 'skill2' ? 12 : 8;
+        if (wid === 'broomstick')
+            return action === 'normal' ? 4 : action === 'charge' ? 13 : action === 'skill1' ? 5 : action === 'skill2' ? 7 : 6;
         if (wid === 'glitchcart')
             return action === 'normal' ? 14 : action === 'charge' ? 16 : action === 'skill1' ? (f.imaginationReleased ? 10 : 7) : action === 'skill2' ? 16 : 12;
         if (wid === 'powerbank')
@@ -2780,7 +2800,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 return 11.5;
             if (wid === 'railway' || wid === 'handmirror' || wid === 'laptop')
                 return 24.0;
-            if (wid === 'phone' || wid === 'paintbrush' || wid === 'headphones')
+            if (wid === 'phone' || wid === 'paintbrush')
                 return 21.5;
             if (wid === 'eraser')
                 return f.nullForm === 'shot' ? 21.0 : 12.0;
@@ -2979,6 +2999,8 @@ class BattleSimulation extends eventemitter3_1.default {
             f.bowlerInMyLane = false;
         }
         else if (f.characterId === 'chronos') {
+            f.chronosClockHours = Math.min(12, f.chronosClockHours);
+            f.chronosUsedSave = false;
             this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'chronos_time_dominion'));
             f.chronosInTimeDominion = false;
         }
@@ -2987,7 +3009,7 @@ class BattleSimulation extends eventemitter3_1.default {
             f.releaseCooldown = 25.0;
             this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'aquarium_sky'));
             this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.isReleaseSummon));
-            f.aquariumFishStacks = Math.min(5, f.aquariumFishStacks);
+            f.aquariumFishStacks = Math.min(8, f.aquariumFishStacks);
             f.aquariumInSky = false;
             f.aquariumSkyTickTimer = 0;
         }
@@ -3004,13 +3026,11 @@ class BattleSimulation extends eventemitter3_1.default {
             f.chemInLab = false;
         }
         else if (f.characterId === 'mousetrap') {
-            // いたずら屋敷 ends: 25s CT & remove house domain + prank gimmicks
-            f.releaseCooldown = 25.0;
-            this.zones = this.zones.filter((z) => !(z.ownerId === f.id &&
-                (z.kind === 'mousetrap_house' ||
-                    z.kind === 'mousetrap_pitfall' ||
-                    z.kind === 'mousetrap_spring' ||
-                    z.kind === 'mousetrap_fake_heal')));
+            f.releaseCooldown = 25;
+            this.zones = this.zones.filter(z => !(z.ownerId === f.id && z.kind === 'mousetrap_house'));
+            const excess = this.zones.filter(z => z.ownerId === f.id && this.isMouseTrap(z) && z.kind !== 'mousetrap_dummy');
+            for (const z of excess.slice(0, Math.max(0, excess.length - 6)))
+                this.zones.splice(this.zones.indexOf(z), 1);
             f.mousetrapInHouse = false;
         }
         else if (f.characterId === 'switch') {
@@ -3101,6 +3121,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             return;
         }
+        this.updatePatchBroom(f, dt);
         // Update BOWLER curveSpin from input if provided
         if (f.characterId === 'bowler' && rawInp.curveSpin !== undefined) {
             f.bowlerCurveSpin = Math.max(-1, Math.min(1, rawInp.curveSpin));
@@ -3150,6 +3171,13 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         // CHRONOS fixed-length ring buffer (stores position, HP, status only at ~15Hz for 3.6s -> max 56 entries)
         if (f.characterId === 'chronos') {
+            f.chronosFast = Math.max(0, f.chronosFast - dt);
+            f.chronosTick += dt;
+            const interval = f.imaginationReleased ? 1 : 3;
+            if (f.chronosTick >= interval) {
+                f.chronosTick -= interval;
+                f.chronosClockHours = Math.min(f.imaginationReleased ? 24 : 12, f.chronosClockHours + 1);
+            }
             f.chronosHistoryTimer -= dt;
             if (f.chronosHistoryTimer <= 0 || f.chronosHistory.length === 0) {
                 f.chronosHistoryTimer = 1 / 15;
@@ -3161,9 +3189,11 @@ class BattleSimulation extends eventemitter3_1.default {
                     slowTimer: f.slowTimer,
                     stunTimer: f.stunTimer,
                 });
-                while (f.chronosHistory.length > 56) {
+                while (f.chronosHistory.length > 96) {
                     f.chronosHistory.shift();
                 }
+                f.chronosPreview = this.getChronosRewindSample(f, 4);
+                f.chronosPreviewLong = this.getChronosRewindSample(f, 6);
             }
         }
         // BOWLER Ultimate 「PERFECT GAME 300」: 15s duration, 12 sequential telegraphed giant bowling balls!
@@ -3443,13 +3473,14 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         // MUSICIAN timers, BPM CHANGE, CLIMAX rhythmic shockwaves, and LIVE STAGE check
         if (f.characterId === 'musician') {
+            f.musicFever = Math.max(0, f.musicFever - dt);
             f.musicLastRatingTimer = Math.max(0, f.musicLastRatingTimer - dt);
             if (f.musicLastRatingTimer <= 0)
                 f.musicLastRating = '';
             if (f.musicBpmTimer > 0) {
                 f.musicBpmTimer = Math.max(0, f.musicBpmTimer - dt);
                 if (f.musicBpmTimer <= 0) {
-                    f.musicBpm = 120;
+                    f.musicBpm = [180, 150, 90, 120][f.musicGenre];
                 }
             }
             // Tick per-target CLIMAX hit limiters
@@ -3460,60 +3491,21 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             if (f.musicClimaxTimer > 0) {
                 f.musicClimaxTimer = Math.max(0, f.musicClimaxTimer - dt);
-                const beatInterval = (60 / f.musicBpm) * 2.0; // every 2 beats
                 f.musicClimaxBeatTimer -= dt;
-                if (f.musicClimaxBeatTimer <= 0.35 && f.musicClimaxTelegraph <= 0) {
-                    f.musicClimaxTelegraph = 0.35;
-                    this.zones.push({
-                        id: `zone_${this.nextEntityId++}`,
-                        ownerId: f.id,
-                        kind: 'music_climax_ring',
-                        x: f.x,
-                        z: f.z,
-                        dirX: 0,
-                        dirZ: 1,
-                        radius: 6.2,
-                        life: 0.38,
-                        maxLife: 0.38,
-                        tickTimer: 0,
-                        phase: 0,
-                        color: 0x22d3ee,
-                    });
-                }
+                if (f.musicClimaxTimer === 0)
+                    this.zones.push({ id: `zone_${this.nextEntityId++}`, ownerId: f.id, kind: 'music_climax_ring', x: f.x, z: f.z, dirX: 0, dirZ: 1, radius: 8, life: .4, maxLife: .4, tickTimer: 0, phase: 0, color: 0xa855f7, fourMusicDamage: 24, fourMusicUlt: true });
                 if (f.musicClimaxBeatTimer <= 0) {
-                    f.musicClimaxBeatTimer = Math.max(0.65, beatInterval);
-                    f.musicClimaxTelegraph = 0;
-                    const pulseId = `climax_${this.nextAttackId++}`;
-                    this.emit('slash', {
-                        x: f.x,
-                        z: f.z,
-                        angle: 0,
-                        radius: 6.2,
-                        arc: Math.PI * 2,
-                        color: 0xa855f7,
-                        weaponId: 'headphones',
-                        isHeavy: true,
-                    });
-                    this.emit('creative_sfx', { kind: 'bass_boost', isPlayer: f.isPlayer });
-                    for (const other of this.fighters) {
-                        if (!other.alive || other.id === f.id || other.team === f.team)
-                            continue;
-                        if ((f.musicClimaxHitTimers[other.id] ?? 0) > 0)
-                            continue;
-                        const dx = other.x - f.x;
-                        const dz = other.z - f.z;
-                        const d = Math.hypot(dx, dz);
-                        if (d <= 6.2 + other.radius) {
-                            const len = d || 1;
-                            f.musicClimaxHitTimers[other.id] = 0.85; // prevent multi-hit spam
-                            this.applyDamage(other, f, 16, (dx / len) * 9.0, (dz / len) * 9.0, 0x22d3ee, true, {
-                                attackId: pulseId,
-                                hitStopTier: 'light',
-                                noUltCharge: true,
-                            });
-                        }
-                    }
+                    f.musicClimaxBeatTimer = Math.max(.85, 120 / f.musicBpm);
+                    const targets = this.fighters.filter(e => e.alive && e.team !== f.team && Math.hypot(e.x - f.x, e.z - f.z) <= 12);
+                    const pts = [{ x: f.x, z: f.z, r: 5.5 }, ...targets.map(e => ({ x: e.x, z: e.z, r: 2.6 }))];
+                    for (const pt of pts)
+                        this.zones.push({ id: `zone_${this.nextEntityId++}`, ownerId: f.id, kind: 'music_climax_ring', x: pt.x, z: pt.z, dirX: 0, dirZ: 1, radius: pt.r, life: .4, maxLife: .4, tickTimer: 0, phase: 0, color: 0x22d3ee, fourMusicDamage: 16, fourMusicUlt: true });
                 }
+            }
+            f.musicStagePulse = Math.max(0, f.musicStagePulse - dt);
+            if (f.imaginationReleased && f.musicStagePulse <= 0) {
+                f.musicStagePulse = 2;
+                this.performMeleeArc(f, 5, Math.PI * 2, 6, 2, 0xa855f7, false);
             }
             f.musicInLiveStage = false;
             for (const z of this.zones) {
@@ -3632,17 +3624,17 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         // MOUSETRAP update: trap type selector, mindgame decay, escalating chain trap queue, prank house
         if (f.characterId === 'mousetrap') {
-            if (rawInp.mousetrapTrapChoice) {
-                if (rawInp.mousetrapTrapChoice === 'fake_heal' && !f.imaginationReleased) {
-                    f.mousetrapSelectedTrap = 'snare';
-                }
-                else {
-                    f.mousetrapSelectedTrap = rawInp.mousetrapTrapChoice;
-                }
+            if (rawInp.mousetrapTrapChoice)
+                f.mousetrapSelectedTrap = rawInp.mousetrapTrapChoice;
+            f.mtComboTimer = Math.max(0, f.mtComboTimer - dt);
+            if (f.mtComboTimer <= 0) {
+                f.mtCombo = 0;
+                f.mtLastTrap = '';
             }
-            if (!f.imaginationReleased && f.mousetrapSelectedTrap === 'fake_heal') {
-                f.mousetrapSelectedTrap = 'snare';
-            }
+            if (rawInp.skill2Held)
+                f.mtSkillHold = Math.min(2, f.mtSkillHold + dt);
+            if (rawInp.ultHeld)
+                f.mtUltHold = Math.min(2, f.mtUltHold + dt);
             f.mousetrapGimmickCd = Math.max(0, f.mousetrapGimmickCd - dt);
             if (f.mousetrapMindStacks > 0) {
                 f.mousetrapMindDecayTimer -= dt;
@@ -4045,9 +4037,23 @@ class BattleSimulation extends eventemitter3_1.default {
                         f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.55);
                         f.chalkBoardTargetX = nextShape.x;
                         f.chalkBoardTargetZ = nextShape.z;
+                        if (f.chalkAutoUlt) {
+                            const enemy = this.fourTarget(f, 15);
+                            if (enemy) {
+                                const pt = this.findSafePoint(enemy.x + enemy.vx * .25, enemy.z + enemy.vz * .25, .4);
+                                nextShape.x = pt.x;
+                                nextShape.z = pt.z;
+                            }
+                        }
+                        const before = new Set(this.zones.map(z => z.id));
+                        f.chalkBoardTargetX = nextShape.x;
+                        f.chalkBoardTargetZ = nextShape.z;
                         this.commitChalkShape(f, nextShape, true, true);
+                        for (const z of this.zones)
+                            if (!before.has(z.id) && z.ownerId === f.id)
+                                f.chalkUltZoneIds.push(z.id);
                     }
-                    f.chalkUltSpawnTimer = 0.38;
+                    f.chalkUltSpawnTimer = 0.65;
                     if (f.chalkUltQueue.length === 0 && f.ultPendingCd) {
                         f.ultPendingCd = false;
                         f.ultCooldown = getWeaponUltCooldown('chalk');
@@ -4070,12 +4076,12 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
                 if (nearestEnemy) {
-                    const bdx = nearestEnemy.x - f.x;
-                    const bdz = nearestEnemy.z - f.z;
+                    const bdx = nearestEnemy.x + nearestEnemy.vx * .2 - f.x;
+                    const bdz = nearestEnemy.z + nearestEnemy.vz * .2 - f.z;
                     const bLen = Math.hypot(bdx, bdz) || 1;
                     const bDmg = isFreehandDrawing ? 12 : 9;
                     const bKb = isFreehandDrawing ? 7.5 : 4.5;
-                    f.chalkBoardAttackCd = isFreehandDrawing ? 0.65 : 1.05;
+                    f.chalkBoardAttackCd = isFreehandDrawing ? 0.65 : 0.8;
                     f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.45);
                     f.chalkBoardTargetX = nearestEnemy.x;
                     f.chalkBoardTargetZ = nearestEnemy.z;
@@ -4507,17 +4513,10 @@ class BattleSimulation extends eventemitter3_1.default {
                     break;
                 }
             }
-            if (f.imaginationReleased && f.aquariumInSky) {
-                f.aquariumSkyTickTimer += dt;
-                if (f.aquariumSkyTickTimer >= 2.0) {
-                    f.aquariumSkyTickTimer = 0;
-                    if (f.aquariumFishStacks < 8) {
-                        f.aquariumFishStacks = Math.min(8, f.aquariumFishStacks + 1);
-                    }
-                }
-            }
-            else {
+            f.aquariumSkyTickTimer += dt;
+            if (f.aquariumSkyTickTimer >= (f.imaginationReleased ? 1 : 4)) {
                 f.aquariumSkyTickTimer = 0;
+                f.aquariumFishStacks = Math.min(f.imaginationReleased ? 12 : 8, f.aquariumFishStacks + 1);
             }
         }
         // Per-character Hit-Stop: pause ONLY this fighter's movement & attack animation while buffering inputs
@@ -4539,6 +4538,15 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.bufferedSwitchSlot = rawInp.switchSlot;
             return;
         }
+        // Four-character tap/hold controls. Authoritative server uses existing held input fields.
+        if (['musician', 'chronos', 'aquarium', 'chalk'].includes(f.characterId)) {
+            if (rawInp.skill1Held && ['musician', 'chronos', 'aquarium'].includes(f.characterId))
+                f.fourHold1 = Math.min(2, f.fourHold1 + dt);
+            if (rawInp.skill2Held && ['musician', 'chronos', 'aquarium'].includes(f.characterId))
+                f.fourHold2 = Math.min(2, f.fourHold2 + dt);
+            if (rawInp.ultHeld && f.characterId === 'chalk')
+                f.fourHoldUlt = Math.min(2, f.fourHoldUlt + dt);
+        }
         // Merge buffered inputs smoothly once hit-stop ends
         const inp = {
             ...rawInp,
@@ -4550,6 +4558,41 @@ class BattleSimulation extends eventemitter3_1.default {
             releaseTogglePressed: rawInp.releaseTogglePressed || f.bufferedRelease,
             switchSlot: rawInp.switchSlot >= 0 ? rawInp.switchSlot : f.bufferedSwitchSlot,
         };
+        if (['musician', 'chronos', 'aquarium'].includes(f.characterId)) {
+            if (rawInp.skill1Held)
+                inp.skill1Pressed = false;
+            else if (f.fourHold1 > 0)
+                inp.skill1Pressed = true;
+            if (rawInp.skill2Held)
+                inp.skill2Pressed = false;
+            else if (f.fourHold2 > 0)
+                inp.skill2Pressed = true;
+        }
+        if (f.characterId === 'musician' && !rawInp.skill2Held && f.fourHold2 >= .4) {
+            if (f.alive && f.stunTimer <= 0 && f.chronosTimeStopTimer <= 0 && f.sealSkillTimer <= 0) {
+                f.musicGenre = (f.musicGenre + 1) % 4;
+                f.musicBpm = [180, 150, 90, 120][f.musicGenre];
+                this.emit('creative_sfx', { kind: 'bpm_switch', bpm: f.musicBpm, isPlayer: f.isPlayer });
+            }
+            f.fourHold2 = 0;
+            inp.skill2Pressed = false;
+        }
+        if (f.characterId === 'chalk') {
+            if (rawInp.ultHeld)
+                inp.ultPressed = false;
+            else if (f.fourHoldUlt > 0)
+                inp.ultPressed = true;
+        }
+        if (f.characterId === 'mousetrap') {
+            if (rawInp.skill2Held)
+                inp.skill2Pressed = false;
+            else if (f.mtSkillHold > 0)
+                inp.skill2Pressed = true;
+            if (rawInp.ultHeld)
+                inp.ultPressed = false;
+            else if (f.mtUltHold > 0)
+                inp.ultPressed = true;
+        }
         f.bufferedDash = false;
         f.bufferedSkill1 = false;
         f.bufferedSkill2 = false;
@@ -4885,7 +4928,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
                 else if (f.characterId === 'aquarium') {
                     // 空中水族館 — SKY AQUARIUM (8m radius, 15s duration, 25s CT after): max fish 5->8, +1 fish/2s, 6-creature selector
-                    f.releaseTimer = 15.0;
+                    f.releaseTimer = 20.0;
                     f.aquariumSkyTickTimer = 0;
                     this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'aquarium_sky'));
                     this.zones.push({
@@ -4896,9 +4939,9 @@ class BattleSimulation extends eventemitter3_1.default {
                         z: f.z,
                         dirX: f.facingX,
                         dirZ: f.facingZ,
-                        radius: 8.0,
-                        life: 15.0,
-                        maxLife: 15.0,
+                        radius: 10.0,
+                        life: 20.0,
+                        maxLife: 20.0,
                         tickTimer: 0,
                         phase: 0,
                         color: 0x38bdf8,
@@ -5622,12 +5665,17 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             if (f.characterId === 'musician' && f.musicBpm === 180)
                 buffMult *= 1.15;
+            if (f.characterId === 'musician' && f.musicGenre === 1)
+                buffMult *= 1.1;
+            if (f.characterId === 'chronos' && f.chronosFast > 0)
+                buffMult *= 1.3;
             // BLOCK TITAN broken legs: -40% movement speed until repaired
             if (f.characterId === 'construction' && f.constTitanTimer > 0 && f.constTitanParts.legs.broken) {
                 buffMult *= 0.6;
             }
             // Ally inside MUSICIAN LIVE STAGE gains +10% move speed; AQUARIUM Water Stream gives +30% to self/allies & gentle push to enemies; SLIME Predation smoothly pulls enemies inward
             let streamPushX = 0;
+            let streamAlly = false, streamEnemy = false;
             let streamPushZ = 0;
             for (const lz of this.zones) {
                 if (lz.kind === 'music_stage') {
@@ -5646,12 +5694,17 @@ class BattleSimulation extends eventemitter3_1.default {
                     if (Math.abs(along) <= hd && Math.abs(across) <= hw) {
                         const zOwner = this.fighters.find((ft) => ft.id === lz.ownerId);
                         if (!zOwner || zOwner.id === f.id || zOwner.team === f.team) {
-                            buffMult *= 1.3;
+                            if (!streamAlly) {
+                                buffMult *= 1.4;
+                                streamAlly = true;
+                            }
                         }
-                        else {
+                        else if (!streamEnemy) {
+                            streamEnemy = true;
+                            buffMult *= .8;
                             // Gentle push along stream direction (walkable against, never pushes through walls due to resolveFighterCollisions)
-                            streamPushX += lz.dirX * 3.6;
-                            streamPushZ += lz.dirZ * 3.6;
+                            streamPushX += lz.dirX * 5;
+                            streamPushZ += lz.dirZ * 5;
                         }
                     }
                 }
@@ -5898,6 +5951,18 @@ class BattleSimulation extends eventemitter3_1.default {
         // Integrate horizontal movement & collide with arena/obstacles/walls
         f.x += f.vx * moveControlScale * dt;
         f.z += f.vz * moveControlScale * dt;
+        if (!rawInp.skill1Held)
+            f.fourHold1 = 0;
+        if (!rawInp.skill2Held)
+            f.fourHold2 = 0;
+        if (!rawInp.ultHeld)
+            f.fourHoldUlt = 0;
+        if (f.characterId === 'mousetrap') {
+            if (!rawInp.skill2Held)
+                f.mtSkillHold = 0;
+            if (!rawInp.ultHeld)
+                f.mtUltHold = 0;
+        }
         this.resolveFighterCollisions(f, f.nullWingTimer > 0);
     }
     handleNormalAndChargeAttack(f, attackHeld, dt) {
@@ -5923,7 +5988,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.chargeTimer = 0;
             }
             else if (f.isCharging) {
-                f.chargeTimer += dt;
+                f.chargeTimer += dt * (f.characterId === 'chronos' && f.chronosFast > 0 ? 1.4 : 1);
             }
         }
         else if (f.wasAttackHeld && f.isCharging) {
@@ -6405,7 +6470,8 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             case 'headphones': {
                 // MUSICIAN Normal Attack: 「NOTE」 — rhythm-judged note projectile (PERFECT 120%, GOOD 110%, NORMAL 100%)
-                const beat = evaluateMusicBeat(this.elapsed, f.musicBpm, f.musicInLiveStage);
+                const beat = evaluateMusicBeat(this.elapsed, f.musicBpm, f.musicInLiveStage || f.musicGenre === 3);
+                this.musicBeatCombo(f, beat.rating);
                 f.musicLastRating = beat.rating;
                 f.musicLastRatingTimer = 1.1;
                 // Lightweight cap: max 10 active note projectiles per musician
@@ -6416,9 +6482,12 @@ class BattleSimulation extends eventemitter3_1.default {
                         this.projectiles.splice(oldestIdx, 1);
                 }
                 const stageBonus = f.musicInLiveStage ? 1.1 : 1.0;
-                const dmg = Math.max(5, Math.round(w.combat.normalDamage * beat.mult * stageBonus * exports.RANGED_NORMAL_DMG_MULT * fatigueMult));
+                const dmg = Math.max(5, Math.round(w.combat.normalDamage * beat.mult * Math.min(1.3, (f.musicFever > 0 ? 1.2 : f.musicCombo >= 5 ? 1.05 : 1) * stageBonus) * exports.RANGED_NORMAL_DMG_MULT * fatigueMult));
                 const col = beat.rating === 'PERFECT' ? 0x22d3ee : beat.rating === 'GOOD' ? 0xc084fc : 0xa855f7;
                 this.spawnProjectile(f, 'music_note', f.facingX, f.facingZ, 23.5 * exports.RANGED_NORMAL_SPEED_MULT, 0.95 * exports.RANGED_NORMAL_RANGE_MULT, dmg, beat.rating === 'PERFECT' ? 7.5 : 4.5, beat.rating === 'PERFECT' ? 0.48 : 0.4, false, true, col, attackId, false, 0, { applyOptimalRange: true, beatRating: beat.rating });
+                if (f.musicCombo >= 15 || f.imaginationReleased) {
+                    this.spawnProjectile(f, 'music_note', f.facingX, f.facingZ, 24, .4, 5, 2, .6, false, true, 0x22d3ee, attackId + '_echo');
+                }
                 this.emit('creative_sfx', { kind: 'music_note', rating: beat.rating, isPlayer: f.isPlayer });
                 break;
             }
@@ -6496,15 +6565,15 @@ class BattleSimulation extends eventemitter3_1.default {
                 const col = step === 0 ? 0xeab308 : step === 1 ? 0xfacc15 : 0x22c55e;
                 const dmg = Math.max(5, Math.round(baseDmg * fatigueMult));
                 this.applySafeForwardLunge(f, step === 2 ? 0.45 : 0.25);
-                const midnightReady = f.chronosClockHours >= 12;
+                const midnightReady = f.chronosClockHours >= 4;
                 const hitCount = this.performMeleeArc(f, range, arc, dmg, kb, midnightReady ? 0xfef08a : col, step === 0 || midnightReady, attackId, step === 0 || midnightReady ? 'heavy' : step === 1 ? 'normal' : 'light', 0, false, true);
                 // Passive 「12時の鐘 — MIDNIGHT BELL」: +1 hour per normal attack that hits >=1 enemy (max +1 per attack)
                 if (midnightReady) {
                     this.triggerChronosMidnightBell(f, attackId);
                 }
                 else if (hitCount > 0) {
-                    f.chronosClockHours = Math.min(12, f.chronosClockHours + 1);
-                    if (f.chronosClockHours >= 12 && f.isPlayer) {
+                    f.chronosClockHours = Math.min(f.imaginationReleased ? 24 : 12, f.chronosClockHours + 1);
+                    if (f.chronosClockHours >= 4 && f.isPlayer) {
                         this.emit('time_strike_sfx', { kind: 'midnight_bell', isPlayer: true });
                     }
                 }
@@ -6644,6 +6713,17 @@ class BattleSimulation extends eventemitter3_1.default {
                     homing: hasConn,
                     renTargetId: hasConn ? f.renConnectionTargetId ?? undefined : undefined,
                 });
+                break;
+            }
+            case 'usbdrive': {
+                this.spawnProjectile(f, 'digital', f.facingX, f.facingZ, 24, .36, Math.max(1, Math.round(11 * fatigueMult)), 3, 14 / 24, false, true, 0x38bdf8, attackId, false);
+                break;
+            }
+            case 'broomstick': {
+                const hits = this.performMeleeArc(f, 3.8, 2.2, Math.max(1, Math.round(13 * fatigueMult)), 5, 0xeab308, false, attackId, 'normal', 0, false, true);
+                if (hits > 0)
+                    f.dustGauge = Math.min(100, f.dustGauge + 5);
+                this.broomClean(f, 3, 1);
                 break;
             }
             case 'glitchcart': {
@@ -6886,6 +6966,16 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
                 break;
             }
+            case 'usbdrive': {
+                this.spawnProjectile(f, 'digital_burst', f.facingX, f.facingZ, 25, .65, 25, 5, 16 / 25, false, true, 0x38bdf8, attackId, false);
+                break;
+            }
+            case 'broomstick': {
+                const spend = Math.min(25, f.dustGauge);
+                f.dustGauge -= spend;
+                this.spawnProjectile(f, 'digital_burst', f.facingX, f.facingZ, 22, .55 + spend * .012, Math.round(12 + 16 * spend / 25), 6, 13 / 22, false, true, 0xb99a55, attackId, false);
+                break;
+            }
             case 'glitchcart': {
                 this.bugShot(f, true, attackId, 1);
                 break;
@@ -7094,15 +7184,11 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'headphones': {
-                const beat = evaluateMusicBeat(this.elapsed, f.musicBpm, f.musicInLiveStage);
+                const beat = evaluateMusicBeat(this.elapsed, f.musicBpm, f.musicInLiveStage || f.musicGenre === 3);
+                this.musicBeatCombo(f, beat.rating);
                 f.musicLastRating = beat.rating;
                 f.musicLastRatingTimer = 1.1;
-                const base = Math.atan2(f.facingZ, f.facingX);
-                const dmg = Math.round((w.combat.chargeDamage * 0.55) * beat.mult);
-                [-0.2, 0, 0.2].forEach((off, idx) => {
-                    const a = base + off;
-                    this.spawnProjectile(f, 'music_note', Math.cos(a), Math.sin(a), 24.0, 0.85, dmg, 6.5, 0.44, false, true, idx === 1 ? 0x22d3ee : 0xa855f7, `${attackId}_${idx}`, false, 0, { beatRating: beat.rating });
-                });
+                this.spawnProjectile(f, 'music_note', f.facingX, f.facingZ, 24, 1.3, Math.round(32 * beat.mult), 7, 18 / 24, true, false, 0x22d3ee, attackId, false, 0, { maxPierceHits: 8, beatRating: beat.rating });
                 this.emit('creative_sfx', { kind: 'music_note', rating: beat.rating, isPlayer: f.isPlayer });
                 break;
             }
@@ -7150,13 +7236,13 @@ class BattleSimulation extends eventemitter3_1.default {
                 const step = f.chronosHandStep;
                 const range = step === 0 ? 4.0 : step === 1 ? 4.8 : 5.6;
                 const arc = step === 0 ? 1.9 : step === 1 ? 2.6 : 1.0;
-                const midnightReady = f.chronosClockHours >= 12;
+                const midnightReady = f.chronosClockHours >= 4;
                 const hitCount = this.performMeleeArc(f, range, arc, w.combat.chargeDamage, 13.0, 0xfacc15, true, attackId, 'heavy', 0, false, true);
                 if (midnightReady) {
                     this.triggerChronosMidnightBell(f, attackId);
                 }
                 else if (hitCount > 0) {
-                    f.chronosClockHours = Math.min(12, f.chronosClockHours + 1);
+                    f.chronosClockHours = Math.min(f.imaginationReleased ? 24 : 12, f.chronosClockHours + 3);
                 }
                 this.emit('time_strike_sfx', { kind: 'clock_tick', handStep: step, isPlayer: f.isPlayer });
                 f.chronosHandStep = ((step + 1) % 3);
@@ -7216,7 +7302,7 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         const w = weapons_1.WEAPONS[f.weaponId];
         const rel = f.imaginationReleased;
-        f.imagination = Math.max(0, f.imagination - getEffectiveImagCost(f, w.combat.skill1Imagination));
+        f.imagination = Math.max(0, f.imagination - (f.characterId === 'mousetrap' && f.mousetrapSelectedTrap === 'dummy' ? 3 : getEffectiveImagCost(f, w.combat.skill1Imagination)));
         // Duration skills lock via skill1PendingCd and start full CD after effect ends; instant skills lock CD immediately!
         const isDurationS1 = f.weaponId === 'umbrella' || f.weaponId === 'enigma' || f.weaponId === 'eraser' || f.weaponId === 'catheadband';
         if (isDurationS1) {
@@ -7225,7 +7311,7 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         else {
             f.skill1PendingCd = false;
-            f.skill1Cooldown = Math.max(exports.MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
+            f.skill1Cooldown = ['usbdrive', 'broomstick', 'toymousetrap', 'headphones', 'fishbowl', 'pocketwatch'].includes(f.weaponId) ? w.combat.skill1Cooldown : Math.max(exports.MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
         }
         f.skillGlowTimer = 0.85;
         f.attackAnimTimer = 0.35;
@@ -7236,6 +7322,23 @@ class BattleSimulation extends eventemitter3_1.default {
             this.emitBanter(f, 'skill', false, 0);
         }
         switch (f.weaponId) {
+            case 'usbdrive': {
+                const t = this.patchAlly(f, 8);
+                if (t && this.patchClean(t, false)) {
+                    f.patchPoints -= 15;
+                    this.newSpecialZone(f, 'patch_scan', t.x, t.z, 1.4, .45, 0x38bdf8);
+                }
+                else {
+                    f.skill1Cooldown = 0;
+                    f.imagination = Math.min(f.maxImagination, f.imagination + getEffectiveImagCost(f, w.combat.skill1Imagination));
+                }
+                break;
+            }
+            case 'broomstick': {
+                this.broomClean(f, rel ? 7 : 5, 4);
+                this.emit('slash', { x: f.x, z: f.z, angle: 0, radius: rel ? 7 : 5, arc: Math.PI * 2, color: 0x34d399, weaponId: f.weaponId, isHeavy: false });
+                break;
+            }
             case 'phone': {
                 // Game Sword Manifestation — released materializes wider dual-blade + energy wave!
                 this.performMeleeArc(f, rel ? 6.4 : 5.4, rel ? 2.9 : 2.3, rel ? 34 : 30, 14.0, 0x38bdf8, true, attackId, 'heavy');
@@ -7595,9 +7698,11 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             case 'headphones': {
                 // MUSICIAN Skill 1: 「BASS BOOST」 — forward fan bass shockwave, damage + knockback + destroys small projectiles
-                const range = 7.2;
-                const arc = 1.75;
-                this.performMeleeArc(f, range, arc, 22, 13.5, 0x22d3ee, true, attackId, 'normal', 0, false, false);
+                if (f.imaginationReleased)
+                    f.skill1Cooldown = 5.25;
+                const range = f.fourHold1 >= .4 ? 5 : 10;
+                const arc = f.fourHold1 >= .4 ? Math.PI * 2 : 1.75;
+                this.performMeleeArc(f, range, arc, f.fourHold1 >= .4 ? 24 : 30, 13.5, 0x22d3ee, true, attackId, 'normal', 0, false, false);
                 // Destroy small enemy projectiles inside the forward fan cone
                 const halfArc = arc * 0.52;
                 for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
@@ -7691,6 +7796,12 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'pocketwatch': {
+                if (f.fourHold1 >= .4 && f.chronosClockHours >= 4) {
+                    f.chronosClockHours -= 4;
+                    f.chronosFast = f.imaginationReleased ? 8 : 5;
+                    f.skill1Cooldown = 10;
+                    break;
+                }
                 // CHRONOS Skill 1: 「時間停止 — TIME STOP」 (CD 25s, Imag 35, radius 3.5m, 0.5s telegraph -> 2.0s freeze)
                 const dist = this.resolveCastDist(f, 5.2, 1.5, 9.0);
                 const tx = this.clampArena(f.x + f.facingX * dist);
@@ -7717,6 +7828,11 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'fishbowl': {
+                const oldFish = this.summons.filter(s => s.ownerId === f.id && s.kind === 'aquarium_fish');
+                while (oldFish.length > 4) {
+                    const old = oldFish.shift();
+                    this.summons = this.summons.filter(s => s.id !== old.id);
+                }
                 // AQUARIUM Skill 1: 「魚群 — FISH SCHOOL」 (or Sky Aquarium 6-creature summoning during Release)
                 const baseAng = Math.atan2(f.facingZ, f.facingX);
                 if (f.imaginationReleased) {
@@ -7728,12 +7844,18 @@ class BattleSimulation extends eventemitter3_1.default {
                         dolphin: 2,
                         ray: 3,
                     };
+                    f.skill1Cooldown = 3;
                     const creature = f.aquariumCreature;
+                    const school = ++f.aquariumSchoolSerial;
+                    f.aquariumSchoolHits[school] = {};
+                    for (const k of Object.keys(f.aquariumSchoolHits))
+                        if (+k < school - 8)
+                            delete f.aquariumSchoolHits[+k];
                     const cost = costs[creature];
                     if (f.aquariumFishStacks >= cost) {
                         f.aquariumFishStacks -= cost;
                         if (creature === 'goldfish') {
-                            for (const off of [-0.18, 0.18]) {
+                            for (const off of [-0.18, 0, 0.18]) {
                                 const a = baseAng + off;
                                 const sx = this.clampArena(f.x + Math.cos(a) * 1.4);
                                 const sz = this.clampArena(f.z + Math.sin(a) * 1.4);
@@ -7748,15 +7870,15 @@ class BattleSimulation extends eventemitter3_1.default {
                                     facingX: Math.cos(a),
                                     facingZ: Math.sin(a),
                                     radius: 0.45,
-                                    hp: 20,
-                                    maxHp: 20,
-                                    life: 4.0,
-                                    maxLife: 4.0,
+                                    hp: 25,
+                                    maxHp: 25,
+                                    life: 6.0,
+                                    maxLife: 6.0,
                                     color: 0xfb923c,
                                     attackCooldown: 0,
                                     telegraphTimer: 0,
                                     spawnX: sx,
-                                    spawnZ: sz,
+                                    spawnZ: sz, fourSchool: school, fourDelay: (off + .18) / .18 * .22,
                                     isReleaseSummon: true,
                                 });
                             }
@@ -7863,12 +7985,19 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
                 // Standard Fish School (or fallback when stacks < creature cost)
-                const stacks = f.aquariumFishStacks;
+                const stacks = Math.min(f.aquariumFishStacks, f.fourHold1 >= .4 ? 8 : 3);
+                const school = ++f.aquariumSchoolSerial;
+                f.aquariumSchoolHits[school] = {};
+                for (const k of Object.keys(f.aquariumSchoolHits))
+                    if (+k < school - 5)
+                        delete f.aquariumSchoolHits[+k];
+                if (f.imaginationReleased)
+                    f.skill1Cooldown = 3;
                 if (stacks <= 0) {
-                    this.spawnProjectile(f, 'aqua_shot', f.facingX, f.facingZ, 23.0, 0.46, 12, 6.0, 0.52, false, true, 0x38bdf8, attackId, false, 0, { deflectable: true });
+                    this.spawnProjectile(f, 'aqua_shot', f.facingX, f.facingZ, 23.0, 0.46, 18, 6.0, 0.52, false, true, 0x38bdf8, attackId, false, 0, { deflectable: true });
                 }
                 else {
-                    f.aquariumFishStacks = 0;
+                    f.aquariumFishStacks -= stacks;
                     for (let fi = 0; fi < stacks; fi++) {
                         const spread = stacks >= 5
                             ? ((fi - (stacks - 1) * 0.5) / Math.max(1, stacks - 1)) * 1.45
@@ -7890,15 +8019,15 @@ class BattleSimulation extends eventemitter3_1.default {
                             facingX: Math.cos(a),
                             facingZ: Math.sin(a),
                             radius: 0.45,
-                            hp: 20,
-                            maxHp: 20,
-                            life: 4.0,
-                            maxLife: 4.0,
+                            hp: 25,
+                            maxHp: 25,
+                            life: 6.0,
+                            maxLife: 6.0,
                             color: 0xfb923c,
                             attackCooldown: 0,
                             telegraphTimer: 0,
                             spawnX: sx,
-                            spawnZ: sz,
+                            spawnZ: sz, fourSchool: school, fourDelay: fi * .24,
                         });
                     }
                 }
@@ -7982,63 +8111,23 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'toymousetrap': {
-                // MOUSETRAP Skill 1: 「仕掛け完了」 — selectable trap (snare/spring/bomb_box/pitfall, +fake_heal in Release), max 4 (8 in いたずら屋敷)
-                const dist = this.resolveCastDist(f, 5.0, 1.5, 7.5);
-                const tx = this.clampArena(f.x + f.facingX * dist);
-                const tz = this.clampArena(f.z + f.facingZ * dist);
-                const maxTraps = f.imaginationReleased ? 8 : 4;
-                const ownTraps = this.zones.filter((z) => z.ownerId === f.id &&
-                    (z.kind === 'mousetrap_snare' ||
-                        z.kind === 'mousetrap_spring' ||
-                        z.kind === 'mousetrap_bomb_box' ||
-                        z.kind === 'mousetrap_pitfall' ||
-                        z.kind === 'mousetrap_fake_heal'));
-                if (ownTraps.length >= maxTraps) {
-                    const oldest = ownTraps[0];
-                    const oi = this.zones.indexOf(oldest);
-                    if (oi >= 0)
-                        this.zones.splice(oi, 1);
+                const sel = f.mousetrapSelectedTrap;
+                const dist = this.resolveCastDist(f, 5, 1.5, 10);
+                const tx = this.clampArena(f.x + f.facingX * dist), tz = this.clampArena(f.z + f.facingZ * dist);
+                if (this.pointHitsStaticObstacle(tx, tz, .4)) {
+                    f.skill1Cooldown = 0;
+                    f.imagination = Math.min(f.maxImagination, f.imagination + (sel === 'dummy' ? 3 : getEffectiveImagCost(f, w.combat.skill1Imagination)));
+                    break;
                 }
-                const sel = f.mousetrapSelectedTrap === 'fake_heal' && !f.imaginationReleased ? 'snare' : f.mousetrapSelectedTrap;
-                const zoneKind = sel === 'spring'
-                    ? 'mousetrap_spring'
-                    : sel === 'bomb_box'
-                        ? 'mousetrap_bomb_box'
-                        : sel === 'pitfall'
-                            ? 'mousetrap_pitfall'
-                            : sel === 'fake_heal'
-                                ? 'mousetrap_fake_heal'
-                                : 'mousetrap_snare';
-                const col = sel === 'spring'
-                    ? 0xa855f7
-                    : sel === 'bomb_box'
-                        ? 0xef4444
-                        : sel === 'pitfall'
-                            ? 0x1c1917
-                            : sel === 'fake_heal'
-                                ? 0x22c55e
-                                : 0xf59e0b;
-                this.zones.push({
-                    id: `zone_${this.nextEntityId++}`,
-                    ownerId: f.id,
-                    kind: zoneKind,
-                    x: tx,
-                    z: tz,
-                    dirX: f.facingX,
-                    dirZ: f.facingZ,
-                    radius: sel === 'bomb_box' ? 2.1 : 1.75,
-                    life: 20.0,
-                    maxLife: 20.0,
-                    tickTimer: 0,
-                    phase: 0,
-                    color: col,
-                    trapArmedTimer: f.imaginationReleased ? 0.18 : 0.38,
-                    trapLinked: f.mousetrapChainActiveTimer > 0,
-                });
-                // Faster trap placement during Release 「いたずら屋敷」
-                if (f.imaginationReleased && f.skill1Cooldown > 0) {
-                    f.skill1Cooldown = Math.max(2.2, f.skill1Cooldown * 0.65);
-                }
+                const kinds = { snare: 'mousetrap_snare', spring: 'mousetrap_spring', bomb_box: 'mousetrap_bomb_box', pitfall: 'mousetrap_pitfall', fake_heal: 'mousetrap_fake_heal', suction: 'mousetrap_suction', wire: 'mousetrap_wire', dummy: 'mousetrap_dummy' };
+                const kind = kinds[sel] ?? 'mousetrap_snare';
+                const dummy = sel === 'dummy';
+                const cap = dummy ? 3 : f.imaginationReleased ? 10 : 6;
+                const own = this.zones.filter(z => z.ownerId === f.id && this.isMouseTrap(z) && ((z.kind === 'mousetrap_dummy') === dummy));
+                if (own.length >= cap)
+                    this.zones.splice(this.zones.indexOf(own[0]), 1);
+                this.zones.push({ id: `zone_${this.nextEntityId++}`, ownerId: f.id, kind, x: tx, z: tz, dirX: f.facingX, dirZ: f.facingZ, radius: sel === 'suction' ? 4 : sel === 'wire' ? 3 : sel === 'bomb_box' ? 2.1 : 1.75, life: 40, maxLife: 40, tickTimer: 0, phase: 0, color: sel === 'suction' ? 0xa855f7 : sel === 'wire' ? 0xfb7185 : sel === 'fake_heal' ? 0x22c55e : 0xf59e0b, trapArmedTimer: .4, trapLinked: !dummy && f.mousetrapChainActiveTimer > 0 });
+                f.skill1Cooldown = f.imaginationReleased ? 2.5 : 5;
                 break;
             }
             case 'redbutton': {
@@ -8170,6 +8259,22 @@ class BattleSimulation extends eventemitter3_1.default {
     executeSkill2(f, lbGuidingLightPath) {
         if (!this.canUseSkill2(f))
             return;
+        if (f.characterId === 'mousetrap' && f.mtSkillHold >= .45) {
+            const d = this.summons.filter(t => t.ownerId === f.id && t.kind === 'mousetrap_decoy' && t.life > 0 && Math.hypot(t.x - f.x, t.z - f.z) <= 15 && !this.pointHitsStaticObstacle(t.x, t.z, f.radius)).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0];
+            if (d) {
+                const x = f.x, z = f.z;
+                f.x = d.x;
+                f.z = d.z;
+                d.x = x;
+                d.z = z;
+                f.skill2Cooldown = 9;
+                f.imagination = Math.max(0, f.imagination - getEffectiveImagCost(f, 22));
+                this.resolveFighterCollisions(f);
+                if (f.isPlayer)
+                    this.emitCustomBanter(f, '「残念！ そっちは偽物でした！」', '「お前、本物の方が偽物っぽいぞ。」', '#f59e0b', false);
+            }
+            return;
+        }
         if (f.characterId === 'volt') {
             this.voltConnect(f);
             return;
@@ -8221,7 +8326,6 @@ class BattleSimulation extends eventemitter3_1.default {
             f.weaponId === 'laptop' ||
             f.weaponId === 'glasses' ||
             f.weaponId === 'catheadband' ||
-            f.weaponId === 'headphones' ||
             (f.weaponId === 'blocks' && f.constTitanTimer > 0);
         if (isDurationS2) {
             f.skill2PendingCd = true;
@@ -8236,7 +8340,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.skill2Cooldown = 4.0; // DRINK TIME exact 4s cooldown
             }
             else {
-                f.skill2Cooldown = f.weaponId === 'mouse' ? w.combat.skill2Cooldown : Math.max(exports.MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
+                f.skill2Cooldown = ['mouse', 'usbdrive', 'broomstick', 'toymousetrap', 'headphones', 'fishbowl', 'pocketwatch'].includes(f.weaponId) ? w.combat.skill2Cooldown : Math.max(exports.MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
             }
         }
         f.skillGlowTimer = 0.85;
@@ -8248,6 +8352,46 @@ class BattleSimulation extends eventemitter3_1.default {
             this.emitBanter(f, 'skill', false, 1);
         }
         switch (f.weaponId) {
+            case 'usbdrive': {
+                const t = this.patchEnemy(f, 12);
+                if (t) {
+                    f.patchPoints -= 20;
+                    t.patchNerf = Math.max(t.patchNerf, 3);
+                    t.slowFactor = t.slowTimer > 0 ? Math.min(t.slowFactor, .75) : .75;
+                    t.slowTimer = Math.max(t.slowTimer, 3);
+                    this.newSpecialZone(f, 'patch_scan', t.x, t.z, 1.5, .7, 0x38bdf8);
+                }
+                else {
+                    f.skill2Cooldown = 0;
+                    f.imagination = Math.min(f.maxImagination, f.imagination + getEffectiveImagCost(f, w.combat.skill2Imagination));
+                }
+                break;
+            }
+            case 'broomstick': {
+                const sx = f.x, sz = f.z;
+                let ex = sx, ez = sz;
+                for (let d = .2; d <= 7.001; d += .2) {
+                    const x = this.clampArena(sx + f.facingX * d), z = this.clampArena(sz + f.facingZ * d);
+                    if (this.pointHitsStaticObstacle(x, z, f.radius))
+                        break;
+                    ex = x;
+                    ez = z;
+                }
+                const dx = ex - sx, dz = ez - sz, dd = dx * dx + dz * dz;
+                for (const t of this.fighters) {
+                    if (!t.alive || t.team === f.team || dd < .01)
+                        continue;
+                    const a = Math.max(0, Math.min(1, ((t.x - sx) * dx + (t.z - sz) * dz) / dd));
+                    if (Math.hypot(t.x - sx - a * dx, t.z - sz - a * dz) <= .8 + t.radius)
+                        this.applyDamage(t, f, 14, 0, 0, 0xeab308, false, { attackId, hitStopTier: 'light' });
+                }
+                f.x = ex;
+                f.z = ez;
+                f.vx = f.vz = 0;
+                this.resolveFighterCollisions(f);
+                this.emit('dash', { fighterId: f.id, x: sx, z: sz, dirX: f.facingX, dirZ: f.facingZ, color: 0xeab308 });
+                break;
+            }
             case 'phone': {
                 // Summon Item Box (released drops 2 materialized game boxes side-by-side)
                 const count = rel ? 2 : 1;
@@ -8535,11 +8679,34 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'headphones': {
-                // MUSICIAN Skill 2: 「BPM CHANGE」 — switches personal tempo for 8s (120 -> 180 -> 90 -> 180)
-                const nextBpm = f.musicBpm === 120 ? 180 : f.musicBpm === 180 ? 90 : 180;
-                f.musicBpm = nextBpm;
-                f.musicBpmTimer = 8.0;
-                this.emit('creative_sfx', { kind: 'bpm_switch', bpm: nextBpm, isPlayer: f.isPlayer });
+                if (f.fourHold2 >= .4) {
+                    f.musicGenre = (f.musicGenre + 1) % 4;
+                    f.musicBpm = [180, 150, 90, 120][f.musicGenre];
+                    f.musicBpmTimer = 0;
+                    f.skill2Cooldown = 0;
+                    f.imagination = Math.min(f.maxImagination, f.imagination + s2Cost);
+                    this.emit('creative_sfx', { kind: 'bpm_switch', bpm: f.musicBpm, isPlayer: f.isPlayer });
+                    break;
+                }
+                const a = Math.atan2(f.facingZ, f.facingX);
+                if (f.musicGenre === 0)
+                    this.performMeleeArc(f, 10, 1.9, 30, 8, 0xef4444, true, attackId);
+                else if (f.musicGenre === 1) {
+                    const d = this.resolveCastDist(f, 7, 1, 12);
+                    const pt = this.findSafePoint(f.x + f.facingX * d, f.z + f.facingZ * d, .4);
+                    for (let i = 0; i < 3; i++) {
+                        this.zones.push({ id: `zone_${this.nextEntityId++}`, ownerId: f.id, kind: 'music_climax_ring', x: pt.x, z: pt.z, dirX: 0, dirZ: 1, radius: 2.8, life: .45 + i * .45, maxLife: .45 + i * .45, tickTimer: 0, phase: 0, color: 0xa855f7, fourMusicDamage: 12 });
+                    }
+                }
+                else if (f.musicGenre === 2) {
+                    for (let i = 0; i < 5; i++) {
+                        const q = a + (i - 2) * .16;
+                        this.spawnProjectile(f, 'music_note', Math.cos(q), Math.sin(q), 19, .5, 7, 2, 1, false, true, 0xfacc15, attackId + '_' + i, false, 0, { homing: true });
+                    }
+                }
+                else
+                    this.performMeleeArc(f, 4.5, Math.PI * 2, 32, 7, 0x14b8a6, true, attackId);
+                f.skill2Cooldown = f.imaginationReleased ? 6 : 8;
                 break;
             }
             case 'blocks': {
@@ -8576,14 +8743,19 @@ class BattleSimulation extends eventemitter3_1.default {
                 // Does NOT rewind Imagination, cooldowns, Ult gauge, Release gauge, KO count, match time, or Midnight Bell!
                 if (!f.alive)
                     break;
-                const sample = this.getChronosRewindSample(f);
+                const perfect = f.fourHold2 >= .4 && f.chronosClockHours >= 8;
+                const sample = this.getChronosRewindSample(f, perfect ? 6 : 4);
                 f.chronosAfterimageX = f.x;
                 f.chronosAfterimageZ = f.z;
                 f.chronosAfterimageTimer = 1.4;
                 if (sample) {
                     const hpLost = Math.max(0, sample.hp - f.hp);
                     if (hpLost > 0) {
-                        f.hp = Math.min(f.maxHp, f.hp + Math.round(hpLost * 0.5));
+                        f.hp = Math.min(f.maxHp, f.hp + Math.min(perfect ? 60 : 40, Math.round(hpLost * (perfect ? 1 : .6))));
+                    }
+                    if (perfect) {
+                        f.chronosClockHours -= 8;
+                        f.skill1Cooldown = Math.max(0, f.skill1Cooldown - 3);
                     }
                     // Safely place at 3s-ago position and push out of any obstacle/wall so no wall-clipping occurs!
                     f.x = this.clampArena(sample.x);
@@ -8593,34 +8765,45 @@ class BattleSimulation extends eventemitter3_1.default {
                     this.resolveFighterCollisions(f, false);
                     // Clear recent debuffs
                     f.slowTimer = 0;
+                    f.slowFactor = 1;
                     f.stunTimer = 0;
+                    f.slimeStickyStacks = 0;
+                    f.slimeAtkSlowTimer = 0;
+                    f.patchNerf = 0;
                     f.bugHitboxTimer = 0;
                     f.bugGhostTimer = 0;
+                    f.chronosHistory = [];
+                    f.chronosPreview = null;
+                    f.chronosPreviewLong = null;
                 }
                 this.emit('time_strike_sfx', { kind: 'rewind', isPlayer: f.isPlayer });
                 break;
             }
             case 'fishbowl': {
-                // AQUARIUM Skill 2: 「水流 — WATER STREAM」 (12m x 3m directional water stream for 6s)
-                const sx = this.clampArena(f.x + f.facingX * 6.0);
-                const sz = this.clampArena(f.z + f.facingZ * 6.0);
-                this.zones.push({
-                    id: `zone_${this.nextEntityId++}`,
-                    ownerId: f.id,
-                    kind: 'aquarium_stream',
-                    x: sx,
-                    z: sz,
-                    dirX: f.facingX,
-                    dirZ: f.facingZ,
-                    radius: 6.5,
-                    width: 3.0,
-                    depth: 12.0,
-                    life: 6.0,
-                    maxLife: 6.0,
-                    tickTimer: 0,
-                    phase: 0,
-                    color: 0x38bdf8,
-                });
+                const surf = f.fourHold2 >= .4, ox = f.x, oz = f.z, dx = f.facingX, dz = f.facingZ;
+                let dist = 0;
+                for (let d = .2; d <= (surf ? 10 : 15) + .001; d += .2) {
+                    const x = ox + dx * d, z = oz + dz * d;
+                    if (!this.bugSafe(f, x, z))
+                        break;
+                    dist = d;
+                }
+                const width = 5;
+                if (dist > .1) {
+                    this.zones.push({ id: `zone_${this.nextEntityId++}`, ownerId: f.id, kind: 'aquarium_stream', x: ox + dx * dist / 2, z: oz + dz * dist / 2, dirX: dx, dirZ: dz, radius: dist / 2, width, depth: dist, life: 8, maxLife: 8, tickTimer: 0, phase: 0, color: 0x38bdf8 });
+                    for (const e of this.fighters) {
+                        if (!e.alive || e.team === f.team)
+                            continue;
+                        const rx = e.x - ox, rz = e.z - oz, along = rx * dx + rz * dz, across = -rx * dz + rz * dx;
+                        if (along >= -e.radius && along <= dist + e.radius && Math.abs(across) <= width / 2 + e.radius && this.voltVisible(f, e))
+                            this.applyDamage(e, f, surf ? 18 : 24, dx * 9, dz * 9, 0x38bdf8, false, { attackId });
+                    }
+                    if (surf) {
+                        f.x = ox + dx * dist;
+                        f.z = oz + dz * dist;
+                        this.resolveFighterCollisions(f, false);
+                    }
+                }
                 break;
             }
             case 'toolbox': {
@@ -8637,13 +8820,17 @@ class BattleSimulation extends eventemitter3_1.default {
             case 'toymousetrap': {
                 // MOUSETRAP Skill 2: 「おとり」 (CD 12.5s, Imag 22) — spawns decoy puppet (max 2) that explodes when attacked!
                 const ownDecoys = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'mousetrap_decoy');
-                if (ownDecoys.length >= 2) {
+                if (ownDecoys.length >= (f.imaginationReleased ? 3 : 2)) {
                     const oi = this.summons.indexOf(ownDecoys[0]);
                     if (oi >= 0)
                         this.summons.splice(oi, 1);
                 }
-                const tx = this.clampArena(f.x + f.facingX * 2.6);
-                const tz = this.clampArena(f.z + f.facingZ * 2.6);
+                let tx = this.clampArena(f.x + f.facingX * 2.6);
+                let tz = this.clampArena(f.z + f.facingZ * 2.6);
+                if (this.pointHitsStaticObstacle(tx, tz, .72)) {
+                    tx = f.x;
+                    tz = f.z;
+                }
                 this.summons.push({
                     id: `sum_${this.nextEntityId++}`,
                     ownerId: f.id,
@@ -8657,8 +8844,8 @@ class BattleSimulation extends eventemitter3_1.default {
                     radius: 0.72,
                     hp: 70,
                     maxHp: 70,
-                    life: 12.0,
-                    maxLife: 12.0,
+                    life: 18.0,
+                    maxLife: 18.0,
                     color: 0xf59e0b,
                     attackCooldown: 0,
                     telegraphTimer: 0,
@@ -8929,6 +9116,23 @@ class BattleSimulation extends eventemitter3_1.default {
         });
         this.emitBanter(f, 'ult', true);
         switch (f.weaponId) {
+            case 'usbdrive': {
+                for (const t of this.fighters) {
+                    if (t.alive && t.team === f.team && Math.hypot(t.x - f.x, t.z - f.z) <= 8) {
+                        this.patchClean(t, true);
+                        t.patchGuard = Math.max(t.patchGuard, 5);
+                        this.newSpecialZone(f, 'patch_scan', t.x, t.z, 1.4, .7, 0x38bdf8);
+                    }
+                }
+                this.newSpecialZone(f, 'patch_scan', f.x, f.z, 8, .8, 0x38bdf8);
+                break;
+            }
+            case 'broomstick': {
+                const power = f.dustGauge;
+                f.dustGauge = 0;
+                this.newSpecialZone(f, 'broom_tornado', f.x, f.z, 6, 5, 0xeab308, power);
+                break;
+            }
             case 'phone': {
                 this.executeReiGameWorld2(f);
                 break;
@@ -9244,7 +9448,8 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             case 'headphones': {
                 // MUSICIAN Ult: 「サビ突入 — CLIMAX」 (15s rhythmic shockwave aura with telegraph rings)
-                f.musicClimaxTimer = 15.0;
+                f.musicClimaxTimer = 12.0;
+                f.musicUltHits = {};
                 f.musicClimaxBeatTimer = 0.55;
                 f.musicClimaxTelegraph = 0;
                 f.musicClimaxHitTimers = {};
@@ -9293,6 +9498,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'pocketwatch': {
+                f.chronosClockHours = f.imaginationReleased ? 24 : 12;
                 // CHRONOS Ult: 「時間崩壊 — CLOCK BREAK」 (12s duration, 6m giant clock face with rotating Hour/Minute/Second hands, 40s CD after ending)
                 const dist = this.resolveCastDist(f, 4.5, 0, 8.0);
                 const cx = this.clampArena(f.x + f.facingX * dist);
@@ -9414,11 +9620,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.mousetrapChainActiveTimer = 12.0;
                 f.mousetrapChainHits = {};
                 const ownTrapZones = this.zones.filter((z) => z.ownerId === f.id &&
-                    (z.kind === 'mousetrap_snare' ||
-                        z.kind === 'mousetrap_pitfall' ||
-                        z.kind === 'mousetrap_spring' ||
-                        z.kind === 'mousetrap_bomb_box' ||
-                        z.kind === 'mousetrap_fake_heal'));
+                    (this.isMouseTrap(z) && z.kind !== 'mousetrap_dummy'));
                 const ownDecoys = this.summons.filter((s) => s.ownerId === f.id && s.kind === 'mousetrap_decoy');
                 if (ownTrapZones.length + ownDecoys.length === 0) {
                     const baseA = Math.atan2(f.facingZ, f.facingX);
@@ -9445,6 +9647,11 @@ class BattleSimulation extends eventemitter3_1.default {
                         });
                     }
                     this.triggerMousetrapChain(f, f.x + f.facingX * 4.8, f.z + f.facingZ * 4.8);
+                    if (f.mtUltHold >= .45) {
+                        f.mousetrapChainTimer = .5;
+                        for (const q of f.mousetrapChainQueue)
+                            this.newSpecialZone(f, 'mt_warning', q.x, q.z, 3.8, .5 + q.step * .2, 0xf97316);
+                    }
                 }
                 else {
                     for (const z of ownTrapZones)
@@ -9452,7 +9659,13 @@ class BattleSimulation extends eventemitter3_1.default {
                     for (const s of ownDecoys)
                         s.trapLinked = true;
                     const trigZone = ownTrapZones.find((z) => this.fighters.some((e) => e.alive && e.team !== f.team && Math.hypot(e.x - z.x, e.z - z.z) <= z.radius + 2.4));
-                    if (trigZone)
+                    if (f.mtUltHold >= .45) {
+                        this.triggerMousetrapChain(f);
+                        f.mousetrapChainTimer = .5;
+                        for (const q of f.mousetrapChainQueue)
+                            this.newSpecialZone(f, 'mt_warning', q.x, q.z, 3.8, .5 + q.step * .2, 0xf97316);
+                    }
+                    else if (trigZone)
                         this.triggerMousetrapChain(f, trigZone.x, trigZone.z);
                 }
                 break;
@@ -9619,9 +9832,13 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             case 'chalk': {
                 // CHALK Ultimate: 「黒板いっぱいの落書き」 — opens 6s giant blackboard for up to 5 free shapes at 75% DMG!
-                f.chalkDrawMode = 'ult';
-                f.chalkUltOpenTimer = 6.0;
-                f.chalkUltQueue = [];
+                f.chalkUltHits = {};
+                f.chalkUltZoneIds = [];
+                f.chalkAutoUlt = f.fourHoldUlt < .4;
+                f.chalkDrawMode = f.chalkAutoUlt ? 'none' : 'ult';
+                f.chalkUltOpenTimer = f.chalkAutoUlt ? 0 : 6;
+                const attackNotes = f.chalkNotebook.filter(n => ['triangle', 'star', 'cross', 'arrow'].includes(n.shape));
+                f.chalkUltQueue = f.chalkAutoUlt ? Array.from({ length: 5 }, (_, i) => { const n = attackNotes.length ? attackNotes[i % attackNotes.length] : null; return { shape: n?.shape ?? 'triangle', x: f.x + f.facingX * 5, z: f.z + f.facingZ * 5, radius: n?.radius ?? 3, dirX: f.facingX, dirZ: f.facingZ }; }) : [];
                 f.chalkUltSpawnTimer = 0;
                 break;
             }
@@ -10536,7 +10753,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                     // AQUARIUM Passive 「小さな水族館」: normal/charge/skill hits add +1 fish (1s internal CD, max 5 or 8 in Sky Aquarium)
                     if (landed && owner && owner.characterId === 'aquarium' && (p.kind === 'aqua_shot' || p.kind === 'aqua_burst' || p.kind === 'aqua_shark')) {
-                        this.addAquariumFish(owner, 1);
+                        this.addAquariumFish(owner, p.kind === 'aqua_burst' ? 2 : 1);
                     }
                     // REI 2.0: PUZZLE block shot spawns color block on hit; DEBUG MODE SHOOTING+RPG / SHOOTING+PUZZLE triggers (no recursion)
                     if (owner && owner.characterId === 'rei') {
@@ -10736,6 +10953,11 @@ class BattleSimulation extends eventemitter3_1.default {
             s.attackCooldown = Math.max(0, s.attackCooldown - dt);
             s.telegraphTimer = Math.max(0, s.telegraphTimer - dt);
             const owner = this.fighters.find((f) => f.id === s.ownerId) ?? null;
+            if (s.kind === 'mousetrap_decoy' && owner?.alive && s.hp <= 0) {
+                this.explodeMousetrapDecoy(owner, s);
+                this.summons.splice(i, 1);
+                continue;
+            }
             if (s.life <= 0 || s.hp <= 0 || !owner || !owner.alive) {
                 if (s.kind === 'unknown_soul' && s.hp <= 0 && owner && owner.alive && owner.unknownSeparatedTimer > 0) {
                     this.returnUnknownSoul(owner, 'defeated');
@@ -10753,11 +10975,30 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             if (s.kind === 'mousetrap_decoy') {
-                // MOUSETRAP Skill 2 「おとり」: explodes if damaged (hp < maxHp) or enemy steps directly on it near end!
-                if (s.hp < s.maxHp) {
+                if (s.hp < s.maxHp || this.fighters.some(t => t.alive && t.team !== owner.team && Math.hypot(t.x - s.x, t.z - s.z) <= t.radius + s.radius)) {
                     this.explodeMousetrapDecoy(owner, s);
                     this.summons.splice(i, 1);
                     continue;
+                }
+                const trap = this.zones.filter(z => z.ownerId === owner.id && this.isMouseTrap(z) && z.kind !== 'mousetrap_dummy').sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0];
+                const dx = trap ? trap.x - s.x : s.facingX, dz = trap ? trap.z - s.z : s.facingZ, d = Math.hypot(dx, dz);
+                if (d > .65) {
+                    const x = this.clampArena(s.x + dx / d * 3.5 * dt), z = this.clampArena(s.z + dz / d * 3.5 * dt);
+                    if (!this.pointHitsStaticObstacle(x, z, s.radius)) {
+                        s.x = x;
+                        s.z = z;
+                        s.facingX = dx / d;
+                        s.facingZ = dz / d;
+                        s.vx = dx / d * 3.5;
+                        s.vz = dz / d * 3.5;
+                    }
+                }
+                else {
+                    s.vx = s.vz = 0;
+                }
+                if (s.attackCooldown <= 0) {
+                    s.attackCooldown = 1.8;
+                    s.telegraphTimer = .25;
                 }
                 continue;
             }
@@ -10982,13 +11223,17 @@ class BattleSimulation extends eventemitter3_1.default {
                 continue;
             }
             if (s.kind === 'aquarium_fish') {
+                if ((s.fourDelay ?? 0) > 0) {
+                    s.fourDelay = Math.max(0, (s.fourDelay ?? 0) - dt);
+                    continue;
+                }
                 // AQUARIUM Fish School summon: gentle homing up to 12m, +40% speed inside Water Stream, blocked by walls, 7 dmg (NEVER grants fish stacks!)
-                if (s.spawnX !== undefined && s.spawnZ !== undefined && Math.hypot(s.x - s.spawnX, s.z - s.spawnZ) > 12.0) {
+                if (s.spawnX !== undefined && s.spawnZ !== undefined && Math.hypot(s.x - s.spawnX, s.z - s.spawnZ) > 16.0) {
                     this.summons.splice(i, 1);
                     continue;
                 }
                 let nearest = null;
-                let bestDist = 12.0;
+                let bestDist = 16.0;
                 for (const f of this.fighters) {
                     if (!f.alive || f.id === owner.id || f.team === owner.team)
                         continue;
@@ -10999,16 +11244,18 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
                 let spd = 12.2;
+                let inStream = false;
                 // +40% move speed inside any AQUARIUM water stream
                 for (const z of this.zones) {
-                    if (z.kind !== 'aquarium_stream')
+                    if (z.kind !== 'aquarium_stream' || !this.fighters.some(f => f.id === z.ownerId && f.team === owner.team))
                         continue;
                     const relX = s.x - z.x;
                     const relZ = s.z - z.z;
                     const along = relX * z.dirX + relZ * z.dirZ;
                     const across = -z.dirZ * relX + z.dirX * relZ;
                     if (Math.abs(along) <= (z.depth ?? 12) * 0.5 && Math.abs(across) <= (z.width ?? 3) * 0.5) {
-                        spd *= 1.4;
+                        spd *= 1.6;
+                        inStream = true;
                         break;
                     }
                 }
@@ -11044,11 +11291,14 @@ class BattleSimulation extends eventemitter3_1.default {
                     if (!f.alive || f.id === owner.id || f.team === owner.team)
                         continue;
                     if (Math.hypot(f.x - s.x, f.z - s.z) <= f.radius + s.radius + 0.12) {
-                        this.applyDamage(f, owner, 7, s.facingX * 3.5, s.facingZ * 3.5, 0xfb923c, false, {
+                        const hits = s.fourSchool ? owner.aquariumSchoolHits[s.fourSchool] : undefined;
+                        const damage = Math.min(inStream ? 12 : 10, hits ? 45 - (hits[f.id] || 0) : 12);
+                        if (damage > 0 && this.applyDamage(f, owner, damage, s.facingX * 3.5, s.facingZ * 3.5, 0xfb923c, false, {
                             attackId: `afish_${s.id}`,
                             hitStopTier: 'light',
                             noUltCharge: false,
-                        });
+                        }) && hits)
+                            hits[f.id] = (hits[f.id] || 0) + damage;
                         hitEnemy = true;
                         break;
                     }
@@ -11737,8 +11987,47 @@ class BattleSimulation extends eventemitter3_1.default {
     updateZones(dt) {
         for (let i = this.zones.length - 1; i >= 0; i--) {
             const z = this.zones[i];
+            if (!z)
+                continue;
+            if (z.kind === 'broom_tornado') {
+                const own = this.fighters.find(t => t.id === z.ownerId);
+                if (!own?.alive) {
+                    this.zones.splice(i, 1);
+                    continue;
+                }
+                z.tickTimer -= dt;
+                if (z.tickTimer <= 0 && z.life > 0) {
+                    z.tickTimer = 1.6;
+                    z.trapArmedTimer = (z.trapArmedTimer ?? 0) + 1;
+                    if (z.trapArmedTimer <= 3) {
+                        for (const t of this.fighters) {
+                            const d = Math.hypot(t.x - z.x, t.z - z.z);
+                            if (!t.alive || t.team === own.team || d > z.radius + t.radius || !this.voltVisible(own, t))
+                                continue;
+                            const hit = this.applyDamage(t, own, Math.round(8 + z.phase * .08), 0, 0, z.color, false, { attackId: z.id + '_' + z.trapArmedTimer, hitStopTier: 'light' });
+                            if (hit)
+                                this.startSmoothPull(t, z.x, z.z, { duration: .35, afterHit: true, immunityDuration: .8 });
+                        }
+                    }
+                }
+            }
             z.life -= dt;
             if (z.life <= 0) {
+                if (z.kind === 'music_climax_ring' && z.fourMusicDamage) {
+                    const own = this.fighters.find(t => t.id === z.ownerId);
+                    if (own?.alive) {
+                        this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: z.radius, arc: Math.PI * 2, color: z.color, weaponId: 'headphones', isHeavy: false });
+                        for (const e of this.fighters) {
+                            if (!e.alive || e.team === own.team || Math.hypot(e.x - z.x, e.z - z.z) > z.radius + e.radius)
+                                continue;
+                            const dmg = z.fourMusicUlt ? Math.min(z.fourMusicDamage, 80 - (own.musicUltHits[e.id] || 0)) : z.fourMusicDamage;
+                            if (dmg > 0 && this.applyDamage(e, own, dmg, 0, 0, z.color, false, { attackId: z.id, noUltCharge: z.fourMusicUlt }) && z.fourMusicUlt)
+                                own.musicUltHits[e.id] = (own.musicUltHits[e.id] || 0) + dmg;
+                        }
+                    }
+                    this.zones.splice(i, 1);
+                    continue;
+                }
                 if (z.kind === 'bug_warning' || z.kind === 'bug_echo' || z.kind === 'bug_anchor') {
                     this.zones.splice(i, 1);
                     const owner = this.fighters.find(f => f.id === z.ownerId);
@@ -11957,11 +12246,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 z.life = owner.releaseTimer;
                 continue;
             }
-            else if (z.kind === 'mousetrap_snare' ||
-                z.kind === 'mousetrap_pitfall' ||
-                z.kind === 'mousetrap_spring' ||
-                z.kind === 'mousetrap_bomb_box' ||
-                z.kind === 'mousetrap_fake_heal') {
+            else if (this.isMouseTrap(z)) {
                 if (z.trapArmedTimer && z.trapArmedTimer > 0) {
                     z.trapArmedTimer = Math.max(0, z.trapArmedTimer - dt);
                     continue;
@@ -11973,7 +12258,12 @@ class BattleSimulation extends eventemitter3_1.default {
                     if (!ft.alive || ft.id === owner.id)
                         continue;
                     const dist = Math.hypot(ft.x - z.x, ft.z - z.z);
-                    if (dist > z.radius + ft.radius * 0.45)
+                    if (z.kind === 'mousetrap_wire') {
+                        const dx = ft.x - z.x, dz = ft.z - z.z;
+                        if (Math.abs(dx * z.dirX + dz * z.dirZ) > .35 + ft.radius || Math.abs(-dx * z.dirZ + dz * z.dirX) > z.radius + ft.radius)
+                            continue;
+                    }
+                    else if (dist > z.radius + ft.radius * 0.45)
                         continue;
                     if (ft.team === owner.team) {
                         if (z.kind === 'mousetrap_spring') {
@@ -11984,16 +12274,32 @@ class BattleSimulation extends eventemitter3_1.default {
                     // Enemy triggered the trap!
                     triggered = true;
                     this.fireMousetrapZoneEffect(owner, z, ft);
-                    this.grantMousetrapMindStack(owner);
+                    if (z.kind !== 'mousetrap_dummy') {
+                        this.grantMousetrapMindStack(owner);
+                        if (owner.mtLastTrap !== z.kind) {
+                            owner.mtCombo = Math.min(3, owner.mtCombo + 1);
+                            owner.mtComboTimer = 3;
+                            owner.mtLastTrap = z.kind;
+                            if (owner.mtCombo === 3 && owner.isPlayer)
+                                this.emitCustomBanter(owner, '「全部計画どおり！」', '「……最初のバネ床、逆向きだったけどな。」', '#f59e0b', false);
+                        }
+                    }
                     break;
                 }
                 if (triggered) {
-                    const wasLinked = Boolean(z.trapLinked) || owner.mousetrapChainActiveTimer > 0;
+                    const wasLinked = z.kind !== 'mousetrap_dummy' && (Boolean(z.trapLinked) || owner.mousetrapChainActiveTimer > 0);
                     const zx = z.x;
                     const zz = z.z;
                     this.zones.splice(i, 1);
                     if (wasLinked)
                         this.triggerMousetrapChain(owner, zx, zz);
+                    else if (z.kind === 'mousetrap_wire') {
+                        const next = this.zones.find(q => q.ownerId === owner.id && this.isMouseTrap(q) && q.kind !== 'mousetrap_wire' && q.kind !== 'mousetrap_dummy' && (q.trapArmedTimer ?? 0) <= 0 && Math.hypot(q.x - zx, q.z - zz) <= 4);
+                        if (next) {
+                            this.fireMousetrapZoneEffect(owner, next, this.fighters.find(t => t.alive && t.team !== owner.team && Math.hypot(t.x - next.x, t.z - next.z) <= next.radius + t.radius));
+                            next.life = 0;
+                        }
+                    }
                 }
                 continue;
             }
@@ -13550,11 +13856,14 @@ class BattleSimulation extends eventemitter3_1.default {
                         const d = Math.hypot(dx, dz);
                         if (d <= z.radius + f.radius) {
                             const len = d || 1;
-                            this.applyDamage(f, owner, dmg, (dx / len) * 10.5, (dz / len) * 10.5, 0xfef08a, true, {
+                            const ult = owner?.chalkUltZoneIds.includes(z.id);
+                            const amount = ult ? Math.min(dmg, 75 - (owner.chalkUltHits[f.id] || 0)) : dmg;
+                            if (amount > 0 && this.applyDamage(f, owner, amount, (dx / len) * 10.5, (dz / len) * 10.5, 0xfef08a, true, {
                                 attackId: atkId,
                                 hitStopTier: 'normal',
                                 isChalkShape: true,
-                            });
+                            }) && ult)
+                                owner.chalkUltHits[f.id] = (owner.chalkUltHits[f.id] || 0) + amount;
                         }
                     }
                 }
@@ -13567,6 +13876,15 @@ class BattleSimulation extends eventemitter3_1.default {
                     const d = Math.hypot(f.x - z.x, f.z - z.z);
                     if (d <= z.radius + f.radius * 0.4) {
                         f.chalkArrowImmunityTimer = 1.25;
+                        if (owner && owner.team !== f.team) {
+                            z.chalkHitCooldowns ??= {};
+                            if (!z.chalkHitCooldowns[f.id]) {
+                                z.chalkHitCooldowns[f.id] = 1;
+                                const ult = owner.chalkUltZoneIds.includes(z.id), dmg = ult ? Math.min(10, 75 - (owner.chalkUltHits[f.id] || 0)) : 10;
+                                if (dmg > 0 && this.applyDamage(f, owner, dmg, 0, 0, 0x7dd3fc, false, { attackId: `chalk_arrow_${z.id}_${f.id}`, isChalkShape: true }) && ult)
+                                    owner.chalkUltHits[f.id] = (owner.chalkUltHits[f.id] || 0) + dmg;
+                            }
+                        }
                         const goalX = this.clampArena(f.x + z.dirX * 5.0);
                         const goalZ = this.clampArena(f.z + z.dirZ * 5.0);
                         this.startSmoothPull(f, goalX, goalZ, { duration: 0.28 });
@@ -13602,11 +13920,14 @@ class BattleSimulation extends eventemitter3_1.default {
                         const d = Math.hypot(dx, dz);
                         if (d <= z.radius + f.radius) {
                             const len = d || 1;
-                            this.applyDamage(f, owner, dmg, (dx / len) * 14.5, (dz / len) * 14.5, 0xfde047, true, {
+                            const ult = owner?.chalkUltZoneIds.includes(z.id);
+                            const amount = ult ? Math.min(dmg, 75 - (owner.chalkUltHits[f.id] || 0)) : dmg;
+                            if (amount > 0 && this.applyDamage(f, owner, amount, (dx / len) * 14.5, (dz / len) * 14.5, 0xfde047, true, {
                                 attackId: atkId,
                                 hitStopTier: 'heavy',
                                 isChalkShape: true,
-                            });
+                            }) && ult)
+                                owner.chalkUltHits[f.id] = (owner.chalkUltHits[f.id] || 0) + amount;
                         }
                     }
                 }
@@ -13930,7 +14251,9 @@ class BattleSimulation extends eventemitter3_1.default {
             return false;
         }
         // Damage modifiers split into Damage Reduction (drMult <= 1) and Vulnerability (vulnMult >= 1)
-        let drMult = 1.0;
+        let drMult = target.patchGuard > 0 ? .8 : 1.0;
+        if (attacker && attacker.patchNerf > 0)
+            damage *= .8;
         if (target.characterId === 'signal' && target.passiveBuffTimer > 0)
             drMult *= 0.8;
         if (target.cattiaPurrBuffTimer > 0)
@@ -14016,6 +14339,8 @@ class BattleSimulation extends eventemitter3_1.default {
         const finalDamage = Math.max(1, Math.round((damage + craftPowerBonus) * drinkerAtkMult * effectiveDr * vulnMult * crusherBonusMult));
         target.recentHitAttackIds.set(attackId, this.elapsed);
         // CARD MAKER Passive 「制作力」: taking damage reduces Craft Pt!
+        if (attacker?.characterId === 'patch' && opts?.attackId && !opts.noUltCharge)
+            attacker.patchPoints = Math.min(100, attacker.patchPoints + 3);
         if (target.characterId === 'card_maker' && finalDamage > 0) {
             target.cardCraftPoints = Math.max(0, target.cardCraftPoints - Math.min(18, Math.round(finalDamage * 0.45)));
         }
@@ -14216,7 +14541,25 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
         }
+        if (target.hp <= 0 && target.characterId === 'chronos' && target.imaginationReleased && !target.chronosUsedSave && target.chronosClockHours >= 12) {
+            const sample = this.getChronosRewindSample(target, 3);
+            if (sample) {
+                target.chronosUsedSave = true;
+                target.chronosClockHours -= 12;
+                target.hp = Math.min(target.maxHp, 30);
+                const pt = this.findSafePoint(sample.x, sample.z, target.radius);
+                target.x = pt.x;
+                target.z = pt.z;
+                this.resolveFighterCollisions(target, false);
+                target.chronosHistory = [];
+                target.chronosPreview = null;
+                target.chronosPreviewLong = null;
+                target.invulnTimer = Math.max(target.invulnTimer, .35);
+            }
+        }
         if (target.hp <= 0) {
+            if (attacker?.characterId === 'chronos' && attacker.id !== target.id)
+                attacker.chronosClockHours = Math.min(attacker.imaginationReleased ? 24 : 12, attacker.chronosClockHours + 4);
             this.handleKO(target, attacker);
         }
         else if (target.characterId === 'lightbearer' && isMelee && !isSharedDmg && finalDamage > 0 && attacker && attacker.id !== target.id && attacker.team !== target.team && Math.hypot(attacker.x - target.x, attacker.z - target.z) <= 3.5 + attacker.radius) {
@@ -14225,6 +14568,10 @@ class BattleSimulation extends eventemitter3_1.default {
         return true;
     }
     handleKO(victim, killer) {
+        victim.patchNerf = 0;
+        victim.patchGuard = 0;
+        victim.mtSkillHold = 0;
+        victim.mtUltHold = 0;
         if (victim.characterId === 'bug') {
             victim.bugDup = 0;
             victim.bugAnchorTimer = 0;
@@ -14294,7 +14641,26 @@ class BattleSimulation extends eventemitter3_1.default {
         victim.cattiaFeintRecastTimer = 0;
         victim.cattiaFeintProjId = null;
         victim.cattiaBondDodgeCd = 0;
-        victim.aquariumFishStacks = 0;
+        victim.aquariumFishStacks = victim.characterId === 'aquarium' ? 3 : 0;
+        victim.aquariumSchoolHits = {};
+        victim.aquariumSkyTickTimer = 0;
+        victim.chronosHistory = [];
+        victim.chronosPreview = null;
+        victim.chronosPreviewLong = null;
+        victim.chronosClockHours = victim.characterId === 'chronos' ? 4 : 0;
+        victim.chronosTick = 0;
+        victim.chronosFast = 0;
+        victim.chronosUsedSave = false;
+        victim.fourHold1 = 0;
+        victim.fourHold2 = 0;
+        victim.fourHoldUlt = 0;
+        victim.musicCombo = 0;
+        victim.musicFever = 0;
+        victim.musicGenre = 0;
+        victim.musicUltHits = {};
+        victim.chalkAutoUlt = false;
+        victim.chalkUltHits = {};
+        victim.chalkUltZoneIds = [];
         victim.aquariumFishGainCd = 0;
         victim.aquariumInSky = false;
         victim.crusherAnalysisTargetId = null;
@@ -14420,7 +14786,7 @@ class BattleSimulation extends eventemitter3_1.default {
         victim.animOverdriveTimer = 0;
         victim.musicClimaxTimer = 0;
         victim.musicBpmTimer = 0;
-        victim.musicBpm = 120;
+        victim.musicBpm = 180;
         victim.constMenuTimer = 0;
         victim.constTitanTimer = 0;
         victim.constTitanHp = 0;
@@ -14577,6 +14943,7 @@ class BattleSimulation extends eventemitter3_1.default {
         f.vz = 0;
         f.vy = 0;
         f.hp = f.maxHp;
+        Object.assign(f, { patchPoints: 0, patchScanTimes: {}, patchNerf: 0, patchGuard: 0, dustGauge: 0, mtSkillHold: 0, mtUltHold: 0, mtCombo: 0, mtComboTimer: 0, mtLastTrap: "" });
         Object.assign(f, { bugGauge: 0, bugDup: 0, bugAnchorTimer: 0, bugUltTimer: 0, bugUltTick: 0, bugUltCount: 0, bugUltHits: {} });
         Object.assign(f, { voltEnergy: 50, voltHold: 0, voltOverdrive: 0, voltLock: 0, voltCombo: 0, voltLinks: [], voltLinkTime: 0, voltLinkTick: 0 });
         f.reiBattery = reiGames_1.REI_BATTERY_MAX;
@@ -17102,10 +17469,10 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         return count;
     }
-    getChronosRewindSample(f) {
-        if (f.chronosHistory.length === 0)
-            return null;
-        const targetTime = this.elapsed - 3.0;
+    getChronosRewindSample(f, seconds = 4) {
+        if (!f.chronosHistory?.length)
+            return seconds >= 6 ? f.chronosPreviewLong : f.chronosPreview;
+        const targetTime = this.elapsed - seconds;
         let best = f.chronosHistory[0];
         for (const sample of f.chronosHistory) {
             if (sample.t <= targetTime)
@@ -17306,8 +17673,9 @@ class BattleSimulation extends eventemitter3_1.default {
         }
     }
     triggerChronosMidnightBell(f, attackId, isResonance = false) {
+        const chargedBell = f.chronosClockHours >= 12;
         if (!isResonance) {
-            f.chronosClockHours = 0;
+            f.chronosClockHours = Math.max(0, f.chronosClockHours - (f.chronosClockHours >= 12 ? 12 : 4));
         }
         this.zones.push({
             id: `zone_${this.nextEntityId++}`,
@@ -17333,7 +17701,7 @@ class BattleSimulation extends eventemitter3_1.default {
             const d = Math.hypot(dx, dz);
             if (d <= 4.8 + enemy.radius) {
                 const len = d || 1;
-                this.applyDamage(enemy, f, 22, (dx / len) * 9.0, (dz / len) * 9.0, 0xfacc15, true, {
+                this.applyDamage(enemy, f, chargedBell ? 18 : 10, (dx / len) * 9.0, (dz / len) * 9.0, 0xfacc15, true, {
                     attackId: bellAtkId,
                     hitStopTier: 'heavy',
                     noUltCharge: isResonance,
@@ -17376,11 +17744,11 @@ class BattleSimulation extends eventemitter3_1.default {
             return;
         if (f.aquariumFishGainCd > 0)
             return;
-        const maxStacks = f.imaginationReleased ? 8 : 5;
+        const maxStacks = f.imaginationReleased ? 12 : 8;
         if (f.aquariumFishStacks >= maxStacks)
             return;
         f.aquariumFishStacks = Math.min(maxStacks, f.aquariumFishStacks + amount);
-        f.aquariumFishGainCd = 1.0;
+        f.aquariumFishGainCd = 0.5;
     }
     executeCattiaFeintLeap(f, feintProj) {
         const w = weapons_1.WEAPONS[f.weaponId];
@@ -17513,6 +17881,8 @@ class BattleSimulation extends eventemitter3_1.default {
             return f.renGroupCallTimer > 0;
         if (f.weaponId === 'stellarlantern')
             return f.lbUltChoiceOpen || f.lbUltSaveWorldTelegraph > 0;
+        if (f.characterId === 'broom')
+            return this.zones.some(z => z.ownerId === f.id && z.kind === 'broom_tornado' && z.life > 0);
         if (f.characterId === 'bug')
             return f.bugUltTimer > 0;
         if (f.characterId === 'volt')
@@ -17537,6 +17907,8 @@ class BattleSimulation extends eventemitter3_1.default {
             return true;
         if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0)
             return false;
+        if (f.characterId === 'patch' && (f.patchPoints < 15 || !this.patchAlly(f, 8)))
+            return false;
         if (f.characterId === 'bug' && f.bugGauge < 15)
             return false;
         if (f.characterId === 'volt' && f.voltLock > 0)
@@ -17559,7 +17931,7 @@ class BattleSimulation extends eventemitter3_1.default {
             return false;
         if (f.characterId === 'construction' && f.constTitanTimer > 0 && f.crusherMachineStopTimer > 0)
             return false;
-        const cost = getEffectiveImagCost(f, weapons_1.WEAPONS[f.weaponId].combat.skill1Imagination);
+        const cost = f.characterId === 'mousetrap' && f.mousetrapSelectedTrap === 'dummy' ? 3 : getEffectiveImagCost(f, weapons_1.WEAPONS[f.weaponId].combat.skill1Imagination);
         return f.imagination >= cost;
     }
     canUseSkill2(f) {
@@ -17572,6 +17944,8 @@ class BattleSimulation extends eventemitter3_1.default {
         if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0)
             return false;
         if (f.characterId === 'lightbearer' && (f.lbLanternBroken || (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20)))
+            return false;
+        if (f.characterId === 'patch' && f.patchPoints < 20)
             return false;
         if (f.characterId === 'bug' && (f.bugGauge < 20 || f.bugDup > 0))
             return false;
@@ -18104,6 +18478,23 @@ class BattleSimulation extends eventemitter3_1.default {
     fireMousetrapZoneEffect(owner, z, primaryTarget) {
         const mindMult = 1 + owner.mousetrapMindStacks * 0.06;
         const atkId = `mtrap_${z.id}_${this.nextAttackId++}`;
+        if (z.kind === 'mousetrap_dummy')
+            return;
+        if (z.kind === 'mousetrap_suction') {
+            for (const t of this.fighters)
+                if (t.alive && t.team !== owner.team && Math.hypot(t.x - z.x, t.z - z.z) <= 4 + t.radius)
+                    this.startSmoothPull(t, z.x, z.z, { duration: 1.2, immunityDuration: 2.5 });
+            this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: 4, arc: Math.PI * 2, color: 0xa855f7, weaponId: owner.weaponId, isHeavy: false });
+            return;
+        }
+        if (z.kind === 'mousetrap_wire') {
+            if (primaryTarget && this.applyDamage(primaryTarget, owner, 8, 0, 0, 0xfb7185, false, { attackId: atkId, hitStopTier: 'light' }) && primaryTarget.stunImmunityTimer <= 0) {
+                primaryTarget.stunTimer = Math.max(primaryTarget.stunTimer, .8);
+                primaryTarget.stunImmunityTimer = 3.2;
+            }
+            this.emit('slash', { x: z.x, z: z.z, angle: 0, radius: 2, arc: Math.PI * 2, color: 0xfb7185, weaponId: owner.weaponId, isHeavy: false });
+            return;
+        }
         if (z.kind === 'mousetrap_snare') {
             if (primaryTarget) {
                 const landed = this.applyDamage(primaryTarget, owner, Math.round(20 * mindMult), 0, 0, 0xf59e0b, true, {
@@ -18174,7 +18565,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 const dist = Math.hypot(ft.x - z.x, ft.z - z.z);
                 if (dist <= blastRad + ft.radius) {
                     const len = dist || 1;
-                    this.applyDamage(ft, owner, Math.round(24 * mindMult), ((ft.x - z.x) / len) * 13.0, ((ft.z - z.z) / len) * 13.0, 0xf97316, true, {
+                    this.applyDamage(ft, owner, Math.round(20 * mindMult), ((ft.x - z.x) / len) * 13.0, ((ft.z - z.z) / len) * 13.0, 0xf97316, true, {
                         attackId: atkId,
                         hitStopTier: 'heavy',
                     });
@@ -18202,16 +18593,14 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         // Skill 2 「おとり」 also triggers nearby traps around the decoy!
         const nearTrapRadius = owner.imaginationReleased ? 9.5 : 6.5;
+        let activated = 0;
         for (let i = this.zones.length - 1; i >= 0; i--) {
             const z = this.zones[i];
             if (z.ownerId === owner.id &&
-                (z.kind === 'mousetrap_snare' ||
-                    z.kind === 'mousetrap_pitfall' ||
-                    z.kind === 'mousetrap_spring' ||
-                    z.kind === 'mousetrap_bomb_box' ||
-                    z.kind === 'mousetrap_fake_heal') &&
-                Math.hypot(z.x - s.x, z.z - s.z) <= nearTrapRadius) {
+                (this.isMouseTrap(z) && z.kind !== 'mousetrap_dummy') &&
+                activated < 2 && Math.hypot(z.x - s.x, z.z - s.z) <= nearTrapRadius) {
                 this.fireMousetrapZoneEffect(owner, z);
+                activated++;
                 this.zones.splice(i, 1);
             }
         }
@@ -18229,11 +18618,7 @@ class BattleSimulation extends eventemitter3_1.default {
         for (let i = this.zones.length - 1; i >= 0; i--) {
             const z = this.zones[i];
             if (z.ownerId === owner.id &&
-                (z.kind === 'mousetrap_snare' ||
-                    z.kind === 'mousetrap_pitfall' ||
-                    z.kind === 'mousetrap_spring' ||
-                    z.kind === 'mousetrap_bomb_box' ||
-                    z.kind === 'mousetrap_fake_heal')) {
+                (this.isMouseTrap(z) && z.kind !== 'mousetrap_dummy')) {
                 const d = Math.hypot(z.x - ox, z.z - oz);
                 if (d <= chainRange || z.trapLinked) {
                     candidates.push({ x: z.x, z: z.z, kind: z.kind, dist: d });
@@ -18253,7 +18638,7 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         // Order nearest-first and cap at 8 nodes to prevent infinite loops!
         candidates.sort((a, b) => a.dist - b.dist);
-        const capped = candidates.slice(0, 8);
+        const capped = candidates.slice(0, 10);
         if (capped.length > 0) {
             owner.mousetrapChainQueue = capped.map((c, idx) => ({ x: c.x, z: c.z, kind: c.kind, step: idx }));
             owner.mousetrapChainTimer = 0.08;
@@ -18290,13 +18675,9 @@ class BattleSimulation extends eventemitter3_1.default {
     }
     spawnMousetrapPrankGimmick(owner, gimmick, fx, fz) {
         const kind = gimmick === 'pitfall' ? 'mousetrap_pitfall' : gimmick === 'spring' ? 'mousetrap_spring' : 'mousetrap_fake_heal';
-        const maxTraps = owner.imaginationReleased ? 8 : 4;
+        const maxTraps = owner.imaginationReleased ? 10 : 6;
         const ownTraps = this.zones.filter((z) => z.ownerId === owner.id &&
-            (z.kind === 'mousetrap_snare' ||
-                z.kind === 'mousetrap_pitfall' ||
-                z.kind === 'mousetrap_spring' ||
-                z.kind === 'mousetrap_bomb_box' ||
-                z.kind === 'mousetrap_fake_heal'));
+            (this.isMouseTrap(z) && z.kind !== 'mousetrap_dummy'));
         if (ownTraps.length >= maxTraps) {
             const oi = this.zones.indexOf(ownTraps[0]);
             if (oi >= 0)
@@ -19717,40 +20098,24 @@ class BattleSimulation extends eventemitter3_1.default {
     executeChalkInstantLine(f) {
         if (!this.canChalkAct(f) || f.skill1Cooldown > 0)
             return false;
-        const chalkCost = f.chalkInBlackboardWorld ? 0 : 15;
-        if (f.chalkAmount < chalkCost)
+        const cost = f.chalkInBlackboardWorld ? 0 : 15;
+        if (f.chalkAmount < cost)
             return false;
-        const fx = f.facingX || 0;
-        const fz = f.facingZ || -1;
-        const perpX = -fz;
-        const perpZ = fx;
-        const centerSafe = this.findSafePoint(f.x + fx * 2.8, f.z + fz * 2.8, 0.4);
-        const cx = centerSafe.x;
-        const cz = centerSafe.z;
-        const halfSpan = 3.2;
-        const p1 = this.findSafePoint(cx - perpX * halfSpan, cz - perpZ * halfSpan, 0.4);
-        const p3 = this.findSafePoint(cx + perpX * halfSpan, cz + perpZ * halfSpan, 0.4);
-        const pts = [p1, { x: cx, z: cz }, p3];
-        const ok = this.commitChalkLine(f, pts, true);
-        if (ok) {
-            // Immediate gentle pushback pulse to approaching enemies right in front of CHALK to buy drawing time!
-            const atkId = `chalk_qline_${this.nextAttackId++}`;
-            for (const other of this.fighters) {
-                if (!other.alive || other.id === f.id || other.team === f.team)
-                    continue;
-                const odx = other.x - cx;
-                const odz = other.z - cz;
-                const d = Math.hypot(odx, odz);
-                if (d <= 3.3 + other.radius) {
-                    this.applyDamage(other, f, 16, fx * 14.0, fz * 14.0, 0xf8fafc, false, {
-                        attackId: atkId,
-                        hitStopTier: 'light',
-                        isChalkShape: true,
-                    });
-                }
-            }
+        f.chalkAmount -= cost;
+        f.skill1Cooldown = f.chalkInBlackboardWorld ? 2.8 : 4;
+        f.chalkDrawMode = 'none';
+        f.attackAnimTimer = .25;
+        f.skillGlowTimer = .55;
+        const id = `chalk_qline_${this.nextAttackId++}`, fx = f.facingX, fz = f.facingZ;
+        // Shared attack ID means overlapping segments cannot multiply damage.
+        for (let i = -2; i <= 2; i++) {
+            const origin = { x: f.x - fz * i * 1.35, z: f.z + fx * i * 1.35 };
+            if (this.pointHitsStaticObstacle(origin.x, origin.z, .5))
+                continue;
+            this.spawnProjectile(f, 'chalk_slash', fx, fz, 20, .65, 20, 8, .5, false, true, 0xffffff, id, false, 0, {}, origin);
         }
-        return ok;
+        this.emit('skill', { fighterId: f.id, weaponId: 'chalk', slot: 1, x: f.x, z: f.z, color: 0xffffff });
+        return true;
     }
     /** Skill 2 Short Press: Instantly materialize the selected Sketchbook shape (100% power, saved size & angle, no composite) */
     executeChalkNotebookInstant(f, aimDist) {
@@ -19761,8 +20126,9 @@ class BattleSimulation extends eventemitter3_1.default {
         if (!entry)
             return false;
         const dist = Math.max(1.8, Math.min(10.0, Number.isFinite(aimDist) ? Number(aimDist) : 4.8));
-        const rawTx = f.x + f.facingX * dist;
-        const rawTz = f.z + f.facingZ * dist;
+        const target = this.fourTarget(f, 12, true);
+        const rawTx = target ? target.x + target.vx * .2 : f.x + f.facingX * dist;
+        const rawTz = target ? target.z + target.vz * .2 : f.z + f.facingZ * dist;
         const safe = this.findSafePoint(rawTx, rawTz, 0.55);
         if (!this.isValidChalkPosition(f, safe.x, safe.z, 12.0, 0.35))
             return false;
@@ -19812,7 +20178,7 @@ class BattleSimulation extends eventemitter3_1.default {
             return false;
         }
         f.chalkAmount = Math.max(0, f.chalkAmount - chalkCost);
-        f.skill1Cooldown = f.chalkInBlackboardWorld ? 2.8 : 5.0;
+        f.skill1Cooldown = f.chalkInBlackboardWorld ? 2.8 : 4.0;
         f.chalkDrawMode = 'none';
         f.attackAnimTimer = 0.25;
         f.skillGlowTimer = 0.55;
@@ -19848,6 +20214,18 @@ class BattleSimulation extends eventemitter3_1.default {
             chalkDamageScale: 1.0,
             chalkHitCooldowns: {},
         });
+        const lineId = `chalk_free_${this.nextAttackId++}`;
+        for (const e of this.fighters) {
+            if (!e.alive || e.team === f.team)
+                continue;
+            for (let i = 1; i < simplified.length; i++) {
+                const a = simplified[i - 1], b = simplified[i], dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((e.x - a.x) * dx + (e.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+                if (Math.hypot(e.x - a.x - t * dx, e.z - a.z - t * dz) <= e.radius + .5) {
+                    this.applyDamage(e, f, 12, 0, 0, 0xffffff, false, { attackId: lineId, isChalkShape: true });
+                    break;
+                }
+            }
+        }
         this.emit('skill', { fighterId: f.id, weaponId: 'chalk', slot: 1, x: mid.x, z: mid.z, color: 0xffffff });
         if (f.isPlayer && Math.random() < 0.6)
             this.emitBanter(f, 'skill', false, 0);
@@ -20057,7 +20435,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.chalkDrawMode = 'none';
             return false;
         }
-        const CHALK_MAX_DRAW_RANGE = 12.0;
+        const CHALK_MAX_DRAW_RANGE = fromUlt ? 15 : 12;
         let cx = spec.x;
         let cz = spec.z;
         if (fromUlt) {
@@ -20072,7 +20450,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
         }
         const isFreehand = !fromUlt && !bypassModeCheck && Boolean(spec.isFreehand) && f.chalkDrawMode === 'shape';
-        const r = Math.max(1.2, Math.min(isFreehand ? 3.8 : 3.5, spec.radius || 2.0));
+        const r = Math.max(1.2, Math.min(isFreehand ? 3.8 : 3.5, spec.radius || 2.0)) * (f.chalkInBlackboardWorld ? 1.2 : 1);
         const dl = Math.hypot(spec.dirX, spec.dirZ) || 1;
         const dx = (spec.dirX || f.facingX) / dl;
         const dz = (spec.dirZ || f.facingZ) / dl;
@@ -20117,7 +20495,7 @@ class BattleSimulation extends eventemitter3_1.default {
             return false;
         }
         // Power scaling: Freehand = 125%, Saved Sketchbook = 100%, Ult = 85%
-        const dmgScale = fromUlt ? 0.85 : isFreehand ? 1.25 : 1.0;
+        const dmgScale = fromUlt ? 1.0 : isFreehand ? 1.25 : 1.0;
         // Enforce total active chalk shapes limit (5 normally, 10 in BLACKBOARD WORLD!)
         const maxShapes = f.chalkInBlackboardWorld ? 10 : 5;
         if (consumedZoneId) {
@@ -20155,6 +20533,10 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         switch (spec.shape) {
             case 'circle': {
+                for (const e of this.fighters) {
+                    if (e.alive && e.team !== f.team && Math.hypot(e.x - cx, e.z - cz) <= r + e.radius)
+                        this.startSmoothPull(e, cx, cz, { duration: .3, immunityDuration: .8 });
+                }
                 this.zones.push({
                     id: `zone_${this.nextEntityId++}`,
                     ownerId: f.id,
@@ -20188,7 +20570,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     life: 0.95,
                     maxLife: 0.95,
                     tickTimer: 0,
-                    telegraphTimer: 0.5,
+                    telegraphTimer: 0.25,
                     phase: 0,
                     color: 0xfef08a,
                     chalkDamageScale: dmgScale,
@@ -20197,6 +20579,13 @@ class BattleSimulation extends eventemitter3_1.default {
                 break;
             }
             case 'square': {
+                for (const e of this.fighters) {
+                    if (!e.alive || e.team === f.team)
+                        continue;
+                    const dx = e.x - cx, dz = e.z - cz, d = Math.hypot(dx, dz);
+                    if (d <= r + e.radius)
+                        this.applySmoothKnockback(e, dx / (d || 1) * 7, dz / (d || 1) * 7, { applyResist: true });
+                }
                 // Generate defensive chalk walls on the 4 sides of the square (HP 45, duration 10s, cap 8 / 16 in BLACKBOARD WORLD)
                 const existingWalls = this.walls.filter((w) => w.ownerId === f.id && w.isChalkWall);
                 const maxWalls = f.chalkInBlackboardWorld ? 16 : 8;
@@ -20268,7 +20657,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     life: 1.25,
                     maxLife: 1.25,
                     tickTimer: 0,
-                    telegraphTimer: 0.8,
+                    telegraphTimer: 0.4,
                     phase: 0,
                     color: 0xfde047,
                     chalkDamageScale: dmgScale,
@@ -20302,11 +20691,13 @@ class BattleSimulation extends eventemitter3_1.default {
                         continue;
                     const dist = Math.hypot(other.x - cx, other.z - cz);
                     if (dist <= crossRad + other.radius) {
-                        this.applyDamage(other, f, Math.round(12 * dmgScale), 0, 0, 0xfca5a5, false, {
+                        const amount = fromUlt ? Math.min(Math.round(20 * dmgScale), 75 - (f.chalkUltHits[other.id] || 0)) : Math.round(20 * dmgScale);
+                        if (amount > 0 && this.applyDamage(other, f, amount, 0, 0, 0xfca5a5, false, {
                             attackId: atkId,
                             hitStopTier: 'light',
                             isChalkShape: true,
-                        });
+                        }) && fromUlt)
+                            f.chalkUltHits[other.id] = (f.chalkUltHits[other.id] || 0) + amount;
                     }
                 }
                 break;
@@ -20351,11 +20742,7 @@ class BattleSimulation extends eventemitter3_1.default {
             const zOwner = this.fighters.find((ft) => ft.id === z.ownerId);
             if (zOwner && zOwner.team === attacker.team)
                 continue;
-            const isDeployableZone = z.kind === 'mousetrap_snare' ||
-                z.kind === 'mousetrap_pitfall' ||
-                z.kind === 'mousetrap_spring' ||
-                z.kind === 'mousetrap_bomb_box' ||
-                z.kind === 'mousetrap_fake_heal' ||
+            const isDeployableZone = this.isMouseTrap(z) ||
                 z.kind === 'switch_device' ||
                 z.kind === 'slime_trap' ||
                 z.kind === 'card_trap' ||
@@ -20513,6 +20900,75 @@ class BattleSimulation extends eventemitter3_1.default {
         return true;
     }
     // ==================== LIGHTBEARER (DREAMER-30) SYSTEMS ====================
+    isMouseTrap(z) { return z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house'; }
+    newSpecialZone(f, kind, x, z, radius, life, color, phase = 0) { this.zones.push({ id: `zone_${this.nextEntityId++}`, ownerId: f.id, kind, x, z, dirX: f.facingX, dirZ: f.facingZ, radius, life, maxLife: life, tickTimer: 0, phase, color }); }
+    patchStatus(t) { return t.slowTimer > 0 || t.stunTimer > 0 || t.slimeStickyStacks > 0 || t.sealAttackTimer > 0 || t.sealSkillTimer > 0 || t.sealDashTimer > 0 || t.bugHitboxTimer > 0 || t.patchNerf > 0; }
+    patchAlly(f, r) { return this.fighters.filter(t => t.alive && t.team === f.team && Math.hypot(t.x - f.x, t.z - f.z) <= r && this.patchStatus(t)).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0]; }
+    patchEnemy(f, r) { return this.fighters.filter(t => { const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz); return t.alive && t.team !== f.team && d <= r && (d < .1 || (dx * f.facingX + dz * f.facingZ) / d > .55) && this.voltVisible(f, t); }).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0]; }
+    patchClean(t, all) { let n = 0; const keys = ['stunTimer', 'sealAttackTimer', 'sealSkillTimer', 'sealDashTimer', 'slimeStickyStacks', 'slowTimer', 'bugHitboxTimer', 'patchNerf']; for (const k of keys) {
+        if (t[k] <= 0)
+            continue;
+        t[k] = 0;
+        n++;
+        if (k === 'slimeStickyStacks')
+            t.slimeStickyTimer = 0;
+        if (k === 'slowTimer')
+            t.slowFactor = 1;
+        if (!all)
+            break;
+    } return n > 0; }
+    fourTarget(f, range, front = false) { let best = null, dist = range; for (const e of this.fighters) {
+        if (!e.alive || e.team === f.team)
+            continue;
+        const dx = e.x - f.x, dz = e.z - f.z, d = Math.hypot(dx, dz);
+        if (d > dist || (front && (dx * f.facingX + dz * f.facingZ) / (d || 1) < .55))
+            continue;
+        let blocked = false;
+        for (let t = .5; t < d; t += .5)
+            if (this.pointHitsStaticObstacle(f.x + dx * t / (d || 1), f.z + dz * t / (d || 1), .1) || this.pointHitsAnyEnemyWall(f.x + dx * t / (d || 1), f.z + dz * t / (d || 1), .1, f.id)) {
+                blocked = true;
+                break;
+            }
+        if (!blocked) {
+            dist = d;
+            best = e;
+        }
+    } return best; }
+    musicBeatCombo(f, rating) { if (f.musicFever > 0)
+        return; if (rating === 'PERFECT' || rating === 'GOOD') {
+        f.musicCombo = Math.min(20, f.musicCombo + 1);
+        if (f.musicCombo === 20) {
+            f.musicFever = 6;
+            f.musicCombo = 0;
+        }
+    } }
+    broomClean(f, r, cap) { let n = 0; const cleanable = new Set(['paint_puddle', 'chem_trace', 'chem_reaction', 'slime_trap', 'chalk_dust_cloud', 'road_line']); for (let i = this.zones.length - 1; i >= 0 && n < cap; i--) {
+        const z = this.zones[i];
+        const owner = this.fighters.find(t => t.id === z.ownerId);
+        if (!owner || owner.team === f.team || z.life <= 0 || !cleanable.has(z.kind) || Math.hypot(z.x - f.x, z.z - f.z) > r)
+            continue;
+        this.zones.splice(i, 1);
+        n++;
+        f.dustGauge = Math.min(100, f.dustGauge + 15);
+        if (f.imaginationReleased)
+            f.imagination = Math.min(f.maxImagination, f.imagination + 6);
+        this.newSpecialZone(f, 'patch_scan', z.x, z.z, 1, .25, 0x34d399);
+    } return n; }
+    updatePatchBroom(f, dt) { f.patchGuard = Math.max(0, f.patchGuard - dt); f.patchNerf = Math.max(0, f.patchNerf - dt); if (f.characterId === 'broom' && f.imaginationReleased)
+        this.broomClean(f, 2.5, 1); if (f.characterId === 'patch') {
+        if (f.imaginationReleased)
+            f.patchPoints = Math.min(100, f.patchPoints + 4 * dt);
+        for (const t of this.fighters) {
+            if (!t.alive || t.team === f.team || Math.hypot(t.x - f.x, t.z - f.z) > (f.imaginationReleased ? 18 : 12) || (!this.patchStatus(t) && t.skillGlowTimer <= 0))
+                continue;
+            if ((f.patchScanTimes[t.id] ?? -100) > this.elapsed - 3)
+                continue;
+            f.patchScanTimes[t.id] = this.elapsed;
+            f.patchPoints = Math.min(100, f.patchPoints + 8);
+            if (f.imaginationReleased)
+                this.newSpecialZone(f, 'patch_scan', t.x, t.z, 2, .7, 0x38bdf8);
+        }
+    } }
     bugCap(f) { return f.imaginationReleased ? 150 : 100; }
     bugSafe(f, x, z) { return this.clampArena(x) === x && this.clampArena(z) === z && !this.pointHitsStaticObstacle(x, z, f.radius + .04) && !this.walls.some(w => this.pointHitsWall(x, z, f.radius + .04, w)); }
     bugClipPreview(f, dx, dz) {
@@ -21200,7 +21656,7 @@ class BattleSimulation extends eventemitter3_1.default {
             'mousetrap_pitfall',
             'mousetrap_spring',
             'mousetrap_bomb_box',
-            'mousetrap_fake_heal',
+            'mousetrap_fake_heal', 'mousetrap_suction', 'mousetrap_wire', 'mousetrap_dummy',
             'switch_device',
             'switch_big_button',
             'slime_trap',
@@ -21450,7 +21906,7 @@ exports.BattleSimulation = BattleSimulation;
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.WEAPONS = exports.WEAPON_LIST = void 0;
-exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone', 'stellarlantern', 'powerbank', 'glitchcart'];
+exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone', 'stellarlantern', 'powerbank', 'glitchcart', 'usbdrive', 'broomstick'];
 exports.WEAPONS = {
     phone: {
         id: 'phone',
@@ -22154,22 +22610,22 @@ exports.WEAPONS = {
         combat: {
             preferredRange: 9.8,
             moveSpeedMult: 1.02,
-            normalCooldown: 0.85,
-            normalDamage: 16,
+            normalCooldown: 0.6,
+            normalDamage: 18,
             normalImagination: 5,
             chargeTime: 0.62,
-            chargeDamage: 24,
+            chargeDamage: 32,
             chargeImagination: 15,
             skill1Name: 'BASS BOOST',
-            skill1Desc: '前方に低音の扇形衝撃波を放ちダメージ＆ノックバック。一部の小型投射物を破壊できる。CD12秒・空想25。',
-            skill1Cooldown: 12.0,
-            skill1Imagination: 25,
-            skill2Name: 'BPM CHANGE',
-            skill2Desc: '8秒間、自分専用のテンポを切替（90BPM:被ダメ-10% / 120BPM:標準 / 180BPM:移動+15%・攻撃速度+20%）。終了後CD15秒・空想20。',
-            skill2Cooldown: 15.0,
-            skill2Imagination: 20,
+            skill1Desc: '短押し：前方10mの重低音30ダメ。長押し：周囲5mのBASS DROP（24ダメ）。小型弾破壊。CT7秒・空想18。',
+            skill1Cooldown: 7,
+            skill1Imagination: 18,
+            skill2Name: 'GENRE ATTACK',
+            skill2Desc: '短押し：ROCK斬撃 / EDM三連爆発 / CLASSICAL追尾音符 / JAZZ周囲攻撃。長押し：ジャンル順次変更。共通CT8秒・空想15。',
+            skill2Cooldown: 8,
+            skill2Imagination: 15,
             ultName: 'サビ突入 — CLIMAX',
-            ultDesc: '15秒間、リズムに合わせて周囲へ予兆付きの音楽衝撃波を連続発生（同一敵への多重ヒット制限あり）。終了後CD35秒。',
+            ultDesc: '12秒間、周囲と敵の足元に予兆付き音波攻撃。1人あたり基礎80ダメまで。終了後CT35秒。',
             ultCooldown: 35.0,
         },
     },
@@ -22317,13 +22773,13 @@ exports.WEAPONS = {
             chargeDamage: 30,
             chargeImagination: 13,
             skill1Name: '時間停止',
-            skill1Desc: '指定位置に半径3.5mの時計盤を生成（予兆0.5秒）し敵と敵投射物を2秒間停止（被ダメ50%・終了後4秒耐性）。試合時間は止めない。CD25秒・空想35。',
-            skill1Cooldown: 25.0,
-            skill1Imagination: 35,
+            skill1Desc: '短押し：予兆0.5秒の局所時間停止2秒。長押し：時計4消費で5秒間時間加速。CT18秒（加速10秒）。',
+            skill1Cooldown: 18,
+            skill1Imagination: 25,
             skill2Name: '巻き戻し',
-            skill2Desc: '自分の位置を3秒前に戻し、直近3秒で失ったHPの50%を回復＆状態異常を解除（CD・空想力・必殺ゲージ等は不変・KO後不可）。CD20秒・空想30。',
-            skill2Cooldown: 20.0,
-            skill2Imagination: 30,
+            skill2Desc: '短押し：4秒前へ戻り失ったHPの60%（最大40）回復。長押し：時計8消費、6秒前へ戻り100%（最大60）回復・QのCT3秒短縮。CT8秒・空想18。',
+            skill2Cooldown: 8,
+            skill2Imagination: 18,
             ultName: '時間崩壊 — CLOCK BREAK',
             ultDesc: '12秒間、半径6mの巨大時計盤を具現化！回転する時針(高威力)・分針(ノックバック)・秒針(高速連撃)がそれぞれ独立判定で敵を薙ぎ払う。終了後CD40秒。',
             ultCooldown: 40.0,
@@ -22369,13 +22825,13 @@ exports.WEAPONS = {
             chargeDamage: 23,
             chargeImagination: 13,
             skill1Name: '魚群 — FISH SCHOOL',
-            skill1Desc: '溜めた空想魚を放ち敵を緩やかに追尾攻撃（1匹7ダメ・最大4秒/12m・迎撃可）。0匹なら小型水弾。空中水族館中は選択した6種の生き物を召喚！CD10秒・空想20。',
-            skill1Cooldown: 10.0,
-            skill1Imagination: 20,
+            skill1Desc: '短押し：最大3匹の追尾魚。長押し：最大8匹を放つ（1匹10、同一対象45まで）。0匹なら18ダメ水弾。解放時は6種召喚・CT3秒。通常CT6秒・空想15。',
+            skill1Cooldown: 6,
+            skill1Imagination: 15,
             skill2Name: '水流 — WATER STREAM',
-            skill2Desc: '6秒間、12m×3mの水流を生成。自分・味方は移動+30%、空想魚は+40%加速、敵は水流方向へ緩やかに押し流される（直ダメなし・壁抜け不可）。CD13秒・空想25。',
-            skill2Cooldown: 13.0,
-            skill2Imagination: 25,
+            skill2Desc: '短押し：最大15mの攻撃水流24ダメ。長押し：最大10mを水流で突進18ダメ。幅5m・持続8秒・味方加速・敵減速・魚強化。CT7秒・空想18。',
+            skill2Cooldown: 7,
+            skill2Imagination: 18,
             ultName: '深海からの訪問者 — OCEAN GIANT',
             ultDesc: '0.8秒の進路予兆の後、巨大な半透明クジラが25m(幅5m)を横断し65ダメ＆大ノックバック（敵1体につき最大1ヒット）！通過後に8秒間の水流を残す。CD35秒。',
             ultCooldown: 35.0,
@@ -22510,7 +22966,7 @@ exports.WEAPONS = {
                 ult: ['「連鎖トラップ連結完了！ 1つ踏んだら全部ドミノ発動だ！」'],
                 ko: ['「読み勝ちだぜ！ ……ま、俺なら見破ってたけどな！」', '「心理戦の完全勝利だな！」'],
                 defeated: ['「うわっ、逆に裏をかかれたか……5秒で改良版を組むぞ！」'],
-                release: ['「いたずら屋敷、開館！ 落とし穴もバネも偽回復も出し放題だ！」'],
+                release: ['「いたずら屋敷、開館！ 落とし穴もバネも偽回復も、工夫して置こう！」'],
                 revert: ['「屋敷はお片付け。でも仕掛けた罠は油断すんなよ！」'],
             },
         },
@@ -22525,15 +22981,15 @@ exports.WEAPONS = {
             chargeDamage: 24,
             chargeImagination: 14,
             skill1Name: '仕掛け完了',
-            skill1Desc: 'ネズミ捕り(拘束)／バネ床(吹飛)／爆発箱(範囲)／落とし穴(移動妨害)から選んで設置（最大4個・いたずら屋敷中は8個＆偽回復も設置可）。CD11秒・空想20。',
-            skill1Cooldown: 11.0,
-            skill1Imagination: 20,
+            skill1Desc: '8種類の罠（吸引・ワイヤー・偽回復・ハズレ追加）。40秒、最大6個（解放10）、射程10m、CD5秒（解放2.5秒）、空想12。',
+            skill1Cooldown: 5.0,
+            skill1Imagination: 12,
             skill2Name: 'おとり',
-            skill2Desc: '自分に似た偽物を設置（最大2体）。敵が攻撃または接触すると爆発し、付近のトラップも連動発動する！CD12.5秒・空想22。',
-            skill2Cooldown: 12.5,
+            skill2Desc: '短押し：移動するおとり（最大2体、解放3体）。長押し：15m以内のおとりと位置交換。敵が攻撃または接触すると爆発。CD9秒・空想22。',
+            skill2Cooldown: 9.0,
             skill2Imagination: 22,
             ultName: '連鎖トラップ — CHAIN TRAP',
-            ultDesc: '設置したトラップを接続！1つが発動すると接続された罠が順番に連鎖発動し、連鎖するほど威力が上昇（無限連鎖防止あり）。CD35秒。',
+            ultDesc: '短押し：罠を接続して連鎖。長押し：0.5秒予告後に手動起爆。連鎖ダメージ上限68。CD35秒。',
             ultCooldown: 35.0,
         },
     },
@@ -22889,15 +23345,15 @@ exports.WEAPONS = {
             chargeDamage: 32,
             chargeImagination: 12,
             skill1Name: 'ここから先は通行禁止',
-            skill1Desc: '短押し：前方に瞬時に通行禁止線を描き接近する敵を押し戻す。長押し：移動しながら自由な線を描画（ボードが代わりに描画）。消費15・CD5秒。',
-            skill1Cooldown: 5.0,
+            skill1Desc: '短押し：幅約6.4mの線を前方10mへ飛ばす（20ダメ）。長押し：自由な線を描画し完成時にも攻撃。チョーク15・CT4秒。',
+            skill1Cooldown: 4,
             skill1Imagination: 8,
             skill2Name: '落書き実体化',
             skill2Desc: '短押し：落書きノートの選択図形を即時実体化（威力100%）。長押し：自由描画モード（威力125%・範囲自由・消費80%・複合図形発動可！）。CD3.2秒。',
             skill2Cooldown: 3.2,
             skill2Imagination: 8,
             ultName: '黒板いっぱいの落書き',
-            ultDesc: '巨大な黒板を出現させ、落書きノートから最大5個の図形を選択してボードが連続実体化！発動後も自由移動可・チョーク消費0。CD38秒。',
+            ultDesc: '短押し：ボードが敵を予測して図形5回自動攻撃。長押し：黒板で最大5個の図形を選択。チョーク0・CT38秒。',
             ultCooldown: 38.0,
         },
     },
@@ -23012,6 +23468,8 @@ exports.WEAPONS = {
     },
     glitchcart: { id: 'glitchcart', name: '壊れたゲームカセット', enName: 'BROKEN GAME CARTRIDGE', role: '特殊挙動・奇襲', summary: '異常な空想を制御して戦う。', color: '#a855f7', colorHex: 0xa855f7, accentHex: 0xa3e635, modelPath: 'assets/models/weapon_glitchcart.glb',
         soul: { id: 'soul_032', code: 'CLONE-032', name: 'エラー', personality: 'バグ研究が好きだった人物のクローン魂。冷静に異常を制御する。', hobby: '不具合の再現', favorite: '想定外の攻略', dislike: '無限増殖と進行不能', catchphrase: '「それ、仕様だから。」', quotes: { "start": ["「了解。異常を蓄積中……まだカセットを抜くなよ。」", "「壁厚を確認しろ。どこでも抜けられるわけじゃない。」"], "skill": ["「CLIPPING。出口は確認済みだ。戻れない場所には行かせないぞ。」", "「DUPLICATION！ コピーのコピーは禁止。無限増殖は本物の不具合だからな。」"], "ult": ["「FATAL ERROR。攻撃予告を出すぞ。仕様だから避けられる。」", "「異常領域を生成。ゲーム本体は正常です。安心して戦え。」"], "release": ["「GLITCH WORLD起動。戻る場所は一つだけ、体力は巻き戻さないぞ。」", "「そうだな。修正不要、これが俺たちの仕様だ。」"], "ko": ["「予告通りだ。仕様に勝利判定を追加しておこう。」", "「ログ保存完了。再現性はばっちりだな。」"], "defeated": ["「想定外の操作です。次はゲージと出口を確認しよう。」", "「できたら本物のバグだろ。コンティニューしてやり直せ。」"], "revert": ["「正常モードに復帰。異常データはまた集めればいい。」"] } }, stats: { range: 4, power: 3, mobility: 4, control: 4 }, combat: { preferredRange: 9, moveSpeedMult: 1, normalCooldown: .55, normalDamage: 12, normalImagination: 3, chargeTime: 1.4, chargeDamage: 28, chargeImagination: 8, skill1Name: 'CLIPPING — 壁抜け', skill1Desc: '7m移動、厚さ2.5mまでの壁を通過。敵に14ダメージ。ゲージ15、CD7秒。', skill1Cooldown: 7, skill1Imagination: 0, skill2Name: 'DUPLICATION — 増殖バグ', skill2Desc: '次の弾を2〜5発（解放中最大7発）に複製。複製45%威力、同一対象最大2発。ゲージ20、CD8秒。', skill2Cooldown: 8, skill2Imagination: 0, ultName: 'FATAL ERROR', ultDesc: 'ゲージ全消費。半径12mに6秒間、予告0.5秒の異常判定を生成。各12ダメージ、同一対象最大3回。', ultCooldown: 40 } },
+    usbdrive: { "id": "usbdrive", "name": "USBメモリ", "enName": "USB DRIVE", "role": "分析・状態異常解除・支援", "summary": "不具合を見つけるのが好きな少女。デバッグと一緒に空想の異常を修正する。", "color": "#38bdf8", "colorHex": 3718648, "accentHex": 10741301, "modelPath": "assets/models/weapon_usbdrive.glb", "soul": { "id": "soul_033", "code": "CLONE-033", "name": "デバッグ", "personality": "ソフトの修正が好きだった人物のクローン魂。記憶はないが検証への情熱が残る。BUGとは議論する仲。", "hobby": "検証と修正", "favorite": "問題解決", "dislike": "再現不能", "catchphrase": "「再現性のあるバグは修正できる。」", "quotes": { "start": ["「まず再現手順から確認しよう。決めつけるのは禁物だ。」", "「修正ポイントを記録。何が起こったか、順番に追うぞ。」"], "skill": ["「HOTFIX。問題だけ直して、個性はそのままにしよう。」", "「PATCH NOTEを適用。効果は一時的だ、相手にも対抗手段は残す。」", "「修正ポイントを記録。何が起こったか、順番に追うぞ。」"], "ult": ["「SYSTEM RESTORE。守りを固めて、もう一度立て直そう。」"], "release": ["「DEBUGGER起動。観測できる異常から一つずつ調べる。」"], "ko": ["「テスト成功。次の試合でも再現しないか確認しよう。」"], "defeated": ["「失敗のログも大切だ。次の修正に生かそう。」"], "revert": ["「通常状態に戻ろう。次の準備だ。」"] } }, "stats": { "range": 4, "power": 3, "mobility": 3, "control": 5 }, "combat": { "preferredRange": 9, "moveSpeedMult": 1.02, "normalCooldown": 0.55, "normalDamage": 11, "normalImagination": 3, "chargeTime": 1.2, "chargeDamage": 25, "chargeImagination": 8, "skill1Name": "HOTFIX", "skill1Desc": "8m以内の味方（自分含む）の状態異常1つを解除。15ポイント、CD7秒。", "skill1Cooldown": 7, "skill1Imagination": 8, "skill2Name": "PATCH NOTE", "skill2Desc": "照準方向12m以内の敵の攻撃力を20%、速度を25%低下（3秒）。20ポイント、CD9秒。", "skill2Cooldown": 9, "skill2Imagination": 12, "ultName": "SYSTEM RESTORE", "ultDesc": "半径8mの味方全員の対応状態異常を解除、5秒間被ダメージ20%軽減。CD40秒。", "ultCooldown": 40 } },
+    broomstick: { "id": "broomstick", "name": "ほうき", "enName": "BROOM", "role": "近接・掃除・地面効果対策", "summary": "掃除が好きな少年。ダストと一緒に戦場をきれいにし、集めたゴミを攻撃に使う。", "color": "#eab308", "colorHex": 15381256, "accentHex": 3462041, "modelPath": "assets/models/weapon_broomstick.glb", "soul": { "id": "soul_034", "code": "CLONE-034", "name": "ダスト", "personality": "掃除が得意だった人物のクローン魂。記憶はないが片付けが好き。SLIMEたちが散らかした戦場を掃除する。", "hobby": "掃除", "favorite": "きれいな床", "dislike": "散らかった部屋", "catchphrase": "「誰だ！ また散らかしたのは！」", "quotes": { "start": ["「戦場がきれいになるまでは帰れないぞ！」", "「遊ぶのはいいが後片付けも教えてやらんとな。」"], "skill": ["「CLEAN UP！ 邪魔な薬品をまとめて片付けるぞ。」", "「BROOM RIDE！ 壁にはぶつかるなよ！」", "「遊ぶのはいいが後片付けも教えてやらんとな。」"], "ult": ["「DUST TORNADO！ 散らかすんじゃなくて、片付けるんだぞ！」"], "release": ["「PERFECT CLEANING。ゴミも空想の力に変えてしまおう。」"], "ko": ["「よし、隅っこまで確認だ。」"], "defeated": ["「休憩も掃除のうちだ。次は無理するなよ。」"], "revert": ["「通常状態に戻ろう。次の準備だ。」"] } }, "stats": { "range": 3, "power": 3, "mobility": 4, "control": 5 }, "combat": { "preferredRange": 3, "moveSpeedMult": 1.02, "normalCooldown": 0.6, "normalDamage": 13, "normalImagination": 3, "chargeTime": 1.2, "chargeDamage": 28, "chargeImagination": 8, "skill1Name": "CLEAN UP", "skill1Desc": "周囲5mの敵の粘着・薬品・インクなどの地面効果を最大4個除去。CD7秒。", "skill1Cooldown": 7, "skill1Imagination": 8, "skill2Name": "BROOM RIDE", "skill2Desc": "ほうきに乗って最大7m移動、通過した敵に14ダメージ。壁で停止。CD8秒。", "skill2Cooldown": 8, "skill2Imagination": 12, "ultName": "DUST TORNADO", "ultDesc": "ゴミ全消費で半径6mの竜巻を発生。5秒間、敵を吸引し最大3回ダメージ。CD40秒。", "ultCooldown": 40 } },
 };
 
 },
@@ -23020,7 +23478,7 @@ exports.WEAPONS = {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CHARACTERS = exports.WEAPON_TO_CHARACTER = exports.CHARACTER_LIST = void 0;
 exports.getCharacterPrimaryWeapon = getCharacterPrimaryWeapon;
-exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer', 'volt', 'bug'];
+exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer', 'volt', 'bug', 'patch', 'broom'];
 exports.WEAPON_TO_CHARACTER = {
     phone: 'rei',
     umbrella: 'shigure',
@@ -23054,6 +23512,7 @@ exports.WEAPON_TO_CHARACTER = {
     stellarlantern: 'lightbearer',
     powerbank: 'volt',
     glitchcart: 'bug',
+    usbdrive: 'patch', broomstick: 'broom',
 };
 exports.CHARACTERS = {
     rei: {
@@ -24346,11 +24805,11 @@ exports.CHARACTERS = {
         passive: {
             name: 'JUST BEAT',
             shortTag: 'リズム判定',
-            desc: 'HUDに視覚的リズムゲージを表示（無音でも判定可能）。拍に合わせて通常攻撃するとPERFECT(120%)／GOOD(110%)／NORMAL(100%)へ強化。外しても攻撃は正常に発動。',
+            desc: '拍に合わせて通常・チャージ攻撃でコンボ蓄積。5/10/15コンボ強化、20で6秒間FEVER。外しても通常威力は維持。PERFECT125%。',
         },
-        normalDesc: '【NOTE】音符型の空想弾を発射（最低間隔0.85秒）。JUST BEATのリズム判定で威力が最大120%へ上昇。',
-        chargeDesc: '【CHORD BURST】3連音符の和音バーストを前方へ拡散発射。',
-        releaseDesc: '【LIVE STAGE】最大12秒間、周囲をライブ会場へ変化。PERFECT受付拡大・通常攻撃+10%・味方移動+10%・定期的な音楽衝撃波を発生（解除後CD25秒）。',
+        normalDesc: '【NOTE】音符弾18ダメ・基礎間隔0.6秒。',
+        chargeDesc: '【SOUND BURST】大型貫通音波32ダメ、射程18m。PERFECTで40。',
+        releaseDesc: '【LIVE STAGE】リズム判定緩和・通常強化・2秒ごとに音波・Q/EのCT25%短縮。',
         appearance: {
             coatColor: 0x1e1b4b,
             accentColor: 0xa855f7,
@@ -24644,11 +25103,11 @@ exports.CHARACTERS = {
         passive: {
             name: '12時の鐘 — MIDNIGHT BELL',
             shortTag: '12時鐘',
-            desc: '通常攻撃命中ごとに時計ゲージが1時間進行（1攻撃最大1回・最大12時間）。12時到達で次の通常攻撃に金色の鐘の衝撃波（追加範囲ダメージ＋短時間スロー）を発生し0へリセット。',
+            desc: '開始4、通常命中+1、チャージ命中+3、3秒ごと+1、KO+4。4以上で次の攻撃に鐘の追加衝撃波（4消費、12以上は強化鐘）。',
         },
         normalDesc: '【時針・分針・秒針】3種の時計の針を順番に空想剣として具現化。時針(0.95s・高威力強KB)→分針(0.65s・広扇形)→秒針(0.45s・高速突き)。',
         chargeDesc: '【クロノスラスト】現在の針に応じた強化一撃を放つ（12時の鐘と連動）。',
-        releaseDesc: '【時の支配 — TIME DOMINION】半径5mに時計内部空間を展開（最大12秒・初回15/毎秒5・CD25秒）。自身は移動+20%・攻撃速度+25%・CD進行+30%(最低10秒維持)、敵は移動-25%・攻撃速度-15%。',
+        releaseDesc: '【TIME DOMINION】既存の時間領域を維持。時計上限24・毎秒+1、時計12で致死ダメージを1回だけ回避。',
         appearance: {
             coatColor: 0x14532d,
             accentColor: 0xeab308,
@@ -24738,11 +25197,11 @@ exports.CHARACTERS = {
         passive: {
             name: '小さな水族館 — LITTLE AQUARIUM',
             shortTag: '空想魚スタック',
-            desc: '通常攻撃・チャージ・スキル命中で金魚鉢に空想魚を+1追加（最大5匹・空中水族館中は8匹・獲得CD1秒・召喚魚の攻撃では増加しない・KOでリセット）。',
+            desc: '開始3匹、攻撃命中+1/チャージ+2（0.5秒制限）。4秒ごと自然増加、最大8匹、解放中12匹。',
         },
         normalDesc: '「アクアショット」中距離の水弾を発射（11ダメ・0.40秒間隔）。命中で水しぶき＆空想魚+1。',
         chargeDesc: '「アクアバースト」0.55秒チャージで着弾時に半径2.2mへ破裂する水球を発射（23ダメ・魚スタック未消費）。',
-        releaseDesc: '「空中水族館 — SKY AQUARIUM」15秒間・半径8mの空中水槽を展開！魚上限が8匹になり2秒ごとに+1匹増加。6種の海の生き物（金魚/クラゲ/タコ/サメ/イルカ/エイ）を選んで召喚可能！終了後CD25秒。',
+        releaseDesc: '【SKY AQUARIUM】最大20秒・半径10m、追従水槽。毎秒魚+1、QのCT3秒、6種召喚。',
         appearance: {
             coatColor: 0xe0f2fe,
             accentColor: 0x38bdf8,
@@ -25036,7 +25495,7 @@ exports.CHARACTERS = {
         },
         normalDesc: '【ミニネズミ捕り投げ】小型のネズミ捕りを投げて攻撃する（間隔0.50秒・13ダメ）。',
         chargeDesc: '【ジャンボバネ捕り】着弾時に半径2.2mへバネが弾け、ダメージ（24）と1.2秒スローを与える。',
-        releaseDesc: '【いたずら屋敷 — PRANK HOUSE】周囲7mにいたずら屋敷を展開（初回15・毎秒5・最大12秒・解除後CD25秒）。罠上限8個・設置速度上昇・偽回復アイテム設置解禁・連鎖範囲拡大！',
+        releaseDesc: '【いたずら屋敷 — PRANK HOUSE】周囲7mにいたずら屋敷を展開（初回15・毎秒5・最大12秒・解除後CD25秒）。罠上限10個・設置速度上昇・おとり最大3体・連鎖範囲拡大！',
         appearance: {
             coatColor: 0x1c1917,
             accentColor: 0xf59e0b,
@@ -26230,6 +26689,8 @@ exports.CHARACTERS = {
             ]
         },
     },
+    patch: { "id": "patch", "name": "PATCH", "jpName": "パッチ", "codename": "DREAMER-33", "role": "分析・状態異常解除・支援", "summary": "不具合を見つけるのが好きな少女。デバッグと一緒に空想の異常を修正する。", "personality": "冷静で几帳面。失敗を責めず、原因を探す。", "affinityNote": "ソフトの修正が好きだった人物のクローン魂。記憶はないが検証への情熱が残る。BUGとは議論する仲。", "color": "#38bdf8", "colorHex": 3718648, "accentHex": 10741301, "weapons": ["usbdrive"], "passive": { "name": "エラー検出", "shortTag": "エラー検出", "desc": "12m以内の敵の特殊効果・スキルを検出して修正ポイント+8（対象ごと3秒）。通常命中+3。最大100。" }, "normalDesc": "データブロック：射程14m、11ダメージ。", "chargeDesc": "修正データ弾：射程16m、25ダメージ。", "releaseDesc": "DEBUGGER：検出範囲18m、修正ポイント毎秒4回復。敵の能力発動位置を表示。", "appearance": { "coatColor": 2112336, "accentColor": 3718648, "secondaryColor": 10741301, "hairColor": 2640219, "scaleX": 1, "scaleY": 1, "scaleZ": 1, "outfitStyle": "patch_coat" }, "banter": { "lobby": [{ "dreamerLine": "「BUGの言う仕様って、仕様書に書いてないよね？」", "soulLine": "「まず再現手順から確認しよう。決めつけるのは禁物だ。」" }, { "dreamerLine": "「デバッグ、エラーを見つけたよ。」", "soulLine": "「修正ポイントを記録。何が起こったか、順番に追うぞ。」" }, { "dreamerLine": "「あれ、まだ直ってない？」", "soulLine": "「失敗のログも大切だ。次の修正に生かそう。」" }], "start": [{ "dreamerLine": "「BUGの言う仕様って、仕様書に書いてないよね？」", "soulLine": "「まず再現手順から確認しよう。決めつけるのは禁物だ。」" }, { "dreamerLine": "「デバッグ、エラーを見つけたよ。」", "soulLine": "「修正ポイントを記録。何が起こったか、順番に追うぞ。」" }], "skill": [{ "dreamerLine": "「この修正で味方が動けるようになるかな。」", "soulLine": "「HOTFIX。問題だけ直して、個性はそのままにしよう。」" }, { "dreamerLine": "「攻撃の出力が高すぎるね。」", "soulLine": "「PATCH NOTEを適用。効果は一時的だ、相手にも対抗手段は残す。」" }, { "dreamerLine": "「デバッグ、エラーを見つけたよ。」", "soulLine": "「修正ポイントを記録。何が起こったか、順番に追うぞ。」" }], "ult": [{ "dreamerLine": "「全部まとめて直すよ！」", "soulLine": "「SYSTEM RESTORE。守りを固めて、もう一度立て直そう。」" }], "release": [{ "dreamerLine": "「見えないところも調べてみよう。」", "soulLine": "「DEBUGGER起動。観測できる異常から一つずつ調べる。」" }], "ko": [{ "dreamerLine": "「直った！ これで大丈夫？」", "soulLine": "「テスト成功。次の試合でも再現しないか確認しよう。」" }], "defeated": [{ "dreamerLine": "「あれ、まだ直ってない？」", "soulLine": "「失敗のログも大切だ。次の修正に生かそう。」" }], "respawn": [{ "dreamerLine": "「また最初からだね。」", "soulLine": "「記録は残っている。二人で続きをやろう。」" }] } },
+    broom: { "id": "broom", "name": "BROOM", "jpName": "ブルーム", "codename": "DREAMER-34", "role": "近接・掃除・地面効果対策", "summary": "掃除が好きな少年。ダストと一緒に戦場をきれいにし、集めたゴミを攻撃に使う。", "personality": "世話好きで少し口うるさい。散らかった場所を見ると放っておけない。", "affinityNote": "掃除が得意だった人物のクローン魂。記憶はないが片付けが好き。SLIMEたちが散らかした戦場を掃除する。", "color": "#eab308", "colorHex": 15381256, "accentHex": 3462041, "weapons": ["broomstick"], "passive": { "name": "お掃除", "shortTag": "お掃除", "desc": "敵の地面攻撃痕を掃除するとゴミ+15、ほうき命中+5。最大100。" }, "normalDesc": "ほうきの扇形攻撃：3.8m、13ダメージ。足元の攻撃痕も掃除。", "chargeDesc": "ゴミ弾：ゴミ最大25消費、射程13m、12〜28ダメージ。", "releaseDesc": "PERFECT CLEANING：掃除範囲拡大、掃除ごと空想力+6。ゴミ最大100。", "appearance": { "coatColor": 3496270, "accentColor": 15381256, "secondaryColor": 3462041, "hairColor": 7031087, "scaleX": 1, "scaleY": 1, "scaleZ": 1, "outfitStyle": "broom_apron" }, "banter": { "lobby": [{ "dreamerLine": "「ダスト、今日も掃除日和だね。」", "soulLine": "「戦場がきれいになるまでは帰れないぞ！」" }, { "dreamerLine": "「メルトがまた床をべたべたに……。」", "soulLine": "「遊ぶのはいいが後片付けも教えてやらんとな。」" }, { "dreamerLine": "「うう、まだ掃除が終わってない……。」", "soulLine": "「休憩も掃除のうちだ。次は無理するなよ。」" }], "start": [{ "dreamerLine": "「ダスト、今日も掃除日和だね。」", "soulLine": "「戦場がきれいになるまでは帰れないぞ！」" }, { "dreamerLine": "「メルトがまた床をべたべたに……。」", "soulLine": "「遊ぶのはいいが後片付けも教えてやらんとな。」" }], "skill": [{ "dreamerLine": "「このほうき、ただの掃除道具じゃないよ！」", "soulLine": "「CLEAN UP！ 邪魔な薬品をまとめて片付けるぞ。」" }, { "dreamerLine": "「ほうきで飛んでみよう！」", "soulLine": "「BROOM RIDE！ 壁にはぶつかるなよ！」" }, { "dreamerLine": "「メルトがまた床をべたべたに……。」", "soulLine": "「遊ぶのはいいが後片付けも教えてやらんとな。」" }], "ult": [{ "dreamerLine": "「集めたゴミ、全部使っちゃう？」", "soulLine": "「DUST TORNADO！ 散らかすんじゃなくて、片付けるんだぞ！」" }], "release": [{ "dreamerLine": "「ここからは本気の大掃除！」", "soulLine": "「PERFECT CLEANING。ゴミも空想の力に変えてしまおう。」" }], "ko": [{ "dreamerLine": "「きれいになったね！」", "soulLine": "「よし、隅っこまで確認だ。」" }], "defeated": [{ "dreamerLine": "「うう、まだ掃除が終わってない……。」", "soulLine": "「休憩も掃除のうちだ。次は無理するなよ。」" }], "respawn": [{ "dreamerLine": "「ほうき、準備できた？」", "soulLine": "「もちろんだ。もう一度きれいにしよう！」" }] } },
 };
 function getCharacterPrimaryWeapon(charId) {
     return exports.CHARACTERS[charId].weapons[0];
@@ -27014,7 +27475,7 @@ exports.CHALK_SHAPES = {
         cost: 20,
         color: '#fef08a',
         colorHex: 0xfef08a,
-        shortDesc: '0.5秒後トゲ出現（28ダメ）',
+        shortDesc: '0.25秒後トゲ出現（28ダメ）',
     },
     square: {
         kind: 'square',
@@ -27034,7 +27495,7 @@ exports.CHALK_SHAPES = {
         cost: 15,
         color: '#7dd3fc',
         colorHex: 0x7dd3fc,
-        shortDesc: '触れたキャラを約5m滑らか移動（8秒）',
+        shortDesc: '触れたキャラを約5m移動・敵に10ダメ（各1回）',
     },
     star: {
         kind: 'star',
@@ -27044,7 +27505,7 @@ exports.CHALK_SHAPES = {
         cost: 30,
         color: '#fde047',
         colorHex: 0xfde047,
-        shortDesc: '0.8秒後大爆発（34ダメ・半径3.5m）',
+        shortDesc: '0.4秒後大爆発（34ダメ・半径3.5m）',
     },
     cross: {
         kind: 'cross',
@@ -27054,7 +27515,7 @@ exports.CHALK_SHAPES = {
         cost: 15,
         color: '#fca5a5',
         colorHex: 0xfca5a5,
-        shortDesc: '設置物に40ダメ／敵に12ダメ',
+        shortDesc: '設置物に40ダメ／敵に20ダメ',
     },
 };
 exports.CHALK_SHAPE_LIST = ['circle', 'triangle', 'square', 'arrow', 'star', 'cross'];
@@ -28596,6 +29057,35 @@ class CpuController {
                 out.moveZ = moveZ / mLen;
             }
         }
+        if (f.characterId === 'patch' || f.characterId === 'broom') {
+            const patch = f.characterId === 'patch';
+            if (f.isCharging) {
+                out.attackHeld = f.chargeTimer < 1.21;
+                return out;
+            }
+            if (f.imagination >= 95 && !f.imaginationReleased && f.releaseCooldown <= 0) {
+                out.releaseTogglePressed = true;
+                return out;
+            }
+            if (sim.canUseUlt(f) && (patch ? (f.hp < f.maxHp * .6 || sim.fighters.some(t => t.alive && t.team === f.team && Math.hypot(t.x - f.x, t.z - f.z) < 8 && (t.slowTimer > 0 || t.stunTimer > 0))) : dist < 6 && f.dustGauge >= 30)) {
+                out.ultPressed = true;
+                return out;
+            }
+            if (sim.canUseSkill1(f) && (patch || sim.zones.some(z => ['paint_puddle', 'chem_trace', 'chem_reaction', 'slime_trap', 'chalk_dust_cloud', 'road_line'].includes(z.kind) && Math.hypot(z.x - f.x, z.z - f.z) < 5 && sim.fighters.some(t => t.id === z.ownerId && t.team !== f.team)))) {
+                out.skill1Pressed = true;
+                return out;
+            }
+            if (sim.canUseSkill2(f) && (patch ? dist < 12 : dist > 3.5 && dist < 7)) {
+                out.skill2Pressed = true;
+                return out;
+            }
+            if (patch ? dist < 14 : dist < 4) {
+                out.attackHeld = !f.wasAttackHeld && f.attackCooldown <= 0;
+            }
+            else if (!patch && dist < 13 && f.dustGauge >= 15)
+                out.attackHeld = true;
+            return out;
+        }
         if (f.characterId === 'bug') {
             if (f.isCharging) {
                 out.attackHeld = f.chargeTimer < 1.41;
@@ -28993,7 +29483,7 @@ class CpuController {
             }
             else if (f.characterId === 'musician') {
                 // MUSICIAN AI: BASS BOOST against incoming projectiles or close enemies, BPM CHANGE for tempo control
-                if (sim.canUseSkill1(f) && (incomingThreat || dist <= 6.8) && Math.random() < cfg.skillRate * 0.7) {
+                if (sim.canUseSkill1(f) && (incomingThreat || dist <= 10) && Math.random() < cfg.skillRate * 0.7) {
                     out.skill1Pressed = true;
                     return out;
                 }
@@ -29063,7 +29553,7 @@ class CpuController {
                 const rewindSample = sim.getChronosRewindSample(f);
                 if (sim.canUseSkill2(f) &&
                     rewindSample &&
-                    rewindSample.hp - f.hp >= 28 &&
+                    rewindSample.hp - f.hp >= 18 &&
                     f.hp < f.maxHp * 0.68 &&
                     Math.random() < cfg.skillRate * 0.78) {
                     out.skill2Pressed = true;
@@ -29086,7 +29576,7 @@ class CpuController {
                     else
                         out.aquariumCreatureChoice = 'goldfish';
                 }
-                if (sim.canUseSkill2(f) && dist >= 4.0 && dist <= 13.0 && Math.random() < cfg.skillRate * 0.6) {
+                if (sim.canUseSkill2(f) && dist <= 15.0 && Math.random() < cfg.skillRate * 0.6) {
                     out.skill2Pressed = true;
                     return out;
                 }
@@ -29180,6 +29670,22 @@ class CpuController {
                 }
             }
             else if (f.characterId === 'mousetrap') {
+                if (f.mtSkillHold > 0) {
+                    out.skill2Held = f.mtSkillHold < .5;
+                    return out;
+                }
+                if (f.mtUltHold > 0) {
+                    out.ultHeld = f.mtUltHold < .5;
+                    return out;
+                }
+                if (lowHp && sim.canUseSkill2(f) && sim.summons.some(t => t.ownerId === f.id && t.kind === 'mousetrap_decoy' && Math.hypot(t.x - f.x, t.z - f.z) < 15)) {
+                    out.skill2Held = true;
+                    return out;
+                }
+                if (sim.canUseUlt(f) && sim.zones.filter(z => z.ownerId === f.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_dummy').length >= 3) {
+                    out.ultHeld = true;
+                    return out;
+                }
                 // MOUSETRAP AI: predict enemy path, rotate all 4 trap types (+fake_heal in Release), deploy decoy when pressured
                 if (target) {
                     const predX = target.x + (target.vx ?? 0) * 0.45 - f.x;
@@ -29193,9 +29699,7 @@ class CpuController {
                     out.mousetrapGimmickChoice = gimmicks[Math.floor(Math.random() * gimmicks.length)];
                 }
                 if (sim.canUseSkill1(f) && dist <= 9.0 && Math.random() < cfg.skillRate * 0.76) {
-                    const trapTypes = f.imaginationReleased
-                        ? ['snare', 'bomb_box', 'spring', 'pitfall', 'fake_heal']
-                        : ['snare', 'bomb_box', 'spring', 'pitfall'];
+                    const trapTypes = ['suction', 'snare', 'bomb_box', 'spring', 'wire', 'pitfall', 'fake_heal', 'dummy'];
                     const ownTrapCount = sim.zones.filter((z) => z.ownerId === f.id && z.kind.startsWith('mousetrap_')).length;
                     out.mousetrapTrapChoice = trapTypes[ownTrapCount % trapTypes.length];
                     out.skill1Pressed = true;
@@ -29498,7 +30002,7 @@ class CpuController {
                     return out;
                 }
                 // 2. Short-press Skill 1 instant frontal No-Entry Line when enemy approaches closely!
-                if (f.skill1Cooldown <= 0 && (freeChalk || f.chalkAmount >= 15) && dist <= 5.5 && Math.random() < cfg.skillRate * 0.55) {
+                if (f.skill1Cooldown <= 0 && (freeChalk || f.chalkAmount >= 15) && dist <= 10 && Math.random() < cfg.skillRate * 0.55) {
                     out.skill1Pressed = true;
                     return out;
                 }
@@ -30787,9 +31291,7 @@ class InputManager {
         let resolvedMousetrapTrap = this.mousetrapTrapQueued;
         let resolvedMousetrapGimmick = this.mousetrapGimmickQueued;
         if (this.clickMenuDigitQueued >= 0 && player && player.characterId === 'mousetrap' && !resolvedMousetrapTrap) {
-            const traps = player.imaginationReleased
-                ? ['snare', 'spring', 'bomb_box', 'pitfall', 'fake_heal']
-                : ['snare', 'spring', 'bomb_box', 'pitfall'];
+            const traps = ['snare', 'spring', 'bomb_box', 'pitfall', 'fake_heal', 'suction', 'wire', 'dummy'];
             if (this.clickMenuDigitQueued < traps.length) {
                 resolvedMousetrapTrap = traps[this.clickMenuDigitQueued];
             }
@@ -31214,6 +31716,8 @@ class InputManager {
                 if (e.code === 'Digit7') {
                     this.clickMenuDigitQueued = 6;
                 }
+                if (e.code === 'Digit8')
+                    this.clickMenuDigitQueued = 7;
                 if (e.code === 'Digit2') {
                     this.clickMenuDigitQueued = 1;
                     this.constBuildChoiceQueued = 'jumppad';
@@ -31911,7 +32415,7 @@ class BattleRenderer3D {
                 return null;
             }
         };
-        const [fighter, phone, umbrella, stopsign, paintbrush, railway, laptop, glasses, flipbook, headphones, blocks, bowling, pocketwatch, toolbox, chemkit, toymousetrap, redbutton, slimejar, blankcards, deckcase, kineticsneaker, drinkbottle, chalk, flipphone, stellarlantern, powerbank, glitchcart, vending, trafficLight, planter, utilityPole, car, trainGiant, demoArm,] = await Promise.all([
+        const [fighter, phone, umbrella, stopsign, paintbrush, railway, laptop, glasses, flipbook, headphones, blocks, bowling, pocketwatch, toolbox, chemkit, toymousetrap, redbutton, slimejar, blankcards, deckcase, kineticsneaker, drinkbottle, chalk, flipphone, stellarlantern, powerbank, glitchcart, usbdrive, broomstick, vending, trafficLight, planter, utilityPole, car, trainGiant, demoArm,] = await Promise.all([
             loadModel('assets/models/fighter.glb', true),
             loadModel(weapons_1.WEAPONS.phone.modelPath, false),
             loadModel(weapons_1.WEAPONS.umbrella.modelPath, false),
@@ -31939,6 +32443,7 @@ class BattleRenderer3D {
             loadModel(weapons_1.WEAPONS.stellarlantern.modelPath, false),
             loadModel(weapons_1.WEAPONS.powerbank.modelPath, false),
             loadModel(weapons_1.WEAPONS.glitchcart.modelPath, false),
+            loadModel(weapons_1.WEAPONS.usbdrive.modelPath, false), loadModel(weapons_1.WEAPONS.broomstick.modelPath, false),
             loadModel('assets/models/prop_vending.glb', false),
             loadModel('assets/models/prop_traffic_light.glb', false),
             loadModel('assets/models/prop_planter.glb', false),
@@ -31978,7 +32483,7 @@ class BattleRenderer3D {
             ['flipphone', flipphone],
             ['stellarlantern', stellarlantern],
             ['powerbank', powerbank],
-            ['glitchcart', glitchcart],
+            ['glitchcart', glitchcart], ['usbdrive', usbdrive], ['broomstick', broomstick],
         ];
         for (const [id, obj] of wMap) {
             if (obj)
@@ -32503,6 +33008,19 @@ class BattleRenderer3D {
                     hpFill.quaternion.copy(this.camera.quaternion);
                 }
             }
+            else if (s.kind === 'mousetrap_decoy') {
+                grp.position.set(s.x, 0, s.z);
+                grp.rotation.y = Math.atan2(s.facingX, s.facingZ);
+                const moving = Math.hypot(s.vx, s.vz) > .1;
+                for (const side of [-1, 1]) {
+                    const arm = grp.getObjectByName('DecoyArm' + side), leg = grp.getObjectByName('DecoyLeg' + side);
+                    const swing = moving ? Math.sin(sim.elapsed * 13) * side * .58 : 0;
+                    if (arm)
+                        arm.rotation.x = s.telegraphTimer > 0 ? -1.35 : swing;
+                    if (leg)
+                        leg.rotation.x = -swing;
+                }
+            }
             else if (s.kind === 'cattia_giant_cat') {
                 const dashBob = (s.dashActiveTimer ?? 0) > 0 ? 0.35 : Math.abs(Math.sin(sim.elapsed * 5.2)) * 0.16;
                 grp.position.set(s.x, dashBob, s.z);
@@ -32824,7 +33342,7 @@ class BattleRenderer3D {
         // MOUSETRAP linked trap chain lines
         const linkedByOwner = new Map();
         for (const z of sim.zones) {
-            if (z.trapLinked && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house') {
+            if (z.kind === 'mt_warning' || (z.trapLinked && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house')) {
                 const arr = linkedByOwner.get(z.ownerId) ?? [];
                 arr.push(z);
                 linkedByOwner.set(z.ownerId, arr);
@@ -34015,7 +34533,42 @@ class BattleRenderer3D {
             emissiveIntensity: emInt,
             gradientMap: this.tex.toonGradient,
         });
-        if (app.outfitStyle === 'bug_hoodie') {
+        if (app.outfitStyle === 'patch_coat' || app.outfitStyle === 'broom_apron') {
+            const patch = app.outfitStyle === 'patch_coat';
+            const hg = new THREE.Group();
+            hg.position.y = headOffY;
+            if (patch) {
+                for (const x of [-.13, .13]) {
+                    const lens = new THREE.Mesh(new THREE.BoxGeometry(.16, .10, .035), toon(0x38bdf8, 0x38bdf8, .3));
+                    lens.position.set(x, .06, .235);
+                    hg.add(lens);
+                }
+                const band = new THREE.Mesh(new THREE.BoxGeometry(.12, .025, .04), toon(0x203b50));
+                band.position.set(0, .06, .24);
+                hg.add(band);
+            }
+            else {
+                const cap = new THREE.Mesh(new THREE.CylinderGeometry(.24, .26, .13, 12), toon(0x6b492f));
+                cap.position.y = .22;
+                hg.add(cap);
+                const brim = new THREE.Mesh(new THREE.BoxGeometry(.34, .035, .2), toon(0xeab308));
+                brim.position.set(0, .17, .17);
+                hg.add(brim);
+            }
+            headParent.add(hg);
+            const tg = new THREE.Group();
+            tg.position.y = torsoOffY;
+            const bib = new THREE.Mesh(new THREE.BoxGeometry(.34, .38, .055), toon(patch ? 0x203b50 : 0xeab308));
+            bib.position.set(0, .1, .24);
+            tg.add(bib);
+            for (let i = 0; i < 3; i++) {
+                const mark = new THREE.Mesh(new THREE.BoxGeometry(.19, .035, .025), toon(patch ? 0xa3e635 : 0x35594e, patch ? 0x38bdf8 : 0x34d399, .25));
+                mark.position.set(0, .19 - i * .105, .277);
+                tg.add(mark);
+            }
+            torsoParent.add(tg);
+        }
+        else if (app.outfitStyle === 'bug_hoodie') {
             const hg = new THREE.Group();
             hg.position.y = headOffY;
             for (let i = 0; i < 7; i++) {
@@ -35226,6 +35779,16 @@ class BattleRenderer3D {
             tip.position.set(0.18, 0.43, 0);
             grp.add(ring1, ring2, ant, tip);
         }
+        else if (wid === 'usbdrive' || wid === 'broomstick') {
+            const patch = wid === 'usbdrive';
+            const core = new THREE.Mesh(patch ? new THREE.BoxGeometry(.23, .23, .23) : new THREE.SphereGeometry(.17, 10, 8), new THREE.MeshBasicMaterial({ color: patch ? 0x38bdf8 : 0xeab308 }));
+            grp.add(core);
+            for (let i = 0; i < 4; i++) {
+                const m = new THREE.Mesh(new THREE.BoxGeometry(.09, .045, .09), new THREE.MeshBasicMaterial({ color: patch ? 0xa3e635 : 0x34d399 }));
+                m.position.set(Math.cos(i * Math.PI / 2) * .27, .06, Math.sin(i * Math.PI / 2) * .27);
+                grp.add(m);
+            }
+        }
         else if (wid === 'glitchcart') {
             for (let i = 0; i < 5; i++) {
                 const m = new THREE.Mesh(new THREE.BoxGeometry(i === 0 ? .3 : .09, i === 0 ? .3 : .09, i === 0 ? .3 : .09), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xa3e635 : 0xa855f7 }));
@@ -35254,6 +35817,21 @@ class BattleRenderer3D {
     buildProceduralWeapon(wid) {
         const grp = new THREE.Group();
         const wDef = weapons_1.WEAPONS[wid];
+        if (wid === 'usbdrive') {
+            const body = new THREE.Mesh(new THREE.BoxGeometry(.22, .44, .1), new THREE.MeshStandardMaterial({ color: 0x203b50 }));
+            grp.add(body);
+            const port = new THREE.Mesh(new THREE.BoxGeometry(.15, .13, .075), new THREE.MeshStandardMaterial({ color: 0xcbd5e1 }));
+            port.position.y = .28;
+            grp.add(port);
+            return grp;
+        }
+        if (wid === 'broomstick') {
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.035, .04, 1.3, 8), new THREE.MeshStandardMaterial({ color: 0x986331 }));
+            const head = new THREE.Mesh(new THREE.BoxGeometry(.38, .25, .2), new THREE.MeshStandardMaterial({ color: 0xeab308 }));
+            head.position.y = -.72;
+            grp.add(shaft, head);
+            return grp;
+        }
         if (wid === 'glitchcart') {
             const shell = new THREE.Mesh(new THREE.BoxGeometry(.42, .48, .12), new THREE.MeshStandardMaterial({ color: 0x30283d }));
             grp.add(shell);
@@ -36553,15 +37131,41 @@ class BattleRenderer3D {
             return grp;
         }
         if (s.kind === 'mousetrap_decoy') {
-            // MOUSETRAP Skill 2 「おとり」: Mischievous amber-purple decoy puppet with ticking spring halo
-            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 1.15, 10), new THREE.MeshToonMaterial({ color: 0x1c1917, emissive: 0xf59e0b, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient }));
-            body.position.y = 0.6;
-            const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshToonMaterial({ color: 0xfde047, emissive: 0xf97316, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient }));
-            head.position.y = 1.35;
-            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 6, 16), new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.78 }));
-            ring.rotation.x = Math.PI / 2;
-            ring.position.y = 0.12;
-            grp.add(body, head, ring);
+            const mat = (color) => new THREE.MeshToonMaterial({ color, gradientMap: this.tex.toonGradient });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(.49, .66, .32), mat(0x1c1917));
+            body.position.y = .99;
+            grp.add(body);
+            const head = new THREE.Mesh(new THREE.SphereGeometry(.24, 12, 8), mat(0xe6bb9f));
+            head.position.y = 1.51;
+            grp.add(head);
+            const cap = new THREE.Mesh(new THREE.SphereGeometry(.25, 12, 8, 0, Math.PI * 2, 0, Math.PI * .55), mat(0xf59e0b));
+            cap.position.y = 1.65;
+            grp.add(cap);
+            const brim = new THREE.Mesh(new THREE.BoxGeometry(.24, .045, .16), mat(0x1c1917));
+            brim.position.set(.19, 1.64, .04);
+            grp.add(brim);
+            const ant = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .18, 8), mat(0xa855f7));
+            ant.position.y = 1.85;
+            grp.add(ant);
+            for (const side of [-1, 1]) {
+                const arm = new THREE.Group();
+                arm.name = 'DecoyArm' + side;
+                arm.position.set(side * .32, 1.23, 0);
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(.16, .49, .17), mat(0x1c1917));
+                mesh.position.y = -.2;
+                arm.add(mesh);
+                grp.add(arm);
+                const leg = new THREE.Group();
+                leg.name = 'DecoyLeg' + side;
+                leg.position.set(side * .13, .66, 0);
+                const l = new THREE.Mesh(new THREE.BoxGeometry(.19, .54, .22), mat(0x292524));
+                l.position.y = -.25;
+                leg.add(l);
+                grp.add(leg);
+            }
+            const pouch = new THREE.Mesh(new THREE.BoxGeometry(.18, .14, .12), mat(0xf59e0b));
+            pouch.position.set(.17, .85, .21);
+            grp.add(pouch);
             return grp;
         }
         if (s.kind === 'duel_monster' || s.kind === 'duel_legend') {
@@ -37060,6 +37664,37 @@ class BattleRenderer3D {
     createZoneMesh(z) {
         const { kind, radius, color } = z;
         const grp = new THREE.Group();
+        if (['broom_tornado', 'patch_scan', 'mt_warning', 'mousetrap_suction', 'mousetrap_wire', 'mousetrap_dummy'].includes(kind)) {
+            const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .28, side: THREE.DoubleSide, depthWrite: false });
+            if (kind === 'mousetrap_wire') {
+                const wire = new THREE.Mesh(new THREE.BoxGeometry(.12, .08, radius * 2), new THREE.MeshBasicMaterial({ color: 0xfb7185 }));
+                wire.rotation.y = -Math.atan2(z.dirZ, z.dirX);
+                wire.position.y = .1;
+                grp.add(wire);
+            }
+            else {
+                const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), mat);
+                floor.rotation.x = -Math.PI / 2;
+                const ring = new THREE.Mesh(new THREE.RingGeometry(Math.max(.01, radius - .13), radius, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
+                ring.rotation.x = -Math.PI / 2;
+                ring.position.y = .04;
+                grp.add(floor, ring);
+                if (kind === 'broom_tornado') {
+                    for (let i = 0; i < 6; i++) {
+                        const swirl = new THREE.Mesh(new THREE.TorusGeometry(radius * (.25 + i * .11), .05, 5, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .34 }));
+                        swirl.rotation.x = Math.PI / 2;
+                        swirl.position.y = .25 + i * .38;
+                        grp.add(swirl);
+                    }
+                }
+                else if (kind === 'mousetrap_dummy') {
+                    const box = new THREE.Mesh(new THREE.BoxGeometry(.8, .22, .7), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
+                    box.position.y = .15;
+                    grp.add(box);
+                }
+            }
+            return grp;
+        }
         if (kind === 'bug_warning' || kind === 'bug_echo' || kind === 'bug_anchor') {
             const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false }));
             floor.rotation.x = -Math.PI / 2;
@@ -39007,6 +39642,7 @@ class AssetTextureBank {
             stellarlantern: this.vfxSpark,
             powerbank: this.vfxSpark,
             glitchcart: this.vfxDigitalNoise,
+            usbdrive: this.vfxDigitalNoise, broomstick: this.vfxSpark,
         };
         // Clone Soul emotion faces
         this.soulFaces = {
@@ -39821,25 +40457,30 @@ class PredictiveAimReticle {
             }
             case 'headphones': {
                 // MUSICIAN: straight note lane (normal), 3-note chord fan (charge), 7.2m bass cone (S1), BPM aura (S2), 6.2m CLIMAX aura (Ult)
-                if (action === 'normal') {
-                    this.showLane(0, sim, p, dirX, dirZ, 19.5, 1.05, 0.44, false, false, colorHex, opacity, elapsed);
-                }
-                else if (action === 'charge') {
-                    const base = Math.atan2(dirZ, dirX);
-                    [-0.2, 0, 0.2].forEach((off, idx) => {
-                        const a = base + off;
-                        this.showLane(idx, sim, p, Math.cos(a), Math.sin(a), 18.5, 0.95, 0.42, false, false, 0x22d3ee, opacity, elapsed);
-                    });
-                }
+                if (action === 'normal')
+                    this.showLane(0, sim, p, dirX, dirZ, 13, 1.05, .44, false, false, colorHex, opacity, elapsed);
+                else if (action === 'charge')
+                    this.showLane(0, sim, p, dirX, dirZ, 18, 2.6, 1.3, true, false, 0x22d3ee, opacity, elapsed);
                 else if (action === 'skill1') {
-                    this.showArc(p.x, p.z, aimYaw, 7.2, 1.75, 0x22d3ee, opacity);
+                    if (p.fourHold1 >= .4)
+                        this.showCircle(p.x, p.z, 5, 0x22d3ee, opacity, elapsed, false);
+                    else
+                        this.showArc(p.x, p.z, aimYaw, 10, 1.75, 0x22d3ee, opacity);
                 }
                 else if (action === 'skill2') {
-                    this.showCircle(p.x, p.z, 2.5, 0xa855f7, opacity, elapsed, false);
+                    if (p.musicGenre === 0)
+                        this.showArc(p.x, p.z, aimYaw, 10, 1.9, 0xef4444, opacity);
+                    else if (p.musicGenre === 1) {
+                        const d = p.autoAimTargetDist ?? 7;
+                        this.showCircle(this.clampArena(p.x + dirX * d), this.clampArena(p.z + dirZ * d), 2.8, 0xa855f7, opacity, elapsed, false);
+                    }
+                    else if (p.musicGenre === 2)
+                        this.showLane(0, sim, p, dirX, dirZ, 19, 2.5, .5, false, false, 0xfacc15, opacity, elapsed);
+                    else
+                        this.showCircle(p.x, p.z, 4.5, 0x14b8a6, opacity, elapsed, false);
                 }
-                else {
-                    this.showCircle(p.x, p.z, 6.2, 0x22d3ee, opacity * 0.9, elapsed, false);
-                }
+                else
+                    this.showCircle(p.x, p.z, 12, 0x22d3ee, opacity * .9, elapsed, false);
                 break;
             }
             case 'blocks': {
@@ -39973,7 +40614,7 @@ class PredictiveAimReticle {
                     this.showCircle(tx, tz, 3.5, 0xeab308, opacity, elapsed, false);
                 }
                 else if (action === 'skill2') {
-                    const sample = sim.getChronosRewindSample(p);
+                    const sample = sim.getChronosRewindSample(p, p.fourHold2 >= .4 && p.chronosClockHours >= 8 ? 6 : 4);
                     if (sample) {
                         this.showCircle(sample.x, sample.z, 1.45, 0xfacc15, opacity, elapsed, false);
                         const dx = sample.x - p.x;
@@ -40012,13 +40653,14 @@ class PredictiveAimReticle {
                         this.showCircle(tx, tz, p.aquariumCreature === 'octopus' ? 4.5 : 3.5, 0xfb923c, opacity, elapsed, false);
                     }
                     else {
-                        this.showLane(0, sim, p, dirX, dirZ, 12.0, 2.2, 0.65, false, false, 0xfb923c, opacity, elapsed);
+                        this.showLane(0, sim, p, dirX, dirZ, 16.0, 2.2, 0.65, false, false, 0xfb923c, opacity, elapsed);
                     }
                 }
                 else if (action === 'skill2') {
-                    const sx = this.clampArena(p.x + dirX * 6.0);
-                    const sz = this.clampArena(p.z + dirZ * 6.0);
-                    this.showRect(sx, sz, aimYaw, 3.0, 12.0, 0x38bdf8, opacity);
+                    const d = p.fourHold2 >= .4 ? 10 : 15;
+                    const sx = this.clampArena(p.x + dirX * d / 2);
+                    const sz = this.clampArena(p.z + dirZ * d / 2);
+                    this.showRect(sx, sz, aimYaw, 5.0, d, 0x38bdf8, opacity);
                 }
                 else {
                     this.showLane(0, sim, p, dirX, dirZ, 25.0, 5.0, 2.5, true, true, 0x38bdf8, opacity, elapsed);
@@ -40109,7 +40751,7 @@ class PredictiveAimReticle {
                     this.showCircle(bx, bz, 2.2, 0xa855f7, opacity, elapsed, false);
                 }
                 else if (action === 'skill1') {
-                    const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(7.5, p.autoAimTargetDist)) : 5.0;
+                    const castDist = p.autoAimTargetDist !== null ? Math.max(1.5, Math.min(10, p.autoAimTargetDist)) : 5.0;
                     const tx = this.clampArena(p.x + dirX * castDist);
                     const tz = this.clampArena(p.z + dirZ * castDist);
                     this.showCircle(tx, tz, 1.7, 0xf59e0b, opacity, elapsed, true);
@@ -40287,8 +40929,16 @@ class PredictiveAimReticle {
                     const yaw = Math.atan2(dirX, dirZ);
                     this.showArc(p.x, p.z, yaw, 3.2 + 0.9 * chR, 2.35, 0xfef08a, opacity);
                 }
+                else if (action === 'skill1') {
+                    this.showLane(0, sim, p, dirX, dirZ, 10, 6.4, .65, false, false, 0xffffff, opacity, elapsed);
+                }
+                else if (action === 'ult') {
+                    this.showCircle(p.x, p.z, 15, 0xffffff, opacity, elapsed, false);
+                }
                 else {
-                    this.showCircle(p.x + dirX * 4.0, p.z + dirZ * 4.0, 2.4, 0xffffff, opacity, elapsed, false);
+                    const d = p.autoAimTargetDist ?? 4.8;
+                    const entry = p.chalkNotebook[p.chalkActiveSlot];
+                    this.showCircle(p.x + dirX * d, p.z + dirZ * d, entry?.radius ?? 2.4, 0xffffff, opacity, elapsed, false);
                 }
                 break;
             }
@@ -40306,6 +40956,24 @@ class PredictiveAimReticle {
                 else {
                     this.showCircle(p.x, p.z, p.renInConnectedWorld ? 10.0 : 8.0, 0xe11d48, opacity * 0.6, elapsed, false);
                 }
+                break;
+            }
+            case 'usbdrive': {
+                if (action === 'normal' || action === 'charge')
+                    this.showLane(0, sim, p, dirX, dirZ, action === 'charge' ? 16 : 14, action === 'charge' ? 1.3 : .72, action === 'charge' ? .65 : .36, false, false, colorHex, opacity, elapsed);
+                else if (action === 'skill2')
+                    this.showLane(0, sim, p, dirX, dirZ, 12, 1.4, .5, false, false, colorHex, opacity, elapsed);
+                else
+                    this.showCircle(p.x, p.z, 8, colorHex, opacity, elapsed, false);
+                break;
+            }
+            case 'broomstick': {
+                if (action === 'normal')
+                    this.showArc(p.x, p.z, aimYaw, 3.8, 2.2, colorHex, opacity);
+                else if (action === 'charge' || action === 'skill2')
+                    this.showLane(0, sim, p, dirX, dirZ, action === 'charge' ? 13 : 7, action === 'charge' ? 1.6 : 1.6, .5, action === 'skill2', false, colorHex, opacity, elapsed);
+                else
+                    this.showCircle(p.x, p.z, action === 'ult' ? 6 : p.imaginationReleased ? 7 : 5, colorHex, opacity, elapsed, false);
                 break;
             }
             case 'glitchcart': {
@@ -41894,11 +42562,11 @@ class UIManager {
         }
         else if (p.characterId === 'chronos') {
             const handName = p.chronosHandStep === 0 ? '時針' : p.chronosHandStep === 1 ? '分針' : '秒針';
-            const bellTag = p.chronosClockHours >= 12 ? ' 🔔12時発動可！' : ` ${p.chronosClockHours}/12時`;
+            const bellTag = p.chronosClockHours >= 4 ? ' 🔔鐘発動可！' : ` ${p.chronosClockHours}/4 発動`;
             this.hudPassiveBadge.textContent = `次:${handName} | 鐘${bellTag}`;
-            this.hudPassiveBadge.classList.toggle('active', p.chronosClockHours >= 12 || p.chronosInTimeDominion);
-            this.hudPassiveBadge.style.borderColor = p.chronosClockHours >= 12 ? '#fef08a' : '#eab308';
-            this.hudPassiveBadge.style.color = p.chronosClockHours >= 12 ? '#fef08a' : '#fde047';
+            this.hudPassiveBadge.classList.toggle('active', p.chronosClockHours >= 4 || p.chronosInTimeDominion);
+            this.hudPassiveBadge.style.borderColor = p.chronosClockHours >= 4 ? '#fef08a' : '#eab308';
+            this.hudPassiveBadge.style.color = p.chronosClockHours >= 4 ? '#fef08a' : '#fde047';
         }
         else if (p.characterId === 'crusher') {
             const pct = Math.min(100, p.crusherAnalysisStacks * 25);
@@ -41918,9 +42586,9 @@ class UIManager {
             this.hudPassiveBadge.style.color = p.chemInLab ? '#a5f3fc' : '#bef264';
         }
         else if (p.characterId === 'mousetrap') {
-            const traps = sim.zones.filter((z) => z.ownerId === p.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house').length;
+            const traps = sim.zones.filter((z) => z.ownerId === p.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house' && z.kind !== 'mousetrap_dummy').length;
             const houseTag = p.mousetrapInHouse ? ' 🏚いたずら屋敷' : '';
-            this.hudPassiveBadge.textContent = `罠:${traps}/${p.imaginationReleased ? 8 : 4} | いたずら成功:${p.mousetrapMindStacks}/4${houseTag}`;
+            this.hudPassiveBadge.textContent = `罠:${traps}/${p.imaginationReleased ? 10 : 6} | いたずら成功:${p.mousetrapMindStacks}/4${houseTag}`;
             this.hudPassiveBadge.classList.toggle('active', p.mousetrapMindStacks > 0 || p.mousetrapInHouse);
             this.hudPassiveBadge.style.borderColor = p.mousetrapInHouse ? '#a855f7' : '#f59e0b';
             this.hudPassiveBadge.style.color = p.mousetrapInHouse ? '#e9d5ff' : '#fde047';
@@ -42001,6 +42669,13 @@ class UIManager {
             this.hudPassiveBadge.classList.toggle('active', p.voltEnergy >= 100);
             this.hudPassiveBadge.style.borderColor = '#facc15';
             this.hudPassiveBadge.style.color = '#fde047';
+        }
+        else if (p.characterId === 'patch' || p.characterId === 'broom') {
+            const patch = p.characterId === 'patch';
+            const n = Math.floor(patch ? p.patchPoints : p.dustGauge);
+            this.hudPassiveBadge.textContent = `${patch ? '修正' : 'ゴミ'} ${n}/100${p.patchGuard > 0 ? ' | 防御強化' : ''}`;
+            this.hudPassiveBadge.classList.toggle('active', n >= 20);
+            this.hudPassiveBadge.style.color = patch ? '#38bdf8' : '#eab308';
         }
         else if (p.characterId === 'bug') {
             this.hudPassiveBadge.textContent = `BUG ${Math.floor(p.bugGauge)}/${p.imaginationReleased ? 150 : 100}`;
@@ -42126,6 +42801,15 @@ class UIManager {
                 this.hudCreativeStripEl.innerHTML = `<div style="display:flex;gap:8px;align-items:center;color:#fde047"><b>⚡ VOLT ${e}/${cap}</b><span style="flex:1;min-width:70px;height:8px;background:#334155;border-radius:4px"><span style="display:block;height:100%;width:${100 * e / cap}%;background:#facc15"></span></span><span>${p.voltOverdrive > 0 ? 'OVERCHARGE ' + Math.ceil(p.voltOverdrive) + 's' : p.voltLock > 0 ? '再充電停止 ' + Math.ceil(p.voltLock) + 's' : p.voltHold >= .28 ? '急速充電中' : '接続 ' + p.voltLinks.length}</span></div><small>Q短押し：突進 / 長押し：充電　E：給電</small>`;
             }
         }
+        else if (p.characterId === 'patch' || p.characterId === 'broom') {
+            this.hudCreativeStripEl.style.display = 'flex';
+            const patch = p.characterId === 'patch', n = Math.floor(patch ? p.patchPoints : p.dustGauge), col = patch ? '#38bdf8' : '#eab308';
+            const sig = `${p.characterId}|${n}|${Math.ceil(p.patchGuard)}|${Math.ceil(p.patchNerf)}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.innerHTML = `<div class="creative-strip-row"><b style="color:${col}">${patch ? '修正ポイント' : 'ゴミ'} ${n}/100</b><span style="flex:1;height:8px;background:#334155"><span style="display:block;height:100%;width:${n}%;background:${col}"></span></span></div><small>${patch ? 'Q: HOTFIX 15 / E: PATCH NOTE 20' : 'Q: CLEAN UP / E: BROOM RIDE'}</small>`;
+            }
+        }
         else if (p.characterId === 'bug') {
             this.hudCreativeStripEl.style.display = 'flex';
             const cap = p.imaginationReleased ? 150 : 100, g = Math.floor(p.bugGauge);
@@ -42158,7 +42842,7 @@ class UIManager {
             // Map beat phase so 0.0 (exact beat) sits at center (50%)
             const shifted = (phase + 0.5) % 1.0;
             const cursorPct = Math.round(shifted * 100);
-            const sweetWidth = p.musicInLiveStage ? 40 : 24;
+            const sweetWidth = p.musicInLiveStage || p.musicGenre === 3 ? 40 : 24;
             const ratingCls = p.musicLastRating === 'PERFECT'
                 ? 'rhythm-rating-perfect'
                 : p.musicLastRating === 'GOOD'
@@ -42167,8 +42851,8 @@ class UIManager {
             this.hudCreativeStripEl.style.borderColor = 'rgba(34, 211, 238, 0.55)';
             this.hudCreativeStripEl.innerHTML = `
         <div class="creative-strip-row">
-          <span style="color:#22d3ee">🎵 JUST BEAT (${p.musicBpm} BPM)</span>
-          <span class="${ratingCls}">${p.musicLastRating || '中央に合わせて攻撃！'}</span>
+          <span style="color:#22d3ee">🎵 ${["ROCK", "EDM", "CLASSICAL", "JAZZ"][p.musicGenre] || "ROCK"} (${p.musicBpm} BPM) ｜ ${p.musicFever > 0 ? "FEVER " + p.musicFever.toFixed(1) + "s" : p.musicCombo + " COMBO"}</span>
+          <span class="${ratingCls}">${p.musicLastRating || 'E長押しでジャンル切替'}</span>
         </div>
         <div class="rhythm-track">
           <div class="rhythm-sweet-spot" style="width:${sweetWidth}%"></div>
@@ -42285,12 +42969,12 @@ class UIManager {
         else if (p.characterId === 'chronos') {
             this.hudCreativeStripEl.style.display = 'flex';
             const handName = p.chronosHandStep === 0 ? '時針 (高威力・強KB)' : p.chronosHandStep === 1 ? '分針 (広範囲)' : '秒針 (高速突き)';
-            const pct = Math.round((p.chronosClockHours / 12) * 100);
-            const isMidnight = p.chronosClockHours >= 12;
+            const pct = Math.round((p.chronosClockHours / (p.imaginationReleased ? 24 : 12)) * 100);
+            const isMidnight = p.chronosClockHours >= 4;
             this.hudCreativeStripEl.style.borderColor = isMidnight ? 'rgba(254, 240, 138, 0.95)' : 'rgba(234, 179, 8, 0.6)';
             this.hudCreativeStripEl.innerHTML = `
         <div class="creative-strip-row">
-          <span style="color:${isMidnight ? '#fef08a' : '#facc15'}">🕰️ 12時の鐘: ${p.chronosClockHours}:00 ${isMidnight ? '★鐘発動READY!' : ''}</span>
+          <span style="color:${isMidnight ? '#fef08a' : '#facc15'}">🕰️ 時計: ${p.chronosClockHours}/${p.imaginationReleased ? 24 : 12} ${isMidnight ? '★鐘発動READY!' : ''}</span>
           <span style="color:#86efac">次: ${handName}</span>
         </div>
         <div class="prog-bal-track">
@@ -42362,7 +43046,7 @@ class UIManager {
         }
         else if (p.characterId === 'aquarium') {
             this.hudCreativeStripEl.style.display = 'flex';
-            const maxFish = p.imaginationReleased ? 8 : 5;
+            const maxFish = p.imaginationReleased ? 12 : 8;
             const curFish = Math.max(0, Math.min(maxFish, p.aquariumFishStacks));
             const sig = `aqua|${maxFish}|${curFish}|${p.aquariumCreature}|${p.imaginationReleased ? 1 : 0}`;
             if (sig !== this.lastClickStripSig) {
@@ -42429,10 +43113,13 @@ class UIManager {
         else if (p.characterId === 'mousetrap') {
             this.lastPlayerRef = p;
             this.hudCreativeStripEl.style.display = 'flex';
-            const ownTraps = sim.zones.filter((z) => z.ownerId === p.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house');
+            const ownTraps = sim.zones.filter((z) => z.ownerId === p.id && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house' && z.kind !== 'mousetrap_dummy');
             const linkedCnt = ownTraps.filter((z) => z.trapLinked).length;
-            const maxTraps = p.imaginationReleased ? 8 : 4;
-            const sig = `mt|${p.mousetrapSelectedTrap}|${ownTraps.length}|${maxTraps}|${linkedCnt}|${p.mousetrapMindStacks}|${p.imaginationReleased ? 1 : 0}`;
+            const enemy = p.imaginationReleased ? sim.fighters.filter(t => t.alive && t.team !== p.team).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0] : undefined;
+            const recommended = enemy ? `${Math.round(enemy.x + (enemy.vx ?? 0) * .45)}, ${Math.round(enemy.z + (enemy.vz ?? 0) * .45)}` : "";
+            const dummyCount = sim.zones.filter(z => z.ownerId === p.id && z.kind === 'mousetrap_dummy').length;
+            const maxTraps = p.imaginationReleased ? 10 : 6;
+            const sig = `mt|${p.mousetrapSelectedTrap}|${ownTraps.length}|${maxTraps}|${linkedCnt}|${p.mousetrapMindStacks}|${p.mtCombo}|${dummyCount}|${p.imaginationReleased ? 1 : 0}`;
             if (sig !== this.lastClickStripSig) {
                 this.lastClickStripSig = sig;
                 this.hudCreativeStripEl.style.borderColor = p.imaginationReleased ? 'rgba(168, 85, 247, 0.92)' : 'rgba(245, 158, 11, 0.85)';
@@ -42442,9 +43129,7 @@ class UIManager {
                     ['bomb_box', '[3]💣爆発箱', '#ef4444'],
                     ['pitfall', '[4]🕳落とし穴', '#94a3b8'],
                 ];
-                if (p.imaginationReleased) {
-                    trapBtns.push(['fake_heal', '[5]🎁偽回復', '#22c55e']);
-                }
+                trapBtns.push(['fake_heal', '[5]偽回復', '#22c55e'], ['suction', '[6]吸引', '#a855f7'], ['wire', '[7]ワイヤー', '#fb7185'], ['dummy', '[8]ハズレ', '#94a3b8']);
                 const btnHtml = trapBtns
                     .map(([k, lbl, col]) => `<button type="button" class="click-app-btn" data-mt-trap="${k}" style="border-color:${col};${p.mousetrapSelectedTrap === k ? 'background:rgba(255,255,255,0.22);font-weight:700;' : ''}">${lbl}</button>`)
                     .join('');
@@ -42452,11 +43137,14 @@ class UIManager {
                 this.hudCreativeStripEl.innerHTML = `
           <div class="creative-strip-row">
             <span style="color:#fde047">🪤 罠:${ownTraps.length}/${maxTraps} ${p.imaginationReleased ? '🏚屋敷展開中' : ''}</span>
-            <span style="color:#e9d5ff">${chainBadge}</span>
+            <span style="color:#e9d5ff">${chainBadge} / COMBO ${p.mtCombo}/3 / ダミー ${dummyCount}/3</span>
           </div>
-          <div class="click-taskbar-row">${btnHtml}</div>
+          <div class="click-taskbar-row" style="flex-wrap:wrap">${btnHtml}</div><small>E長押し：すり替え / R長押し：手動起爆 <span data-mt-advice></span></small>
         `;
             }
+            const advice = this.hudCreativeStripEl.querySelector('[data-mt-advice]');
+            if (advice)
+                advice.textContent = recommended ? `トリックの予測地点 (${recommended})` : '';
         }
         else if (p.characterId === 'switch') {
             this.lastPlayerRef = p;
@@ -43273,7 +43961,7 @@ class UIManager {
         }
         else {
             this.hudReleaseName.textContent =
-                p.characterId === 'bug' ? '✦ GLITCH WORLD' : p.characterId === 'volt' ? '✦ INFINITE POWER' : p.characterId === 'unknown'
+                p.characterId === 'patch' ? '✦ DEBUGGER' : p.characterId === 'broom' ? '✦ PERFECT CLEANING' : p.characterId === 'bug' ? '✦ GLITCH WORLD' : p.characterId === 'volt' ? '✦ INFINITE POWER' : p.characterId === 'unknown'
                     ? '✦ 空想漏出'
                     : p.characterId === 'programmer'
                         ? '✦ アップデート'
@@ -47031,6 +47719,8 @@ function renderCharacterPortraitSVG(charId, compact = false) {
           </g>
         </svg>
       `;
+        case 'patch': return `<svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg"><rect x="20" y="14" width="140" height="172" rx="12" fill="#203b50" stroke="#38bdf8"/><path d="M19 200Q30 131 90 127Q145 135 162 200" fill="#36546b" stroke="#38bdf8" stroke-width="3"/><ellipse cx="90" cy="89" rx="39" ry="46" fill="#edc7af"/><path d="M50 96Q36 27 84 26Q138 21 139 91L112 55 93 77 68 57Z" fill="#28495b"/><rect x="58" y="81" width="28" height="20" rx="4" fill="#38bdf8" fill-opacity=".35" stroke="#38bdf8" stroke-width="3"/><rect x="94" y="81" width="28" height="20" rx="4" fill="#38bdf8" fill-opacity=".35" stroke="#38bdf8" stroke-width="3"/><path d="M86 89H94M77 117Q90 122 104 117" stroke="#314051" stroke-width="3" fill="none"/><rect x="119" y="135" width="29" height="52" rx="5" fill="#25394d" stroke="#38bdf8" stroke-width="3"/><rect x="125" y="124" width="17" height="15" fill="#cbd5e1"/><path d="M127 159L132 166 142 151" stroke="#a3e635" stroke-width="3" fill="none"/><rect x="135" y="27" width="24" height="24" rx="5" fill="#38bdf8"/><path d="M141 39L147 45 155 33" stroke="#a3e635" stroke-width="3" fill="none"/></svg>`;
+        case 'broom': return `<svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg"><rect width="180" height="200" fill="#294b40"/><path d="M15 200Q35 128 90 127Q145 129 166 200" fill="#35594e" stroke="#34d399" stroke-width="3"/><ellipse cx="90" cy="91" rx="39" ry="46" fill="#edc7af"/><path d="M50 85Q39 41 65 33Q125 22 137 77L115 56 93 74 69 61Z" fill="#6b492f"/><path d="M42 55Q43 17 90 21Q133 19 140 55Z" fill="#c19b37" stroke="#eab308" stroke-width="3"/><ellipse cx="74" cy="91" rx="6" ry="9" fill="#35594e"/><ellipse cx="108" cy="91" rx="6" ry="9" fill="#35594e"/><path d="M78 115Q90 123 102 115" stroke="#8e5541" stroke-width="3" fill="none"/><path d="M62 139H118L126 200H54Z" fill="#eab308"/><path d="M145 43L130 174" stroke="#a67539" stroke-width="8"/><path d="M115 168L143 172 151 195 101 190Z" fill="#eac558" stroke="#986331" stroke-width="2"/><circle cx="148" cy="30" r="17" fill="#eab308"/><circle cx="143" cy="29" r="3" fill="#35594e"/><circle cx="153" cy="29" r="3" fill="#35594e"/></svg>`;
         case 'bug': return `<svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg"><rect width="180" height="200" fill="#171321"/><path d="M17 200Q33 132 90 125Q148 132 164 200Z" fill="#292437" stroke="#a855f7" stroke-width="3"/><ellipse cx="90" cy="91" rx="39" ry="47" fill="#edc6ad"/><path d="M48 95L42 50 58 53 54 27 83 40 94 19 110 39 137 30 133 64 143 74 130 94 115 67 95 84 76 64 63 89Z" fill="#20192b" stroke="#a855f7" stroke-width="2"/><path d="M66 42L77 70 69 84 59 64Z" fill="#a3e635"/><path d="M110 40L101 70 113 80 123 56Z" fill="#a855f7"/><rect x="67" y="89" width="13" height="16" fill="#a3e635"/><rect x="101" y="89" width="13" height="16" fill="#a855f7"/><path d="M80 116Q91 121 104 114" stroke="#804c43" stroke-width="2" fill="none"/><path d="M60 142L90 165 120 142" stroke="#a855f7" stroke-width="7" fill="none"/><rect x="111" y="142" width="43" height="48" rx="3" fill="#4b405b" stroke="#a3e635" stroke-width="2"/><rect x="117" y="148" width="31" height="20" fill="#a855f7"/><path d="M134 143L128 155 139 162 130 187" stroke="#181321" stroke-width="3" fill="none"/><rect x="139" y="20" width="24" height="24" fill="#a855f7"/><rect x="145" y="28" width="5" height="5" fill="#a3e635"/><rect x="155" y="28" width="5" height="5" fill="#a3e635"/><rect x="130" y="14" width="8" height="5" fill="#67e8f9"/><rect x="161" y="48" width="8" height="6" fill="#a3e635"/></svg>`;
         case 'volt': return `<svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg"><rect width="180" height="200" fill="#192231"/><path d="M12 54L38 12 31 48 55 45 26 90 34 55Z M143 103L169 61 162 98 178 94 151 140 156 106Z" fill="#67e8f9" opacity=".5"/><path d="M20 200Q35 132 90 126Q145 132 160 200Z" fill="#242830" stroke="#facc15" stroke-width="3"/><path d="M62 140L90 165 117 140 103 200H77Z" fill="#facc15"/><ellipse cx="90" cy="91" rx="39" ry="47" fill="#f2c8aa" stroke="#40343a" stroke-width="2"/><path d="M47 95L43 48 60 57 55 22 80 43 96 14 110 41 137 27 129 58 144 66 132 95 116 69 95 83 82 65 62 88Z" fill="#facc15" stroke="#20242c" stroke-width="3"/><path d="M55 79L60 55 80 43 68 73 83 65 92 79 106 52 117 70 132 66 130 93 117 77 96 91 80 79 65 97Z" fill="#262934"/><ellipse cx="74" cy="95" rx="7" ry="10" fill="#67e8f9"/><ellipse cx="108" cy="95" rx="7" ry="10" fill="#67e8f9"/><circle cx="75" cy="93" r="3" fill="white"/><circle cx="109" cy="93" r="3" fill="white"/><path d="M80 116Q91 125 103 113" fill="none" stroke="#8a5140" stroke-width="3"/><rect x="113" y="142" width="35" height="49" rx="5" fill="#252831" stroke="#facc15" stroke-width="3"/><path d="M132 150L122 168H132L127 181 141 161H132Z" fill="#facc15"/><circle cx="148" cy="35" r="19" fill="#facc15" opacity=".25"/><path d="M149 15L134 36 148 34 139 57 163 31 149 32Z" fill="#fde047" stroke="#67e8f9" stroke-width="2"/><circle cx="145" cy="32" r="2" fill="#20242c"/><circle cx="153" cy="31" r="2" fill="#20242c"/></svg>`;
         case 'lightbearer':

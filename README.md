@@ -1,3 +1,7 @@
+# 最新版 v1.13.0 — FOUR IMAGINATIONS
+
+既存GitHub/Render Node Web Service向けのオンライン対応版です。ZIPを展開して `UPDATE_GITHUB.bat` で既存リポジトリを更新できます。ローカル起動は `npm run prepare:host` → `npm start`。今回の変更と制約は `UPDATE_v1.13.0_JP.txt` を参照してください。以下の旧Static Site向け説明は参考情報です。
+
 # PHANTOM VESSEL — 空想の器
 
 Three.js + TypeScript で作られた 3D アクションバトルゲームです。  
@@ -103,3 +107,7 @@ SLIMEの攻撃ダメージを弱体化。粘着・拘束・引き寄せは維持
 ## v1.11.0 — INTENDED BUG
 
 32体・10マップ。BUGのゲージ、GLITCH SHOT、HITBOX ERROR、CLIPPING、DUPLICATION、FATAL ERROR、GLITCH WORLDと位置復帰を追加。VOLTの会話増加、HUDの重複表示・電力ストリップ修正、下部GUIのタップ拡大防止。静的障害物のみ壁抜け可能。詳細は `UPDATE_v1.11.0_JP.txt`。
+
+## v1.12.0 — MASTER OF TRICKS
+
+34キャラ・10マップ。PATCH（状態解除・弱体化・分析）、BROOM（地面効果の掃除・ゴミゲージ・竜巻）、MOUSETRAP（全8種の罠、移動おとり、すり替え、手動起爆）を追加・強化。詳細と未確認事項は `UPDATE_v1.12.0_JP.txt`。`npm run test:patch-broom-traps` で専用テストを実行できます。

@@ -224,6 +224,14 @@ export class CpuController {
       }
     }
 
+    if(f.characterId==='patch'||f.characterId==='broom'){
+      const patch=f.characterId==='patch';if(f.isCharging){out.attackHeld=f.chargeTimer<1.21;return out;}
+      if(f.imagination>=95&&!f.imaginationReleased&&f.releaseCooldown<=0){out.releaseTogglePressed=true;return out;}
+      if(sim.canUseUlt(f)&&(patch?(f.hp<f.maxHp*.6||sim.fighters.some(t=>t.alive&&t.team===f.team&&Math.hypot(t.x-f.x,t.z-f.z)<8&&(t.slowTimer>0||t.stunTimer>0))):dist<6&&f.dustGauge>=30)){out.ultPressed=true;return out;}
+      if(sim.canUseSkill1(f)&&(patch||sim.zones.some(z=>['paint_puddle','chem_trace','chem_reaction','slime_trap','chalk_dust_cloud','road_line'].includes(z.kind)&&Math.hypot(z.x-f.x,z.z-f.z)<5&&sim.fighters.some(t=>t.id===z.ownerId&&t.team!==f.team)))){out.skill1Pressed=true;return out;}
+      if(sim.canUseSkill2(f)&&(patch?dist<12:dist>3.5&&dist<7)){out.skill2Pressed=true;return out;}
+      if(patch?dist<14:dist<4){out.attackHeld=!f.wasAttackHeld&&f.attackCooldown<=0;}else if(!patch&&dist<13&&f.dustGauge>=15)out.attackHeld=true;return out;
+    }
     if(f.characterId==='bug') {
       if(f.isCharging){out.attackHeld=f.chargeTimer<1.41;return out;}
       if(f.imagination>=95&&!f.imaginationReleased&&f.releaseCooldown<=0){out.releaseTogglePressed=true;return out;}
@@ -550,7 +558,7 @@ export class CpuController {
         }
       } else if (f.characterId === 'musician') {
         // MUSICIAN AI: BASS BOOST against incoming projectiles or close enemies, BPM CHANGE for tempo control
-        if (sim.canUseSkill1(f) && (incomingThreat || dist <= 6.8) && Math.random() < cfg.skillRate * 0.7) {
+        if (sim.canUseSkill1(f) && (incomingThreat || dist <= 10) && Math.random() < cfg.skillRate * 0.7) {
           out.skill1Pressed = true;
           return out;
         }
@@ -615,7 +623,7 @@ export class CpuController {
         if (
           sim.canUseSkill2(f) &&
           rewindSample &&
-          rewindSample.hp - f.hp >= 28 &&
+          rewindSample.hp - f.hp >= 18 &&
           f.hp < f.maxHp * 0.68 &&
           Math.random() < cfg.skillRate * 0.78
         ) {
@@ -634,7 +642,7 @@ export class CpuController {
           else if (dist < 6.5 && f.aquariumFishStacks >= 2) out.aquariumCreatureChoice = 'jellyfish';
           else out.aquariumCreatureChoice = 'goldfish';
         }
-        if (sim.canUseSkill2(f) && dist >= 4.0 && dist <= 13.0 && Math.random() < cfg.skillRate * 0.6) {
+        if (sim.canUseSkill2(f) && dist <= 15.0 && Math.random() < cfg.skillRate * 0.6) {
           out.skill2Pressed = true;
           return out;
         }
@@ -723,6 +731,10 @@ export class CpuController {
           return out;
         }
       } else if (f.characterId === 'mousetrap') {
+        if(f.mtSkillHold>0){out.skill2Held=f.mtSkillHold<.5;return out;}
+        if(f.mtUltHold>0){out.ultHeld=f.mtUltHold<.5;return out;}
+        if(lowHp&&sim.canUseSkill2(f)&&sim.summons.some(t=>t.ownerId===f.id&&t.kind==='mousetrap_decoy'&&Math.hypot(t.x-f.x,t.z-f.z)<15)){out.skill2Held=true;return out;}
+        if(sim.canUseUlt(f)&&sim.zones.filter(z=>z.ownerId===f.id&&z.kind.startsWith('mousetrap_')&&z.kind!=='mousetrap_dummy').length>=3){out.ultHeld=true;return out;}
         // MOUSETRAP AI: predict enemy path, rotate all 4 trap types (+fake_heal in Release), deploy decoy when pressured
         if (target) {
           const predX = target.x + (target.vx ?? 0) * 0.45 - f.x;
@@ -736,9 +748,7 @@ export class CpuController {
           out.mousetrapGimmickChoice = gimmicks[Math.floor(Math.random() * gimmicks.length)];
         }
         if (sim.canUseSkill1(f) && dist <= 9.0 && Math.random() < cfg.skillRate * 0.76) {
-          const trapTypes: Array<'snare' | 'spring' | 'bomb_box' | 'pitfall' | 'fake_heal'> = f.imaginationReleased
-            ? ['snare', 'bomb_box', 'spring', 'pitfall', 'fake_heal']
-            : ['snare', 'bomb_box', 'spring', 'pitfall'];
+          const trapTypes = ['suction','snare','bomb_box','spring','wire','pitfall','fake_heal','dummy'] as const;
           const ownTrapCount = sim.zones.filter((z) => z.ownerId === f.id && z.kind.startsWith('mousetrap_')).length;
           out.mousetrapTrapChoice = trapTypes[ownTrapCount % trapTypes.length];
           out.skill1Pressed = true;
@@ -1024,7 +1034,7 @@ export class CpuController {
         }
 
         // 2. Short-press Skill 1 instant frontal No-Entry Line when enemy approaches closely!
-        if (f.skill1Cooldown <= 0 && (freeChalk || f.chalkAmount >= 15) && dist <= 5.5 && Math.random() < cfg.skillRate * 0.55) {
+        if (f.skill1Cooldown <= 0 && (freeChalk || f.chalkAmount >= 15) && dist <= 10 && Math.random() < cfg.skillRate * 0.55) {
           out.skill1Pressed = true;
           return out;
         }

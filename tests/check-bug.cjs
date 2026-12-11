@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');const {BattleSimulation,CHARACTERS,WEAPONS,CpuController}=require('../server/engine.cjs');
-assert.equal(Object.keys(CHARACTERS).length,32);assert.equal(WEAPONS.glitchcart.soul.name,'エラー');
+assert.equal(Object.keys(CHARACTERS).length,34);assert.equal(WEAPONS.glitchcart.soul.name,'エラー');
 function setup(){const s=new BattleSimulation();s.reset('duel','bug','training_grid');const f=s.getPlayer(),e=s.fighters.find(t=>t!==f);s.getStaticObstacles=()=>[];Object.assign(f,{x:0,z:0,facingX:1,facingZ:0,imagination:100,invulnTimer:0});Object.assign(e,{x:5,z:0,invulnTimer:0,hp:e.maxHp});s.elapsed=10;return [s,f,e]}
 const neutral={moveX:0,moveZ:0,aimX:1,aimZ:0,attackHeld:false,dashPressed:false,skill1Pressed:false,skill2Pressed:false,ultPressed:false,releaseTogglePressed:false,parryPressed:false,switchSlot:-1};
 let [s,f,e]=setup();s.executeNormalAttack(f);assert.equal(s.projectiles.length,1);assert.equal(s.projectiles[0].damage,12);for(let i=0;i<25;i++){s.elapsed+=1/60;s.updateProjectiles(1/60)}assert(e.hp<e.maxHp);assert.equal(f.bugGauge,5);console.log('PASS BUG normal hit and gauge');

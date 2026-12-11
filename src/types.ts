@@ -1,5 +1,5 @@
-export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit' | 'toymousetrap' | 'redbutton' | 'slimejar' | 'blankcards' | 'deckcase' | 'kineticsneaker' | 'drinkbottle' | 'chalk' | 'flipphone' | 'stellarlantern' | 'powerbank' | 'glitchcart';
-export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist' | 'mousetrap' | 'switch' | 'slime' | 'card_maker' | 'duelist' | 'strider' | 'drinker' | 'chalk' | 'ren' | 'lightbearer' | 'volt' | 'bug';
+export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit' | 'toymousetrap' | 'redbutton' | 'slimejar' | 'blankcards' | 'deckcase' | 'kineticsneaker' | 'drinkbottle' | 'chalk' | 'flipphone' | 'stellarlantern' | 'powerbank' | 'glitchcart' | 'usbdrive' | 'broomstick';
+export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist' | 'mousetrap' | 'switch' | 'slime' | 'card_maker' | 'duelist' | 'strider' | 'drinker' | 'chalk' | 'ren' | 'lightbearer' | 'volt' | 'bug' | 'patch' | 'broom';
 export type MapId = 'city_crossing' | 'training_grid' | 'school_courtyard' | 'toy_factory' | 'frozen_lake' | 'desert_ruins' | 'neon_rooftop' | 'library_hall' | 'clockwork_station' | 'glowing_valley';
 export type LightbearerUltChoice = 'save_world' | 'return_home' | 'cancel';
 export interface LittleLightEventProgress {
@@ -41,7 +41,7 @@ export interface ChalkUltQueuedShape {
 export type DrinkKind = 'cola' | 'soda' | 'orange' | 'milk' | 'grape' | 'melon';
 export type AquariumCreatureKind = 'goldfish' | 'jellyfish' | 'octopus' | 'shark' | 'dolphin' | 'ray';
 export type ChemReagentKind = 'red' | 'blue' | 'green';
-export type MousetrapTrapKind = 'snare' | 'spring' | 'bomb_box' | 'pitfall' | 'fake_heal';
+export type MousetrapTrapKind = 'snare' | 'spring' | 'bomb_box' | 'pitfall' | 'fake_heal' | 'suction' | 'wire' | 'dummy';
 export type MousetrapGimmickKind = 'pitfall' | 'spring' | 'fake_heal';
 export type SwitchDeviceKind = 'bomb' | 'spring' | 'laser' | 'emp' | 'sensor' | 'timer' | 'button';
 export type SwitchLogicGate = 'OR' | 'AND' | 'NOT' | 'DELAY';
@@ -87,7 +87,7 @@ export interface TitanPartState {
 export type ProgBalanceMode = 'CHAOS' | 'BALANCED' | 'QUALITY';
 export type CattiaMood = 'idle' | 'happy' | 'alert' | 'purr' | 'fierce' | 'snuggle';
 export type AnimFrameTier = 12 | 24 | 60;
-export type MusicBpm = 90 | 120 | 180;
+export type MusicBpm = 90 | 120 | 150 | 180;
 export type MusicBeatRating = 'PERFECT' | 'GOOD' | 'NORMAL';
 export type ConstBuildOption = 'turret' | 'jumppad' | 'shelter';
 export type BowlerBonusKind = 'none' | 'strike' | 'turkey';
@@ -140,7 +140,7 @@ export interface CharacterAppearance {
   scaleX: number;
   scaleY: number;
   scaleZ: number;
-  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat' | 'prankster_hoodie' | 'gadget_vest' | 'slime_parka' | 'designer_apron' | 'duelist_coat' | 'aero_runner' | 'pop_soda' | 'school_chalk' | 'retro_flip' | 'celestial_cloak' | 'volt_hoodie' | 'bug_hoodie';
+  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat' | 'prankster_hoodie' | 'gadget_vest' | 'slime_parka' | 'designer_apron' | 'duelist_coat' | 'aero_runner' | 'pop_soda' | 'school_chalk' | 'retro_flip' | 'celestial_cloak' | 'volt_hoodie' | 'bug_hoodie' | 'patch_coat' | 'broom_apron';
 }
 
 export interface CharacterDef {
@@ -606,6 +606,7 @@ export interface FighterState {
   animHasRecordedAttack: boolean;
 
   // MUSICIAN-specific state (NOTE / BASS BOOST / BPM CHANGE / CLIMAX / LIVE STAGE / JUST BEAT)
+  musicGenre:number; musicCombo:number; musicFever:number; musicUltHits:Record<string,number>; musicPulseTargets:unknown[]; musicStagePulse:number;
   musicBpm: MusicBpm;                  // 90 | 120 | 180
   musicBpmTimer: number;               // 8s duration for BPM CHANGE
   musicClimaxTimer: number;            // 15s CLIMAX shockwave aura
@@ -647,6 +648,7 @@ export interface FighterState {
   chronosClockHours: number;           // 0..12 passive MIDNIGHT BELL gauge
   chronosHistory: Array<{ t: number; x: number; z: number; hp: number; slowTimer: number; stunTimer: number }>;
   chronosHistoryTimer: number;
+  chronosTick:number; chronosFast:number; fourHold1:number; fourHold2:number; fourHoldUlt:number; chronosUsedSave:boolean; chronosPreview:FighterState['chronosHistory'][number]|null; chronosPreviewLong:FighterState['chronosHistory'][number]|null;
   chronosTimeStopTimer: number;        // >0 while THIS fighter is frozen by an enemy TIME STOP
   chronosTimeStopImmunity: number;     // 4s immunity after TIME STOP ends
   chronosInTimeDominion: boolean;      // true while inside own 5m TIME DOMINION
@@ -656,6 +658,7 @@ export interface FighterState {
   chronosAfterimageZ: number;
 
   // AQUARIUM-specific state (小さな水族館 / 魚群 / 水流 / 空中水族館 / 深海からの訪問者)
+  aquariumSchoolSerial:number; aquariumSchoolHits:Record<number,Record<string,number>>;
   aquariumFishStacks: number;          // 0..5 (0..8 during SKY AQUARIUM)
   aquariumFishGainCd: number;          // 1.0s internal CD on gaining fish stacks
   aquariumSkyTickTimer: number;        // +1 fish every 2.0s inside SKY AQUARIUM
@@ -806,6 +809,7 @@ export interface FighterState {
   chalkBoardAttackCd: number;             // BLACKBOARD WORLD autonomous "ボード" attack cooldown
   chalkStealthTimer: number;              // >0 while partially concealed by 黒板消し chalk dust cloud
   chalkUltOpenTimer: number;              // up to 6.0s selection/drawing window for Ult blackboard
+  chalkAutoUlt:boolean; chalkUltHits:Record<string,number>; chalkUltZoneIds:string[];
   chalkUltQueue: ChalkUltQueuedShape[];   // sequential shapes waiting to materialize from Ult
   chalkUltSpawnTimer: number;             // cadence timer between sequential Ult shapes
   chalkInBlackboardWorld: boolean;        // true while BLACKBOARD WORLD is active
@@ -881,6 +885,7 @@ export interface FighterState {
   reiGameWorldTimer: number;              // remaining 10s GAME WORLD 2.0 duration
   reiActionWorldFollowCd: number;         // >=0.8s CD for ACTION WORLD sword follow-up
   reiPuzzleJumpBoostTimer: number;        // PUZZLE+PLATFORMER chain jump boost
+  patchPoints: number; patchScanTimes: Record<string, number>; patchNerf: number; patchGuard: number; dustGauge: number; mtSkillHold: number; mtUltHold: number; mtCombo: number; mtComboTimer: number; mtLastTrap: string;
   bugGauge: number; bugDup: number; bugAnchorX: number; bugAnchorZ: number; bugAnchorTimer: number; bugUltTimer: number; bugUltTick: number; bugUltCount: number; bugUltX: number; bugUltZ: number; bugUltSerial: number; bugUltHits: Record<string, number>;
   voltEnergy: number;
   voltHold: number;
@@ -1098,6 +1103,7 @@ export interface WallEntity {
 }
 
 export interface SummonEntity {
+  fourSchool?:number; fourDelay?:number;
   id: string;
   ownerId: string;
   kind: 'paint_creature' | 'unknown_soul' | 'mirror_clone' | 'prog_cpu' | 'cattia_giant_cat' | 'anim_afterimage' | 'const_turret' | 'bowling_pin' | 'aquarium_fish' | 'aquarium_jellyfish' | 'aquarium_octopus' | 'aquarium_ray' | 'mousetrap_decoy' | 'duel_monster' | 'duel_legend' | 'rei_turret';
@@ -1189,9 +1195,10 @@ export interface TrackEntity {
 }
 
 export interface ZoneEntity {
+  fourMusicDamage?:number; fourMusicUlt?:boolean;
   id: string;
   ownerId: string;
-  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph' | 'crusher_factory' | 'crusher_disassemble' | 'crusher_ult_telegraph' | 'chem_trace' | 'chem_reaction' | 'chem_lab' | 'mousetrap_snare' | 'mousetrap_house' | 'mousetrap_pitfall' | 'mousetrap_spring' | 'mousetrap_bomb_box' | 'mousetrap_fake_heal' | 'switch_device' | 'switch_big_button' | 'switch_lab' | 'slime_trap' | 'slime_predation' | 'slime_pool' | 'card_trap' | 'card_delay_aoe' | 'card_studio' | 'duel_field' | 'strider_road' | 'drink_factory' | 'chalk_line' | 'chalk_circle' | 'chalk_triangle' | 'chalk_arrow' | 'chalk_star' | 'chalk_cross' | 'chalk_blackboard_world' | 'chalk_dust_cloud' | 'chalk_spike_prison' | 'chalk_blast_guide' | 'chalk_siege_blast' | 'chalk_destroy_wall_aura' | 'ren_connected_world' | 'rei_puzzle_block' | 'rei_area_magic' | 'rei_block_drop' | 'rei_rhythm_wave' | 'rei_rpg_heal' | 'rei_speed_pad' | 'lb_light_aura' | 'lb_guiding_trail' | 'lb_guiding_star' | 'lb_light_shard' | 'lb_save_world_telegraph' | 'lb_home_door' | 'lb_last_sun' | 'bug_warning' | 'bug_echo' | 'bug_anchor';
+  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph' | 'crusher_factory' | 'crusher_disassemble' | 'crusher_ult_telegraph' | 'chem_trace' | 'chem_reaction' | 'chem_lab' | 'mousetrap_snare' | 'mousetrap_house' | 'mousetrap_pitfall' | 'mousetrap_spring' | 'mousetrap_bomb_box' | 'mousetrap_fake_heal' | 'switch_device' | 'switch_big_button' | 'switch_lab' | 'slime_trap' | 'slime_predation' | 'slime_pool' | 'card_trap' | 'card_delay_aoe' | 'card_studio' | 'duel_field' | 'strider_road' | 'drink_factory' | 'chalk_line' | 'chalk_circle' | 'chalk_triangle' | 'chalk_arrow' | 'chalk_star' | 'chalk_cross' | 'chalk_blackboard_world' | 'chalk_dust_cloud' | 'chalk_spike_prison' | 'chalk_blast_guide' | 'chalk_siege_blast' | 'chalk_destroy_wall_aura' | 'ren_connected_world' | 'rei_puzzle_block' | 'rei_area_magic' | 'rei_block_drop' | 'rei_rhythm_wave' | 'rei_rpg_heal' | 'rei_speed_pad' | 'lb_light_aura' | 'lb_guiding_trail' | 'lb_guiding_star' | 'lb_light_shard' | 'lb_save_world_telegraph' | 'lb_home_door' | 'lb_last_sun' | 'bug_warning' | 'bug_echo' | 'bug_anchor' | 'mousetrap_suction' | 'mousetrap_wire' | 'mousetrap_dummy' | 'broom_tornado' | 'patch_scan' | 'mt_warning';
   lbTrailPoints?: Array<{ x: number; z: number }>;
   lbPathProgress?: number;
   lbPathTotalLen?: number;
@@ -1433,7 +1440,7 @@ export interface GameHandle {
       cattiaBondGauge: number;
       cattiaFeintRecastTimer: number;
       cattiaComboStep: number;
-      aquariumFishStacks: number;
+  aquariumFishStacks: number;
       aquariumCreature: AquariumCreatureKind;
       crusherAnalysisPct: number;
       crusherInFactory: boolean;

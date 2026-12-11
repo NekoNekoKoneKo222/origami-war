@@ -1,0 +1,12 @@
+PHANTOM VESSEL v1.12.0 — MASTER OF TRICKS
+34キャラクター・10マップ。GitHub / Render Node Web Service対応。
+
+PATCH (#33): USBメモリ・デバッグ。修正ポイント、データ弾、HOTFIX（解除可能な状態異常1つ）、PATCH NOTE（攻撃力20%・移動速度25%低下、3秒）、SYSTEM RESTORE（状態解除と20%軽減5秒）、DEBUGGER（敵検出位置のマーカー）。全敵スキルの正確な攻撃形状の表示までは未対応。
+BROOM (#34): ほうき・ダスト。通常攻撃13、ゴミゲージ、CLEAN UP（敵の対象地面効果を最大4個除去）、BROOM RIDE（7m、14ダメージ）、DUST TORNADO（6m、5秒、同一対象最大3ヒット）、PERFECT CLEANING（掃除で空想力回復）。味方の効果やSLIME POOLなどの領域必殺技は消去しない。
+両キャラにGLB武器、SVG肖像、専用外見・魂・会話・HUD・CPU・予測線を追加。
+
+MOUSETRAP: 通常罠上限6/解放10、CT5秒/解放2.5秒、持続40秒、射程10m、空想力12。吸引・ワイヤー・ハズレ罠、通常時の偽回復を含む8種。ハズレは別枠3個・消費3。移動おとり、接触爆発、最大15mのすり替え、共通CD9秒。おとり持続18秒、通常2/解放3個。追加連鎖最大2個。手動起爆0.5秒予告、1対象基礎ダメージ上限68、最大10罠。異種罠連携と3連鎖表示。個々の全組合せ専用ボーナスは未実装。予測位置はHUDの座標案内。
+通常攻撃とチャージの基礎威力は維持。過去のバランス調整、タッチ対策、オンラインを保持。
+
+検証: 同梱9本の tests/check-*.cjs が成功。PATCH/BROOMとMOUSETRAP/BUGの2人オンライン接続・差分同期・切断再接続も成功。オフラインTS変換でクライアント・サーバーを再ビルドしprepare:host成功。完全な型チェックは依存ライブラリ不足のため未完了。WebGLブラウザ実描画・iPad Safari実機・Render公開・Windows BAT・GitHub pushは未確認。
+更新: ZIPを展開しUPDATE_GITHUB.bat。既存mainをバックアップして通常push。直接pushは行っていない。

@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {BattleSimulation,WEAPONS,CHARACTERS}=require('../server/engine.cjs');
-assert.equal(Object.keys(CHARACTERS).length,32);
+assert.equal(Object.keys(CHARACTERS).length,34);
 assert.equal(WEAPONS.slimejar.combat.normalDamage,9);
 assert.equal(WEAPONS.slimejar.combat.chargeDamage,18);
 function setup(){const s=new BattleSimulation();s.reset('duel','slime','training_grid');const f=s.getPlayer(),e=s.fighters[1];Object.assign(f,{x:0,z:0,facingX:1,facingZ:0,invulnTimer:0,imagination:100,ultGauge:100});Object.assign(e,{x:2,z:0,invulnTimer:0});s.elapsed=10;const calls=[];const orig=s.applyDamage.bind(s);s.applyDamage=(v,a,d,...rest)=>{calls.push(d);return orig(v,a,d,...rest);};return {s,f,e,calls,hp:e.hp};}

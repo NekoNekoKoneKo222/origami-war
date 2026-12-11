@@ -1,6 +1,6 @@
 import { CharacterDef, CharacterId, WeaponId } from '../types';
 
-export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer', 'volt', 'bug'];
+export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer', 'volt', 'bug', 'patch', 'broom'];
 
 export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   phone: 'rei',
@@ -35,6 +35,7 @@ export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   stellarlantern: 'lightbearer',
   powerbank: 'volt',
   glitchcart: 'bug',
+  usbdrive:'patch', broomstick:'broom',
 };
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
@@ -1341,11 +1342,11 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     passive: {
       name: 'JUST BEAT',
       shortTag: 'リズム判定',
-      desc: 'HUDに視覚的リズムゲージを表示（無音でも判定可能）。拍に合わせて通常攻撃するとPERFECT(120%)／GOOD(110%)／NORMAL(100%)へ強化。外しても攻撃は正常に発動。',
+      desc: '拍に合わせて通常・チャージ攻撃でコンボ蓄積。5/10/15コンボ強化、20で6秒間FEVER。外しても通常威力は維持。PERFECT125%。',
     },
-    normalDesc: '【NOTE】音符型の空想弾を発射（最低間隔0.85秒）。JUST BEATのリズム判定で威力が最大120%へ上昇。',
-    chargeDesc: '【CHORD BURST】3連音符の和音バーストを前方へ拡散発射。',
-    releaseDesc: '【LIVE STAGE】最大12秒間、周囲をライブ会場へ変化。PERFECT受付拡大・通常攻撃+10%・味方移動+10%・定期的な音楽衝撃波を発生（解除後CD25秒）。',
+    normalDesc: '【NOTE】音符弾18ダメ・基礎間隔0.6秒。',
+    chargeDesc: '【SOUND BURST】大型貫通音波32ダメ、射程18m。PERFECTで40。',
+    releaseDesc: '【LIVE STAGE】リズム判定緩和・通常強化・2秒ごとに音波・Q/EのCT25%短縮。',
     appearance: {
       coatColor: 0x1e1b4b,
       accentColor: 0xa855f7,
@@ -1642,11 +1643,11 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     passive: {
       name: '12時の鐘 — MIDNIGHT BELL',
       shortTag: '12時鐘',
-      desc: '通常攻撃命中ごとに時計ゲージが1時間進行（1攻撃最大1回・最大12時間）。12時到達で次の通常攻撃に金色の鐘の衝撃波（追加範囲ダメージ＋短時間スロー）を発生し0へリセット。',
+      desc: '開始4、通常命中+1、チャージ命中+3、3秒ごと+1、KO+4。4以上で次の攻撃に鐘の追加衝撃波（4消費、12以上は強化鐘）。',
     },
     normalDesc: '【時針・分針・秒針】3種の時計の針を順番に空想剣として具現化。時針(0.95s・高威力強KB)→分針(0.65s・広扇形)→秒針(0.45s・高速突き)。',
     chargeDesc: '【クロノスラスト】現在の針に応じた強化一撃を放つ（12時の鐘と連動）。',
-    releaseDesc: '【時の支配 — TIME DOMINION】半径5mに時計内部空間を展開（最大12秒・初回15/毎秒5・CD25秒）。自身は移動+20%・攻撃速度+25%・CD進行+30%(最低10秒維持)、敵は移動-25%・攻撃速度-15%。',
+    releaseDesc: '【TIME DOMINION】既存の時間領域を維持。時計上限24・毎秒+1、時計12で致死ダメージを1回だけ回避。',
     appearance: {
       coatColor: 0x14532d,
       accentColor: 0xeab308,
@@ -1737,11 +1738,11 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     passive: {
       name: '小さな水族館 — LITTLE AQUARIUM',
       shortTag: '空想魚スタック',
-      desc: '通常攻撃・チャージ・スキル命中で金魚鉢に空想魚を+1追加（最大5匹・空中水族館中は8匹・獲得CD1秒・召喚魚の攻撃では増加しない・KOでリセット）。',
+      desc: '開始3匹、攻撃命中+1/チャージ+2（0.5秒制限）。4秒ごと自然増加、最大8匹、解放中12匹。',
     },
     normalDesc: '「アクアショット」中距離の水弾を発射（11ダメ・0.40秒間隔）。命中で水しぶき＆空想魚+1。',
     chargeDesc: '「アクアバースト」0.55秒チャージで着弾時に半径2.2mへ破裂する水球を発射（23ダメ・魚スタック未消費）。',
-    releaseDesc: '「空中水族館 — SKY AQUARIUM」15秒間・半径8mの空中水槽を展開！魚上限が8匹になり2秒ごとに+1匹増加。6種の海の生き物（金魚/クラゲ/タコ/サメ/イルカ/エイ）を選んで召喚可能！終了後CD25秒。',
+    releaseDesc: '【SKY AQUARIUM】最大20秒・半径10m、追従水槽。毎秒魚+1、QのCT3秒、6種召喚。',
     appearance: {
       coatColor: 0xe0f2fe,
       accentColor: 0x38bdf8,
@@ -2038,7 +2039,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     },
     normalDesc: '【ミニネズミ捕り投げ】小型のネズミ捕りを投げて攻撃する（間隔0.50秒・13ダメ）。',
     chargeDesc: '【ジャンボバネ捕り】着弾時に半径2.2mへバネが弾け、ダメージ（24）と1.2秒スローを与える。',
-    releaseDesc: '【いたずら屋敷 — PRANK HOUSE】周囲7mにいたずら屋敷を展開（初回15・毎秒5・最大12秒・解除後CD25秒）。罠上限8個・設置速度上昇・偽回復アイテム設置解禁・連鎖範囲拡大！',
+    releaseDesc: '【いたずら屋敷 — PRANK HOUSE】周囲7mにいたずら屋敷を展開（初回15・毎秒5・最大12秒・解除後CD25秒）。罠上限10個・設置速度上昇・おとり最大3体・連鎖範囲拡大！',
     appearance: {
       coatColor: 0x1c1917,
       accentColor: 0xf59e0b,
@@ -3241,6 +3242,8 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   ]
 },
   },
+patch:{"id":"patch","name":"PATCH","jpName":"パッチ","codename":"DREAMER-33","role":"分析・状態異常解除・支援","summary":"不具合を見つけるのが好きな少女。デバッグと一緒に空想の異常を修正する。","personality":"冷静で几帳面。失敗を責めず、原因を探す。","affinityNote":"ソフトの修正が好きだった人物のクローン魂。記憶はないが検証への情熱が残る。BUGとは議論する仲。","color":"#38bdf8","colorHex":3718648,"accentHex":10741301,"weapons":["usbdrive"],"passive":{"name":"エラー検出","shortTag":"エラー検出","desc":"12m以内の敵の特殊効果・スキルを検出して修正ポイント+8（対象ごと3秒）。通常命中+3。最大100。"},"normalDesc":"データブロック：射程14m、11ダメージ。","chargeDesc":"修正データ弾：射程16m、25ダメージ。","releaseDesc":"DEBUGGER：検出範囲18m、修正ポイント毎秒4回復。敵の能力発動位置を表示。","appearance":{"coatColor":2112336,"accentColor":3718648,"secondaryColor":10741301,"hairColor":2640219,"scaleX":1,"scaleY":1,"scaleZ":1,"outfitStyle":"patch_coat"},"banter":{"lobby":[{"dreamerLine":"「BUGの言う仕様って、仕様書に書いてないよね？」","soulLine":"「まず再現手順から確認しよう。決めつけるのは禁物だ。」"},{"dreamerLine":"「デバッグ、エラーを見つけたよ。」","soulLine":"「修正ポイントを記録。何が起こったか、順番に追うぞ。」"},{"dreamerLine":"「あれ、まだ直ってない？」","soulLine":"「失敗のログも大切だ。次の修正に生かそう。」"}],"start":[{"dreamerLine":"「BUGの言う仕様って、仕様書に書いてないよね？」","soulLine":"「まず再現手順から確認しよう。決めつけるのは禁物だ。」"},{"dreamerLine":"「デバッグ、エラーを見つけたよ。」","soulLine":"「修正ポイントを記録。何が起こったか、順番に追うぞ。」"}],"skill":[{"dreamerLine":"「この修正で味方が動けるようになるかな。」","soulLine":"「HOTFIX。問題だけ直して、個性はそのままにしよう。」"},{"dreamerLine":"「攻撃の出力が高すぎるね。」","soulLine":"「PATCH NOTEを適用。効果は一時的だ、相手にも対抗手段は残す。」"},{"dreamerLine":"「デバッグ、エラーを見つけたよ。」","soulLine":"「修正ポイントを記録。何が起こったか、順番に追うぞ。」"}],"ult":[{"dreamerLine":"「全部まとめて直すよ！」","soulLine":"「SYSTEM RESTORE。守りを固めて、もう一度立て直そう。」"}],"release":[{"dreamerLine":"「見えないところも調べてみよう。」","soulLine":"「DEBUGGER起動。観測できる異常から一つずつ調べる。」"}],"ko":[{"dreamerLine":"「直った！ これで大丈夫？」","soulLine":"「テスト成功。次の試合でも再現しないか確認しよう。」"}],"defeated":[{"dreamerLine":"「あれ、まだ直ってない？」","soulLine":"「失敗のログも大切だ。次の修正に生かそう。」"}],"respawn":[{"dreamerLine":"「また最初からだね。」","soulLine":"「記録は残っている。二人で続きをやろう。」"}]}},
+broom:{"id":"broom","name":"BROOM","jpName":"ブルーム","codename":"DREAMER-34","role":"近接・掃除・地面効果対策","summary":"掃除が好きな少年。ダストと一緒に戦場をきれいにし、集めたゴミを攻撃に使う。","personality":"世話好きで少し口うるさい。散らかった場所を見ると放っておけない。","affinityNote":"掃除が得意だった人物のクローン魂。記憶はないが片付けが好き。SLIMEたちが散らかした戦場を掃除する。","color":"#eab308","colorHex":15381256,"accentHex":3462041,"weapons":["broomstick"],"passive":{"name":"お掃除","shortTag":"お掃除","desc":"敵の地面攻撃痕を掃除するとゴミ+15、ほうき命中+5。最大100。"},"normalDesc":"ほうきの扇形攻撃：3.8m、13ダメージ。足元の攻撃痕も掃除。","chargeDesc":"ゴミ弾：ゴミ最大25消費、射程13m、12〜28ダメージ。","releaseDesc":"PERFECT CLEANING：掃除範囲拡大、掃除ごと空想力+6。ゴミ最大100。","appearance":{"coatColor":3496270,"accentColor":15381256,"secondaryColor":3462041,"hairColor":7031087,"scaleX":1,"scaleY":1,"scaleZ":1,"outfitStyle":"broom_apron"},"banter":{"lobby":[{"dreamerLine":"「ダスト、今日も掃除日和だね。」","soulLine":"「戦場がきれいになるまでは帰れないぞ！」"},{"dreamerLine":"「メルトがまた床をべたべたに……。」","soulLine":"「遊ぶのはいいが後片付けも教えてやらんとな。」"},{"dreamerLine":"「うう、まだ掃除が終わってない……。」","soulLine":"「休憩も掃除のうちだ。次は無理するなよ。」"}],"start":[{"dreamerLine":"「ダスト、今日も掃除日和だね。」","soulLine":"「戦場がきれいになるまでは帰れないぞ！」"},{"dreamerLine":"「メルトがまた床をべたべたに……。」","soulLine":"「遊ぶのはいいが後片付けも教えてやらんとな。」"}],"skill":[{"dreamerLine":"「このほうき、ただの掃除道具じゃないよ！」","soulLine":"「CLEAN UP！ 邪魔な薬品をまとめて片付けるぞ。」"},{"dreamerLine":"「ほうきで飛んでみよう！」","soulLine":"「BROOM RIDE！ 壁にはぶつかるなよ！」"},{"dreamerLine":"「メルトがまた床をべたべたに……。」","soulLine":"「遊ぶのはいいが後片付けも教えてやらんとな。」"}],"ult":[{"dreamerLine":"「集めたゴミ、全部使っちゃう？」","soulLine":"「DUST TORNADO！ 散らかすんじゃなくて、片付けるんだぞ！」"}],"release":[{"dreamerLine":"「ここからは本気の大掃除！」","soulLine":"「PERFECT CLEANING。ゴミも空想の力に変えてしまおう。」"}],"ko":[{"dreamerLine":"「きれいになったね！」","soulLine":"「よし、隅っこまで確認だ。」"}],"defeated":[{"dreamerLine":"「うう、まだ掃除が終わってない……。」","soulLine":"「休憩も掃除のうちだ。次は無理するなよ。」"}],"respawn":[{"dreamerLine":"「ほうき、準備できた？」","soulLine":"「もちろんだ。もう一度きれいにしよう！」"}]}},
 };
 
 export function getCharacterPrimaryWeapon(charId: CharacterId): WeaponId {

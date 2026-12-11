@@ -354,7 +354,7 @@ export class BattleRenderer3D {
       flipphone,
       stellarlantern,
       powerbank,
-      glitchcart,
+      glitchcart, usbdrive, broomstick,
       vending,
       trafficLight,
       planter,
@@ -390,6 +390,7 @@ export class BattleRenderer3D {
       loadModel(WEAPONS.stellarlantern.modelPath, false),
       loadModel(WEAPONS.powerbank.modelPath, false),
       loadModel(WEAPONS.glitchcart.modelPath, false),
+      loadModel(WEAPONS.usbdrive.modelPath,false),loadModel(WEAPONS.broomstick.modelPath,false),
       loadModel('assets/models/prop_vending.glb', false),
       loadModel('assets/models/prop_traffic_light.glb', false),
       loadModel('assets/models/prop_planter.glb', false),
@@ -431,7 +432,7 @@ export class BattleRenderer3D {
       ['flipphone', flipphone],
       ['stellarlantern', stellarlantern],
       ['powerbank', powerbank],
-      ['glitchcart', glitchcart],
+      ['glitchcart', glitchcart], ['usbdrive',usbdrive],['broomstick',broomstick],
     ];
     for (const [id, obj] of wMap) {
       if (obj) this.weaponTemplates[id] = obj;
@@ -988,6 +989,8 @@ export class BattleRenderer3D {
           hpBg.quaternion.copy(this.camera.quaternion);
           hpFill.quaternion.copy(this.camera.quaternion);
         }
+      } else if(s.kind==='mousetrap_decoy'){
+        grp.position.set(s.x,0,s.z);grp.rotation.y=Math.atan2(s.facingX,s.facingZ);const moving=Math.hypot(s.vx,s.vz)>.1;for(const side of [-1,1]){const arm=grp.getObjectByName('DecoyArm'+side),leg=grp.getObjectByName('DecoyLeg'+side);const swing=moving?Math.sin(sim.elapsed*13)*side*.58:0;if(arm)arm.rotation.x=s.telegraphTimer>0?-1.35:swing;if(leg)leg.rotation.x=-swing;}
       } else if (s.kind === 'cattia_giant_cat') {
         const dashBob = (s.dashActiveTimer ?? 0) > 0 ? 0.35 : Math.abs(Math.sin(sim.elapsed * 5.2)) * 0.16;
         grp.position.set(s.x, dashBob, s.z);
@@ -1312,7 +1315,7 @@ export class BattleRenderer3D {
     // MOUSETRAP linked trap chain lines
     const linkedByOwner = new Map<string, typeof sim.zones>();
     for (const z of sim.zones) {
-      if (z.trapLinked && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house') {
+      if (z.kind==='mt_warning'||(z.trapLinked && z.kind.startsWith('mousetrap_') && z.kind !== 'mousetrap_house')) {
         const arr = linkedByOwner.get(z.ownerId) ?? [];
         arr.push(z);
         linkedByOwner.set(z.ownerId, arr);
@@ -2701,7 +2704,11 @@ export class BattleRenderer3D {
         gradientMap: this.tex.toonGradient,
       });
 
-    if (app.outfitStyle === 'bug_hoodie') {
+    if(app.outfitStyle==='patch_coat'||app.outfitStyle==='broom_apron'){
+      const patch=app.outfitStyle==='patch_coat';const hg=new THREE.Group();hg.position.y=headOffY;
+      if(patch){for(const x of [-.13,.13]){const lens=new THREE.Mesh(new THREE.BoxGeometry(.16,.10,.035),toon(0x38bdf8,0x38bdf8,.3));lens.position.set(x,.06,.235);hg.add(lens);}const band=new THREE.Mesh(new THREE.BoxGeometry(.12,.025,.04),toon(0x203b50));band.position.set(0,.06,.24);hg.add(band);}else{const cap=new THREE.Mesh(new THREE.CylinderGeometry(.24,.26,.13,12),toon(0x6b492f));cap.position.y=.22;hg.add(cap);const brim=new THREE.Mesh(new THREE.BoxGeometry(.34,.035,.2),toon(0xeab308));brim.position.set(0,.17,.17);hg.add(brim);}headParent.add(hg);
+      const tg=new THREE.Group();tg.position.y=torsoOffY;const bib=new THREE.Mesh(new THREE.BoxGeometry(.34,.38,.055),toon(patch?0x203b50:0xeab308));bib.position.set(0,.1,.24);tg.add(bib);for(let i=0;i<3;i++){const mark=new THREE.Mesh(new THREE.BoxGeometry(.19,.035,.025),toon(patch?0xa3e635:0x35594e,patch?0x38bdf8:0x34d399,.25));mark.position.set(0,.19-i*.105,.277);tg.add(mark);}torsoParent.add(tg);
+    }else if (app.outfitStyle === 'bug_hoodie') {
       const hg=new THREE.Group();hg.position.y=headOffY;for(let i=0;i<7;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(.085,.23+(i%3)*.055,.19),toon(i===1?0xa3e635:i===4?0xa855f7:0x20192b));m.position.set((i-3)*.075,.25+(i%2)*.05,.04);m.rotation.z=(3-i)*.13;hg.add(m);}headParent.add(hg);
       const tg=new THREE.Group();tg.position.y=torsoOffY;const hood=new THREE.Mesh(new THREE.TorusGeometry(.26,.075,8,16),toon(0x171321));hood.rotation.x=1.2;hood.position.set(0,.43,-.04);tg.add(hood);for(let i=0;i<6;i++){const patch=new THREE.Mesh(new THREE.BoxGeometry(.09+(i%3)*.04,.035,.035),toon(i%2?0xa3e635:0xa855f7,i%2?0xa3e635:0xa855f7,.5));patch.position.set((i%3-1)*.12,.05+Math.floor(i/3)*.15,.22);tg.add(patch);}const cubes=new THREE.Group();cubes.name='BugReleaseCubes';cubes.visible=false;for(let i=0;i<6;i++){const c=new THREE.Mesh(new THREE.BoxGeometry(.13,.13,.13),toon(i%2?0xa3e635:0xa855f7,i%2?0xa3e635:0xa855f7,.8));const a=i*Math.PI/3;c.position.set(Math.cos(a)*.58,.25+Math.sin(a*2)*.16,Math.sin(a)*.58);cubes.add(c);}tg.add(cubes);torsoParent.add(tg);
     } else if (app.outfitStyle === 'volt_hoodie') {
@@ -4039,6 +4046,8 @@ export class BattleRenderer3D {
       );
       tip.position.set(0.18, 0.43, 0);
       grp.add(ring1, ring2, ant, tip);
+    } else if(wid==='usbdrive'||wid==='broomstick'){
+      const patch=wid==='usbdrive';const core=new THREE.Mesh(patch?new THREE.BoxGeometry(.23,.23,.23):new THREE.SphereGeometry(.17,10,8),new THREE.MeshBasicMaterial({color:patch?0x38bdf8:0xeab308}));grp.add(core);for(let i=0;i<4;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(.09,.045,.09),new THREE.MeshBasicMaterial({color:patch?0xa3e635:0x34d399}));m.position.set(Math.cos(i*Math.PI/2)*.27,.06,Math.sin(i*Math.PI/2)*.27);grp.add(m);}
     } else if (wid === 'glitchcart') {
       for(let i=0;i<5;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(i===0?.3:.09,i===0?.3:.09,i===0?.3:.09),new THREE.MeshBasicMaterial({color:i%2?0xa3e635:0xa855f7}));m.position.set(i===0?0:Math.cos(i*1.6)*.24,i===0?0:Math.sin(i*1.6)*.24,0);grp.add(m);}
     } else if (wid === 'powerbank') {
@@ -4066,6 +4075,7 @@ export class BattleRenderer3D {
   private buildProceduralWeapon(wid: WeaponId): THREE.Object3D {
     const grp = new THREE.Group();
     const wDef = WEAPONS[wid];
+    if(wid==='usbdrive'){const body=new THREE.Mesh(new THREE.BoxGeometry(.22,.44,.1),new THREE.MeshStandardMaterial({color:0x203b50}));grp.add(body);const port=new THREE.Mesh(new THREE.BoxGeometry(.15,.13,.075),new THREE.MeshStandardMaterial({color:0xcbd5e1}));port.position.y=.28;grp.add(port);return grp;}if(wid==='broomstick'){const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.035,.04,1.3,8),new THREE.MeshStandardMaterial({color:0x986331}));const head=new THREE.Mesh(new THREE.BoxGeometry(.38,.25,.2),new THREE.MeshStandardMaterial({color:0xeab308}));head.position.y=-.72;grp.add(shaft,head);return grp;}
     if (wid === 'glitchcart') {const shell=new THREE.Mesh(new THREE.BoxGeometry(.42,.48,.12),new THREE.MeshStandardMaterial({color:0x30283d}));grp.add(shell);const label=new THREE.Mesh(new THREE.BoxGeometry(.32,.23,.015),new THREE.MeshBasicMaterial({color:0xa855f7}));label.position.set(0,.065,.067);grp.add(label);return grp;}
     if (wid === 'powerbank') {
       const base=new THREE.Mesh(new THREE.BoxGeometry(.38,.63,.17),new THREE.MeshStandardMaterial({color:0x252831}));grp.add(base);
@@ -5545,25 +5555,15 @@ export class BattleRenderer3D {
       return grp;
     }
 
-    if (s.kind === 'mousetrap_decoy') {
-      // MOUSETRAP Skill 2 「おとり」: Mischievous amber-purple decoy puppet with ticking spring halo
-      const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.32, 0.38, 1.15, 10),
-        new THREE.MeshToonMaterial({ color: 0x1c1917, emissive: 0xf59e0b, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient })
-      );
-      body.position.y = 0.6;
-      const head = new THREE.Mesh(
-        new THREE.SphereGeometry(0.28, 10, 8),
-        new THREE.MeshToonMaterial({ color: 0xfde047, emissive: 0xf97316, emissiveIntensity: 0.35, gradientMap: this.tex.toonGradient })
-      );
-      head.position.y = 1.35;
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.62, 0.05, 6, 16),
-        new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.78 })
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 0.12;
-      grp.add(body, head, ring);
+    if(s.kind==='mousetrap_decoy'){
+      const mat=(color:number)=>new THREE.MeshToonMaterial({color,gradientMap:this.tex.toonGradient});
+      const body=new THREE.Mesh(new THREE.BoxGeometry(.49,.66,.32),mat(0x1c1917));body.position.y=.99;grp.add(body);
+      const head=new THREE.Mesh(new THREE.SphereGeometry(.24,12,8),mat(0xe6bb9f));head.position.y=1.51;grp.add(head);
+      const cap=new THREE.Mesh(new THREE.SphereGeometry(.25,12,8,0,Math.PI*2,0,Math.PI*.55),mat(0xf59e0b));cap.position.y=1.65;grp.add(cap);
+      const brim=new THREE.Mesh(new THREE.BoxGeometry(.24,.045,.16),mat(0x1c1917));brim.position.set(.19,1.64,.04);grp.add(brim);
+      const ant=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.18,8),mat(0xa855f7));ant.position.y=1.85;grp.add(ant);
+      for(const side of [-1,1]){const arm=new THREE.Group();arm.name='DecoyArm'+side;arm.position.set(side*.32,1.23,0);const mesh=new THREE.Mesh(new THREE.BoxGeometry(.16,.49,.17),mat(0x1c1917));mesh.position.y=-.2;arm.add(mesh);grp.add(arm);const leg=new THREE.Group();leg.name='DecoyLeg'+side;leg.position.set(side*.13,.66,0);const l=new THREE.Mesh(new THREE.BoxGeometry(.19,.54,.22),mat(0x292524));l.position.y=-.25;leg.add(l);grp.add(leg);}
+      const pouch=new THREE.Mesh(new THREE.BoxGeometry(.18,.14,.12),mat(0xf59e0b));pouch.position.set(.17,.85,.21);grp.add(pouch);
       return grp;
     }
 
@@ -6268,6 +6268,12 @@ export class BattleRenderer3D {
   private createZoneMesh(z: ZoneEntity): THREE.Group {
     const { kind, radius, color } = z;
     const grp = new THREE.Group();
+    if(['broom_tornado','patch_scan','mt_warning','mousetrap_suction','mousetrap_wire','mousetrap_dummy'].includes(kind)){
+      const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.28,side:THREE.DoubleSide,depthWrite:false});
+      if(kind==='mousetrap_wire'){const wire=new THREE.Mesh(new THREE.BoxGeometry(.12,.08,radius*2),new THREE.MeshBasicMaterial({color:0xfb7185}));wire.rotation.y=-Math.atan2(z.dirZ,z.dirX);wire.position.y=.1;grp.add(wire);}
+      else{const floor=new THREE.Mesh(new THREE.CircleGeometry(radius,24),mat);floor.rotation.x=-Math.PI/2;const ring=new THREE.Mesh(new THREE.RingGeometry(Math.max(.01,radius-.13),radius,24),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.04;grp.add(floor,ring);if(kind==='broom_tornado'){for(let i=0;i<6;i++){const swirl=new THREE.Mesh(new THREE.TorusGeometry(radius*(.25+i*.11),.05,5,24),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.34}));swirl.rotation.x=Math.PI/2;swirl.position.y=.25+i*.38;grp.add(swirl);}}else if(kind==='mousetrap_dummy'){const box=new THREE.Mesh(new THREE.BoxGeometry(.8,.22,.7),new THREE.MeshStandardMaterial({color:0xf59e0b}));box.position.y=.15;grp.add(box);}}
+      return grp;
+    }
     if (kind==='bug_warning'||kind==='bug_echo'||kind==='bug_anchor'){const floor=new THREE.Mesh(new THREE.CircleGeometry(radius,24),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false}));floor.rotation.x=-Math.PI/2;const ring=new THREE.Mesh(new THREE.RingGeometry(radius*.9,radius,24),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.02;grp.add(floor,ring);for(let i=0;i<4;i++){const mark=new THREE.Mesh(new THREE.BoxGeometry(.19,.04,.19),new THREE.MeshBasicMaterial({color:0xa3e635}));const a=i*Math.PI/2;mark.position.set(Math.cos(a)*radius*.78,.03,Math.sin(a)*radius*.78);grp.add(mark);}return grp;}
     if (kind === 'aquarium_sky') {
       // AQUARIUM Release: 「空中水族館 — SKY AQUARIUM」 8m translucent light-blue aquatic domain with glowing bubble ring

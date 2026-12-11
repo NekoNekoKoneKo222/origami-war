@@ -35,7 +35,7 @@ export const CHALK_SHAPES: Record<ChalkShapeKind, ChalkShapeMeta> = {
     cost: 20,
     color: '#fef08a',
     colorHex: 0xfef08a,
-    shortDesc: '0.5秒後トゲ出現（28ダメ）',
+    shortDesc: '0.25秒後トゲ出現（28ダメ）',
   },
   square: {
     kind: 'square',
@@ -55,7 +55,7 @@ export const CHALK_SHAPES: Record<ChalkShapeKind, ChalkShapeMeta> = {
     cost: 15,
     color: '#7dd3fc',
     colorHex: 0x7dd3fc,
-    shortDesc: '触れたキャラを約5m滑らか移動（8秒）',
+    shortDesc: '触れたキャラを約5m移動・敵に10ダメ（各1回）',
   },
   star: {
     kind: 'star',
@@ -65,7 +65,7 @@ export const CHALK_SHAPES: Record<ChalkShapeKind, ChalkShapeMeta> = {
     cost: 30,
     color: '#fde047',
     colorHex: 0xfde047,
-    shortDesc: '0.8秒後大爆発（34ダメ・半径3.5m）',
+    shortDesc: '0.4秒後大爆発（34ダメ・半径3.5m）',
   },
   cross: {
     kind: 'cross',
@@ -75,7 +75,7 @@ export const CHALK_SHAPES: Record<ChalkShapeKind, ChalkShapeMeta> = {
     cost: 15,
     color: '#fca5a5',
     colorHex: 0xfca5a5,
-    shortDesc: '設置物に40ダメ／敵に12ダメ',
+    shortDesc: '設置物に40ダメ／敵に20ダメ',
   },
 };
 

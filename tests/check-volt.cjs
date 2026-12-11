@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');const {BattleSimulation,CHARACTERS,WEAPONS,CpuController}=require('../server/engine.cjs');
-assert.equal(Object.keys(CHARACTERS).length,32);assert.equal(WEAPONS.powerbank.soul.name,'アンペア');
+assert.equal(Object.keys(CHARACTERS).length,34);assert.equal(WEAPONS.powerbank.soul.name,'アンペア');
 function setup(){const s=new BattleSimulation();s.reset('duel','volt','training_grid');const f=s.getPlayer(),e=s.fighters.find(t=>t!==f);Object.assign(f,{x:0,z:0,facingX:1,facingZ:0,imagination:100,voltEnergy:50,invulnTimer:0});Object.assign(e,{x:2,z:0,invulnTimer:0,hp:e.maxHp});s.elapsed=10;return [s,f,e]}
 const neutral={moveX:0,moveZ:0,aimX:1,aimZ:0,attackHeld:false,dashPressed:false,skill1Pressed:false,skill2Pressed:false,ultPressed:false,releaseTogglePressed:false,parryPressed:false,switchSlot:-1};
 let [s,f,e]=setup();let hp=e.hp;s.executeNormalAttack(f);assert(e.hp<hp);assert.equal(f.voltEnergy,55);console.log('PASS SPARK PUNCH');
