@@ -198,8 +198,8 @@ export class CpuController {
       moveX += -dirZ * mem.strafeSign * 0.65;
       moveZ += dirX * mem.strafeSign * 0.65;
 
-      // Obstacle avoidance steering with tangential slide so CPUs smoothly detour around cover planters
-      for (const ob of CITY_CROSSING_OBSTACLES) {
+      // Obstacle avoidance steering with tangential slide so CPUs smoothly detour around cover
+      for (const ob of sim.getStaticObstacles()) {
         const ox = f.x - ob.x;
         const oz = f.z - ob.z;
         const avoidR = Math.max(ob.w, ob.d) * 0.5 + 2.1;
@@ -1076,6 +1076,207 @@ export class CpuController {
             out.renSendTargetId = pokeTarget.id;
             return out;
           }
+        }
+      } else if (f.characterId === 'lightbearer') {
+        // LIGHTBEARER CPU AI: manages lantern durability & luminance, deploys near injured allies, recalls threatened lantern, uses Guiding Voice near traps, smartly picks ONE CHOICE!
+        const hpRatio = f.hp / Math.max(1, f.maxHp);
+        const nearbyEnemies = sim.fighters.filter(
+          (e) => e.alive && e.id !== f.id && e.team !== f.team && Math.hypot(e.x - f.x, e.z - f.z) <= 8.5
+        );
+        const injuredAllies = sim.fighters.filter(
+          (a) => a.alive && a.id !== f.id && a.team === f.team && a.hp / Math.max(1, a.maxHp) < 0.72 && Math.hypot(a.x - f.x, a.z - f.z) <= 10.0
+        );
+
+        // 0. If ONE CHOICE prompt is open, decide immediately based on battlefield state
+        if (f.lbUltChoiceOpen) {
+          if (hpRatio < 0.48 || f.lbLanternBroken || f.lbLanternHp < 22) {
+            out.lightbearerUltChoice = 'return_home';
+          } else if ((nearbyEnemies.length >= 2 || injuredAllies.length >= 1 || dist <= 7.5) && f.lbLuminance >= 40) {
+            out.lightbearerUltChoice = 'save_world';
+          } else if (hpRatio < 0.72) {
+            out.lightbearerUltChoice = 'return_home';
+          } else {
+            out.lightbearerUltChoice = 'save_world';
+          }
+          return out;
+        }
+
+        // 1. Collect nearby Light Shards when lantern is broken
+        if (f.lbLanternBroken) {
+          let bestShard: { x: number; z: number } | null = null;
+          let bestSd = 999;
+          for (const z of sim.zones) {
+            if (z.kind === 'lb_light_shard' && z.ownerId === f.id) {
+              const d = Math.hypot(z.x - f.x, z.z - f.z);
+              if (d < bestSd) {
+                bestSd = d;
+                bestShard = z;
+              }
+            }
+          }
+          if (bestShard && bestSd > 0.4) {
+            out.moveX = (bestShard.x - f.x) / bestSd;
+            out.moveZ = (bestShard.z - f.z) / bestSd;
+          }
+        }
+
+        // 2. Recall deployed lantern if it is being threatened/low HP
+        if (f.lbLanternDeployed && !f.lbLanternRecalling) {
+          const enemyNearLantern = sim.fighters.some(
+            (e) => e.alive && e.team !== f.team && Math.hypot(e.x - f.lbLanternX, e.z - f.lbLanternZ) <= 3.6
+          );
+          if ((f.lbLanternHp <= 26 || (enemyNearLantern && f.lbLanternHp <= 42)) && Math.random() < 0.35) {
+            out.skill1Pressed = true;
+            return out;
+          }
+        }
+
+        // 3. Open ONE CHOICE ultimate when ready
+        if (sim.canUseUlt(f) && (hpRatio < 0.45 || f.lbLanternBroken || nearbyEnemies.length >= 2 || injuredAllies.length >= 1 || (dist <= 7.5 && f.lbLuminance >= 60)) && Math.random() < cfg.skillRate * 0.55) {
+          out.ultPressed = true;
+          return out;
+        }
+
+        // 4. Skill 1: Deploy Stellar Lantern near injured ally or tactical fight spot
+        if (!f.lbLanternDeployed && !f.lbLanternBroken && sim.canUseSkill1(f) && f.lbLuminance >= 25 && Math.random() < cfg.skillRate * 0.55) {
+          const healTarget = injuredAllies[0] ?? (hpRatio < 0.72 ? f : null);
+          if (healTarget) {
+            const dx = healTarget.x - f.x;
+            const dz = healTarget.z - f.z;
+            const dl = Math.hypot(dx, dz);
+            if (dl > 0.5) {
+              out.aimX = dx / dl;
+              out.aimZ = dz / dl;
+              out.aimTargetDist = Math.min(8.0, dl);
+            } else {
+              out.aimTargetDist = 2.0;
+            }
+            out.skill1Pressed = true;
+            return out;
+          } else if (dist <= 9.5) {
+            out.aimTargetDist = Math.min(8.0, Math.max(2.5, dist * 0.75));
+            out.skill1Pressed = true;
+            return out;
+          }
+        }
+
+        // 5. Skill 2: 「世界の案内人 — GUIDING LIGHT」 (straight-line, curved multi-target/obstacle path, or lantern-combo path)
+        if (sim.canUseSkill2(f) && f.lbLuminance >= 20 && Math.random() < cfg.skillRate * 0.65) {
+          const maxLen = f.lbInLastSun || f.imaginationReleased ? 22.0 : 15.0;
+          // 5a. Lantern combo path: route through own deployed lantern toward an enemy to trigger bonus shockwave!
+          if (f.lbLanternDeployed && !f.lbLanternBroken && !f.lbLanternRecalling) {
+            const dToLantern = Math.hypot(f.lbLanternX - f.x, f.lbLanternZ - f.z);
+            const enemyNearOrBeyond = sim.fighters.find(
+              (e) =>
+                e.alive &&
+                e.id !== f.id &&
+                e.team !== f.team &&
+                Math.hypot(e.x - f.lbLanternX, e.z - f.lbLanternZ) <= 9.5
+            );
+            if (enemyNearOrBeyond && dToLantern <= maxLen - 1.5) {
+              const remLen = Math.max(1.5, maxLen - dToLantern);
+              const edx = enemyNearOrBeyond.x - f.lbLanternX;
+              const edz = enemyNearOrBeyond.z - f.lbLanternZ;
+              const ed = Math.hypot(edx, edz) || 1;
+              const ext = Math.min(remLen, ed + 1.2);
+              const endX = f.lbLanternX + (edx / ed) * ext;
+              const endZ = f.lbLanternZ + (edz / ed) * ext;
+              const comboClipped = sim.clipLightbearerPathPreview(
+                f.x,
+                f.z,
+                [
+                  { x: f.lbLanternX, z: f.lbLanternZ },
+                  { x: endX, z: endZ },
+                ],
+                maxLen,
+                f.id
+              );
+              if (comboClipped.points.length >= 2 && comboClipped.totalLen >= dToLantern - 0.8) {
+                out.lbGuidingLightPath = comboClipped.points;
+                out.skill2Pressed = true;
+                return out;
+              }
+            }
+          }
+
+          // 5b. Multi-enemy curved path or obstacle-curving path
+          const enemiesInRange = sim.fighters.filter(
+            (e) => e.alive && e.id !== f.id && e.team !== f.team && Math.hypot(e.x - f.x, e.z - f.z) <= maxLen - 0.5
+          );
+          if (enemiesInRange.length >= 2) {
+            enemiesInRange.sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z));
+            const e1 = enemiesInRange[0];
+            const e2 = enemiesInRange[1];
+            const curveLen = Math.hypot(e1.x - f.x, e1.z - f.z) + Math.hypot(e2.x - e1.x, e2.z - e1.z);
+            if (curveLen <= maxLen + 1.5) {
+              const curveClipped = sim.clipLightbearerPathPreview(
+                f.x,
+                f.z,
+                [
+                  { x: e1.x, z: e1.z },
+                  { x: e2.x, z: e2.z },
+                ],
+                maxLen,
+                f.id
+              );
+              if (curveClipped.points.length >= 2 && curveClipped.totalLen >= 3.0) {
+                out.lbGuidingLightPath = curveClipped.points;
+                out.skill2Pressed = true;
+                return out;
+              }
+            }
+          }
+
+          // 5c. Straight-line attack or side-curved flank toward primary target
+          if (dist <= maxLen + 1.5) {
+            const directClipped = sim.clipLightbearerPathPreview(
+              f.x,
+              f.z,
+              [{ x: target.x, z: target.z }],
+              maxLen,
+              f.id
+            );
+            const endPt = directClipped.points[directClipped.points.length - 1];
+            const reachesTarget = endPt && Math.hypot(endPt.x - target.x, endPt.z - target.z) <= 2.4;
+            if (reachesTarget) {
+              // Aim the endpoint at the target so the explosion actually lands there.
+              out.lbGuidingLightPath = directClipped.points;
+              out.skill2Pressed = true;
+              return out;
+            }
+            // Try curving around blocking obstacle (left or right arc)
+            const tdx = target.x - f.x;
+            const tdz = target.z - f.z;
+            const td = Math.hypot(tdx, tdz) || 1;
+            const px = -tdz / td;
+            const pz = tdx / td;
+            const midX = (f.x + target.x) * 0.5;
+            const midZ = (f.z + target.z) * 0.5;
+            for (const side of [1, -1]) {
+              const arcClipped = sim.clipLightbearerPathPreview(
+                f.x,
+                f.z,
+                [
+                  { x: midX + px * 3.4 * side, z: midZ + pz * 3.4 * side },
+                  { x: target.x, z: target.z },
+                ],
+                maxLen,
+                f.id
+              );
+              const arcEnd = arcClipped.points[arcClipped.points.length - 1];
+              if (arcEnd && Math.hypot(arcEnd.x - target.x, arcEnd.z - target.z) <= 2.6) {
+                out.lbGuidingLightPath = arcClipped.points;
+                out.skill2Pressed = true;
+                return out;
+              }
+            }
+          }
+        }
+
+        // 6. Focus on normal shots when luminance is low (conserve luminance)
+        if (f.lbLuminance < 22) {
+          out.attackHeld = dist <= 12.8;
+          return out;
         }
       } else if (f.characterId === 'rei') {
         // REI GAME SYSTEM 2.0 CPU AI: smart 6-app switching, inventory use, difficulty-scaled rhythm timing, DEBUG MODE sub-app

@@ -1,8 +1,10 @@
 export { BattleSimulation, FIXED_DT } from '../src/sim/simulation';
 export { CpuController } from '../src/ai/cpuController';
 export { CHARACTERS } from '../src/data/characters';
-export { CITY_CROSSING_SPAWNS } from '../src/data/mapCityCrossing';
+export { CITY_CROSSING_SPAWNS, MAP_DEFINITIONS, getMapSpawns, EXTRA_MAP_THEMES } from '../src/data/mapCityCrossing';
 
 export { validateAndNormalizeCard, sanitizeDuelistDeck, createDefaultDuelistDeck } from '../src/data/cardAndDeckSystem';
 
 export { sanitizeChalkNotebook } from '../src/sim/chalkShapes';
+
+export { WEAPONS } from "../src/data/weapons";

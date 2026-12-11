@@ -14,6 +14,7 @@ const audioManager_1 = require("src/audio/audioManager.ts");
 const uiManager_1 = require("src/ui/uiManager.ts");
 const platform_1 = require("src/platform.ts");
 const weapons_1 = require("src/data/weapons.ts");
+const littleLightEvent_1 = require("src/data/littleLightEvent.ts");
 class PhantomVesselApp {
     sim = new simulation_1.BattleSimulation();
     cpu = new cpuController_1.CpuController();
@@ -22,14 +23,14 @@ class PhantomVesselApp {
     input;
     audio;
     ui;
+    online;
+    hudAccum = 0;
     save = structuredClone(platform_1.DEFAULT_SAVE);
     screen = 'title';
     paused = false;
     lastFrameMs = 0;
     accumulator = 0;
     renderAccum = 0;
-    online;
-    hudAccum = 0;
     constructor() {
         const canvas = document.getElementById('game-canvas');
         const uiRoot = document.getElementById('ui-root');
@@ -40,6 +41,10 @@ class PhantomVesselApp {
             return player ? this.sim.findAutoAimTarget(player, action) : null;
         });
         this.input.setPcAutoAim(this.save.settings.pcAutoAim);
+        this.input.setLightbearerCallbacks(() => {
+            const p = this.sim.getPlayer();
+            return Boolean(p && p.characterId === 'lightbearer' && this.sim.canUseSkill2(p));
+        }, (sx, sz, pts, maxLen, ownerId) => this.sim.clipLightbearerPathPreview(sx, sz, pts, maxLen, ownerId));
         this.ui = new uiManager_1.UIManager(uiRoot, this.save, {
             onStartMatch: (mode) => this.startMatch(mode),
             onOpenCharacterSelect: () => {
@@ -230,6 +235,14 @@ class PhantomVesselApp {
                 this.sim.fillSandboxUlt();
                 this.updateHandleState();
             },
+            onSelectMap: (mapId) => {
+                this.audio.playClick();
+                this.selectMap(mapId);
+            },
+            onSelectLightbearerUltChoice: (choice) => {
+                this.audio.playLanternChime();
+                this.input.triggerLightbearerUltChoice(choice);
+            },
         });
         // Prevent iPad/mobile long-press context menu and accidental double-tap zoom inside game view
         canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -242,9 +255,9 @@ class PhantomVesselApp {
         this.online = new online_1.PVOnline(this);
         this.wireSimEvents();
         this.exposeWindowGame();
-        // Start live demo background on City Crossing immediately
+        // Start live demo background on selected map immediately
         this.syncSimLoadoutConfig();
-        this.sim.reset('soul_battle', this.save.selectedCharacter);
+        this.sim.reset('soul_battle', this.save.selectedCharacter, this.save.selectedMap);
         // Load 3D GLB assets and persisted save asynchronously without blocking boot
         void this.renderer3d.loadAssets().then(() => {
             this.renderer3d.resetVisuals();
@@ -254,6 +267,8 @@ class PhantomVesselApp {
             this.save = loaded;
             this.syncSimLoadoutConfig();
             this.applySettings(this.save.settings, false);
+            this.sim.mapId = this.save.selectedMap;
+            this.renderer3d.setMap(this.save.selectedMap);
             this.ui.syncSave(this.save);
             this.weaponPreview.setCharacterGroup(this.renderer3d.createCharacterPreviewGroup(this.save.selectedCharacter));
             (0, platform_1.registerAutoSave)(() => this.save);
@@ -455,6 +470,24 @@ class PhantomVesselApp {
                 return;
             this.ui.showSpecialResonanceBanner(ev.text, ev.sub, ev.color, 'BOWLER');
         });
+        this.sim.on('lb_sfx', (ev) => {
+            if (this.screen !== 'playing' || !ev.isPlayer)
+                return;
+            if (ev.kind === 'door')
+                this.audio.playLanternDoor();
+            else if (ev.kind === 'break')
+                this.audio.playLanternBreak();
+            else
+                this.audio.playLanternChime();
+        });
+        this.sim.on('little_light_quest', (ev) => {
+            if (this.screen !== 'playing' || (this.online.active && ev.fighterId !== this.sim.getPlayer()?.id))
+                return;
+            const q = this.save.littleLight.quests;
+            q[ev.quest] = (q[ev.quest] ?? 0) + ev.amount;
+            this.ui.syncSave(this.save);
+            void (0, platform_1.persistSaveData)(this.save);
+        });
         this.sim.on('gameover', (ev) => {
             this.screen = 'gameover';
             this.audio.setReleaseLayer(false);
@@ -467,13 +500,31 @@ class PhantomVesselApp {
                     this.save.records.wins++;
                 this.save.records.totalKOs += player.kos;
                 this.save.records.bestKOs = Math.max(this.save.records.bestKOs, player.kos);
+                if (player.characterId === 'lightbearer') {
+                    this.save.littleLight.quests.play3Matches = (this.save.littleLight.quests.play3Matches ?? 0) + 1;
+                    if (this.save.littleLight.quests.play3Matches >= 3) {
+                        this.save.littleLight.profileIconUnlocked = true;
+                    }
+                    if (playerRank === 1) {
+                        this.ui.showQuote({
+                            fighterId: player.id,
+                            dreamerName: 'LIGHTBEARER',
+                            dreamerLine: littleLightEvent_1.LIGHTBEARER_META_LINES.victory,
+                            soulName: 'ソル',
+                            soulLine: '「きっと帰れるよ。よく頑張ったね！」',
+                            text: littleLightEvent_1.LIGHTBEARER_META_LINES.victory,
+                            color: '#ffd84d',
+                        });
+                    }
+                }
+                this.ui.syncSave(this.save);
                 void (0, platform_1.persistSaveData)(this.save);
             }
             this.ui.showResults(ev.rankings, this.sim.mode);
             this.updateHandleState();
         });
     }
-    startMatch(mode = this.save.mode) {
+    startMatch(mode = this.save.mode, roomMap) {
         this.audio.unlock();
         this.audio.playClick();
         this.audio.startBGM();
@@ -485,7 +536,8 @@ class PhantomVesselApp {
         this.cpu.difficulty = this.save.settings.difficulty;
         this.cpu.reset();
         this.syncSimLoadoutConfig();
-        this.sim.reset(mode, this.save.selectedCharacter);
+        this.sim.reset(mode, this.save.selectedCharacter, roomMap ?? this.save.selectedMap);
+        this.renderer3d.setMap(roomMap ?? this.save.selectedMap);
         this.renderer3d.resetVisuals();
         this.input.clearState();
         this.ui.setScreen('playing');
@@ -502,7 +554,22 @@ class PhantomVesselApp {
             this.startMatch(this.sim.mode);
         }
         else {
-            this.sim.reset('soul_battle', this.save.selectedCharacter);
+            this.sim.reset('soul_battle', this.save.selectedCharacter, this.save.selectedMap);
+            this.renderer3d.resetVisuals();
+        }
+        this.updateHandleState();
+    }
+    selectMap(mapId) {
+        this.save.selectedMap = mapId;
+        this.sim.mapId = mapId;
+        this.renderer3d.setMap(mapId);
+        void (0, platform_1.persistSaveData)(this.save);
+        this.ui.syncSave(this.save);
+        if (this.screen === 'playing') {
+            this.startMatch(this.sim.mode);
+        }
+        else {
+            this.sim.reset('soul_battle', this.save.selectedCharacter, this.save.selectedMap);
             this.renderer3d.resetVisuals();
         }
         this.updateHandleState();
@@ -514,7 +581,7 @@ class PhantomVesselApp {
         this.paused = false;
         this.screen = 'title';
         this.input.setTouchVisibility(false, this.save.settings.touchMode);
-        this.sim.reset('soul_battle', this.save.selectedCharacter);
+        this.sim.reset('soul_battle', this.save.selectedCharacter, this.save.selectedMap);
         this.renderer3d.resetVisuals();
         this.ui.setScreen('title');
         this.updateHandleState();
@@ -597,9 +664,9 @@ class PhantomVesselApp {
             this.hudAccum += renderDt;
             if (!this.online.active || this.hudAccum >= 0.1) {
                 this.hudAccum = 0;
-                this.ui.updateHUD(this.sim);
-                this.updateHandleState();
+                this.ui.updateHUD(this.sim, this.input.getLightbearerDrawHudState());
                 this.input.updateTouchHUD(player, this.sim);
+                this.updateHandleState();
             }
         }
         else if (this.screen === 'loadout') {
@@ -611,6 +678,7 @@ class PhantomVesselApp {
             state: {
                 screen: this.screen,
                 mode: this.sim.mode,
+                mapId: this.sim.mapId,
                 score: 0,
                 lives: 1,
                 timeRemaining: this.sim.timeRemaining,
@@ -724,6 +792,15 @@ class PhantomVesselApp {
                     reiPuzzleUiOpen: false,
                     reiRhythmLastRating: '',
                     reiBattery: 100,
+                    lbLanternHp: 60,
+                    lbLanternMaxHp: 60,
+                    lbLuminance: 100,
+                    lbLanternBroken: false,
+                    lbLanternRestoreTimer: 0,
+                    lbLanternDeployed: false,
+                    lbUltChoiceOpen: false,
+                    lbInLastSun: false,
+                    lbShardsCollected: 0,
                     team: 0,
                     resonanceGauge: 0,
                     resonanceActive: false,
@@ -762,6 +839,7 @@ class PhantomVesselApp {
             },
             startMatch: (mode) => this.startMatch(mode),
             selectCharacter: (charId) => this.selectCharacter(charId),
+            selectMap: (mapId) => this.selectMap(mapId),
             selectWeapon: (slot) => this.input.triggerSwitch(slot),
             setTouchMode: (mode) => {
                 this.save.settings.touchMode = mode;
@@ -816,6 +894,7 @@ class PhantomVesselApp {
             return;
         h.state.screen = this.screen;
         h.state.mode = this.sim.mode;
+        h.state.mapId = this.sim.mapId;
         h.state.score = p.kos;
         h.state.lives = p.alive ? 1 : 0;
         h.state.timeRemaining = Math.round(this.sim.timeRemaining * 10) / 10;
@@ -932,6 +1011,15 @@ class PhantomVesselApp {
         h.state.player.reiPuzzleUiOpen = p.reiPuzzleUiOpen;
         h.state.player.reiRhythmLastRating = p.reiRhythmLastRating;
         h.state.player.reiBattery = Math.round(p.reiBattery);
+        h.state.player.lbLanternHp = Math.ceil(p.lbLanternHp);
+        h.state.player.lbLanternMaxHp = p.lbLanternMaxHp;
+        h.state.player.lbLuminance = Math.round(p.lbLuminance);
+        h.state.player.lbLanternBroken = p.lbLanternBroken;
+        h.state.player.lbLanternRestoreTimer = Math.round(p.lbLanternRestoreTimer * 10) / 10;
+        h.state.player.lbLanternDeployed = p.lbLanternDeployed;
+        h.state.player.lbUltChoiceOpen = p.lbUltChoiceOpen;
+        h.state.player.lbInLastSun = p.lbInLastSun;
+        h.state.player.lbShardsCollected = p.lbShardsCollected;
         h.state.player.team = p.team;
         h.state.player.resonanceGauge = Math.round(p.resonanceGauge);
         const resZone = this.sim.getActiveResonanceForTeam(p.team);
@@ -971,7 +1059,7 @@ exports.PVOnline = void 0;
 // Online presentation only; the authoritative battle runs on the Node server.
 const PV_ARRAYS = ['fighters', 'projectiles', 'walls', 'summons', 'itemBoxes', 'jumpPads', 'tracks', 'zones', 'killFeed'];
 const PV_EDGES = ['dashPressed', 'skill1Pressed', 'skill2Pressed', 'ultPressed', 'releaseTogglePressed', 'parryPressed', 'cardCraftNow', 'duelistFusePressed', 'duelistEvolvePressed', 'drinkerClearMix', 'chalkCancelDraw', 'reiToggleAppMenu', 'reiToggleInvMenu', 'reiCloseMenus'];
-const PV_OPTIONS = ['chemMixChoice', 'clickMenuChoice', 'clickTaskChoice', 'clickDesktopApp', 'aquariumCreatureChoice', 'constBuildChoice', 'switchSlot', 'clickClipboardSelect', 'mousetrapTrapChoice', 'mousetrapGimmickChoice', 'switchDeviceChoice', 'switchLogicGateChoice', 'switchWirePair', 'cardCycleField', 'cardDraftPatch', 'cardLoadSaved', 'cardSelectIdx', 'duelistSelectHandIdx', 'drinkerSelectDrink', 'drinkerSelectMix', 'chalkCommitLine', 'chalkCommitShape', 'chalkQuickShape', 'chalkSelectSlot', 'chalkInstantSlot', 'chalkUpdateNotebook', 'chalkUltCommit', 'renSelectTargetId', 'renSendTargetId', 'renCrosstalkTargetIds', 'reiSelectApp', 'reiSelectSubApp', 'reiSelectItemSlot', 'reiUseItemSlot', 'reiDiscardItemSlot', 'reiPuzzleSwap'];
+const PV_OPTIONS = ['chemMixChoice', 'clickMenuChoice', 'clickTaskChoice', 'clickDesktopApp', 'aquariumCreatureChoice', 'constBuildChoice', 'switchSlot', 'clickClipboardSelect', 'mousetrapTrapChoice', 'mousetrapGimmickChoice', 'switchDeviceChoice', 'switchLogicGateChoice', 'switchWirePair', 'cardCycleField', 'cardDraftPatch', 'cardLoadSaved', 'cardSelectIdx', 'duelistSelectHandIdx', 'drinkerSelectDrink', 'drinkerSelectMix', 'chalkCommitLine', 'chalkCommitShape', 'chalkQuickShape', 'chalkSelectSlot', 'chalkInstantSlot', 'chalkUpdateNotebook', 'chalkUltCommit', 'renSelectTargetId', 'renSendTargetId', 'renCrosstalkTargetIds', 'reiSelectApp', 'reiSelectSubApp', 'reiSelectItemSlot', 'reiUseItemSlot', 'reiDiscardItemSlot', 'reiPuzzleSwap', 'lbGuidingLightPath', 'lightbearerUltChoice'];
 class PVOnline {
     app;
     active = false;
@@ -1075,7 +1163,7 @@ class PVOnline {
     }
     $(id) { return this.panel.querySelector('#' + id); }
     status(s) { this.$('pv-status').textContent = s; }
-    join(extra) { this.pending = { type: 'join', mode: this.app.save.mode === 'sandbox' ? 'duel' : this.app.save.mode, char: this.app.save.selectedCharacter, deck: this.app.save.duelistDecks.find((d) => d.id === this.app.save.activeDuelistDeckId), savedCards: this.app.save.savedCards.slice(0, 20), chalkNotebook: this.app.save.chalkNotebook, ...extra }; this.wants = true; if (!this.send(this.pending)) {
+    join(extra) { this.pending = { type: 'join', mode: this.app.save.mode === 'sandbox' ? 'duel' : this.app.save.mode, char: this.app.save.selectedCharacter, mapId: this.app.save.selectedMap, deck: this.app.save.duelistDecks.find((d) => d.id === this.app.save.activeDuelistDeckId), savedCards: this.app.save.savedCards.slice(0, 20), chalkNotebook: this.app.save.chalkNotebook, ...extra }; this.wants = true; if (!this.send(this.pending)) {
         this.status('接続中…');
         this.connect();
     }
@@ -1149,7 +1237,7 @@ class PVOnline {
                 this.panel.hidden = false;
                 this.$('pv-join').hidden = true;
                 this.$('pv-lobby').hidden = false;
-                this.$('pv-room').textContent = 'ROOM ' + m.code;
+                this.$('pv-room').textContent = 'ROOM ' + m.code + ' / ' + (m.mapName || m.mapId || 'CITY CROSSING');
                 this.$('pv-members').textContent = m.members.map((p) => p.char.toUpperCase() + (p.connected ? '' : ' (再接続中)')).join(' / ');
                 this.$('pv-cpu').checked = m.cpu;
                 this.$('pv-cpu').disabled = m.host !== this.id;
@@ -1172,7 +1260,7 @@ class PVOnline {
                 this.hud.hidden = false;
                 this.hud.textContent = '試合データ受信中…';
                 if (!this.active) {
-                    this.app.startMatch(m.mode);
+                    this.app.startMatch(m.mode, m.mapId);
                     this.active = true;
                     this.applyQuality();
                 }
@@ -1266,6 +1354,7 @@ class PVOnline {
             this.localErrorZ = f.z + dz - this.local.z;
         }
         Object.assign(this.app.sim, copy);
+        this.app.renderer3d.setMap(s.mapId);
         for (const [type, data] of m.events || []) {
             if (data && typeof data === 'object' && 'isPlayer' in data && data.fighterId)
                 data.isPlayer = data.fighterId === this.id;
@@ -1391,6 +1480,7 @@ const drinks_1 = require("src/data/drinks.ts");
 const reiGames_1 = require("src/data/reiGames.ts");
 const chalkShapes_1 = require("src/sim/chalkShapes.ts");
 const mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
+const littleLightEvent_1 = require("src/data/littleLightEvent.ts");
 const cardAndDeckSystem_1 = require("src/data/cardAndDeckSystem.ts");
 exports.FIXED_DT = 1 / 60;
 exports.MATCH_DURATION = 300; // 5 minutes
@@ -1574,7 +1664,8 @@ function isRangedNormalAttack(f) {
         f.characterId === 'duelist' ||
         f.characterId === 'drinker' ||
         f.characterId === 'chalk' ||
-        f.characterId === 'ren');
+        f.characterId === 'ren' ||
+        f.characterId === 'lightbearer');
 }
 function getFighterCombatArchetype(f) {
     switch (f.characterId) {
@@ -1610,6 +1701,7 @@ function getFighterCombatArchetype(f) {
         case 'drinker':
         case 'chalk':
         case 'ren':
+        case 'lightbearer':
             return 'mid_range';
         case 'rail':
         case 'mirror':
@@ -1629,6 +1721,12 @@ function getOptimalRangeMultiplier(travelDist) {
     return 0.88 + ((travelDist - 2.0) / 2.0) * 0.12;
 }
 function computeNormalAttackInterval(f, postComboBonus = 0) {
+    // LIGHTBEARER: 0.50s LIGHT SHOT interval
+    if (f.characterId === 'lightbearer') {
+        const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
+        const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+        return Math.max(0.38, (0.50 + postComboBonus) / (optMult * domSlow));
+    }
     // CHALK: 0.50s chalk dust slash interval
     if (f.characterId === 'chalk') {
         const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
@@ -1746,6 +1844,7 @@ const CPU_BEHAVIOR_BADGE = {
 };
 class BattleSimulation extends eventemitter3_1.default {
     mode = 'soul_battle';
+    mapId = 'city_crossing';
     timeRemaining = exports.MATCH_DURATION;
     elapsed = 0;
     finished = false;
@@ -1760,6 +1859,12 @@ class BattleSimulation extends eventemitter3_1.default {
     playerDuelistDeck = (0, cardAndDeckSystem_1.createDefaultDuelistDeck)();
     playerSavedCards = [];
     playerChalkNotebook = (0, chalkShapes_1.createDefaultChalkNotebook)();
+    getStaticObstacles() {
+        return (0, mapCityCrossing_1.getMapObstacles)(this.mapId);
+    }
+    getSpawnPoints() {
+        return (0, mapCityCrossing_1.getMapSpawns)(this.mapId);
+    }
     setPlayerLoadoutConfig(deck, savedCards, chalkNotebook) {
         this.playerDuelistDeck = (0, cardAndDeckSystem_1.sanitizeDuelistDeck)(deck);
         this.playerSavedCards = savedCards.slice(0, 20).map((c) => (0, cardAndDeckSystem_1.validateAndNormalizeCard)(c));
@@ -1785,8 +1890,10 @@ class BattleSimulation extends eventemitter3_1.default {
     nextFeedId = 1;
     quoteCooldown = 0;
     reiBatchDamage = new Map();
-    reset(mode, playerCharId = 'rei') {
+    reset(mode, playerCharId = 'rei', mapId) {
         this.mode = mode;
+        if (mapId)
+            this.mapId = mapId;
         this.reiBatchDamage.clear();
         this.sandboxSettings = {
             infiniteImagination: true,
@@ -1812,7 +1919,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const totalFighters = mode === 'duel' ? 2 : mode === 'sandbox' ? 4 : 8;
         const isTeamMode = mode === 'team_battle';
         // Player fighter (index 0, team 0)
-        const pSpawn = mapCityCrossing_1.CITY_CROSSING_SPAWNS[0];
+        const pSpawn = this.getSpawnPoints()[0];
         const pDef = characters_1.CHARACTERS[playerCharId];
         this.fighters.push(this.createFighter('player', pDef.name, playerCharId, true, pSpawn.x, pSpawn.z, 0, 'mobile_attack'));
         // Pair resonance-compatible allies on Team 0 in TEAM BATTLE & SANDBOX
@@ -1859,7 +1966,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 : [...otherChars, playerCharId, ...otherChars];
             const usedCounts = new Map([[playerCharId, 1]]);
             for (let i = 1; i < totalFighters; i++) {
-                const sp = mapCityCrossing_1.CITY_CROSSING_SPAWNS[i % mapCityCrossing_1.CITY_CROSSING_SPAWNS.length];
+                const sp = this.getSpawnPoints()[i % this.getSpawnPoints().length];
                 const cid = cpuPool[(i - 1) % cpuPool.length];
                 const count = (usedCounts.get(cid) ?? 0) + 1;
                 usedCounts.set(cid, count);
@@ -1942,7 +2049,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 const cx = this.clampArena(baseX + Math.cos(ang) * r);
                 const cz = this.clampArena(baseZ + Math.sin(ang) * r);
                 let blocked = false;
-                for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+                for (const ob of this.getStaticObstacles()) {
                     if (Math.abs(cx - ob.x) < ob.w * 0.5 + 1.2 && Math.abs(cz - ob.z) < ob.d * 0.5 + 1.2) {
                         blocked = true;
                         break;
@@ -1962,7 +2069,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     return { x: cx, z: cz };
             }
         }
-        const fallback = mapCityCrossing_1.CITY_CROSSING_SPAWNS[this.nextEntityId % mapCityCrossing_1.CITY_CROSSING_SPAWNS.length];
+        const fallback = this.getSpawnPoints()[this.nextEntityId % this.getSpawnPoints().length];
         return { x: fallback.x, z: fallback.z };
     }
     spawnSandboxCpu(behavior, charChoice = 'random') {
@@ -2450,6 +2557,37 @@ class BattleSimulation extends eventemitter3_1.default {
             reiPuzzleJumpBoostTimer: 0,
             reiBattery: reiGames_1.REI_BATTERY_MAX,
             reiRivalBanterDone: false,
+            lbLanternHp: 60,
+            lbLanternMaxHp: 60,
+            lbLuminance: 100,
+            lbLanternBroken: false,
+            lbLanternRestoreTimer: 0,
+            lbLanternDeployed: false,
+            lbLanternX: x,
+            lbLanternZ: z,
+            lbLanternDeployTimer: 0,
+            lbLanternRecalling: false,
+            lbLanternRecallStartX: x,
+            lbLanternRecallStartZ: z,
+            lbLanternRecallProgress: 0,
+            lbLanternAuraHealGiven: {},
+            lbLanternAuraTickTimer: 0,
+            lbUltChoiceOpen: false,
+            lbUltChoiceTimer: 0,
+            lbUltSaveWorldTelegraph: 0,
+            lbUltSaveWorldLuminance: 100,
+            lbUltReturnHomeDoorTimer: 0,
+            lbUltReturnHomeDoorX: x,
+            lbUltReturnHomeDoorZ: z,
+            lbReleasePulseTimer: 0,
+            lbInLastSun: false,
+            lbIdleTimer: 0,
+            lbMetaQuoteCd: 0,
+            lbLowHpQuoted: false,
+            lbShardsCollected: 0,
+            lbAstraGuidanceMsg: '',
+            lbAstraGuidanceTimer: 0,
+            lbTrailBuffTimer: 0,
             resonanceKind: null,
             resonanceBuffTimer: 0,
             resonanceProcCd: 0,
@@ -2878,6 +3016,12 @@ class BattleSimulation extends eventemitter3_1.default {
             f.releaseCooldown = 25.0;
             this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'ren_connected_world'));
             f.renInConnectedWorld = false;
+        }
+        else if (f.characterId === 'lightbearer') {
+            // THE LAST SUN ends
+            f.releaseCooldown = 25.0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_last_sun'));
+            f.lbInLastSun = false;
         }
         const w = weapons_1.WEAPONS[f.weaponId];
         this.emit('release', {
@@ -3892,6 +4036,10 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
             f.passiveReady = f.chalkAmount >= 15 || f.chalkInBlackboardWorld;
+        }
+        // LIGHTBEARER update: Stellar Lantern passive, Luminance regen, Light Aura, Shards, ONE CHOICE, THE LAST SUN, Meta dialogue
+        if (f.characterId === 'lightbearer') {
+            this.updateLightbearer(f, rawInp, dt);
         }
         // REN update: Address Book, CONNECTION tether, Skill 2 Tap(SEND) / Hold(CROSSTALK), GROUP CALL, REI banter
         if (f.characterId === 'ren') {
@@ -4945,6 +5093,44 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                     f.reiMorphAnimTimer = 0.45;
                 }
+                else if (f.characterId === 'lightbearer') {
+                    // THE LAST SUN: transforms area into quiet starry night, 2x luminance regen, +20% attack, 1.5x aura radius, periodic shockwaves, immediately restores broken lantern!
+                    this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_last_sun'));
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        kind: 'lb_last_sun',
+                        x: f.x,
+                        z: f.z,
+                        dirX: 0,
+                        dirZ: 1,
+                        radius: 14.5,
+                        life: exports.RELEASE_MAX_DURATION,
+                        maxLife: exports.RELEASE_MAX_DURATION,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: 0xffd84d,
+                    });
+                    f.lbInLastSun = true;
+                    f.lbReleasePulseTimer = 1.8;
+                    if (f.lbLanternBroken) {
+                        f.lbLanternBroken = false;
+                        f.lbLanternHp = f.lbLanternMaxHp;
+                        f.lbLanternRestoreTimer = 0;
+                        f.lbShardsCollected = 0;
+                        this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_light_shard'));
+                        if (f.isPlayer) {
+                            this.emit('little_light_quest', { fighterId: f.id, quest: 'restoreLantern', amount: 1 });
+                        }
+                    }
+                    // Expand any active deployed light aura to 1.5x radius (7.5m)
+                    for (const z of this.zones) {
+                        if (z.ownerId === f.id && z.kind === 'lb_light_aura') {
+                            z.radius = 7.5;
+                        }
+                    }
+                    this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.release, true);
+                }
                 this.emit('release', {
                     fighterId: f.id,
                     weaponId: f.weaponId,
@@ -5576,7 +5762,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             // Skill 2 (E) — REN, REI & CHALK handle S2 tap/hold via their own state machines above
             else if (f.characterId !== 'ren' && f.characterId !== 'rei' && f.characterId !== 'chalk' && !f.striderUltCharging && inp.skill2Pressed && this.canUseSkill2(f)) {
-                this.executeSkill2(f);
+                this.executeSkill2(f, rawInp.lbGuidingLightPath);
             }
             // Normal / Charge attack (Left Click / Hold; blocked by ATTACK.exe seal or DRINKER drinking motion)
             else if (!f.striderUltCharging &&
@@ -5667,9 +5853,11 @@ class BattleSimulation extends eventemitter3_1.default {
         else if (f.wasAttackHeld && f.isCharging) {
             const drinkerPartialCharge = (f.characterId === 'drinker' && f.chargeTimer >= 0.30) ||
                 ((f.characterId === 'chalk' || f.characterId === 'ren') && f.chargeTimer >= 0.35) ||
+                (f.characterId === 'lightbearer' && !f.lbLanternBroken && !f.lbLanternDeployed && f.chargeTimer >= 0.35) ||
                 (f.characterId === 'rei' && f.chargeTimer >= 0.42);
             const hasReiChargeBattery = f.characterId !== 'rei' || f.reiBattery >= reiGames_1.REI_BATTERY_COST_CHARGE;
-            if (canAttackNow && (f.chargeTimer >= effectiveChargeTime || drinkerPartialCharge) && f.imagination >= chargeCost && hasReiChargeBattery) {
+            const canLbCharge = f.characterId !== 'lightbearer' || (!f.lbLanternBroken && !f.lbLanternDeployed);
+            if (canAttackNow && canLbCharge && (f.chargeTimer >= effectiveChargeTime || drinkerPartialCharge) && f.imagination >= chargeCost && hasReiChargeBattery) {
                 this.executeChargeAttack(f);
             }
             else if (!isConstTitan && canAttackNow && f.imagination >= normalCost && !(f.characterId === 'rei' && (f.chargeTimer >= effectiveChargeTime || drinkerPartialCharge) && !hasReiChargeBattery)) {
@@ -6381,6 +6569,19 @@ class BattleSimulation extends eventemitter3_1.default {
                 });
                 break;
             }
+            case 'stellarlantern': {
+                // LIGHTBEARER Normal Attack: 「LIGHT SHOT」 (14 base dmg, 0.5s interval, 13m range, 0% luminance cost)
+                // Luminance scales power (0.85..1.15), THE LAST SUN +20%, broken lantern drops to 50% (Astra fallback)
+                const lumMult = 0.85 + 0.30 * (f.lbLuminance / 100);
+                const relMult = f.lbInLastSun ? 1.2 : 1.0;
+                const brokenMult = f.lbLanternBroken ? 0.5 : 1.0;
+                const dmg = Math.max(5, Math.round(w.combat.normalDamage * lumMult * relMult * brokenMult * fatigueMult));
+                const speed = 24.0;
+                const life = 13.0 / speed; // exact 13m range
+                const astraFires = f.lbLanternDeployed || f.lbLanternBroken;
+                this.spawnProjectile(f, astraFires ? 'light_astra_shot' : 'light_shot', f.facingX, f.facingZ, speed, astraFires ? 0.34 : 0.44, dmg, 5.8, life, false, true, astraFires ? 0xfef08a : 0xffd84d, attackId, false, 0, { deflectable: true });
+                break;
+            }
         }
     }
     executeChargeAttack(f) {
@@ -6580,6 +6781,47 @@ class BattleSimulation extends eventemitter3_1.default {
                         if (landed) {
                             this.registerRenContact(f, other.id);
                         }
+                    }
+                }
+                break;
+            }
+            case 'stellarlantern': {
+                // LIGHTBEARER Charge Attack: 「SUNLIGHT」 (max 1.5s charge, max 32 dmg, radius 2.4..4.5m, up to 15% luminance cost, smooth outward knockback)
+                const chargeRatio = Math.max(0.25, Math.min(1.0, f.chargeTimer / 1.5));
+                const lumCost = Math.round(15 * chargeRatio);
+                const effLum = Math.min(100, f.lbLuminance);
+                if (!(this.sandboxInfinite && f.isPlayer)) {
+                    f.lbLuminance = Math.max(0, f.lbLuminance - lumCost);
+                }
+                const lumMult = 0.8 + 0.25 * (effLum / 100);
+                const relMult = f.lbInLastSun ? 1.2 : 1.0;
+                const dmg = Math.max(10, Math.round((12 + 20 * chargeRatio) * lumMult * relMult));
+                const waveRadius = 2.4 + 2.1 * chargeRatio; // up to 4.5m
+                this.emit('slash', {
+                    x: f.x,
+                    z: f.z,
+                    angle: 0,
+                    radius: waveRadius,
+                    arc: Math.PI * 2,
+                    color: 0xffd84d,
+                    weaponId: 'stellarlantern',
+                    isHeavy: true,
+                });
+                this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const dx = other.x - f.x;
+                    const dz = other.z - f.z;
+                    const d = Math.hypot(dx, dz);
+                    if (d <= waveRadius + other.radius) {
+                        const len = d || 1;
+                        const kb = 11.5 + 6.0 * chargeRatio;
+                        this.applyDamage(other, f, dmg, (dx / len) * kb, (dz / len) * kb, 0xffd84d, true, {
+                            attackId,
+                            hitStopTier: 'heavy',
+                            isMelee: false,
+                        });
                     }
                 }
                 break;
@@ -6846,6 +7088,16 @@ class BattleSimulation extends eventemitter3_1.default {
             else if (f.chalkInBlackboardWorld || f.chalkAmount >= 15) {
                 f.chalkDrawMode = 'line';
             }
+            return;
+        }
+        if (f.weaponId === 'stellarlantern' && f.lbLanternDeployed && !f.lbLanternRecalling) {
+            // LIGHTBEARER Skill 1 Recall: smoothly returns lantern to hand with NO extra luminance or cooldown!
+            f.lbLanternRecalling = true;
+            f.lbLanternRecallStartX = f.lbLanternX;
+            f.lbLanternRecallStartZ = f.lbLanternZ;
+            f.lbLanternRecallProgress = 0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_light_aura'));
+            this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
             return;
         }
         const w = weapons_1.WEAPONS[f.weaponId];
@@ -7762,9 +8014,46 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.spawnProjectile(f, 'ren_arrow', f.facingX, f.facingZ, speed, 0.78, 18, 8.5, life, false, true, 0x84cc16, attackId, false, 0, { deflectable: false });
                 break;
             }
+            case 'stellarlantern': {
+                // LIGHTBEARER Skill 1: 「光を届ける — DELIVER THE LIGHT」 (up to 8m deploy, 5m/7.5m aura, 12s duration, 20% luminance, does NOT restore lantern HP!)
+                if (!(this.sandboxInfinite && f.isPlayer)) {
+                    f.lbLuminance = Math.max(0, f.lbLuminance - 20);
+                }
+                const dist = this.resolveCastDist(f, 5.5, 1.5, 8.0);
+                const rawX = this.clampArena(f.x + f.facingX * dist);
+                const rawZ = this.clampArena(f.z + f.facingZ * dist);
+                const safePt = this.resolveStaticObstacles(rawX, rawZ, 0.75);
+                f.lbLanternDeployed = true;
+                f.lbLanternRecalling = false;
+                f.lbLanternX = this.clampArena(safePt.x);
+                f.lbLanternZ = this.clampArena(safePt.z);
+                f.lbLanternDeployTimer = 12.0;
+                f.lbLanternAuraHealGiven = {};
+                f.lbLanternAuraTickTimer = 0.25;
+                this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_light_aura'));
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'lb_light_aura',
+                    x: f.lbLanternX,
+                    z: f.lbLanternZ,
+                    dirX: 0,
+                    dirZ: 1,
+                    radius: f.lbInLastSun ? 7.5 : 5.0,
+                    life: 12.0,
+                    maxLife: 12.0,
+                    tickTimer: 0.25,
+                    phase: 0,
+                    color: 0xffd84d,
+                });
+                f.lbAstraGuidanceMsg = '光の領域を展開したよ！再入力で回収できるよ。';
+                f.lbAstraGuidanceTimer = 3.0;
+                this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
+                break;
+            }
         }
     }
-    executeSkill2(f) {
+    executeSkill2(f, lbGuidingLightPath) {
         if (!this.canUseSkill2(f))
             return;
         const w = weapons_1.WEAPONS[f.weaponId];
@@ -8360,6 +8649,72 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.chargeTimer = 0;
                 break;
             }
+            case 'stellarlantern': {
+                // LIGHTBEARER Skill 2: 「世界の案内人 — GUIDING LIGHT」
+                // Short press: straight-line light attack; Long press (up to 2s): freehand drawn path
+                // 24 path dmg (max 1/enemy), 16 endpoint 2.5m blast + KB, max 15m (22m in THE LAST SUN),
+                // 20% luminance, 8s CD, wall-clipped, lantern combo shockwave, THE LAST SUN 1.5x width + up to 5 stars
+                f.skill2Cooldown = 8.0;
+                if (!(this.sandboxInfinite && f.isPlayer)) {
+                    f.lbLuminance = Math.max(0, f.lbLuminance - 20);
+                }
+                const enhanced = f.lbInLastSun || f.imaginationReleased;
+                const maxLen = enhanced ? 22.0 : 15.0;
+                const pathWidth = enhanced ? 1.7 * 1.5 : 1.7;
+                const built = this.buildValidatedGuidingLightPath(f, lbGuidingLightPath, maxLen);
+                const pts = built.points;
+                const totalLen = built.totalLen;
+                const speed = 34.0;
+                const travelDur = Math.max(0.06, totalLen / speed);
+                const totalLife = travelDur + 0.55;
+                // Precompute up to 5 evenly distributed star spawn distances during THE LAST SUN
+                const starThresholds = [];
+                if (enhanced && totalLen >= 1.5) {
+                    const starCount = Math.min(5, Math.max(1, Math.floor(totalLen / 2.6)));
+                    for (let i = 0; i < starCount; i++) {
+                        starThresholds.push((totalLen * (i + 1)) / (starCount + 1));
+                    }
+                }
+                const startPt = pts[0] ?? { x: f.x, z: f.z };
+                const endPt = pts[pts.length - 1] ?? startPt;
+                const midPt = pts[Math.floor(pts.length / 2)] ?? startPt;
+                const dxEnd = endPt.x - startPt.x;
+                const dzEnd = endPt.z - startPt.z;
+                const dLen = Math.hypot(dxEnd, dzEnd) || 1;
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'lb_guiding_trail',
+                    x: midPt.x,
+                    z: midPt.z,
+                    dirX: dxEnd / dLen,
+                    dirZ: dzEnd / dLen,
+                    radius: pathWidth * 0.5,
+                    life: totalLife,
+                    maxLife: totalLife,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: enhanced ? 0xfff3a1 : 0xffd84d,
+                    lbTrailPoints: pts,
+                    lbPathProgress: 0,
+                    lbPathTotalLen: totalLen,
+                    lbPathWidth: pathWidth,
+                    lbHeadX: startPt.x,
+                    lbHeadZ: startPt.z,
+                    lbPathHitIds: {},
+                    lbLanternTriggered: false,
+                    lbExploded: false,
+                    lbEnhanced: enhanced,
+                    lbStarsSpawned: 0,
+                    lbStarThresholds: starThresholds,
+                });
+                f.lbAstraGuidanceMsg = enhanced
+                    ? `世界の案内人（強化）！光の経路 ${totalLen.toFixed(1)}m 発射！`
+                    : `世界の案内人！光の経路 ${totalLen.toFixed(1)}m 発射！`;
+                f.lbAstraGuidanceTimer = 2.6;
+                this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
+                break;
+            }
         }
     }
     executeUltimate(f) {
@@ -8367,6 +8722,17 @@ class BattleSimulation extends eventemitter3_1.default {
             return;
         if (f.weaponId === 'mouse') {
             this.openClickTaskManager(f);
+            return;
+        }
+        if (f.weaponId === 'stellarlantern') {
+            // LIGHTBEARER Ultimate: 「ONE CHOICE」 — opens compact non-blocking 2-choice prompt without consuming CD/gauge yet!
+            if (!f.lbUltChoiceOpen) {
+                f.lbUltChoiceOpen = true;
+                f.lbUltChoiceTimer = 8.0;
+                f.lbAstraGuidanceMsg = 'あなたは、どちらを選びますか？';
+                f.lbAstraGuidanceTimer = 4.0;
+                this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.ultChoice, true);
+            }
             return;
         }
         const w = weapons_1.WEAPONS[f.weaponId];
@@ -9630,6 +9996,27 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             // Summon interaction: BOWLER bowling_pin chain reaction, MIRROR prism_beam reflection, AQUARIUM Ray block, enemy summon damage
             const projOwner = this.fighters.find((f) => f.id === p.ownerId) ?? null;
+            // Enemy projectile hitting a deployed LIGHTBEARER Stellar Lantern damages its independent durability!
+            for (const lb of this.fighters) {
+                if (!lb.alive || lb.characterId !== 'lightbearer' || !lb.lbLanternDeployed || lb.lbLanternBroken || lb.lbLanternRecalling)
+                    continue;
+                if (projOwner && (projOwner.id === lb.id || projOwner.team === lb.team))
+                    continue;
+                if (p.hitIds.has(`lantern_${lb.id}`))
+                    continue;
+                if (Math.hypot(lb.lbLanternX - p.x, lb.lbLanternZ - p.z) <= 0.95 + p.radius) {
+                    p.hitIds.add(`lantern_${lb.id}`);
+                    this.damageLightbearerLantern(lb, Math.max(4, Math.round(p.damage * 0.85)));
+                    if (!p.pierce) {
+                        destroyed = true;
+                        break;
+                    }
+                }
+            }
+            if (destroyed) {
+                this.projectiles.splice(i, 1);
+                continue;
+            }
             for (let si = this.summons.length - 1; si >= 0; si--) {
                 const s = this.summons[si];
                 if (!s)
@@ -13047,6 +13434,152 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
             }
+            else if (z.kind === 'lb_guiding_trail') {
+                // LIGHTBEARER Skill 2 「世界の案内人 — GUIDING LIGHT」:
+                // High-speed light travels along committed path, dealing 24 dmg (max 1/enemy/cast),
+                // triggering 1 bonus shockwave if passing through own deployed lantern,
+                // dropping up to 5 stars during THE LAST SUN, and exploding at endpoint (2.5m, 16 dmg + KB).
+                const pts = z.lbTrailPoints;
+                if (!z.lbExploded && pts && pts.length >= 1) {
+                    const totalLen = Math.max(0, z.lbPathTotalLen ?? 0);
+                    const halfW = (z.lbPathWidth ?? 1.7) * 0.5;
+                    const prevProg = z.lbPathProgress ?? 0;
+                    const nextProg = Math.min(totalLen, prevProg + 34.0 * dt);
+                    z.lbPathProgress = nextProg;
+                    if (!z.lbPathHitIds)
+                        z.lbPathHitIds = {};
+                    // Sub-step swept range [prevProg, nextProg] to prevent tunneling at high speed
+                    const sweepDist = Math.max(0, nextProg - prevProg);
+                    const subSteps = Math.max(1, Math.ceil(sweepDist / 0.45));
+                    let segA = this.samplePolylineAtDist(pts, prevProg);
+                    for (let s = 1; s <= subSteps; s++) {
+                        const dAt = prevProg + (sweepDist * s) / subSteps;
+                        const segB = this.samplePolylineAtDist(pts, dAt);
+                        // 1. Path hit detection: 24 damage, max 1 hit per enemy per cast
+                        const segDx = segB.x - segA.x;
+                        const segDz = segB.z - segA.z;
+                        const segL = Math.hypot(segDx, segDz) || 1;
+                        const dirX = segDx / segL;
+                        const dirZ = segDz / segL;
+                        for (const f of this.fighters) {
+                            if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                                continue;
+                            if (z.lbPathHitIds[f.id])
+                                continue;
+                            const dSeg = this.pointToSegmentDist(f.x, f.z, segA.x, segA.z, segB.x, segB.z);
+                            const segSq = segDx * segDx + segDz * segDz;
+                            const u = segSq > 0 ? Math.max(0, Math.min(1, ((f.x - segA.x) * segDx + (f.z - segA.z) * segDz) / segSq)) : 0;
+                            if (sweepDist > 0 && dSeg <= halfW + f.radius && this.guidingLightHasClearRay(segA.x + segDx * u, segA.z + segDz * u, f.x, f.z, z.ownerId)) {
+                                z.lbPathHitIds[f.id] = true;
+                                this.applyDamage(f, owner, 24, dirX * 4.5, dirZ * 4.5, 0xffd84d, false, {
+                                    attackId: `lb_path_${z.id}`,
+                                    hitStopTier: 'normal',
+                                    isMelee: false,
+                                });
+                            }
+                        }
+                        // 2. Deployed Lantern Synergy: passing through own deployed lantern triggers 1 bonus shockwave
+                        if (!z.lbLanternTriggered &&
+                            owner &&
+                            owner.alive &&
+                            owner.lbLanternDeployed &&
+                            !owner.lbLanternBroken &&
+                            !owner.lbLanternRecalling) {
+                            const dLantern = this.pointToSegmentDist(owner.lbLanternX, owner.lbLanternZ, segA.x, segA.z, segB.x, segB.z);
+                            if (dLantern <= halfW + 1.15 && this.guidingLightHasClearRay(segB.x, segB.z, owner.lbLanternX, owner.lbLanternZ, z.ownerId)) {
+                                z.lbLanternTriggered = true;
+                                this.triggerLightbearerLanternComboShockwave(owner, z.id);
+                            }
+                        }
+                        segA = segB;
+                    }
+                    // 3. THE LAST SUN stars: leave up to 5 glowing stars along the path (3s duration, 5 dmg on touch)
+                    if (z.lbEnhanced && z.lbStarThresholds && z.lbStarThresholds.length > 0) {
+                        let spawned = z.lbStarsSpawned ?? 0;
+                        while (spawned < z.lbStarThresholds.length && spawned < 5 && nextProg >= z.lbStarThresholds[spawned]) {
+                            const starPt = this.samplePolylineAtDist(pts, z.lbStarThresholds[spawned]);
+                            this.zones.push({
+                                id: `zone_${this.nextEntityId++}`,
+                                ownerId: z.ownerId,
+                                kind: 'lb_guiding_star',
+                                x: starPt.x,
+                                z: starPt.z,
+                                dirX: 0,
+                                dirZ: 1,
+                                radius: 0.9,
+                                life: 3.0,
+                                maxLife: 3.0,
+                                tickTimer: 0,
+                                phase: spawned * 1.25,
+                                color: 0xfff3a1,
+                            });
+                            spawned++;
+                        }
+                        z.lbStarsSpawned = spawned;
+                    }
+                    // Update moving head coordinates
+                    z.lbHeadX = segA.x;
+                    z.lbHeadZ = segA.z;
+                    // 4. Endpoint Explosion: 2.5m radius, 16 damage + smooth outward knockback
+                    if (nextProg >= totalLen - 0.001) {
+                        z.lbExploded = true;
+                        z.life = Math.min(z.life, 0.45);
+                        const endPt = pts[pts.length - 1];
+                        z.lbHeadX = endPt.x;
+                        z.lbHeadZ = endPt.z;
+                        const blastRadius = 2.5;
+                        const endAtkId = `lb_path_end_${z.id}`;
+                        this.emit('slash', {
+                            x: endPt.x,
+                            z: endPt.z,
+                            angle: 0,
+                            radius: blastRadius,
+                            arc: Math.PI * 2,
+                            color: z.lbEnhanced ? 0xfff3a1 : 0xffd84d,
+                            weaponId: 'stellarlantern',
+                            isHeavy: true,
+                        });
+                        this.emit('lb_sfx', { fighterId: owner?.id, kind: 'chime', isPlayer: owner?.isPlayer ?? false });
+                        this.cameraShake = Math.max(this.cameraShake, 0.22);
+                        for (const f of this.fighters) {
+                            if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                                continue;
+                            const dx = f.x - endPt.x;
+                            const dz = f.z - endPt.z;
+                            const d = Math.hypot(dx, dz);
+                            if (d <= blastRadius + f.radius && this.guidingLightHasClearRay(endPt.x, endPt.z, f.x, f.z, z.ownerId)) {
+                                const len = d || 1;
+                                const kb = 12.5;
+                                this.applyDamage(f, owner, 16, (dx / len) * kb, (dz / len) * kb, 0xffd84d, true, {
+                                    attackId: endAtkId,
+                                    hitStopTier: 'normal',
+                                    isMelee: false,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            else if (z.kind === 'lb_guiding_star') {
+                // THE LAST SUN lingering star along Guiding Light path: 3s duration, 5 dmg on enemy touch + disappears
+                for (const f of this.fighters) {
+                    if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                        continue;
+                    const dx = f.x - z.x;
+                    const dz = f.z - z.z;
+                    const d = Math.hypot(dx, dz);
+                    if (d <= z.radius + f.radius && this.guidingLightHasClearRay(z.x, z.z, f.x, f.z, z.ownerId)) {
+                        const len = d || 1;
+                        this.applyDamage(f, owner, 5, (dx / len) * 3.5, (dz / len) * 3.5, 0xfff3a1, false, {
+                            attackId: `lb_star_${z.id}`,
+                            hitStopTier: 'light',
+                            isMelee: false,
+                        });
+                        z.life = 0;
+                        break;
+                    }
+                }
+            }
         }
     }
     cleanupProgGameWorld(zoneId, owner, emitBanner) {
@@ -13451,6 +13984,15 @@ class BattleSimulation extends eventemitter3_1.default {
             targetId: target.id,
             attackerId: attacker?.id ?? '',
         });
+        // LIGHTBEARER passive: holding the Stellar Lantern exposes it to partial wear on hit (never absorbs player damage)
+        if (target.characterId === 'lightbearer' &&
+            !target.lbLanternDeployed &&
+            !target.lbLanternBroken &&
+            finalDamage > 0 &&
+            !isSharedDmg) {
+            const wear = Math.min(12, Math.max(2, Math.round(finalDamage * 0.25)));
+            this.damageLightbearerLantern(target, wear);
+        }
         // REN Ultimate 「GROUP CALL」: propagate 30% of landed damage to other connected enemies (non-recursive!)
         if (!isSharedDmg && finalDamage > 0) {
             for (const ren of this.fighters) {
@@ -13789,11 +14331,22 @@ class BattleSimulation extends eventemitter3_1.default {
         victim.renCrosstalkRootTimer = 0;
         victim.renCrosstalkGroupId = null;
         victim.renCrosstalkOwnerId = null;
-        this.zones = this.zones.filter((z) => !(z.ownerId === victim.id && (z.kind === 'chalk_blackboard_world' || z.kind === 'ren_connected_world')));
+        victim.lbLanternDeployed = false;
+        victim.lbLanternRecalling = false;
+        victim.lbUltChoiceOpen = false;
+        victim.lbUltSaveWorldTelegraph = 0;
+        victim.lbInLastSun = false;
+        this.zones = this.zones.filter((z) => !(z.ownerId === victim.id &&
+            (z.kind === 'chalk_blackboard_world' ||
+                z.kind === 'ren_connected_world' ||
+                z.kind === 'lb_light_aura' ||
+                z.kind === 'lb_last_sun' ||
+                z.kind === 'lb_light_shard' ||
+                z.kind === 'lb_save_world_telegraph')));
     }
     respawnFighter(f) {
-        let spawnX = mapCityCrossing_1.CITY_CROSSING_SPAWNS[0].x;
-        let spawnZ = mapCityCrossing_1.CITY_CROSSING_SPAWNS[0].z;
+        let spawnX = this.getSpawnPoints()[0].x;
+        let spawnZ = this.getSpawnPoints()[0].z;
         if (this.mode === 'sandbox' &&
             !f.isPlayer &&
             f.cpuBehavior !== 'mobile_attack' &&
@@ -13803,9 +14356,9 @@ class BattleSimulation extends eventemitter3_1.default {
             spawnZ = f.sandboxHomeZ;
         }
         else {
-            let bestSpawn = mapCityCrossing_1.CITY_CROSSING_SPAWNS[0];
+            let bestSpawn = this.getSpawnPoints()[0];
             let bestScore = -1;
-            for (const sp of mapCityCrossing_1.CITY_CROSSING_SPAWNS) {
+            for (const sp of this.getSpawnPoints()) {
                 let minDist = 999;
                 for (const other of this.fighters) {
                     if (!other.alive || other.id === f.id)
@@ -13831,6 +14384,18 @@ class BattleSimulation extends eventemitter3_1.default {
         f.vy = 0;
         f.hp = f.maxHp;
         f.reiBattery = reiGames_1.REI_BATTERY_MAX;
+        if (f.characterId === 'lightbearer') {
+            f.lbLanternHp = f.lbLanternMaxHp;
+            f.lbLanternBroken = false;
+            f.lbLanternRestoreTimer = 0;
+            f.lbLanternDeployed = false;
+            f.lbLanternRecalling = false;
+            f.lbLanternX = spawnX;
+            f.lbLanternZ = spawnZ;
+            f.lbLuminance = Math.max(60, f.lbLuminance);
+            f.lbLowHpQuoted = false;
+            f.lbShardsCollected = 0;
+        }
         f.imagination = f.maxImagination;
         f.invulnTimer = 2.0;
         f.stunTimer = 0;
@@ -13856,7 +14421,12 @@ class BattleSimulation extends eventemitter3_1.default {
         f.combatLockTimer = 0;
         f.lastHitBy = null;
         if (f.isPlayer) {
-            this.emitBanter(f, 'respawn', true);
+            if (f.characterId === 'lightbearer') {
+                this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.respawn, true);
+            }
+            else {
+                this.emitBanter(f, 'respawn', true);
+            }
         }
     }
     // ---- Character-specific helpers for UNKNOWN, NULL, MIRROR, CLICK ----
@@ -14030,7 +14600,7 @@ class BattleSimulation extends eventemitter3_1.default {
         else {
             // Check for nearby movable wall/window or static obstacle at cursor
             const wall = this.walls.find((w) => Math.hypot(w.x - cursorX, w.z - cursorZ) <= 3.6);
-            const staticOb = mapCityCrossing_1.CITY_CROSSING_OBSTACLES.find((ob) => Math.hypot(ob.x - cursorX, ob.z - cursorZ) <= Math.max(ob.w, ob.d) * 0.5 + 2.4);
+            const staticOb = this.getStaticObstacles().find((ob) => Math.hypot(ob.x - cursorX, ob.z - cursorZ) <= Math.max(ob.w, ob.d) * 0.5 + 2.4);
             if (wall) {
                 f.clickMenuContext = 'terrain';
                 f.clickMenuTargetId = wall.id;
@@ -14522,7 +15092,7 @@ class BattleSimulation extends eventemitter3_1.default {
         let x = this.clampArena(tx);
         let z = this.clampArena(tz);
         for (let iter = 0; iter < 3; iter++) {
-            for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+            for (const ob of this.getStaticObstacles()) {
                 const halfW = ob.w * 0.5;
                 const halfD = ob.d * 0.5;
                 const cx = Math.max(ob.x - halfW, Math.min(x, ob.x + halfW));
@@ -15850,7 +16420,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const inEditorCut = this.isPointInEditorCut(f.x, f.z);
         // Static obstacles (AABB vs circle; NULL Wing flight can clear low/mid obstacles; EDITOR CUT temporarily makes walls passable)
         if (!inEditorCut) {
-            for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+            for (const ob of this.getStaticObstacles()) {
                 if (flying && ob.kind !== 'building')
                     continue;
                 const halfW = ob.w * 0.5;
@@ -15975,7 +16545,7 @@ class BattleSimulation extends eventemitter3_1.default {
         return false;
     }
     pointHitsStaticObstacle(x, z, r) {
-        for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+        for (const ob of this.getStaticObstacles()) {
             if (x >= ob.x - ob.w * 0.5 - r &&
                 x <= ob.x + ob.w * 0.5 + r &&
                 z >= ob.z - ob.d * 0.5 - r &&
@@ -15988,7 +16558,7 @@ class BattleSimulation extends eventemitter3_1.default {
     resolveStaticObstacles(x, z, r) {
         let rx = x;
         let rz = z;
-        for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+        for (const ob of this.getStaticObstacles()) {
             const halfW = ob.w * 0.5 + r;
             const halfD = ob.d * 0.5 + r;
             const dx = rx - ob.x;
@@ -16036,7 +16606,7 @@ class BattleSimulation extends eventemitter3_1.default {
         if (Math.abs(x) > mapCityCrossing_1.ARENA_HALF_SIZE - 2.2 || Math.abs(z) > mapCityCrossing_1.ARENA_HALF_SIZE - 2.2)
             return false;
         // Never block spawn points
-        for (const sp of mapCityCrossing_1.CITY_CROSSING_SPAWNS) {
+        for (const sp of this.getSpawnPoints()) {
             if (Math.hypot(x - sp.x, z - sp.z) < 3.0)
                 return false;
         }
@@ -16738,6 +17308,8 @@ class BattleSimulation extends eventemitter3_1.default {
             return f.chalkDrawMode === 'ult' || f.chalkUltQueue.length > 0;
         if (f.weaponId === 'flipphone')
             return f.renGroupCallTimer > 0;
+        if (f.weaponId === 'stellarlantern')
+            return f.lbUltChoiceOpen || f.lbUltSaveWorldTelegraph > 0;
         return false;
     }
     canUseSkill1(f) {
@@ -16747,15 +17319,23 @@ class BattleSimulation extends eventemitter3_1.default {
             return false;
         if (this.canRecastCattiaFeint(f))
             return true;
-        // CLICK Skill 1 Context Menu / CHEMIST / CHALK draw mode can be toggled/closed while open
+        // CLICK Skill 1 Context Menu / CHEMIST / CHALK draw mode / LIGHTBEARER lantern recall can be triggered anytime
         if (f.weaponId === 'mouse' && f.clickMenuTimer > 0)
             return true;
         if (f.weaponId === 'chemkit' && f.chemMenuTimer > 0)
             return true;
         if (f.weaponId === 'chalk' && f.chalkDrawMode === 'line')
             return true;
+        if (f.weaponId === 'stellarlantern' && f.lbLanternDeployed && !f.lbLanternRecalling)
+            return true;
         if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0)
             return false;
+        if (f.characterId === 'lightbearer') {
+            if (f.lbLanternBroken || f.lbLanternRecalling)
+                return false;
+            if (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20)
+                return false;
+        }
         if (f.characterId === 'rei' && f.reiBattery < reiGames_1.REI_BATTERY_COST_SKILL1)
             return false;
         if (f.characterId === 'chalk' && !f.chalkInBlackboardWorld && f.chalkAmount < 15)
@@ -16779,6 +17359,8 @@ class BattleSimulation extends eventemitter3_1.default {
         if (f.weaponId === 'chalk' && f.chalkDrawMode === 'shape')
             return true;
         if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0)
+            return false;
+        if (f.characterId === 'lightbearer' && (f.lbLanternBroken || (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20)))
             return false;
         if (f.characterId === 'rei' && (f.reiInventory.length === 0 || f.reiBattery < reiGames_1.REI_BATTERY_COST_ITEM))
             return false;
@@ -18269,7 +18851,7 @@ class BattleSimulation extends eventemitter3_1.default {
         if (nz < -limit)
             return { nx: 0, nz: 1 };
         if (!this.isPointInEditorCut(nx, nz)) {
-            for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+            for (const ob of this.getStaticObstacles()) {
                 const halfW = ob.w * 0.5;
                 const halfD = ob.d * 0.5;
                 const cx = Math.max(ob.x - halfW, Math.min(nx, ob.x + halfW));
@@ -19715,6 +20297,704 @@ class BattleSimulation extends eventemitter3_1.default {
             this.emitBanter(f, 'skill', false, 2);
         return true;
     }
+    // ==================== LIGHTBEARER (DREAMER-30) SYSTEMS ====================
+    emitLightbearerMetaLine(f, line, force = false) {
+        if (!f.isPlayer)
+            return;
+        if (!force && f.lbMetaQuoteCd > 0)
+            return;
+        f.lbMetaQuoteCd = force ? 2.8 : 6.0;
+        this.emit('quote', {
+            fighterId: f.id,
+            dreamerName: 'LIGHTBEARER',
+            dreamerLine: line,
+            soulName: 'ソル',
+            soulLine: f.lbAstraGuidanceMsg || '「僕の声が聞こえる？ なら、きっと大丈夫。」',
+            text: line,
+            color: '#ffd84d',
+        });
+    }
+    updateLightbearer(f, rawInp, dt) {
+        f.lbInLastSun = f.imaginationReleased;
+        if (f.lbMetaQuoteCd > 0)
+            f.lbMetaQuoteCd = Math.max(0, f.lbMetaQuoteCd - dt);
+        if (f.lbAstraGuidanceTimer > 0) {
+            f.lbAstraGuidanceTimer = Math.max(0, f.lbAstraGuidanceTimer - dt);
+            if (f.lbAstraGuidanceTimer <= 0)
+                f.lbAstraGuidanceMsg = '';
+        }
+        if (f.lbTrailBuffTimer > 0)
+            f.lbTrailBuffTimer = Math.max(0, f.lbTrailBuffTimer - dt);
+        if (f.lbUltReturnHomeDoorTimer > 0)
+            f.lbUltReturnHomeDoorTimer = Math.max(0, f.lbUltReturnHomeDoorTimer - dt);
+        // Decay trap reveal timers across zones
+        for (const z of this.zones) {
+            if (z.lbRevealedTimer && z.lbRevealedTimer > 0 && z.lbRevealedBy === f.id) {
+                z.lbRevealedTimer = Math.max(0, z.lbRevealedTimer - dt);
+            }
+        }
+        // 1. Passive Luminance regen: +3%/s normally, +6%/s during THE LAST SUN
+        const lumRegen = f.lbInLastSun ? 6.0 : 3.0;
+        if (!f.lbLanternBroken) {
+            f.lbLuminance = Math.min(100, f.lbLuminance + lumRegen * dt);
+        }
+        else {
+            f.lbLuminance = Math.min(100, f.lbLuminance + 1.5 * dt);
+        }
+        if (this.sandboxInfinite && f.isPlayer) {
+            f.lbLuminance = 100;
+        }
+        // 2. Keep THE LAST SUN zone centered on LIGHTBEARER + periodic light shockwave every 2.5s
+        if (f.lbInLastSun) {
+            const sunZone = this.zones.find((z) => z.ownerId === f.id && z.kind === 'lb_last_sun');
+            if (sunZone) {
+                sunZone.x = f.x;
+                sunZone.z = f.z;
+            }
+            f.lbReleasePulseTimer -= dt;
+            if (f.lbReleasePulseTimer <= 0) {
+                f.lbReleasePulseTimer = 2.5;
+                const pulseX = f.lbLanternDeployed ? f.lbLanternX : f.x;
+                const pulseZ = f.lbLanternDeployed ? f.lbLanternZ : f.z;
+                const pulseR = 5.5;
+                const atkId = `lb_sunpulse_${this.nextAttackId++}`;
+                this.emit('slash', {
+                    x: pulseX,
+                    z: pulseZ,
+                    angle: 0,
+                    radius: pulseR,
+                    arc: Math.PI * 2,
+                    color: 0xffd84d,
+                    weaponId: 'stellarlantern',
+                    isHeavy: false,
+                });
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const dx = other.x - pulseX;
+                    const dz = other.z - pulseZ;
+                    const d = Math.hypot(dx, dz);
+                    if (d <= pulseR + other.radius) {
+                        const dl = d || 1;
+                        this.applyDamage(other, f, 14, (dx / dl) * 7.5, (dz / dl) * 7.5, 0xffd84d, false, {
+                            attackId: atkId,
+                            hitStopTier: 'light',
+                            noUltCharge: true,
+                        });
+                    }
+                }
+            }
+        }
+        // 3. Broken lantern restoration (10s natural timer + Astra spawns collectible Light Shards)
+        if (f.lbLanternBroken) {
+            f.lbLanternRestoreTimer = Math.max(0, f.lbLanternRestoreTimer - dt);
+            const myShards = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'lb_light_shard');
+            if (myShards.length < 3 && f.lbLanternRestoreTimer > 1.2 && Math.random() < dt * 0.65) {
+                const ang = Math.random() * Math.PI * 2;
+                const dist = 3.2 + Math.random() * 4.5;
+                const pt = this.resolveStaticObstacles(this.clampArena(f.x + Math.cos(ang) * dist), this.clampArena(f.z + Math.sin(ang) * dist), 0.7);
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'lb_light_shard',
+                    x: this.clampArena(pt.x),
+                    z: this.clampArena(pt.z),
+                    dirX: 0,
+                    dirZ: 1,
+                    radius: 1.0,
+                    life: 10.0,
+                    maxLife: 10.0,
+                    tickTimer: 0,
+                    phase: Math.random() * Math.PI * 2,
+                    color: 0xffd84d,
+                });
+            }
+            // Check shard collection
+            for (let i = this.zones.length - 1; i >= 0; i--) {
+                const z = this.zones[i];
+                if (z.ownerId === f.id && z.kind === 'lb_light_shard') {
+                    if (Math.hypot(f.x - z.x, f.z - z.z) <= f.radius + z.radius + 0.45) {
+                        this.zones.splice(i, 1);
+                        f.lbShardsCollected++;
+                        f.lbLanternRestoreTimer = Math.max(0, f.lbLanternRestoreTimer - 2.2);
+                        f.lbLuminance = Math.min(100, f.lbLuminance + 8);
+                        this.emit('pickup', { x: z.x, z: z.z, effect: 'speed' });
+                        f.lbAstraGuidanceMsg = `光のかけら回収！復元まであと${f.lbLanternRestoreTimer.toFixed(1)}秒`;
+                        f.lbAstraGuidanceTimer = 2.0;
+                    }
+                }
+            }
+            if (f.lbLanternRestoreTimer <= 0) {
+                f.lbLanternBroken = false;
+                f.lbLanternHp = f.lbLanternMaxHp;
+                f.lbShardsCollected = 0;
+                this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_light_shard'));
+                f.lbAstraGuidanceMsg = '大きな黄色い電球が復元されたよ！';
+                f.lbAstraGuidanceTimer = 3.0;
+                this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
+                this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.lanternRestored, true);
+                if (f.isPlayer) {
+                    this.emit('little_light_quest', { fighterId: f.id, quest: 'restoreLantern', amount: 1 });
+                }
+            }
+        }
+        // 4. Deployed Stellar Lantern smooth recall & Light Aura tick (heal allies 3/s up to 24, damage enemies 4/s, reveal traps)
+        if (f.lbLanternRecalling) {
+            f.lbLanternRecallProgress = Math.min(1, f.lbLanternRecallProgress + dt * 2.8);
+            const t = 1 - Math.pow(1 - f.lbLanternRecallProgress, 2);
+            f.lbLanternX = f.lbLanternRecallStartX + (f.x - f.lbLanternRecallStartX) * t;
+            f.lbLanternZ = f.lbLanternRecallStartZ + (f.z - f.lbLanternRecallStartZ) * t;
+            if (f.lbLanternRecallProgress >= 1) {
+                f.lbLanternRecalling = false;
+                f.lbLanternDeployed = false;
+                f.lbLanternDeployTimer = 0;
+            }
+        }
+        else if (f.lbLanternDeployed && !f.lbLanternBroken) {
+            f.lbLanternDeployTimer -= dt;
+            const auraRadius = f.lbInLastSun ? 7.5 : 5.0;
+            const auraZone = this.zones.find((z) => z.ownerId === f.id && z.kind === 'lb_light_aura');
+            if (auraZone) {
+                auraZone.x = f.lbLanternX;
+                auraZone.z = f.lbLanternZ;
+                auraZone.radius = auraRadius;
+                auraZone.life = Math.max(0.05, f.lbLanternDeployTimer);
+            }
+            f.lbLanternAuraTickTimer -= dt;
+            if (f.lbLanternAuraTickTimer <= 0) {
+                f.lbLanternAuraTickTimer = 1.0;
+                const lumMult = 0.85 + 0.30 * (f.lbLuminance / 100);
+                const relMult = f.lbInLastSun ? 1.2 : 1.0;
+                const healAmt = Math.max(2, Math.round(3 * lumMult));
+                const enemyDmg = Math.max(3, Math.round(4 * lumMult * relMult));
+                for (const ft of this.fighters) {
+                    if (!ft.alive)
+                        continue;
+                    const d = Math.hypot(ft.x - f.lbLanternX, ft.z - f.lbLanternZ);
+                    if (d > auraRadius + ft.radius)
+                        continue;
+                    if (ft.id === f.id || ft.team === f.team) {
+                        // Heal self/ally up to 24 HP cap per deploy (no infinite healing!)
+                        const given = f.lbLanternAuraHealGiven[ft.id] ?? 0;
+                        if (given < 24 && ft.hp < ft.maxHp) {
+                            const allowed = Math.min(healAmt, 24 - given, ft.maxHp - ft.hp);
+                            if (allowed > 0) {
+                                ft.hp = Math.min(ft.maxHp, ft.hp + allowed);
+                                f.lbLanternAuraHealGiven[ft.id] = given + allowed;
+                                if (f.isPlayer) {
+                                    this.emit('little_light_quest', { fighterId: f.id, quest: 'auraHeal100', amount: Math.round(allowed) });
+                                }
+                            }
+                        }
+                        // Mitigate sight-impairing stealth/dust debuffs inside the warm light
+                        if (ft.chalkStealthTimer > 0)
+                            ft.chalkStealthTimer = Math.max(0, ft.chalkStealthTimer - 0.5);
+                    }
+                    else {
+                        // Damage enemy once per second (never every frame!)
+                        this.applyDamage(ft, f, enemyDmg, 0, 0, 0xffd84d, false, {
+                            attackId: `lb_aura_${Math.floor(this.elapsed * 2)}_${ft.id}`,
+                            hitStopTier: 'light',
+                            unparryable: true,
+                            noUltCharge: false,
+                        });
+                    }
+                }
+                // Reveal hidden enemy traps/deployables inside the Light Aura
+                this.revealTrapsAlongPoints(f, [{ x: f.lbLanternX, z: f.lbLanternZ }], auraRadius, 2.5);
+            }
+            if (f.lbLanternDeployTimer <= 0) {
+                // Auto smooth recall when 12s deploy expires
+                f.lbLanternRecalling = true;
+                f.lbLanternRecallStartX = f.lbLanternX;
+                f.lbLanternRecallStartZ = f.lbLanternZ;
+                f.lbLanternRecallProgress = 0;
+                this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_light_aura'));
+            }
+        }
+        else {
+            f.lbLanternX = f.x;
+            f.lbLanternZ = f.z;
+        }
+        // 5. ONE CHOICE non-blocking choice window & SAVE THE WORLD 0.8s telegraph
+        if (f.lbUltChoiceOpen) {
+            f.lbUltChoiceTimer -= dt;
+            if (rawInp.lightbearerUltChoice) {
+                this.resolveLightbearerUltChoice(f, rawInp.lightbearerUltChoice);
+            }
+            else if (f.lbUltChoiceTimer <= 0) {
+                // Expired without choice -> cancel & refund CD/ultGauge
+                f.lbUltChoiceOpen = false;
+                f.lbUltChoiceTimer = 0;
+            }
+        }
+        if (f.lbUltSaveWorldTelegraph > 0) {
+            f.lbUltSaveWorldTelegraph = Math.max(0, f.lbUltSaveWorldTelegraph - dt);
+            const tZone = this.zones.find((z) => z.ownerId === f.id && z.kind === 'lb_save_world_telegraph');
+            if (tZone) {
+                tZone.x = f.x;
+                tZone.z = f.z;
+            }
+            if (f.lbUltSaveWorldTelegraph <= 0) {
+                this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_save_world_telegraph'));
+                this.triggerSaveWorldBurst(f);
+            }
+        }
+        // 7. Meta-dialogue triggers (strictly in-game, throttled so never consecutive)
+        const isMoving = Math.hypot(rawInp.moveX, rawInp.moveZ) > 0.12 || Math.hypot(f.vx, f.vz) > 0.4 || f.attackAnimTimer > 0;
+        if (isMoving) {
+            f.lbIdleTimer = 0;
+        }
+        else {
+            f.lbIdleTimer += dt;
+            if (f.isPlayer && f.lbIdleTimer >= 12.0 && f.lbMetaQuoteCd <= 0) {
+                f.lbIdleTimer = 0;
+                this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.idle, false);
+            }
+        }
+        if (f.isPlayer && !f.lbLowHpQuoted && f.hp > 0 && f.hp <= f.maxHp * 0.35) {
+            f.lbLowHpQuoted = true;
+            this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.lowHp, false);
+        }
+        f.passiveReady = !f.lbLanternBroken && f.lbLuminance >= 20;
+    }
+    damageLightbearerLantern(f, dmg) {
+        if (f.lbLanternBroken || dmg <= 0)
+            return;
+        f.lbLanternHp = Math.max(0, f.lbLanternHp - dmg);
+        this.emit('hit', {
+            x: f.lbLanternDeployed ? f.lbLanternX : f.x,
+            y: 0.9,
+            z: f.lbLanternDeployed ? f.lbLanternZ : f.z,
+            damage: dmg,
+            color: 0xffd84d,
+            isHeavy: false,
+            targetId: f.id,
+            attackerId: '',
+        });
+        if (f.lbLanternHp <= 0) {
+            f.lbLanternBroken = true;
+            f.lbLanternRestoreTimer = 10.0;
+            f.lbShardsCollected = 0;
+            f.lbLanternDeployed = false;
+            f.lbLanternRecalling = false;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_light_aura'));
+            f.lbAstraGuidanceMsg = '電球が壊れた！光のかけらを集めて復元しよう！';
+            f.lbAstraGuidanceTimer = 4.5;
+            this.emit('lb_sfx', { fighterId: f.id, kind: 'break', isPlayer: f.isPlayer });
+            this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.lanternBroken, true);
+            // Spawn 2 initial light shards around LIGHTBEARER
+            for (let i = 0; i < 2; i++) {
+                const ang = i * Math.PI + Math.random() * 1.1;
+                const pt = this.resolveStaticObstacles(this.clampArena(f.x + Math.cos(ang) * 4.0), this.clampArena(f.z + Math.sin(ang) * 4.0), 0.7);
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'lb_light_shard',
+                    x: this.clampArena(pt.x),
+                    z: this.clampArena(pt.z),
+                    dirX: 0,
+                    dirZ: 1,
+                    radius: 1.0,
+                    life: 10.0,
+                    maxLife: 10.0,
+                    tickTimer: 0,
+                    phase: i * 1.6,
+                    color: 0xffd84d,
+                });
+            }
+        }
+    }
+    clipLightbearerPathPreview(startX, startZ, rawPoints, maxLength, ownerId) {
+        const limit = mapCityCrossing_1.ARENA_HALF_SIZE - 0.85;
+        const clampedStartX = Math.max(-limit, Math.min(limit, startX));
+        const clampedStartZ = Math.max(-limit, Math.min(limit, startZ));
+        const out = [{ x: clampedStartX, z: clampedStartZ }];
+        let totalLen = 0;
+        let hitWall = false;
+        let cx = clampedStartX;
+        let cz = clampedStartZ;
+        const marchStep = 0.25;
+        for (let i = 0; i < Math.min(rawPoints.length, 64); i++) {
+            const target = rawPoints[i];
+            if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.z))
+                continue;
+            const segDx = target.x - cx;
+            const segDz = target.z - cz;
+            const segLen = Math.hypot(segDx, segDz);
+            if (segLen < 0.08 || !Number.isFinite(segLen))
+                continue;
+            const ux = segDx / segLen;
+            const uz = segDz / segLen;
+            let walked = 0;
+            let lastAddedX = cx;
+            let lastAddedZ = cz;
+            while (walked < segLen && totalLen < maxLength) {
+                const step = Math.min(marchStep, segLen - walked, maxLength - totalLen);
+                if (step <= 0.001)
+                    break;
+                const nx = cx + ux * step;
+                const nz = cz + uz * step;
+                if (Math.abs(nx) > limit ||
+                    Math.abs(nz) > limit ||
+                    (!this.isPointInEditorCut(nx, nz) &&
+                        (this.pointHitsStaticObstacle(nx, nz, 0.36) || this.pointHitsAnyEnemyWall(nx, nz, 0.36, ownerId)))) {
+                    hitWall = true;
+                    break;
+                }
+                cx = nx;
+                cz = nz;
+                walked += step;
+                totalLen += step;
+            }
+            if (Math.hypot(cx - lastAddedX, cz - lastAddedZ) > 0.0001) {
+                out.push({ x: cx, z: cz });
+            }
+            if (hitWall || totalLen >= maxLength - 0.01)
+                break;
+        }
+        return { points: out, totalLen, hitWall };
+    }
+    buildValidatedGuidingLightPath(f, rawPoints, maxLen) {
+        if (Array.isArray(rawPoints) && rawPoints.length > 0) {
+            // Never replace a blocked custom path with an unrelated straight shot.
+            return this.clipLightbearerPathPreview(f.x, f.z, rawPoints, maxLen, f.id);
+        }
+        // Short press / fallback: straight line in facing direction clipped at walls up to maxLen
+        const dirL = Math.hypot(f.facingX, f.facingZ) || 1;
+        const dx = f.facingX / dirL;
+        const dz = f.facingZ / dirL;
+        const straightTarget = [{ x: f.x + dx * maxLen, z: f.z + dz * maxLen }];
+        const straight = this.clipLightbearerPathPreview(f.x, f.z, straightTarget, maxLen, f.id);
+        // A wall immediately in front of the caster produces a local impact, not a fabricated point beyond the wall.
+        return straight;
+    }
+    guidingLightHasClearRay(ax, az, bx, bz, ownerId) {
+        const length = Math.hypot(bx - ax, bz - az);
+        if (!Number.isFinite(length))
+            return false;
+        const count = Math.max(1, Math.ceil(length / 0.18));
+        for (let i = 1; i <= count; i++) {
+            const x = ax + (bx - ax) * i / count;
+            const z = az + (bz - az) * i / count;
+            if (!this.isPointInEditorCut(x, z) &&
+                (this.pointHitsStaticObstacle(x, z, 0.02) || this.pointHitsAnyEnemyWall(x, z, 0.02, ownerId)))
+                return false;
+        }
+        return true;
+    }
+    samplePolylineAtDist(pts, dist) {
+        if (pts.length === 0)
+            return { x: 0, z: 0 };
+        if (pts.length === 1 || dist <= 0)
+            return { x: pts[0].x, z: pts[0].z };
+        let acc = 0;
+        for (let i = 1; i < pts.length; i++) {
+            const a = pts[i - 1];
+            const b = pts[i];
+            const seg = Math.hypot(b.x - a.x, b.z - a.z);
+            if (seg <= 0.0001)
+                continue;
+            if (acc + seg >= dist) {
+                const t = (dist - acc) / seg;
+                return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+            }
+            acc += seg;
+        }
+        const last = pts[pts.length - 1];
+        return { x: last.x, z: last.z };
+    }
+    pointToSegmentDist(px, pz, ax, az, bx, bz) {
+        const abx = bx - ax;
+        const abz = bz - az;
+        const abLenSq = abx * abx + abz * abz;
+        if (abLenSq <= 0.00001)
+            return Math.hypot(px - ax, pz - az);
+        const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / abLenSq));
+        const cx = ax + abx * t;
+        const cz = az + abz * t;
+        return Math.hypot(px - cx, pz - cz);
+    }
+    triggerLightbearerLanternComboShockwave(owner, zoneId) {
+        const lx = owner.lbLanternX;
+        const lz = owner.lbLanternZ;
+        const waveRadius = owner.lbInLastSun ? 5.2 : 4.2;
+        const atkId = `lb_lantern_combo_${zoneId}`;
+        this.emit('slash', {
+            x: lx,
+            z: lz,
+            angle: 0,
+            radius: waveRadius,
+            arc: Math.PI * 2,
+            color: 0xfff3a1,
+            weaponId: 'stellarlantern',
+            isHeavy: true,
+        });
+        this.emit('lb_sfx', { fighterId: owner.id, kind: 'chime', isPlayer: owner.isPlayer });
+        this.cameraShake = Math.max(this.cameraShake, 0.28);
+        owner.lbAstraGuidanceMsg = '電球共鳴！追加の光の衝撃波が発生！';
+        owner.lbAstraGuidanceTimer = 2.8;
+        for (const other of this.fighters) {
+            if (!other.alive || other.id === owner.id || other.team === owner.team)
+                continue;
+            const dx = other.x - lx;
+            const dz = other.z - lz;
+            const d = Math.hypot(dx, dz);
+            if (d <= waveRadius + other.radius && this.guidingLightHasClearRay(lx, lz, other.x, other.z, owner.id)) {
+                const len = d || 1;
+                this.applyDamage(other, owner, 20, (dx / len) * 11.5, (dz / len) * 11.5, 0xfff3a1, true, {
+                    attackId: atkId,
+                    hitStopTier: 'heavy',
+                    isMelee: false,
+                });
+            }
+        }
+    }
+    revealTrapsAlongPoints(f, points, radius, duration) {
+        const trapKinds = new Set([
+            'mousetrap_snare',
+            'mousetrap_pitfall',
+            'mousetrap_spring',
+            'mousetrap_bomb_box',
+            'mousetrap_fake_heal',
+            'switch_device',
+            'switch_big_button',
+            'slime_trap',
+            'chalk_line',
+            'chalk_circle',
+            'chalk_triangle',
+            'chalk_arrow',
+            'chalk_star',
+            'chalk_cross',
+            'chalk_spike_prison',
+            'chalk_blast_guide',
+            'chalk_siege_blast',
+            'chem_trace',
+            'card_trap',
+        ]);
+        let newlyRevealed = 0;
+        for (const z of this.zones) {
+            if (!trapKinds.has(z.kind))
+                continue;
+            if (z.ownerId === f.id)
+                continue;
+            const zOwner = this.fighters.find((ft) => ft.id === z.ownerId);
+            if (zOwner && zOwner.team === f.team)
+                continue;
+            let near = false;
+            for (const pt of points) {
+                if (Math.hypot(z.x - pt.x, z.z - pt.z) <= radius + z.radius) {
+                    near = true;
+                    break;
+                }
+            }
+            if (near) {
+                const wasRevealed = (z.lbRevealedTimer ?? 0) > 0;
+                z.lbRevealedTimer = Math.max(z.lbRevealedTimer ?? 0, duration);
+                z.lbRevealedBy = f.id;
+                if (!wasRevealed)
+                    newlyRevealed++;
+            }
+        }
+        if (newlyRevealed > 0 && f.isPlayer) {
+            this.emit('little_light_quest', { fighterId: f.id, quest: 'revealTraps10', amount: newlyRevealed });
+        }
+        return newlyRevealed;
+    }
+    resolveLightbearerUltChoice(f, choice) {
+        f.lbUltChoiceOpen = false;
+        f.lbUltChoiceTimer = 0;
+        if (choice === 'cancel') {
+            // Cancel refunds CD & ultGauge completely!
+            f.lbAstraGuidanceMsg = '選択をキャンセルしたよ（クールダウン未消費）';
+            f.lbAstraGuidanceTimer = 2.0;
+            return;
+        }
+        if (f.stunTimer > 0 || f.chronosTimeStopTimer > 0)
+            return;
+        const w = weapons_1.WEAPONS[f.weaponId];
+        f.ultGauge = 0;
+        f.ultPendingCd = false;
+        f.ultCooldown = 45.0; // Shared 45s cooldown for both choices!
+        f.skillGlowTimer = 2.0;
+        f.combatLockTimer = Math.max(f.combatLockTimer, 2.5);
+        this.cameraShake = Math.max(this.cameraShake, 0.75);
+        if (choice === 'save_world') {
+            // Choice 1: 「世界を照らす — SAVE THE WORLD」 (0.8s telegraph, 8m radius, 45 base dmg, ally 30 / self 15 heal scaled by luminance, consumes luminance -> 0%)
+            f.lbUltSaveWorldTelegraph = 0.8;
+            f.lbUltSaveWorldLuminance = Math.max(15, f.lbLuminance);
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_save_world_telegraph'));
+            this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'lb_save_world_telegraph',
+                x: f.x,
+                z: f.z,
+                dirX: 0,
+                dirZ: 1,
+                radius: 8.0,
+                life: 0.85,
+                maxLife: 0.85,
+                tickTimer: 0,
+                phase: 0,
+                color: 0xffd84d,
+            });
+            this.emit('ult', {
+                fighterName: f.name,
+                soulName: w.soul.name,
+                ultName: '世界を照らす — SAVE THE WORLD',
+                weaponName: w.name,
+                color: w.color,
+                isPlayer: f.isPlayer,
+                x: f.x,
+                z: f.z,
+            });
+            this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.saveWorld, true);
+            this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
+        }
+        else if (choice === 'return_home') {
+            // Choice 2: 「家に帰る — RETURN HOME」 (glowing door -> safe valid map spot, heal 45 HP, restore lantern HP 60 & luminance 100%, +2s speed boost, no enemy dmg!)
+            const originX = f.x;
+            const originZ = f.z;
+            const spawns = this.getSpawnPoints();
+            let bestPt = spawns[0];
+            let bestMinEnemyDist = -1;
+            for (const sp of spawns) {
+                if (this.pointHitsStaticObstacle(sp.x, sp.z, f.radius + 0.4))
+                    continue;
+                let minEnemyDist = 999;
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const d = Math.hypot(other.x - sp.x, other.z - sp.z);
+                    if (d < minEnemyDist)
+                        minEnemyDist = d;
+                }
+                if (minEnemyDist > bestMinEnemyDist) {
+                    bestMinEnemyDist = minEnemyDist;
+                    bestPt = sp;
+                }
+            }
+            const safeDst = this.resolveStaticObstacles(this.clampArena(bestPt.x), this.clampArena(bestPt.z), f.radius + 0.2);
+            // Spawn glowing door VFX at origin & destination
+            this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'lb_home_door',
+                x: originX,
+                z: originZ,
+                dirX: f.facingX,
+                dirZ: f.facingZ,
+                radius: 1.8,
+                life: 1.5,
+                maxLife: 1.5,
+                tickTimer: 0,
+                phase: 0,
+                color: 0xffd84d,
+            });
+            f.x = this.clampArena(safeDst.x);
+            f.z = this.clampArena(safeDst.z);
+            f.vx = 0;
+            f.vz = 0;
+            f.hp = Math.min(f.maxHp, f.hp + 45);
+            f.lbLanternHp = f.lbLanternMaxHp;
+            f.lbLanternBroken = false;
+            f.lbLanternRestoreTimer = 0;
+            f.lbLanternDeployed = false;
+            f.lbLanternRecalling = false;
+            f.lbLanternX = f.x;
+            f.lbLanternZ = f.z;
+            f.lbLuminance = 100;
+            f.lbShardsCollected = 0;
+            f.speedBuffTimer = Math.max(f.speedBuffTimer, 2.0);
+            f.invulnTimer = Math.max(f.invulnTimer, 0.8);
+            f.lbUltReturnHomeDoorTimer = 1.2;
+            f.lbUltReturnHomeDoorX = f.x;
+            f.lbUltReturnHomeDoorZ = f.z;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && (z.kind === 'lb_light_aura' || z.kind === 'lb_light_shard')));
+            this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'lb_home_door',
+                x: f.x,
+                z: f.z,
+                dirX: f.facingX,
+                dirZ: f.facingZ,
+                radius: 1.8,
+                life: 1.5,
+                maxLife: 1.5,
+                tickTimer: 0,
+                phase: 0,
+                color: 0xffd84d,
+            });
+            this.emit('ult', {
+                fighterName: f.name,
+                soulName: w.soul.name,
+                ultName: '家に帰る — RETURN HOME',
+                weaponName: w.name,
+                color: w.color,
+                isPlayer: f.isPlayer,
+                x: f.x,
+                z: f.z,
+            });
+            this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.returnHome, true);
+            this.emit('lb_sfx', { fighterId: f.id, kind: 'door', isPlayer: f.isPlayer });
+            if (f.isPlayer) {
+                this.emit('little_light_quest', { fighterId: f.id, quest: 'useReturnHome', amount: 1 });
+            }
+        }
+    }
+    triggerSaveWorldBurst(f) {
+        const lumRatio = Math.max(0.2, Math.min(1.0, f.lbUltSaveWorldLuminance / 100));
+        const scale = 0.45 + 0.55 * lumRatio; // 100% luminance = full 1.0x power
+        const dmg = Math.max(18, Math.round(45 * scale * (f.lbInLastSun ? 1.2 : 1.0)));
+        const allyHeal = Math.max(12, Math.round(30 * scale));
+        const selfHeal = Math.max(6, Math.round(15 * scale));
+        const waveRadius = 8.0;
+        // Consumes all luminance (0%), lantern itself is NOT broken!
+        if (!(this.sandboxInfinite && f.isPlayer)) {
+            f.lbLuminance = 0;
+        }
+        const ultAtkId = `lb_saveworld_${this.nextAttackId++}`;
+        this.cameraShake = Math.max(this.cameraShake, 0.9);
+        this.emit('slash', {
+            x: f.x,
+            z: f.z,
+            angle: 0,
+            radius: waveRadius,
+            arc: Math.PI * 2,
+            color: 0xffd84d,
+            weaponId: 'stellarlantern',
+            isHeavy: true,
+        });
+        this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
+        // Self heal (capped at maxHp)
+        f.hp = Math.min(f.maxHp, f.hp + selfHeal);
+        for (const other of this.fighters) {
+            if (!other.alive || other.id === f.id)
+                continue;
+            const dx = other.x - f.x;
+            const dz = other.z - f.z;
+            const d = Math.hypot(dx, dz);
+            if (d > waveRadius + other.radius)
+                continue;
+            if (other.team === f.team) {
+                other.hp = Math.min(other.maxHp, other.hp + allyHeal);
+            }
+            else {
+                const dl = d || 1;
+                this.applyDamage(other, f, dmg, (dx / dl) * 14.0, (dz / dl) * 14.0, 0xffd84d, true, {
+                    attackId: ultAtkId,
+                    hitStopTier: 'ult',
+                    unparryable: true,
+                    noUltCharge: true,
+                });
+            }
+        }
+        if (f.isPlayer) {
+            this.emit('little_light_quest', { fighterId: f.id, quest: 'useSaveWorld', amount: 1 });
+        }
+    }
     clampArena(v) {
         return Math.max(-mapCityCrossing_1.ARENA_HALF_SIZE + 1.5, Math.min(mapCityCrossing_1.ARENA_HALF_SIZE - 1.5, v));
     }
@@ -19726,7 +21006,7 @@ exports.BattleSimulation = BattleSimulation;
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.WEAPONS = exports.WEAPON_LIST = void 0;
-exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone'];
+exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone', 'stellarlantern'];
 exports.WEAPONS = {
     phone: {
         id: 'phone',
@@ -21229,6 +22509,58 @@ exports.WEAPONS = {
             ultCooldown: 38.0,
         },
     },
+    stellarlantern: {
+        id: 'stellarlantern',
+        name: '大きな黄色い電球',
+        enName: 'YELLOW LIGHT BULB',
+        role: '光・支援・設置・選択',
+        summary: '独立した耐久力(60)と光量(100%)を持つ大きな黄色い電球を抱え、光の領域設置・光の経路攻撃・2択必殺技ONE CHOICEで戦場を照らす支援型。',
+        color: '#ffd84d',
+        colorHex: 0xffd84d,
+        accentHex: 0x5c3c92,
+        modelPath: 'assets/models/weapon_yellowbulb.glb',
+        soul: {
+            id: 'soul_030',
+            code: 'CLONE-030',
+            name: 'ソル',
+            personality: 'かつて誰かを目的地まで導こうとしていた人物から複製された、穏やかで頼もしいクローン魂。以前の記憶はないが、小さな旅人に語りかけ進むべき道を教えてくれる',
+            hobby: '星座の道しるべを描くことと旅人の見守り',
+            favorite: '温かい星明かりと旅人の穏やかな笑顔',
+            dislike: '光が途絶えてしまうことと、旅人がひとりで不安になること',
+            catchphrase: '「僕の声が聞こえる？ なら、きっと大丈夫。」',
+            quotes: {
+                start: ['「僕の声が聞こえる？ なら、きっと大丈夫。」', '「大きな黄色い電球、準備はいい？ 一緒に道を照らそう。」'],
+                skill: ['「あたたかな光の領域を広げよう！ みんなを守れるよ。」', '「光の道を描くよ！ ソルの案内で一気に貫こう！」'],
+                ult: ['「大切な選択のときだ……どっちを選んでも、僕はついていくよ。」'],
+                ko: ['「光が届いたね！ よく頑張ったよ！」', '「暗闇の向こうまで、ちゃんと照らせたね。」'],
+                defeated: ['「大丈夫、僕の声が聞こえる？ 5秒でまた光を取り戻そう。」'],
+                release: ['「THE LAST SUN——この電球が、世界を照らす小さな太陽になる！」'],
+                revert: ['「星明かりを収めるよ。無理しないで、光量を整えよう。」'],
+            },
+        },
+        stats: { range: 4, power: 3, mobility: 4, control: 5 },
+        combat: {
+            preferredRange: 10.5,
+            moveSpeedMult: 1.03,
+            normalCooldown: 0.50,
+            normalDamage: 14,
+            normalImagination: 3,
+            chargeTime: 1.5,
+            chargeDamage: 32,
+            chargeImagination: 10,
+            skill1Name: '光を届ける — DELIVER THE LIGHT',
+            skill1Desc: '8m以内に大きな黄色い電球を設置（半径5m・最大12秒・光量20%・CD10秒）。味方を毎秒3回復（最大24）・敵へ毎秒4ダメ＆隠された罠を発見。再入力で滑らかに回収（追加消費なし）。',
+            skill1Cooldown: 10.0,
+            skill1Imagination: 10,
+            skill2Name: '世界の案内人 — GUIDING LIGHT',
+            skill2Desc: '短押しで直線光、長押し（最大2秒・移動可）で最大15mの光の経路を自由描画し高速光を走らせる（経路24ダメ・終点半径2.5m爆発16ダメ＋ノックバック・光量20%・CD8秒・壁貫通不可）。設置電球通過で追加衝撃波！THE LAST SUN中は最大22m・幅1.5倍・星最大5個（3秒・5ダメ）。',
+            skill2Cooldown: 8.0,
+            skill2Imagination: 8,
+            ultName: 'ONE CHOICE',
+            ultDesc: '戦場を止めずに2つの選択を表示！【世界を照らす】光量全消費で半径8mに大ダメージ(45)＋味方30/自分15回復。【家に帰る】光の扉で安全地点へ移動し自分45回復＋電球耐久＆光量全回復＋2秒加速！共通CD45秒。',
+            ultCooldown: 45.0,
+        },
+    },
 };
 
 },
@@ -21237,7 +22569,7 @@ exports.WEAPONS = {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CHARACTERS = exports.WEAPON_TO_CHARACTER = exports.CHARACTER_LIST = void 0;
 exports.getCharacterPrimaryWeapon = getCharacterPrimaryWeapon;
-exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren'];
+exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer'];
 exports.WEAPON_TO_CHARACTER = {
     phone: 'rei',
     umbrella: 'shigure',
@@ -21268,6 +22600,7 @@ exports.WEAPON_TO_CHARACTER = {
     drinkbottle: 'drinker',
     chalk: 'chalk',
     flipphone: 'ren',
+    stellarlantern: 'lightbearer',
 };
 exports.CHARACTERS = {
     rei: {
@@ -24116,6 +25449,100 @@ exports.CHARACTERS = {
             ],
         },
     },
+    lightbearer: {
+        id: 'lightbearer',
+        name: 'LIGHTBEARER',
+        jpName: 'ライトベアラー',
+        codename: 'DREAMER-30',
+        role: '光・支援・設置・選択',
+        summary: '暗い世界を照らすことが夢の、星模様のクロークと大きな帽子を被った小さな旅人と、道しるべのクローン魂「ソル」のペア。大切な「大きな黄色い電球」の耐久力と光量を守りながら、光の領域・経路攻撃・2択必殺技ONE CHOICEで戦場を照らす。',
+        personality: 'やさしく少し眠そうな雰囲気の小さな旅人。大きな黄色い電球を単なる武器ではなく絶対に失いたくない大切な存在として抱えている。画面の向こうの「あなた」の存在を感じている。',
+        affinityNote: '黄色・紺色・紫色の星模様クロークと長いマフラー。大きな黄色い電球の光量に応じて明るさと回復・攻撃性能が変化し、必殺技「ONE CHOICE」では戦場の中で2つの選択を迫られる。',
+        color: '#ffd84d',
+        colorHex: 0xffd84d,
+        accentHex: 0x5c3c92,
+        weapons: ['stellarlantern'],
+        passive: {
+            name: '小さな太陽',
+            shortTag: '耐久60・光量100%(+3%/s)',
+            desc: '大きな黄色い電球は独立した耐久力(60)と光量(100%・毎秒3%回復)を持つ。光量が高いほど攻撃・回復が強くなる。破壊されると通常威力50%＆電球系スキル不可になるが、ソルが光弾で援護し光のかけら回収で10秒復元を短縮できる。',
+        },
+        normalDesc: '【LIGHT SHOT】大きな黄色い電球から温かい黄色の光弾を発射（14ダメ・間隔0.5秒・射程13m・光量消費0）。電球設置中や破壊時はソルが代わりに光弾を発射する。',
+        chargeDesc: '【SUNLIGHT】電球を頭上に掲げ最大1.5秒チャージ（低速移動可）。離すと周囲半径4.5mへ光の衝撃波（最大32ダメ・最大光量15%消費）を放ち、敵を外側へ滑らかに吹き飛ばす！',
+        releaseDesc: '【THE LAST SUN】戦場を静かな星空の夜世界へ変化（12秒）。光量回復2倍・攻撃力+20%・光の領域1.5倍・世界の案内人強化（最大22m・幅1.5倍・星最大5個）・一定間隔で光の衝撃波が発生し、電球破壊時は即座に復元！',
+        appearance: {
+            coatColor: 0x1e2749,
+            accentColor: 0xffd84d,
+            secondaryColor: 0x5c3c92,
+            hairColor: 0x26254a,
+            scaleX: 0.86,
+            scaleY: 0.84,
+            scaleZ: 0.86,
+            outfitStyle: 'celestial_cloak',
+        },
+        banter: {
+            lobby: [
+                {
+                    dreamerLine: '「あなたが、僕を導いてくれるの？ ……この電球、絶対に離さないよ。」',
+                    soulLine: '「僕の声が聞こえる？ なら、きっと大丈夫。一緒に暗い世界を照らそう。」',
+                },
+                {
+                    dreamerLine: '「ねえソル、この星のお菓子、あとで一緒に食べようね。」',
+                    soulLine: '「うん、約束だよ。まずは大切な電球の光を整えておこう。」',
+                },
+                {
+                    dreamerLine: '「光の領域を置けば、みんな少しだけ温かくなれるかな……。」',
+                    soulLine: '「きっと届くよ。危険な罠があったら僕が足跡で教えてあげるからね。」',
+                },
+            ],
+            start: [
+                {
+                    dreamerLine: '「一緒に行こう。きっと大丈夫だから。」',
+                    soulLine: '「僕の声が聞こえる？ なら、きっと大丈夫。大きな黄色い電球を抱えて進もう！」',
+                },
+            ],
+            skill: [
+                {
+                    dreamerLine: '「この光、みんなに届きますように……！」',
+                    soulLine: '「光の領域展開！ 味方を癒やしながら周囲の罠も見つけられるよ！」',
+                },
+                {
+                    dreamerLine: '「ソル、光の道を描いて！」',
+                    soulLine: '「任せて！ 描いた経路に沿って、まぶしい光を走らせるよ！」',
+                },
+            ],
+            release: [
+                {
+                    dreamerLine: '「あなたとなら、きっと大丈夫。」',
+                    soulLine: '「THE LAST SUN展開！ この電球が小さな太陽になって世界を照らすよ！」',
+                },
+            ],
+            ult: [
+                {
+                    dreamerLine: '「あなたなら、どっちを選ぶ？」',
+                    soulLine: '「世界を照らすか、家に帰るか……あなたの選択を信じるよ。」',
+                },
+            ],
+            ko: [
+                {
+                    dreamerLine: '「少しだけ、明るくなった気がするよ……！」',
+                    soulLine: '「よくやったね！ 電球の光がしっかり届いたよ。」',
+                },
+            ],
+            defeated: [
+                {
+                    dreamerLine: '「うっ……電球、無事かな……。」',
+                    soulLine: '「大丈夫、僕がしっかり守ってるよ。5秒でまた戻ろう！」',
+                },
+            ],
+            respawn: [
+                {
+                    dreamerLine: '「また会えたね！」',
+                    soulLine: '「僕の声が聞こえる？ なら、きっと大丈夫。もう一回歩こう！」',
+                },
+            ],
+        },
+    },
 };
 function getCharacterPrimaryWeapon(charId) {
     return exports.CHARACTERS[charId].weapons[0];
@@ -25480,7 +26907,9 @@ function recognizeChalkShape(strokes) {
 "src/data/mapCityCrossing.ts":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CITY_CROSSING_OBSTACLES = exports.CITY_CROSSING_SPAWNS = exports.ARENA_HALF_SIZE = void 0;
+exports.EXTRA_MAP_THEMES = exports.MAP_DEFINITIONS = exports.GLOWING_VALLEY_OBSTACLES = exports.GLOWING_VALLEY_SPAWNS = exports.CITY_CROSSING_OBSTACLES = exports.CITY_CROSSING_SPAWNS = exports.ARENA_HALF_SIZE = void 0;
+exports.getMapObstacles = getMapObstacles;
+exports.getMapSpawns = getMapSpawns;
 exports.ARENA_HALF_SIZE = 30; // 60x60 playable urban intersection
 /**
  * CITY CROSSING — Stylized modern Japanese urban intersection
@@ -25527,6 +26956,209 @@ exports.CITY_CROSSING_OBSTACLES = [
     { id: 'planter_cross_nw', kind: 'planter', x: -5.2, z: -5.2, w: 2.4, d: 2.4, h: 1.35, color: 0x475569, accentColor: 0x38bdf8 },
     { id: 'planter_cross_se', kind: 'planter', x: 5.2, z: 5.2, w: 2.4, d: 2.4, h: 1.35, color: 0x475569, accentColor: 0xa855f7 },
 ];
+/**
+ * WORLD WITHOUT SUN — Mysterious nocturnal valley biome with crystalline glowing flora,
+ * luminescent mist, weathered valley ruins, warm golden lanterns, a distant peak spire,
+ * and a cozy illuminated cottage. Preserves full combat visibility and clean tactical lanes.
+ */
+exports.GLOWING_VALLEY_SPAWNS = [
+    { x: 0, z: 11 },
+    { x: 0, z: -12 },
+    { x: 12, z: 0 },
+    { x: -12, z: 0 },
+    { x: 15, z: 14 },
+    { x: -15, z: -14 },
+    { x: 14, z: -15 },
+    { x: -14, z: 15 },
+];
+exports.GLOWING_VALLEY_OBSTACLES = [
+    // Weathered valley monolith ruins in 3 corners + Warm lit valley cottage in SW corner
+    { id: 'gv_bldg_nw', kind: 'building', x: -22.5, z: -22.5, w: 10.5, d: 10.5, h: 13, color: 0x1e2240, accentColor: 0xffd84d },
+    { id: 'gv_bldg_ne', kind: 'building', x: 22.5, z: -22.5, w: 10.5, d: 10.5, h: 15, color: 0x222044, accentColor: 0xa78bfa },
+    { id: 'gv_cottage_sw', kind: 'cottage', x: -22.0, z: 22.0, w: 9.2, d: 8.6, h: 6.2, color: 0x2d2a4a, accentColor: 0xffd84d },
+    { id: 'gv_bldg_se', kind: 'building', x: 22.5, z: 22.5, w: 10.5, d: 10.5, h: 12, color: 0x202442, accentColor: 0xffd84d },
+    // Crystalline glowing yellow flora clusters providing tactical cover
+    { id: 'gv_flora_nw', kind: 'glow_flora', x: -11.5, z: -11.5, w: 2.8, d: 2.8, h: 1.4, color: 0x2e2956, accentColor: 0xffd84d },
+    { id: 'gv_flora_ne', kind: 'glow_flora', x: 11.5, z: -11.5, w: 2.8, d: 2.8, h: 1.4, color: 0x2e2956, accentColor: 0xffd84d },
+    { id: 'gv_flora_sw', kind: 'glow_flora', x: -11.5, z: 11.5, w: 2.8, d: 2.8, h: 1.4, color: 0x2e2956, accentColor: 0xffd84d },
+    { id: 'gv_flora_se', kind: 'glow_flora', x: 11.5, z: 11.5, w: 2.8, d: 2.8, h: 1.4, color: 0x2e2956, accentColor: 0xffd84d },
+    { id: 'gv_flora_n', kind: 'glow_flora', x: -3.5, z: -17.5, w: 2.8, d: 2.2, h: 1.35, color: 0x2e2956, accentColor: 0xfef08a },
+    { id: 'gv_flora_s', kind: 'glow_flora', x: 3.5, z: 17.5, w: 2.8, d: 2.2, h: 1.35, color: 0x2e2956, accentColor: 0xfef08a },
+    { id: 'gv_flora_e', kind: 'glow_flora', x: 17.5, z: -3.5, w: 2.2, d: 2.8, h: 1.35, color: 0x2e2956, accentColor: 0xfef08a },
+    { id: 'gv_flora_w', kind: 'glow_flora', x: -17.5, z: 3.5, w: 2.2, d: 2.8, h: 1.35, color: 0x2e2956, accentColor: 0xfef08a },
+    // Valley warm lantern posts along the central clearing
+    { id: 'gv_lantern_nw', kind: 'lantern_post', x: -8.6, z: -8.6, w: 0.75, d: 0.75, h: 4.8, color: 0x312e58, accentColor: 0xffd84d },
+    { id: 'gv_lantern_ne', kind: 'lantern_post', x: 8.6, z: -8.6, w: 0.75, d: 0.75, h: 4.8, color: 0x312e58, accentColor: 0xffd84d },
+    { id: 'gv_lantern_sw', kind: 'lantern_post', x: -8.6, z: 8.6, w: 0.75, d: 0.75, h: 4.8, color: 0x312e58, accentColor: 0xffd84d },
+    { id: 'gv_lantern_se', kind: 'lantern_post', x: 8.6, z: 8.6, w: 0.75, d: 0.75, h: 4.8, color: 0x312e58, accentColor: 0xffd84d },
+    // Mid-lane weathered crystalline stone pillars
+    { id: 'gv_pillar_nw', kind: 'pillar', x: -5.4, z: -5.0, w: 2.2, d: 2.2, h: 1.8, color: 0x34315a, accentColor: 0xffd84d },
+    { id: 'gv_pillar_se', kind: 'pillar', x: 5.4, z: 5.0, w: 2.2, d: 2.2, h: 1.8, color: 0x34315a, accentColor: 0xa78bfa },
+];
+exports.MAP_DEFINITIONS = {
+    city_crossing: {
+        id: 'city_crossing',
+        name: 'CITY CROSSING',
+        jpName: '都市交差点',
+        desc: '現代の街の4方向交差点。横断歩道と高架歩道、プランターが並ぶ定番アリーナ。',
+        spawns: exports.CITY_CROSSING_SPAWNS,
+        obstacles: exports.CITY_CROSSING_OBSTACLES,
+    },
+    training_grid: { "id": "training_grid", "name": "TRAINING GRID", "jpName": "訓練場", "desc": "広い中央と対称な訓練用遮蔽物。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 11, "z": 0 }, { "x": -11, "z": 0 }, { "x": -22, "z": -22 }, { "x": -22, "z": -16 }, { "x": -22, "z": -10 }, { "x": -22, "z": -4 }], "obstacles": [{ "id": "training_grid_0", "kind": "pillar", "x": -13, "z": -13, "w": 5, "d": 2, "h": 2, "color": 5797000, "accentColor": 6940415 }, { "id": "training_grid_1", "kind": "pillar", "x": 13, "z": 13, "w": 5, "d": 2, "h": 2, "color": 5797000, "accentColor": 6940415 }, { "id": "training_grid_2", "kind": "pillar", "x": -13, "z": 13, "w": 2, "d": 5, "h": 2, "color": 5797000, "accentColor": 6940415 }, { "id": "training_grid_3", "kind": "pillar", "x": 13, "z": -13, "w": 2, "d": 5, "h": 2, "color": 5797000, "accentColor": 6940415 }, { "id": "training_grid_4", "kind": "pillar", "x": 0, "z": -20, "w": 8, "d": 3, "h": 3, "color": 5797000, "accentColor": 6940415 }, { "id": "training_grid_5", "kind": "pillar", "x": 0, "z": 20, "w": 8, "d": 3, "h": 3, "color": 5797000, "accentColor": 6940415 }] },
+    school_courtyard: { "id": "school_courtyard", "name": "SCHOOL COURTYARD", "jpName": "学校中庭", "desc": "校舎と花壇の間で戦う中庭。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 14, "z": 14 }, { "x": -14, "z": -14 }, { "x": 14, "z": -14 }, { "x": -14, "z": 14 }, { "x": -22, "z": 4 }, { "x": -22, "z": 10 }], "obstacles": [{ "id": "school_courtyard_0", "kind": "building", "x": -22, "z": -15, "w": 10, "d": 24, "h": 7, "color": 12888203, "accentColor": 15321482 }, { "id": "school_courtyard_1", "kind": "building", "x": 22, "z": 15, "w": 10, "d": 24, "h": 7, "color": 12888203, "accentColor": 15321482 }, { "id": "school_courtyard_2", "kind": "pillar", "x": -12, "z": 0, "w": 3, "d": 7, "h": 1.4, "color": 12888203, "accentColor": 15321482 }, { "id": "school_courtyard_3", "kind": "pillar", "x": 12, "z": 0, "w": 3, "d": 7, "h": 1.4, "color": 12888203, "accentColor": 15321482 }, { "id": "school_courtyard_4", "kind": "pillar", "x": 0, "z": -18, "w": 8, "d": 2, "h": 1.6, "color": 12888203, "accentColor": 15321482 }, { "id": "school_courtyard_5", "kind": "pillar", "x": 0, "z": 18, "w": 8, "d": 2, "h": 1.6, "color": 12888203, "accentColor": 15321482 }] },
+    toy_factory: { "id": "toy_factory", "name": "TOY FACTORY", "jpName": "玩具工場", "desc": "色鮮やかな大型ブロックと作業台。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 11, "z": 0 }, { "x": -11, "z": 0 }, { "x": 14, "z": 14 }, { "x": -14, "z": -14 }, { "x": 14, "z": -14 }, { "x": -14, "z": 14 }], "obstacles": [{ "id": "toy_factory_0", "kind": "building", "x": -20, "z": -16, "w": 8, "d": 8, "h": 5, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_1", "kind": "building", "x": 20, "z": 16, "w": 8, "d": 8, "h": 5, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_2", "kind": "pillar", "x": -20, "z": 16, "w": 8, "d": 8, "h": 3, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_3", "kind": "pillar", "x": 20, "z": -16, "w": 8, "d": 8, "h": 3, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_4", "kind": "pillar", "x": -7, "z": -6, "w": 5, "d": 3, "h": 2.5, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_5", "kind": "pillar", "x": 7, "z": 6, "w": 5, "d": 3, "h": 2.5, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_6", "kind": "pillar", "x": -6, "z": 13, "w": 3, "d": 6, "h": 3, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_7", "kind": "pillar", "x": 6, "z": -13, "w": 3, "d": 6, "h": 3, "color": 7429006, "accentColor": 16758601 }] },
+    frozen_lake: { "id": "frozen_lake", "name": "FROZEN LAKE", "jpName": "凍結湖", "desc": "氷の大地と青い結晶の遮蔽物。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": -22, "z": -22 }, { "x": -22, "z": -16 }, { "x": -22, "z": -10 }, { "x": -22, "z": -4 }, { "x": -22, "z": 4 }, { "x": -22, "z": 10 }], "obstacles": [{ "id": "frozen_lake_0", "kind": "building", "x": -16, "z": -16, "w": 4, "d": 5, "h": 5, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_1", "kind": "building", "x": 16, "z": 16, "w": 4, "d": 5, "h": 5, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_2", "kind": "pillar", "x": -16, "z": 16, "w": 5, "d": 4, "h": 3, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_3", "kind": "pillar", "x": 16, "z": -16, "w": 5, "d": 4, "h": 3, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_4", "kind": "pillar", "x": -8, "z": 0, "w": 3, "d": 4, "h": 2, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_5", "kind": "pillar", "x": 8, "z": 0, "w": 3, "d": 4, "h": 2, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_6", "kind": "building", "x": 0, "z": -21, "w": 5, "d": 3, "h": 4, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_7", "kind": "building", "x": 0, "z": 21, "w": 5, "d": 3, "h": 4, "color": 10277859, "accentColor": 13235711 }] },
+    desert_ruins: { "id": "desert_ruins", "name": "DESERT RUINS", "jpName": "砂漠遺跡", "desc": "古い石壁と柱が立つ砂の闘技場。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 11, "z": 0 }, { "x": -11, "z": 0 }, { "x": -22, "z": -22 }, { "x": -22, "z": -16 }, { "x": -22, "z": -10 }, { "x": -22, "z": -4 }], "obstacles": [{ "id": "desert_ruins_0", "kind": "building", "x": -17, "z": -15, "w": 3, "d": 14, "h": 4, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_1", "kind": "building", "x": 17, "z": 15, "w": 3, "d": 14, "h": 4, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_2", "kind": "pillar", "x": -17, "z": 15, "w": 8, "d": 3, "h": 3, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_3", "kind": "pillar", "x": 17, "z": -15, "w": 8, "d": 3, "h": 3, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_4", "kind": "building", "x": -6, "z": -6, "w": 3, "d": 3, "h": 5, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_5", "kind": "building", "x": 6, "z": 6, "w": 3, "d": 3, "h": 5, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_6", "kind": "pillar", "x": -6, "z": 12, "w": 3, "d": 3, "h": 3, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_7", "kind": "pillar", "x": 6, "z": -12, "w": 3, "d": 3, "h": 3, "color": 10451279, "accentColor": 16768145 }] },
+    neon_rooftop: { "id": "neon_rooftop", "name": "NEON ROOFTOP", "jpName": "ネオン屋上", "desc": "ネオンの配線と空調設備のある屋上。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 14, "z": 14 }, { "x": -14, "z": -14 }, { "x": 14, "z": -14 }, { "x": -14, "z": 14 }, { "x": -22, "z": -10 }, { "x": -22, "z": -4 }], "obstacles": [{ "id": "neon_rooftop_0", "kind": "pillar", "x": -19, "z": -19, "w": 9, "d": 6, "h": 3, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_1", "kind": "pillar", "x": 19, "z": 19, "w": 9, "d": 6, "h": 3, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_2", "kind": "pillar", "x": -19, "z": 19, "w": 6, "d": 9, "h": 3, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_3", "kind": "pillar", "x": 19, "z": -19, "w": 6, "d": 9, "h": 3, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_4", "kind": "pillar", "x": -10, "z": 0, "w": 3, "d": 8, "h": 2, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_5", "kind": "pillar", "x": 10, "z": 0, "w": 3, "d": 8, "h": 2, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_6", "kind": "pillar", "x": 0, "z": -16, "w": 5, "d": 3, "h": 2, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_7", "kind": "pillar", "x": 0, "z": 16, "w": 5, "d": 3, "h": 2, "color": 5724027, "accentColor": 5042651 }] },
+    library_hall: { "id": "library_hall", "name": "LIBRARY HALL", "jpName": "図書館", "desc": "背の高い本棚と読書スペース。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 11, "z": 0 }, { "x": -11, "z": 0 }, { "x": 14, "z": 14 }, { "x": -14, "z": -14 }, { "x": 14, "z": -14 }, { "x": -14, "z": 14 }], "obstacles": [{ "id": "library_hall_0", "kind": "building", "x": -19, "z": 0, "w": 4, "d": 25, "h": 5, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_1", "kind": "building", "x": 19, "z": 0, "w": 4, "d": 25, "h": 5, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_2", "kind": "building", "x": -8, "z": -16, "w": 4, "d": 10, "h": 4, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_3", "kind": "building", "x": 8, "z": 16, "w": 4, "d": 10, "h": 4, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_4", "kind": "building", "x": 8, "z": -16, "w": 4, "d": 10, "h": 4, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_5", "kind": "building", "x": -8, "z": 16, "w": 4, "d": 10, "h": 4, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_6", "kind": "pillar", "x": 0, "z": -5, "w": 5, "d": 2, "h": 1.6, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_7", "kind": "pillar", "x": 0, "z": 5, "w": 5, "d": 2, "h": 1.6, "color": 9201997, "accentColor": 15781253 }] },
+    clockwork_station: { "id": "clockwork_station", "name": "CLOCKWORK STATION", "jpName": "時計仕掛けの駅", "desc": "線路を模した床と機械の柱。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 11, "z": 0 }, { "x": -11, "z": 0 }, { "x": 14, "z": 14 }, { "x": -14, "z": -14 }, { "x": 14, "z": -14 }, { "x": -14, "z": 14 }], "obstacles": [{ "id": "clockwork_station_0", "kind": "building", "x": -22, "z": -18, "w": 8, "d": 8, "h": 6, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_1", "kind": "building", "x": 22, "z": 18, "w": 8, "d": 8, "h": 6, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_2", "kind": "building", "x": -22, "z": 18, "w": 8, "d": 8, "h": 4, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_3", "kind": "building", "x": 22, "z": -18, "w": 8, "d": 8, "h": 4, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_4", "kind": "building", "x": -10, "z": -8, "w": 3, "d": 3, "h": 4, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_5", "kind": "building", "x": 10, "z": 8, "w": 3, "d": 3, "h": 4, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_6", "kind": "building", "x": -10, "z": 8, "w": 3, "d": 3, "h": 4, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_7", "kind": "building", "x": 10, "z": -8, "w": 3, "d": 3, "h": 4, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_8", "kind": "pillar", "x": 0, "z": -20, "w": 10, "d": 2, "h": 2, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_9", "kind": "pillar", "x": 0, "z": 20, "w": 10, "d": 2, "h": 2, "color": 9072992, "accentColor": 16103007 }] },
+    glowing_valley: {
+        id: 'glowing_valley',
+        name: 'WORLD WITHOUT SUN',
+        jpName: '太陽のない世界',
+        desc: '結晶植物と発光する霧が漂う神秘的な夜の渓谷。温かいランタンと小さな家、遠くの尖塔が佇む記念マップ。',
+        spawns: exports.GLOWING_VALLEY_SPAWNS,
+        obstacles: exports.GLOWING_VALLEY_OBSTACLES,
+    },
+};
+function getMapObstacles(mapId) {
+    return (exports.MAP_DEFINITIONS[mapId] ?? exports.MAP_DEFINITIONS.city_crossing).obstacles;
+}
+function getMapSpawns(mapId) {
+    return (exports.MAP_DEFINITIONS[mapId] ?? exports.MAP_DEFINITIONS.city_crossing).spawns;
+}
+exports.EXTRA_MAP_THEMES = { "training_grid": { "sky": 5400711, "ground": 3558241, "accent": 6940415 }, "school_courtyard": { "sky": 9550296, "ground": 8756086, "accent": 15321482 }, "toy_factory": { "sky": 4541289, "ground": 4605785, "accent": 16758601 }, "frozen_lake": { "sky": 10206169, "ground": 7511483, "accent": 13235711 }, "desert_ruins": { "sky": 13477498, "ground": 11635291, "accent": 16768145 }, "neon_rooftop": { "sky": 1909312, "ground": 3159631, "accent": 5042651 }, "library_hall": { "sky": 6707816, "ground": 6837320, "accent": 15781253 }, "clockwork_station": { "sky": 5923960, "ground": 4935772, "accent": 16103007 } };
+
+},
+"src/data/littleLightEvent.ts":function(module,exports,require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.LIGHTBEARER_META_LINES = exports.LITTLE_LIGHT_QUESTS = exports.LITTLE_LIGHT_EVENT_INFO = void 0;
+exports.createDefaultLittleLightProgress = createDefaultLittleLightProgress;
+exports.sanitizeLittleLightProgress = sanitizeLittleLightProgress;
+exports.getUnlockedLittleLightRewards = getUnlockedLittleLightRewards;
+exports.LITTLE_LIGHT_EVENT_INFO = {
+    title: 'THE LITTLE LIGHT',
+    subtitle: '星灯りの記念イベント',
+    periodLabel: '開催中（期間限定イベント・獲得報酬は終了後も使用可能）',
+    note: 'オリジナル記念イベント：ソロプレイ・CPU対戦・サンドボックス（実戦）でクエストを達成できます。',
+};
+exports.LITTLE_LIGHT_QUESTS = [
+    {
+        id: 'play3Matches',
+        title: '小さな旅のはじまり',
+        desc: 'LIGHTBEARERで3試合遊ぶ',
+        target: 3,
+        rewardLabel: '記念プロフィールアイコン',
+    },
+    {
+        id: 'auraHeal100',
+        title: 'あたたかな灯火',
+        desc: '光の領域で味方・自分を合計100HP回復する',
+        target: 100,
+        rewardLabel: '限定称号「世界を照らす者」',
+    },
+    {
+        id: 'revealTraps10',
+        title: '星導のまなざし',
+        desc: '世界の案内人・光の領域で敵の罠や設置物を10個発見する',
+        target: 10,
+        rewardLabel: '星のお菓子アクセサリー',
+    },
+    {
+        id: 'useSaveWorld',
+        title: '世界を照らす選択',
+        desc: '必殺技「世界を照らす — SAVE THE WORLD」を使用する',
+        target: 1,
+        rewardLabel: '星空模様の電球スキン',
+    },
+    {
+        id: 'useReturnHome',
+        title: 'あたたかな扉',
+        desc: '必殺技「家に帰る — RETURN HOME」を使用する',
+        target: 1,
+        rewardLabel: '限定称号「小さな太陽」',
+    },
+    {
+        id: 'restoreLantern',
+        title: '消えない光',
+        desc: '大きな黄色い電球が破壊された後に復元する',
+        target: 1,
+        rewardLabel: 'イベントコンプリート証',
+    },
+];
+exports.LIGHTBEARER_META_LINES = {
+    select: '「あなたが、僕を導いてくれるの？」',
+    matchStart: '「一緒に行こう。きっと大丈夫だから。」',
+    idle: '「……まだ、そこにいる？」',
+    lowHp: '「もう少しだけ、頑張れるよ。」',
+    lanternBroken: '「光が……消えちゃった……。」',
+    lanternRestored: '「よかった。また明るくなったね。」',
+    respawn: '「また会えたね！」',
+    ultChoice: '「あなたなら、どっちを選ぶ？」',
+    saveWorld: '「この光を、みんなに届けるんだ。」',
+    returnHome: '「もう一度、お家に帰りたいな。」',
+    release: '「あなたとなら、きっと大丈夫。」',
+    victory: '「これで、お家に帰れるかな？」',
+};
+function createDefaultLittleLightProgress() {
+    return {
+        quests: {
+            play3Matches: 0,
+            auraHeal100: 0,
+            revealTraps10: 0,
+            useSaveWorld: 0,
+            useReturnHome: 0,
+            restoreLantern: 0,
+        },
+        equippedTitle: '',
+        starryLanternSkin: false,
+        starTreatAccessory: false,
+        profileIconUnlocked: false,
+    };
+}
+function sanitizeLittleLightProgress(raw) {
+    const def = createDefaultLittleLightProgress();
+    if (!raw || typeof raw !== 'object')
+        return def;
+    const obj = raw;
+    const q = (obj.quests && typeof obj.quests === 'object' ? obj.quests : {});
+    const clampNum = (v, max) => Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(Number(v)))) : 0;
+    const quests = {
+        play3Matches: clampNum(q.play3Matches, 999),
+        auraHeal100: clampNum(q.auraHeal100, 99999),
+        revealTraps10: clampNum(q.revealTraps10, 9999),
+        useSaveWorld: clampNum(q.useSaveWorld, 999),
+        useReturnHome: clampNum(q.useReturnHome, 999),
+        restoreLantern: clampNum(q.restoreLantern, 999),
+    };
+    const validTitles = ['', '世界を照らす者', '小さな太陽'];
+    const equippedTitle = validTitles.includes(String(obj.equippedTitle ?? ''))
+        ? String(obj.equippedTitle)
+        : '';
+    return {
+        quests,
+        equippedTitle,
+        starryLanternSkin: Boolean(obj.starryLanternSkin),
+        starTreatAccessory: Boolean(obj.starTreatAccessory),
+        profileIconUnlocked: Boolean(obj.profileIconUnlocked) || quests.play3Matches >= 3,
+    };
+}
+function getUnlockedLittleLightRewards(progress) {
+    let completedCount = 0;
+    for (const q of exports.LITTLE_LIGHT_QUESTS) {
+        if (progress.quests[q.id] >= q.target)
+            completedCount++;
+    }
+    return {
+        titleWorldIlluminator: progress.quests.auraHeal100 >= 100 || completedCount >= 2,
+        titleLittleSun: progress.quests.useReturnHome >= 1 || completedCount >= 4,
+        starryLanternSkin: progress.quests.useSaveWorld >= 1,
+        starTreatAccessory: progress.quests.revealTraps10 >= 10,
+        profileIcon: progress.quests.play3Matches >= 3 || progress.profileIconUnlocked,
+        completedCount,
+    };
+}
 
 },
 "src/data/cardAndDeckSystem.ts":function(module,exports,require){
@@ -26079,7 +27711,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.CpuController = void 0;
 const weapons_1 = require("src/data/weapons.ts");
 const reiGames_1 = require("src/data/reiGames.ts");
-const mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
 const DIFF_CONFIG = {
     easy: { reaction: 0.45, skillRate: 0.25, dodgeRate: 0.18, aimJitter: 0.26 },
     normal: { reaction: 0.24, skillRate: 0.52, dodgeRate: 0.42, aimJitter: 0.13 },
@@ -26253,8 +27884,8 @@ class CpuController {
             // Strafe perpendicular to target
             moveX += -dirZ * mem.strafeSign * 0.65;
             moveZ += dirX * mem.strafeSign * 0.65;
-            // Obstacle avoidance steering with tangential slide so CPUs smoothly detour around cover planters
-            for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+            // Obstacle avoidance steering with tangential slide so CPUs smoothly detour around cover
+            for (const ob of sim.getStaticObstacles()) {
                 const ox = f.x - ob.x;
                 const oz = f.z - ob.z;
                 const avoidR = Math.max(ob.w, ob.d) * 0.5 + 2.1;
@@ -27179,6 +28810,169 @@ class CpuController {
                     }
                 }
             }
+            else if (f.characterId === 'lightbearer') {
+                // LIGHTBEARER CPU AI: manages lantern durability & luminance, deploys near injured allies, recalls threatened lantern, uses Guiding Voice near traps, smartly picks ONE CHOICE!
+                const hpRatio = f.hp / Math.max(1, f.maxHp);
+                const nearbyEnemies = sim.fighters.filter((e) => e.alive && e.id !== f.id && e.team !== f.team && Math.hypot(e.x - f.x, e.z - f.z) <= 8.5);
+                const injuredAllies = sim.fighters.filter((a) => a.alive && a.id !== f.id && a.team === f.team && a.hp / Math.max(1, a.maxHp) < 0.72 && Math.hypot(a.x - f.x, a.z - f.z) <= 10.0);
+                // 0. If ONE CHOICE prompt is open, decide immediately based on battlefield state
+                if (f.lbUltChoiceOpen) {
+                    if (hpRatio < 0.48 || f.lbLanternBroken || f.lbLanternHp < 22) {
+                        out.lightbearerUltChoice = 'return_home';
+                    }
+                    else if ((nearbyEnemies.length >= 2 || injuredAllies.length >= 1 || dist <= 7.5) && f.lbLuminance >= 40) {
+                        out.lightbearerUltChoice = 'save_world';
+                    }
+                    else if (hpRatio < 0.72) {
+                        out.lightbearerUltChoice = 'return_home';
+                    }
+                    else {
+                        out.lightbearerUltChoice = 'save_world';
+                    }
+                    return out;
+                }
+                // 1. Collect nearby Light Shards when lantern is broken
+                if (f.lbLanternBroken) {
+                    let bestShard = null;
+                    let bestSd = 999;
+                    for (const z of sim.zones) {
+                        if (z.kind === 'lb_light_shard' && z.ownerId === f.id) {
+                            const d = Math.hypot(z.x - f.x, z.z - f.z);
+                            if (d < bestSd) {
+                                bestSd = d;
+                                bestShard = z;
+                            }
+                        }
+                    }
+                    if (bestShard && bestSd > 0.4) {
+                        out.moveX = (bestShard.x - f.x) / bestSd;
+                        out.moveZ = (bestShard.z - f.z) / bestSd;
+                    }
+                }
+                // 2. Recall deployed lantern if it is being threatened/low HP
+                if (f.lbLanternDeployed && !f.lbLanternRecalling) {
+                    const enemyNearLantern = sim.fighters.some((e) => e.alive && e.team !== f.team && Math.hypot(e.x - f.lbLanternX, e.z - f.lbLanternZ) <= 3.6);
+                    if ((f.lbLanternHp <= 26 || (enemyNearLantern && f.lbLanternHp <= 42)) && Math.random() < 0.35) {
+                        out.skill1Pressed = true;
+                        return out;
+                    }
+                }
+                // 3. Open ONE CHOICE ultimate when ready
+                if (sim.canUseUlt(f) && (hpRatio < 0.45 || f.lbLanternBroken || nearbyEnemies.length >= 2 || injuredAllies.length >= 1 || (dist <= 7.5 && f.lbLuminance >= 60)) && Math.random() < cfg.skillRate * 0.55) {
+                    out.ultPressed = true;
+                    return out;
+                }
+                // 4. Skill 1: Deploy Stellar Lantern near injured ally or tactical fight spot
+                if (!f.lbLanternDeployed && !f.lbLanternBroken && sim.canUseSkill1(f) && f.lbLuminance >= 25 && Math.random() < cfg.skillRate * 0.55) {
+                    const healTarget = injuredAllies[0] ?? (hpRatio < 0.72 ? f : null);
+                    if (healTarget) {
+                        const dx = healTarget.x - f.x;
+                        const dz = healTarget.z - f.z;
+                        const dl = Math.hypot(dx, dz);
+                        if (dl > 0.5) {
+                            out.aimX = dx / dl;
+                            out.aimZ = dz / dl;
+                            out.aimTargetDist = Math.min(8.0, dl);
+                        }
+                        else {
+                            out.aimTargetDist = 2.0;
+                        }
+                        out.skill1Pressed = true;
+                        return out;
+                    }
+                    else if (dist <= 9.5) {
+                        out.aimTargetDist = Math.min(8.0, Math.max(2.5, dist * 0.75));
+                        out.skill1Pressed = true;
+                        return out;
+                    }
+                }
+                // 5. Skill 2: 「世界の案内人 — GUIDING LIGHT」 (straight-line, curved multi-target/obstacle path, or lantern-combo path)
+                if (sim.canUseSkill2(f) && f.lbLuminance >= 20 && Math.random() < cfg.skillRate * 0.65) {
+                    const maxLen = f.lbInLastSun || f.imaginationReleased ? 22.0 : 15.0;
+                    // 5a. Lantern combo path: route through own deployed lantern toward an enemy to trigger bonus shockwave!
+                    if (f.lbLanternDeployed && !f.lbLanternBroken && !f.lbLanternRecalling) {
+                        const dToLantern = Math.hypot(f.lbLanternX - f.x, f.lbLanternZ - f.z);
+                        const enemyNearOrBeyond = sim.fighters.find((e) => e.alive &&
+                            e.id !== f.id &&
+                            e.team !== f.team &&
+                            Math.hypot(e.x - f.lbLanternX, e.z - f.lbLanternZ) <= 9.5);
+                        if (enemyNearOrBeyond && dToLantern <= maxLen - 1.5) {
+                            const remLen = Math.max(1.5, maxLen - dToLantern);
+                            const edx = enemyNearOrBeyond.x - f.lbLanternX;
+                            const edz = enemyNearOrBeyond.z - f.lbLanternZ;
+                            const ed = Math.hypot(edx, edz) || 1;
+                            const ext = Math.min(remLen, ed + 1.2);
+                            const endX = f.lbLanternX + (edx / ed) * ext;
+                            const endZ = f.lbLanternZ + (edz / ed) * ext;
+                            const comboClipped = sim.clipLightbearerPathPreview(f.x, f.z, [
+                                { x: f.lbLanternX, z: f.lbLanternZ },
+                                { x: endX, z: endZ },
+                            ], maxLen, f.id);
+                            if (comboClipped.points.length >= 2 && comboClipped.totalLen >= dToLantern - 0.8) {
+                                out.lbGuidingLightPath = comboClipped.points;
+                                out.skill2Pressed = true;
+                                return out;
+                            }
+                        }
+                    }
+                    // 5b. Multi-enemy curved path or obstacle-curving path
+                    const enemiesInRange = sim.fighters.filter((e) => e.alive && e.id !== f.id && e.team !== f.team && Math.hypot(e.x - f.x, e.z - f.z) <= maxLen - 0.5);
+                    if (enemiesInRange.length >= 2) {
+                        enemiesInRange.sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z));
+                        const e1 = enemiesInRange[0];
+                        const e2 = enemiesInRange[1];
+                        const curveLen = Math.hypot(e1.x - f.x, e1.z - f.z) + Math.hypot(e2.x - e1.x, e2.z - e1.z);
+                        if (curveLen <= maxLen + 1.5) {
+                            const curveClipped = sim.clipLightbearerPathPreview(f.x, f.z, [
+                                { x: e1.x, z: e1.z },
+                                { x: e2.x, z: e2.z },
+                            ], maxLen, f.id);
+                            if (curveClipped.points.length >= 2 && curveClipped.totalLen >= 3.0) {
+                                out.lbGuidingLightPath = curveClipped.points;
+                                out.skill2Pressed = true;
+                                return out;
+                            }
+                        }
+                    }
+                    // 5c. Straight-line attack or side-curved flank toward primary target
+                    if (dist <= maxLen + 1.5) {
+                        const directClipped = sim.clipLightbearerPathPreview(f.x, f.z, [{ x: target.x, z: target.z }], maxLen, f.id);
+                        const endPt = directClipped.points[directClipped.points.length - 1];
+                        const reachesTarget = endPt && Math.hypot(endPt.x - target.x, endPt.z - target.z) <= 2.4;
+                        if (reachesTarget) {
+                            // Aim the endpoint at the target so the explosion actually lands there.
+                            out.lbGuidingLightPath = directClipped.points;
+                            out.skill2Pressed = true;
+                            return out;
+                        }
+                        // Try curving around blocking obstacle (left or right arc)
+                        const tdx = target.x - f.x;
+                        const tdz = target.z - f.z;
+                        const td = Math.hypot(tdx, tdz) || 1;
+                        const px = -tdz / td;
+                        const pz = tdx / td;
+                        const midX = (f.x + target.x) * 0.5;
+                        const midZ = (f.z + target.z) * 0.5;
+                        for (const side of [1, -1]) {
+                            const arcClipped = sim.clipLightbearerPathPreview(f.x, f.z, [
+                                { x: midX + px * 3.4 * side, z: midZ + pz * 3.4 * side },
+                                { x: target.x, z: target.z },
+                            ], maxLen, f.id);
+                            const arcEnd = arcClipped.points[arcClipped.points.length - 1];
+                            if (arcEnd && Math.hypot(arcEnd.x - target.x, arcEnd.z - target.z) <= 2.6) {
+                                out.lbGuidingLightPath = arcClipped.points;
+                                out.skill2Pressed = true;
+                                return out;
+                            }
+                        }
+                    }
+                }
+                // 6. Focus on normal shots when luminance is low (conserve luminance)
+                if (f.lbLuminance < 22) {
+                    out.attackHeld = dist <= 12.8;
+                    return out;
+                }
+            }
             else if (f.characterId === 'rei') {
                 // REI GAME SYSTEM 2.0 CPU AI: smart 6-app switching, inventory use, difficulty-scaled rhythm timing, DEBUG MODE sub-app
                 const hpRatio = f.hp / Math.max(1, f.maxHp);
@@ -27387,6 +29181,31 @@ class InputManager {
     reiToggleAppMenuQueued = false;
     reiToggleInvMenuQueued = false;
     reiCloseMenusQueued = false;
+    lightbearerUltChoiceQueued = null;
+    lbGuidingLightPathQueued = null;
+    lbDrawing = false;
+    lbLastPlayer;
+    lbDrawSource = null;
+    lbDrawTimer = 0;
+    lbDrawMaxTime = 2.0;
+    lbDrawRawPoints = [];
+    lbDrawClippedPoints = [];
+    lbDrawTotalLen = 0;
+    lbDrawMaxLen = 15.0;
+    lbDrawWidth = 1.7;
+    lbDrawLanternCombo = false;
+    lbDrawStartMouseClient = { x: 0, y: 0 };
+    lbDrawMaxDragPx = 0;
+    lbTouchStartGround = null;
+    lbTouchAnchorPlayer = null;
+    lbTouchCurrClient = { x: 0, y: 0 };
+    lastMouseClient = { x: 0, y: 0 };
+    lbIsReadyCheck = () => false;
+    lbPathClipper = (sx, sz, pts) => ({
+        points: [{ x: sx, z: sz }, ...pts],
+        totalLen: 0,
+        hitWall: false,
+    });
     curveSpin = 0.5;
     prevPadButtons = [];
     // Touch / tablet state
@@ -27450,6 +29269,186 @@ class InputManager {
     setPcAutoAim(enabled) {
         this.pcAutoAim = enabled;
     }
+    setLightbearerCallbacks(isReady, clipper) {
+        this.lbIsReadyCheck = isReady;
+        this.lbPathClipper = clipper;
+    }
+    getLightbearerDrawHudState() {
+        return {
+            active: this.lbDrawing,
+            timeLeft: Math.max(0, this.lbDrawMaxTime - this.lbDrawTimer),
+            len: this.lbDrawTotalLen,
+            maxLen: this.lbDrawMaxLen,
+            lanternCombo: this.lbDrawLanternCombo,
+        };
+    }
+    clientToGround(clientX, clientY) {
+        const rect = this.canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0)
+            return null;
+        const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+        const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+        return this.aimResolver(ndcX, ndcY);
+    }
+    cancelLightbearerDraw() {
+        this.lbDrawing = false;
+        this.lbDrawSource = null;
+        this.lbDrawTimer = 0;
+        this.lbDrawRawPoints = [];
+        this.lbDrawClippedPoints = [];
+        this.lbDrawTotalLen = 0;
+        this.lbDrawLanternCombo = false;
+        this.lbTouchStartGround = null;
+        this.lbTouchAnchorPlayer = null;
+    }
+    commitLightbearerDraw(isTouch) {
+        // Capture final pointer coordinates, even between fixed simulation ticks.
+        if (!this.lbDrawing || !this.lbIsReadyCheck()) {
+            this.cancelLightbearerDraw();
+            return;
+        }
+        this.updateLightbearerDraw(this.lbLastPlayer, false);
+        if (!this.lbDrawing)
+            return;
+        const isShort = this.lbDrawTimer < 0.22 &&
+            this.lbDrawMaxDragPx < (isTouch ? 18 : 24) &&
+            this.lbDrawTotalLen < 1.5;
+        if (isShort) {
+            this.lbGuidingLightPathQueued = null;
+            if (isTouch) {
+                const target = this.autoAimResolver('skill2');
+                if (target) {
+                    this.oneShotAimX = target.dirX;
+                    this.oneShotAimZ = target.dirZ;
+                    this.oneShotAimDist = target.dist;
+                    this.oneShotAutoAim = true;
+                    this.preserveFacingOnNextSample = false;
+                }
+                else {
+                    this.oneShotAimX = null;
+                    this.oneShotAimZ = null;
+                    this.oneShotAimDist = undefined;
+                    this.oneShotAutoAim = false;
+                    this.preserveFacingOnNextSample = true;
+                }
+            }
+            this.skill2Queued = true;
+        }
+        else if (this.lbDrawRawPoints.length > 0) {
+            // Keep every corner. Dropping points can cut through cover or shorten bends.
+            this.lbGuidingLightPathQueued = this.lbDrawClippedPoints.slice(0, 64).map(pt => ({ x: pt.x, z: pt.z }));
+            this.skill2Queued = true;
+        }
+        else {
+            this.lbGuidingLightPathQueued = null;
+            this.skill2Queued = true;
+        }
+        this.cancelLightbearerDraw();
+    }
+    updateLightbearerDraw(player, tick = true) {
+        if (!this.lbDrawing)
+            return;
+        if (!player || !player.alive || player.characterId !== 'lightbearer' || !this.lbIsReadyCheck()) {
+            if (this.lbDrawSource === 'touch') {
+                this.skillPointerId = null;
+                this.activeSkillAim = null;
+                this.skillMoved = false;
+                this.activeSkillBtn?.classList.remove('aiming');
+                this.activeSkillBtn?.style.setProperty('--aim-x', '0px');
+                this.activeSkillBtn?.style.setProperty('--aim-y', '0px');
+                this.activeSkillBtn = null;
+            }
+            this.cancelLightbearerDraw();
+            return;
+        }
+        if (tick)
+            this.lbDrawTimer += 1 / 60;
+        const enhanced = player.lbInLastSun || player.imaginationReleased;
+        this.lbDrawMaxLen = enhanced ? 22.0 : 15.0;
+        this.lbDrawWidth = enhanced ? 1.7 * 1.5 : 1.7;
+        if (this.lbDrawSource === 'pc') {
+            const dragPx = Math.hypot(this.lastMouseClient.x - this.lbDrawStartMouseClient.x, this.lastMouseClient.y - this.lbDrawStartMouseClient.y);
+            this.lbDrawMaxDragPx = Math.max(this.lbDrawMaxDragPx, dragPx);
+            if (this.lbDrawTimer >= 0.14 || this.lbDrawMaxDragPx >= 18) {
+                const pt = this.aimResolver(this.mouseNdcX, this.mouseNdcY);
+                if (pt) {
+                    const last = this.lbDrawRawPoints[this.lbDrawRawPoints.length - 1];
+                    if (this.lbDrawRawPoints.length < 63 && (!last || Math.hypot(pt.x - last.x, pt.z - last.z) >= 0.55)) {
+                        this.lbDrawRawPoints.push({ x: pt.x, z: pt.z });
+                    }
+                }
+            }
+        }
+        else if (this.lbDrawSource === 'touch') {
+            if (!this.lbTouchAnchorPlayer) {
+                this.lbTouchAnchorPlayer = { x: player.x, z: player.z };
+            }
+            if (this.lbDrawTimer >= 0.14 || this.lbDrawMaxDragPx >= 16) {
+                const currGround = this.clientToGround(this.lbTouchCurrClient.x, this.lbTouchCurrClient.y);
+                if (currGround && this.lbTouchStartGround) {
+                    const wx = this.lbTouchAnchorPlayer.x + (currGround.x - this.lbTouchStartGround.x) * 1.25;
+                    const wz = this.lbTouchAnchorPlayer.z + (currGround.z - this.lbTouchStartGround.z) * 1.25;
+                    const last = this.lbDrawRawPoints[this.lbDrawRawPoints.length - 1];
+                    if (this.lbDrawRawPoints.length < 63 && (!last || Math.hypot(wx - last.x, wz - last.z) >= 0.55)) {
+                        this.lbDrawRawPoints.push({ x: wx, z: wz });
+                    }
+                }
+            }
+        }
+        if (this.lbDrawRawPoints.length > 0) {
+            const clipped = this.lbPathClipper(player.x, player.z, this.lbDrawRawPoints, this.lbDrawMaxLen, player.id);
+            this.lbDrawClippedPoints = clipped.points;
+            this.lbDrawTotalLen = clipped.totalLen;
+        }
+        else {
+            // Before drag starts, preview straight line in aim direction
+            const hasAim = Math.hypot(this.lastAimX, this.lastAimZ) > 0.05;
+            const dirX = hasAim ? this.lastAimX : player.facingX;
+            const dirZ = hasAim ? this.lastAimZ : player.facingZ;
+            const clipped = this.lbPathClipper(player.x, player.z, [{ x: player.x + dirX * this.lbDrawMaxLen, z: player.z + dirZ * this.lbDrawMaxLen }], this.lbDrawMaxLen, player.id);
+            this.lbDrawClippedPoints = clipped.points;
+            this.lbDrawTotalLen = 0;
+        }
+        // Check lantern synergy highlight for preview
+        this.lbDrawLanternCombo = false;
+        if (player.lbLanternDeployed &&
+            !player.lbLanternBroken &&
+            !player.lbLanternRecalling &&
+            this.lbDrawClippedPoints.length >= 2) {
+            const triggerR = this.lbDrawWidth * 0.5 + 1.15;
+            for (let i = 1; i < this.lbDrawClippedPoints.length; i++) {
+                const a = this.lbDrawClippedPoints[i - 1];
+                const b = this.lbDrawClippedPoints[i];
+                const abx = b.x - a.x;
+                const abz = b.z - a.z;
+                const lenSq = abx * abx + abz * abz;
+                const t = lenSq > 0.0001
+                    ? Math.max(0, Math.min(1, ((player.lbLanternX - a.x) * abx + (player.lbLanternZ - a.z) * abz) / lenSq))
+                    : 0;
+                const d = Math.hypot(player.lbLanternX - (a.x + abx * t), player.lbLanternZ - (a.z + abz * t));
+                if (d <= triggerR) {
+                    this.lbDrawLanternCombo = true;
+                    break;
+                }
+            }
+        }
+        // Auto-commit at max 2.0s hold
+        if (tick && this.lbDrawTimer >= this.lbDrawMaxTime) {
+            const wasTouch = this.lbDrawSource === 'touch';
+            this.commitLightbearerDraw(wasTouch);
+            if (wasTouch) {
+                this.skillPointerId = null;
+                this.activeSkillAim = null;
+                this.skillMoved = false;
+                if (this.activeSkillBtn) {
+                    this.activeSkillBtn.classList.remove('aiming');
+                    this.activeSkillBtn.style.setProperty('--aim-x', '0px');
+                    this.activeSkillBtn.style.setProperty('--aim-y', '0px');
+                    this.activeSkillBtn = null;
+                }
+            }
+        }
+    }
     isPcAutoAimActive() {
         return this.pcAutoAim || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     }
@@ -27481,6 +29480,22 @@ class InputManager {
     getAimPreview(player) {
         if (!player || !player.alive) {
             return { active: false, strong: false, action: 'normal', dirX: 0, dirZ: -1, chargeRatio: 0 };
+        }
+        if (this.lbDrawing && player.characterId === 'lightbearer') {
+            return {
+                active: true,
+                strong: true,
+                action: 'skill2',
+                dirX: this.lastAimX || player.facingX,
+                dirZ: this.lastAimZ || player.facingZ,
+                chargeRatio: Math.min(1, this.lbDrawTimer / this.lbDrawMaxTime),
+                lbPathPoints: this.lbDrawClippedPoints,
+                lbPathWidth: this.lbDrawWidth,
+                lbPathMaxLen: this.lbDrawMaxLen,
+                lbPathLen: this.lbDrawTotalLen,
+                lbDrawTimeLeft: Math.max(0, this.lbDrawMaxTime - this.lbDrawTimer),
+                lbLanternCombo: this.lbDrawLanternCombo,
+            };
         }
         const wDef = weapons_1.WEAPONS[player.weaponId];
         const chargeRatio = player.isCharging
@@ -27780,6 +29795,8 @@ class InputManager {
             moveX = this.touchMoveX;
             moveZ = this.touchMoveZ;
         }
+        this.lbLastPlayer = player;
+        this.updateLightbearerDraw(player);
         let aimX = fallbackAimX;
         let aimZ = fallbackAimZ;
         let aimTargetDist = undefined;
@@ -28065,6 +30082,17 @@ class InputManager {
             reiToggleAppMenu: this.reiToggleAppMenuQueued,
             reiToggleInvMenu: this.reiToggleInvMenuQueued,
             reiCloseMenus: this.reiCloseMenusQueued,
+            lightbearerUltChoice: this.lightbearerUltChoiceQueued ??
+                (player && player.characterId === 'lightbearer' && player.lbUltChoiceOpen && this.clickMenuDigitQueued >= 0
+                    ? this.clickMenuDigitQueued === 0
+                        ? 'save_world'
+                        : this.clickMenuDigitQueued === 1
+                            ? 'return_home'
+                            : this.clickMenuDigitQueued === 9
+                                ? 'cancel'
+                                : null
+                    : null),
+            lbGuidingLightPath: this.lbGuidingLightPathQueued,
             curveSpin: this.curveSpin,
             aimTargetDist,
             autoAimUsed,
@@ -28120,10 +30148,15 @@ class InputManager {
         this.reiToggleAppMenuQueued = false;
         this.reiToggleInvMenuQueued = false;
         this.reiCloseMenusQueued = false;
+        this.lightbearerUltChoiceQueued = null;
+        this.lbGuidingLightPathQueued = null;
         return input;
     }
     clearState() {
         this.keys.clear();
+        this.cancelLightbearerDraw();
+        this.lbGuidingLightPathQueued = null;
+        this.lbLastPlayer = undefined;
         this.mouseDown = false;
         this.wasPcAttackHeld = false;
         this.touchFiring = false;
@@ -28321,6 +30354,9 @@ class InputManager {
     triggerReiCloseMenus() {
         this.reiCloseMenusQueued = true;
     }
+    triggerLightbearerUltChoice(choice) {
+        this.lightbearerUltChoiceQueued = choice;
+    }
     bindKeyboardAndMouse() {
         window.addEventListener('keydown', (e) => {
             this.onUserGesture();
@@ -28344,8 +30380,22 @@ class InputManager {
                     this.dashQueued = true;
                 if (e.code === 'KeyQ')
                     this.skill1Queued = true;
-                if (e.code === 'KeyE')
-                    this.skill2Queued = true;
+                if (e.code === 'KeyE') {
+                    if (this.lbIsReadyCheck()) {
+                        this.lbDrawing = true;
+                        this.lbDrawSource = 'pc';
+                        this.lbDrawTimer = 0;
+                        this.lbDrawRawPoints = [];
+                        this.lbDrawClippedPoints = [];
+                        this.lbDrawTotalLen = 0;
+                        this.lbDrawLanternCombo = false;
+                        this.lbDrawStartMouseClient = { ...this.lastMouseClient };
+                        this.lbDrawMaxDragPx = 0;
+                    }
+                    else {
+                        this.skill2Queued = true;
+                    }
+                }
                 if (e.code === 'KeyR')
                     this.ultQueued = true;
                 if (e.code === 'KeyF')
@@ -28401,6 +30451,9 @@ class InputManager {
         }, { passive: true });
         window.addEventListener('keyup', (e) => {
             this.keys.delete(e.code);
+            if (e.code === 'KeyE' && this.lbDrawing && this.lbDrawSource === 'pc') {
+                this.commitLightbearerDraw(false);
+            }
         });
         window.addEventListener('blur', () => {
             this.clearState();
@@ -28414,12 +30467,14 @@ class InputManager {
         }, { passive: true });
         this.canvas.addEventListener('mousemove', (e) => {
             this.hasMouseMoved = true;
+            this.lastMouseClient = { x: e.clientX, y: e.clientY };
             const rect = this.canvas.getBoundingClientRect();
             this.mouseNdcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
             this.mouseNdcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         });
         this.canvas.addEventListener('mousedown', (e) => {
             this.onUserGesture();
+            this.lastMouseClient = { x: e.clientX, y: e.clientY };
             const rect = this.canvas.getBoundingClientRect();
             this.mouseNdcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
             this.mouseNdcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -28573,6 +30628,19 @@ class InputManager {
                 this.skillOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
                 this.skillDownPos = { x: e.clientX, y: e.clientY };
                 btn.classList.add('aiming');
+                if (mapped === 'skill2' && this.lbIsReadyCheck()) {
+                    this.lbDrawing = true;
+                    this.lbDrawSource = 'touch';
+                    this.lbDrawTimer = 0;
+                    this.lbDrawRawPoints = [];
+                    this.lbDrawClippedPoints = [];
+                    this.lbDrawTotalLen = 0;
+                    this.lbDrawLanternCombo = false;
+                    this.lbDrawMaxDragPx = 0;
+                    this.lbTouchAnchorPlayer = null;
+                    this.lbTouchCurrClient = { x: e.clientX, y: e.clientY };
+                    this.lbTouchStartGround = this.clientToGround(e.clientX, e.clientY);
+                }
             });
         });
         // Global pointermove / pointerup / pointercancel so fast multi-touch drags never drop on iPad
@@ -28588,6 +30656,10 @@ class InputManager {
             else if (e.pointerId === this.skillPointerId) {
                 e.preventDefault();
                 this.updateSkillAim(e.clientX, e.clientY, skillMaxR);
+                if (this.lbDrawing && this.lbDrawSource === 'touch') {
+                    this.lbTouchCurrClient = { x: e.clientX, y: e.clientY };
+                    this.lbDrawMaxDragPx = Math.max(this.lbDrawMaxDragPx, Math.hypot(e.clientX - this.skillDownPos.x, e.clientY - this.skillDownPos.y));
+                }
             }
         }, { passive: false });
         const finishPointer = (e, cancelled) => {
@@ -28645,7 +30717,17 @@ class InputManager {
                     (this.activeSkillBtn.classList.contains('on-cd') ||
                         this.activeSkillBtn.classList.contains('locked') ||
                         this.activeSkillBtn.classList.contains('skill-active'));
-                if (!cancelled && skill && !btnBlocked) {
+                if (this.lbDrawing && this.lbDrawSource === 'touch') {
+                    if (cancelled || btnBlocked) {
+                        this.cancelLightbearerDraw();
+                    }
+                    else {
+                        this.lbTouchCurrClient = { x: e.clientX, y: e.clientY };
+                        this.lbDrawMaxDragPx = Math.max(this.lbDrawMaxDragPx, Math.hypot(e.clientX - this.skillDownPos.x, e.clientY - this.skillDownPos.y));
+                        this.commitLightbearerDraw(true);
+                    }
+                }
+                else if (!cancelled && skill && !btnBlocked) {
                     if (this.skillMoved && Math.hypot(this.skillAimX, this.skillAimZ) > 0.1) {
                         this.oneShotAimX = this.skillAimX;
                         this.oneShotAimZ = this.skillAimZ;
@@ -28804,12 +30886,19 @@ class BattleRenderer3D {
     highQuality;
     qualityPreset;
     sunLight;
+    hemiLight;
     raycaster = new THREE.Raycaster();
     groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     loader = new GLTFLoader_js_1.GLTFLoader();
     fighterTemplate = null;
     weaponTemplates = {};
     propTemplates = {};
+    // Map environment groups so CITY CROSSING & WORLD WITHOUT SUN toggle cleanly
+    cityEnvGroup = new THREE.Group();
+    glowingValleyGroup = new THREE.Group();
+    extraMapGroup = new THREE.Group();
+    activeMapId = 'city_crossing';
+    deployedLanternVisuals = new Map();
     // Urban dynamic references so quality toggles can update normal/roughness maps cleanly
     cityPropGroup = new THREE.Group();
     roadMat;
@@ -28851,7 +30940,7 @@ class BattleRenderer3D {
             powerPreference: 'high-performance',
         });
         const maxDpr = this.qualityPreset === 'low' ? 1.0 : this.qualityPreset === 'medium' ? 1.5 : 2.0;
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * (this.onlineScale ?? 1));
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.38;
@@ -28864,8 +30953,8 @@ class BattleRenderer3D {
         this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / Math.max(1, window.innerHeight), 0.5, farDist);
         this.camera.position.copy(this.camPos);
         // Bright, high-readability anime urban lighting: strong sky hemisphere + warm key sun + cool rim + soft front fill
-        const hemi = new THREE.HemisphereLight(0xf0f6ff, 0x64748b, 2.35);
-        this.scene.add(hemi);
+        this.hemiLight = new THREE.HemisphereLight(0xf0f6ff, 0x64748b, 2.35);
+        this.scene.add(this.hemiLight);
         this.sunLight = new THREE.DirectionalLight(0xfffcf0, 2.95);
         this.sunLight.position.set(18, 34, 16);
         this.sunLight.castShadow = this.qualityPreset !== 'low';
@@ -28887,8 +30976,13 @@ class BattleRenderer3D {
         const fill = new THREE.DirectionalLight(0xe0f2fe, 0.75);
         fill.position.set(-12, 22, 24);
         this.scene.add(fill);
-        this.scene.add(this.cityPropGroup);
+        this.cityEnvGroup.add(this.cityPropGroup);
+        this.scene.add(this.cityEnvGroup);
+        this.glowingValleyGroup.visible = false;
+        this.scene.add(this.glowingValleyGroup);
+        this.scene.add(this.extraMapGroup);
         this.buildCityCrossing();
+        this.buildGlowingValley();
         this.initParticlePool();
         this.aimReticle = new aimReticle_1.PredictiveAimReticle();
         this.scene.add(this.aimReticle.root);
@@ -28898,6 +30992,107 @@ class BattleRenderer3D {
         canvas.addEventListener('webglcontextlost', (e) => {
             e.preventDefault();
         });
+    }
+    setMap(mapId) {
+        if (this.activeMapId === mapId)
+            return;
+        this.activeMapId = mapId;
+        const isValley = mapId === 'glowing_valley';
+        this.cityEnvGroup.visible = mapId === 'city_crossing';
+        this.extraMapGroup.visible = !!mapCityCrossing_1.EXTRA_MAP_THEMES[mapId];
+        // Free previous arena geometry and materials before building the next one.
+        this.extraMapGroup.traverse(obj => {
+            if (obj instanceof THREE.Mesh) {
+                obj.geometry.dispose();
+                for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material])
+                    mat.dispose();
+            }
+        });
+        this.extraMapGroup.clear();
+        this.glowingValleyGroup.visible = isValley;
+        const theme = mapCityCrossing_1.EXTRA_MAP_THEMES[mapId];
+        if (theme) {
+            this.buildExtraMap(mapId);
+            this.scene.background = new THREE.Color(theme.sky);
+            this.scene.fog = new THREE.FogExp2(theme.sky, 0.005);
+            this.hemiLight.color.setHex(0xe5f0ff);
+            this.hemiLight.groundColor.setHex(theme.ground);
+            this.hemiLight.intensity = 2.3;
+            this.sunLight.color.setHex(0xfff2db);
+            this.sunLight.intensity = 2.6;
+        }
+        else if (isValley) {
+            // Quiet starry night valley lighting (kept well-lit so enemies & attack telegraphs remain crystal clear!)
+            this.scene.background = new THREE.Color(0x141836);
+            this.scene.fog = new THREE.FogExp2(0x1b2048, this.qualityPreset === 'low' ? 0.006 : 0.0042);
+            this.hemiLight.color.setHex(0xc7d2fe);
+            this.hemiLight.groundColor.setHex(0x3b2e66);
+            this.hemiLight.intensity = 2.05;
+            this.sunLight.color.setHex(0xffe9a8);
+            this.sunLight.intensity = 2.2;
+        }
+        else {
+            this.scene.background = new THREE.Color(0x33476b);
+            this.scene.fog = new THREE.FogExp2(0x33476b, this.qualityPreset === 'low' ? 0.0065 : 0.0045);
+            this.hemiLight.color.setHex(0xf0f6ff);
+            this.hemiLight.groundColor.setHex(0x64748b);
+            this.hemiLight.intensity = 2.35;
+            this.sunLight.color.setHex(0xfffcf0);
+            this.sunLight.intensity = 2.95;
+        }
+    }
+    buildExtraMap(mapId) {
+        const theme = mapCityCrossing_1.EXTRA_MAP_THEMES[mapId];
+        if (!theme)
+            return;
+        const group = this.extraMapGroup;
+        const box = (x, z, w, d, h, y, col, glow = false) => {
+            const material = glow ? new THREE.MeshBasicMaterial({ color: col }) : new THREE.MeshStandardMaterial({ color: col, roughness: 0.86 });
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+            mesh.position.set(x, y, z);
+            mesh.receiveShadow = !glow;
+            mesh.castShadow = !glow && h > 0.3;
+            group.add(mesh);
+            return mesh;
+        };
+        box(0, 0, 72, 72, 0.2, -0.12, theme.ground);
+        // Ground markings and visible arena edge, with no invisible collision geometry.
+        for (const sign of [-1, 1]) {
+            box(sign * 29.7, 0, 0.16, 60, 0.025, 0.015, theme.accent, true);
+            box(0, sign * 29.7, 60, 0.16, 0.025, 0.015, theme.accent, true);
+        }
+        const ring = new THREE.Mesh(new THREE.RingGeometry(3.8, 4.0, 40), new THREE.MeshBasicMaterial({ color: theme.accent, side: THREE.DoubleSide, transparent: true, opacity: 0.65 }));
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.03;
+        group.add(ring);
+        if (mapId === 'training_grid' || mapId === 'toy_factory' || mapId === 'neon_rooftop') {
+            for (let k = -24; k <= 24; k += 6) {
+                box(k, 0, 0.045, 58, 0.012, 0.002, theme.accent, true);
+                box(0, k, 58, 0.045, 0.012, 0.002, theme.accent, true);
+            }
+        }
+        else if (mapId === 'clockwork_station') {
+            for (const x of [-3, 3])
+                box(x, 0, 0.15, 58, 0.03, 0.014, theme.accent, true);
+            for (let z = -27; z <= 27; z += 3)
+                box(0, z, 6.5, 0.28, 0.03, 0.009, 0x9c8a71);
+        }
+        else {
+            for (const k of [-20, -10, 10, 20]) {
+                box(k, 0, 0.10, 58, 0.012, 0.004, theme.accent, true);
+            }
+        }
+        for (const ob of mapCityCrossing_1.MAP_DEFINITIONS[mapId].obstacles) {
+            box(ob.x, ob.z, ob.w, ob.d, ob.h, ob.h / 2, ob.color);
+            box(ob.x, ob.z, ob.w * 0.94, ob.d * 0.94, 0.08, ob.h + 0.04, ob.accentColor ?? theme.accent, true);
+            if (mapId === 'library_hall') {
+                for (let y = 0.6; y < ob.h; y += 0.7)
+                    box(ob.x, ob.z, ob.w + 0.02, ob.d + 0.02, 0.07, y, theme.accent);
+            }
+            else if (mapId === 'toy_factory' || mapId === 'neon_rooftop') {
+                box(ob.x, ob.z, ob.w + 0.02, ob.d + 0.02, 0.10, Math.min(ob.h * 0.6, 1.4), theme.accent, true);
+            }
+        }
     }
     async loadAssets() {
         const loadModel = async (path, addOutline = false) => {
@@ -28910,7 +31105,7 @@ class BattleRenderer3D {
                 return null;
             }
         };
-        const [fighter, phone, umbrella, stopsign, paintbrush, railway, laptop, glasses, flipbook, headphones, blocks, bowling, pocketwatch, toolbox, chemkit, toymousetrap, redbutton, slimejar, blankcards, deckcase, kineticsneaker, drinkbottle, chalk, flipphone, vending, trafficLight, planter, utilityPole, car, trainGiant, demoArm,] = await Promise.all([
+        const [fighter, phone, umbrella, stopsign, paintbrush, railway, laptop, glasses, flipbook, headphones, blocks, bowling, pocketwatch, toolbox, chemkit, toymousetrap, redbutton, slimejar, blankcards, deckcase, kineticsneaker, drinkbottle, chalk, flipphone, stellarlantern, vending, trafficLight, planter, utilityPole, car, trainGiant, demoArm,] = await Promise.all([
             loadModel('assets/models/fighter.glb', true),
             loadModel(weapons_1.WEAPONS.phone.modelPath, false),
             loadModel(weapons_1.WEAPONS.umbrella.modelPath, false),
@@ -28935,6 +31130,7 @@ class BattleRenderer3D {
             loadModel(weapons_1.WEAPONS.drinkbottle.modelPath, false),
             loadModel(weapons_1.WEAPONS.chalk.modelPath, false),
             loadModel(weapons_1.WEAPONS.flipphone.modelPath, false),
+            loadModel(weapons_1.WEAPONS.stellarlantern.modelPath, false),
             loadModel('assets/models/prop_vending.glb', false),
             loadModel('assets/models/prop_traffic_light.glb', false),
             loadModel('assets/models/prop_planter.glb', false),
@@ -28972,6 +31168,7 @@ class BattleRenderer3D {
             ['drinkbottle', drinkbottle],
             ['chalk', chalk],
             ['flipphone', flipphone],
+            ['stellarlantern', stellarlantern],
         ];
         for (const [id, obj] of wMap) {
             if (obj)
@@ -28994,33 +31191,12 @@ class BattleRenderer3D {
         // Populate upgraded GLB urban props into City Crossing
         this.rebuildCityProps();
     }
-    onlineScale = 1;
-    setOnlineScale(scale) {
-        this.onlineScale = Math.max(.5, Math.min(1, scale));
-        const maxDpr = this.qualityPreset === 'low' ? 1 : this.qualityPreset === 'medium' ? 1.5 : 2;
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * this.onlineScale);
-        this.resize();
-    }
-    releaseProjectile(mesh) {
-        this.scene.remove(mesh);
-        if (mesh.userData.pvShared)
-            return;
-        const geometries = new Set(), materials = new Set();
-        mesh.traverse((obj) => { const m = obj; if (m.geometry)
-            geometries.add(m.geometry); if (m.material)
-            for (const material of Array.isArray(m.material) ? m.material : [m.material])
-                materials.add(material); });
-        for (const g of geometries)
-            g.dispose();
-        for (const m of materials)
-            m.dispose();
-    }
     applySettings(settings) {
         this.qualityPreset = settings.qualityPreset ?? (settings.highQuality ? 'high' : 'low');
         this.highQuality = this.qualityPreset === 'high';
         const isLow = this.qualityPreset === 'low';
         const maxDpr = isLow ? 1.0 : this.qualityPreset === 'medium' ? 1.5 : 2.0;
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * (this.onlineScale ?? 1));
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
         this.renderer.shadowMap.enabled = !isLow;
         this.sunLight.castShadow = !isLow;
         const targetShadowSize = this.highQuality ? 1024 : 512;
@@ -29053,6 +31229,13 @@ class BattleRenderer3D {
         }
         this.resize();
     }
+    onlineScale = 1;
+    setOnlineScale(scale) {
+        this.onlineScale = Math.max(.5, Math.min(1, scale));
+        const maxDpr = this.qualityPreset === 'low' ? 1 : this.qualityPreset === 'medium' ? 1.5 : 2;
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * this.onlineScale);
+        this.resize();
+    }
     resize() {
         const w = window.innerWidth;
         const h = Math.max(1, window.innerHeight);
@@ -29073,7 +31256,7 @@ class BattleRenderer3D {
             this.scene.remove(v.root);
         this.fighterVisuals.clear();
         for (const m of this.projMeshes.values())
-            this.releaseProjectile(m);
+            this.scene.remove(m);
         this.projMeshes.clear();
         for (const m of this.wallMeshes.values())
             this.scene.remove(m);
@@ -29223,11 +31406,38 @@ class BattleRenderer3D {
         this.timedVfx.push(vfx);
     }
     syncAndRender(sim, dt, isTitleMode, aimPreview) {
+        this.setMap(sim.mapId);
         // Subtle rotation on center intersection magic circle emblem
         if (this.centerEmblem) {
             this.centerEmblem.rotation.z = sim.elapsed * 0.16;
         }
         this.aimReticle.update(sim, aimPreview, dt, isTitleMode);
+        // Sync smoothly recalling Stellar Lanterns (returning trail to LIGHTBEARER's hand)
+        const activeRecallIds = new Set();
+        for (const f of sim.fighters) {
+            if (f.alive && f.characterId === 'lightbearer' && f.lbLanternRecalling) {
+                activeRecallIds.add(f.id);
+                let mesh = this.deployedLanternVisuals.get(f.id);
+                if (!mesh) {
+                    mesh = new THREE.Group();
+                    const ring = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.65, 16), new THREE.MeshBasicMaterial({ color: 0xffd84d, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+                    ring.rotation.x = -Math.PI / 2;
+                    mesh.add(this.buildProceduralWeapon('stellarlantern'), ring);
+                    this.scene.add(mesh);
+                    this.deployedLanternVisuals.set(f.id, mesh);
+                }
+                mesh.position.set(f.lbLanternX, 0.95 + Math.sin(f.lbLanternRecallProgress * Math.PI) * 0.8, f.lbLanternZ);
+                if (Math.random() < 0.45) {
+                    this.spawnBurst(f.lbLanternX, 0.9, f.lbLanternZ, 0xffd84d, 1, 2.0, 'stellarlantern', 'light');
+                }
+            }
+        }
+        for (const [id, mesh] of this.deployedLanternVisuals) {
+            if (!activeRecallIds.has(id)) {
+                this.scene.remove(mesh);
+                this.deployedLanternVisuals.delete(id);
+            }
+        }
         // 1. Sync fighters
         const activeFighterIds = new Set();
         for (const f of sim.fighters) {
@@ -29254,7 +31464,6 @@ class BattleRenderer3D {
             let mesh = this.projMeshes.get(p.id);
             if (!mesh) {
                 mesh = this.createProjectileMesh(p.kind, p.radius, p.color, p.cracked);
-                mesh.userData.pvShared = (p.kind === 'train_mini' || p.kind === 'train_express') && !!this.weaponTemplates.railway;
                 this.projMeshes.set(p.id, mesh);
                 this.scene.add(mesh);
             }
@@ -29263,7 +31472,7 @@ class BattleRenderer3D {
         }
         for (const [id, mesh] of this.projMeshes) {
             if (!activeProjIds.has(id)) {
-                this.releaseProjectile(mesh);
+                this.scene.remove(mesh);
                 this.projMeshes.delete(id);
             }
         }
@@ -29685,6 +31894,41 @@ class BattleRenderer3D {
                     winGrp.position.y = 1.1 + Math.sin(sim.elapsed * 6.5) * 0.2;
                 }
             }
+            else if (z.kind === 'lb_guiding_trail') {
+                const head = grp.getObjectByName('GuidingLightHead');
+                if (head) {
+                    if (z.lbExploded) {
+                        head.visible = false;
+                    }
+                    else {
+                        head.visible = true;
+                        const hx = (z.lbHeadX ?? z.x) - z.x;
+                        const hz = (z.lbHeadZ ?? z.z) - z.z;
+                        head.position.set(hx, 0.72, hz);
+                        head.rotation.y = sim.elapsed * 9.5;
+                        if (Math.random() < 0.55) {
+                            this.spawnBurst(z.lbHeadX ?? z.x, 0.65, z.lbHeadZ ?? z.z, z.lbEnhanced ? 0xfff3a1 : 0xffd84d, 1, 3.2, 'stellarlantern', 'light');
+                        }
+                    }
+                }
+                const ribbon = grp.getObjectByName('GuidingLightRibbon');
+                if (ribbon && z.lbExploded) {
+                    const fade = Math.max(0, Math.min(1, z.life / 0.45));
+                    ribbon.traverse((obj) => {
+                        const m = obj.material;
+                        if (m && typeof m.opacity === 'number') {
+                            m.opacity = (m.userData.baseOpacity ?? 0.65) * fade;
+                        }
+                    });
+                }
+            }
+            else if (z.kind === 'lb_guiding_star') {
+                const starBody = grp.getObjectByName('GuidingStarBody');
+                if (starBody) {
+                    starBody.position.y = 0.72 + Math.sin(sim.elapsed * 6.0 + z.phase) * 0.14;
+                    starBody.rotation.y = sim.elapsed * 3.2 + z.phase;
+                }
+            }
             else {
                 const border = grp.getObjectByName('DomainBorder');
                 if (border) {
@@ -29855,7 +32099,7 @@ class BattleRenderer3D {
         const ground = new THREE.Mesh(new THREE.PlaneGeometry(mapCityCrossing_1.ARENA_HALF_SIZE * 2 + 6, mapCityCrossing_1.ARENA_HALF_SIZE * 2 + 6), this.roadMat);
         ground.rotation.x = -Math.PI / 2;
         ground.receiveShadow = true;
-        this.scene.add(ground);
+        this.cityEnvGroup.add(ground);
         // 2. 4 Corner Raised Sidewalks with concrete curbs & pedestrian metal guardrails
         this.sideMat = new THREE.MeshStandardMaterial({
             map: this.tex.sidewalk,
@@ -29882,22 +32126,22 @@ class BattleRenderer3D {
             const slab = new THREE.Mesh(new THREE.BoxGeometry(sideSize, 0.26, sideSize), this.sideMat);
             slab.position.set(sx * sideOffset, 0.13, sz * sideOffset);
             slab.receiveShadow = true;
-            this.scene.add(slab);
+            this.cityEnvGroup.add(slab);
             // Curb edge strips facing the road
             const curbX = new THREE.Mesh(new THREE.BoxGeometry(sideSize + 0.12, 0.28, 0.35), curbMat);
             curbX.position.set(sx * sideOffset, 0.14, sz * (sideOffset - sideSize * 0.5));
-            this.scene.add(curbX);
+            this.cityEnvGroup.add(curbX);
             const curbZ = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.28, sideSize + 0.12), curbMat);
             curbZ.position.set(sx * (sideOffset - sideSize * 0.5), 0.14, sz * sideOffset);
-            this.scene.add(curbZ);
+            this.cityEnvGroup.add(curbZ);
             // Japanese metal pedestrian guardrails along outer road approaches (outside crosswalk gaps)
             const rail1 = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 0.95), fenceMat);
             rail1.position.set(sx * 19.5, 0.72, sz * 8.65);
-            this.scene.add(rail1);
+            this.cityEnvGroup.add(rail1);
             const rail2 = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 0.95), fenceMat);
             rail2.rotation.y = Math.PI / 2;
             rail2.position.set(sx * 8.65, 0.72, sz * 19.5);
-            this.scene.add(rail2);
+            this.cityEnvGroup.add(rail2);
         }
         // 3. Crosswalk Stripes, Stop Lines & Center Lane Dashes
         const paintMat = new THREE.MeshBasicMaterial({ color: 0xe6edf5, transparent: true, opacity: 0.88 });
@@ -29906,36 +32150,36 @@ class BattleRenderer3D {
             const sN = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 3.6), paintMat);
             sN.rotation.x = -Math.PI / 2;
             sN.position.set(i * 1.9, 0.03, -10.5);
-            this.scene.add(sN);
+            this.cityEnvGroup.add(sN);
             const sS = sN.clone();
             sS.position.z = 10.5;
-            this.scene.add(sS);
+            this.cityEnvGroup.add(sS);
             const sE = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.88), paintMat);
             sE.rotation.x = -Math.PI / 2;
             sE.position.set(10.5, 0.03, i * 1.9);
-            this.scene.add(sE);
+            this.cityEnvGroup.add(sE);
             const sW = sE.clone();
             sW.position.x = -10.5;
-            this.scene.add(sW);
+            this.cityEnvGroup.add(sW);
         }
         // Stop lines behind each crosswalk + center road lane lines
         for (const dir of [-1, 1]) {
             const stopNS = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 0.45), paintMat);
             stopNS.rotation.x = -Math.PI / 2;
             stopNS.position.set(dir * 3.6, 0.03, dir * 13.8);
-            this.scene.add(stopNS);
+            this.cityEnvGroup.add(stopNS);
             const stopEW = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 6.8), paintMat);
             stopEW.rotation.x = -Math.PI / 2;
             stopEW.position.set(dir * 13.8, 0.03, -dir * 3.6);
-            this.scene.add(stopEW);
+            this.cityEnvGroup.add(stopEW);
             const centerNS = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 14.0), yellowLineMat);
             centerNS.rotation.x = -Math.PI / 2;
             centerNS.position.set(0, 0.028, dir * 21.5);
-            this.scene.add(centerNS);
+            this.cityEnvGroup.add(centerNS);
             const centerEW = new THREE.Mesh(new THREE.PlaneGeometry(14.0, 0.24), yellowLineMat);
             centerEW.rotation.x = -Math.PI / 2;
             centerEW.position.set(dir * 21.5, 0.028, 0);
-            this.scene.add(centerEW);
+            this.cityEnvGroup.add(centerEW);
         }
         // 4. Urban Circular Iron Manhole Covers on the asphalt
         const manholeMat = new THREE.MeshBasicMaterial({
@@ -29947,7 +32191,7 @@ class BattleRenderer3D {
             const mh = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 1.45), manholeMat);
             mh.rotation.x = -Math.PI / 2;
             mh.position.set(mx, 0.025, mz);
-            this.scene.add(mh);
+            this.cityEnvGroup.add(mh);
         }
         // 5. Subtle Center Intersection Emblem (low opacity so combat VFX and characters always read first)
         this.centerEmblem = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), new THREE.MeshBasicMaterial({
@@ -29961,7 +32205,7 @@ class BattleRenderer3D {
         }));
         this.centerEmblem.rotation.x = -Math.PI / 2;
         this.centerEmblem.position.y = 0.032;
-        this.scene.add(this.centerEmblem);
+        this.cityEnvGroup.add(this.centerEmblem);
         // 6. Arena Perimeter Glowing Boundary
         const borderMat = new THREE.MeshBasicMaterial({
             color: 0x7c3aed,
@@ -29979,7 +32223,7 @@ class BattleRenderer3D {
         ]) {
             const wall = new THREE.Mesh(new THREE.BoxGeometry(bw, 1.0, bd), borderMat);
             wall.position.set(bx, 0.5, bz);
-            this.scene.add(wall);
+            this.cityEnvGroup.add(wall);
         }
         // 7. Textured Modern Japanese Corner Buildings with Rooftop Details & Shop Signs
         this.buildingMat = new THREE.MeshStandardMaterial({
@@ -30004,18 +32248,18 @@ class BattleRenderer3D {
             mesh.position.set(ob.x, ob.h * 0.5, ob.z);
             mesh.castShadow = this.highQuality;
             mesh.receiveShadow = true;
-            this.scene.add(mesh);
+            this.cityEnvGroup.add(mesh);
             // Rooftop parapet & urban HVAC / mechanical penthouse
             const roofCap = new THREE.Mesh(new THREE.BoxGeometry(ob.w + 0.35, 0.6, ob.d + 0.35), roofMat);
             roofCap.position.set(ob.x, ob.h + 0.2, ob.z);
-            this.scene.add(roofCap);
+            this.cityEnvGroup.add(roofCap);
             const hvac = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.4, 2.4), roofMat);
             hvac.position.set(ob.x - 1.5, ob.h + 1.1, ob.z - 1.2);
-            this.scene.add(hvac);
+            this.cityEnvGroup.add(hvac);
             // Subtle neon roofline accent strip
             const trim = new THREE.Mesh(new THREE.BoxGeometry(ob.w + 0.42, 0.24, ob.d + 0.42), new THREE.MeshBasicMaterial({ color: ob.accentColor ?? 0x7c3aed }));
             trim.position.set(ob.x, ob.h - 0.15, ob.z);
-            this.scene.add(trim);
+            this.cityEnvGroup.add(trim);
             // Mounted Japanese Shop Sign from 2x2 atlas (facing toward center intersection)
             const qx = bldgIndex % 2;
             const qy = Math.floor(bldgIndex / 2) % 2;
@@ -30032,8 +32276,211 @@ class BattleRenderer3D {
             sign.position.set(ob.x + (ob.x < 0 ? 1.2 : -1.2), 4.6, faceZ);
             if (ob.z > 0)
                 sign.rotation.y = Math.PI;
-            this.scene.add(sign);
+            this.cityEnvGroup.add(sign);
             bldgIndex++;
+        }
+    }
+    buildGlowingValley() {
+        const grp = this.glowingValleyGroup;
+        const toon = (col, emissive = 0x000000, ei = 0) => new THREE.MeshToonMaterial({
+            color: col,
+            emissive,
+            emissiveIntensity: ei,
+            gradientMap: this.tex.toonGradient,
+        });
+        // 1. Blue-violet valley ground plane (clear figure-ground contrast for characters & attacks)
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(mapCityCrossing_1.ARENA_HALF_SIZE * 2 + 12, mapCityCrossing_1.ARENA_HALF_SIZE * 2 + 12), new THREE.MeshStandardMaterial({
+            map: this.tex.sidewalk,
+            color: 0x3b3668,
+            roughness: 0.88,
+            metalness: 0.05,
+        }));
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        grp.add(ground);
+        // 2. Soft luminescent valley mist patches & stone starlight paths
+        const mistMat = new THREE.MeshBasicMaterial({
+            color: 0x6d5cae,
+            transparent: true,
+            opacity: 0.14,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+        });
+        for (const [mx, mz, mr] of [
+            [0, 0, 11.5],
+            [-15, -14, 7.5],
+            [15, -14, 7.5],
+            [-15, 14, 7.5],
+            [15, 14, 7.5],
+        ]) {
+            const mist = new THREE.Mesh(new THREE.CircleGeometry(mr, 24), mistMat);
+            mist.rotation.x = -Math.PI / 2;
+            mist.position.set(mx, 0.025, mz);
+            grp.add(mist);
+        }
+        // Subtle golden compass ring at valley center
+        const centerRing = new THREE.Mesh(new THREE.RingGeometry(4.4, 4.8, 32), new THREE.MeshBasicMaterial({
+            color: 0xffd84d,
+            transparent: true,
+            opacity: 0.28,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+        }));
+        centerRing.rotation.x = -Math.PI / 2;
+        centerRing.position.y = 0.035;
+        grp.add(centerRing);
+        // 3. Perimeter golden-violet boundary glow
+        const borderMat = new THREE.MeshBasicMaterial({
+            color: 0xffd84d,
+            transparent: true,
+            opacity: 0.32,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+        });
+        const full = mapCityCrossing_1.ARENA_HALF_SIZE * 2;
+        for (const [bx, bz, bw, bd] of [
+            [0, -mapCityCrossing_1.ARENA_HALF_SIZE, full, 0.28],
+            [0, mapCityCrossing_1.ARENA_HALF_SIZE, full, 0.28],
+            [-mapCityCrossing_1.ARENA_HALF_SIZE, 0, 0.28, full],
+            [mapCityCrossing_1.ARENA_HALF_SIZE, 0, 0.28, full],
+        ]) {
+            const wall = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.85, bd), borderMat);
+            wall.position.set(bx, 0.42, bz);
+            grp.add(wall);
+        }
+        // 4. Distant towering spire silhouette beyond north edge (atmospheric landmark)
+        const spireMat = new THREE.MeshBasicMaterial({ color: 0x0f1229 });
+        const spire = new THREE.Mesh(new THREE.BoxGeometry(8.5, 42, 8.5), spireMat);
+        spire.position.set(0, 20, -48);
+        grp.add(spire);
+        const spireBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(2.0, 0), new THREE.MeshBasicMaterial({ color: 0xffd84d }));
+        spireBeacon.position.set(0, 42.5, -48);
+        grp.add(spireBeacon);
+        // Distant twilight stars hovering around the outer valley rim
+        const starMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        for (let i = 0; i < 42; i++) {
+            const ang = (i / 42) * Math.PI * 2;
+            const dist = 36 + (i % 4) * 5.5;
+            const sy = 5.5 + (i % 5) * 3.8;
+            const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.22 + (i % 3) * 0.08, 0), starMat);
+            st.position.set(Math.cos(ang) * dist, sy, Math.sin(ang) * dist);
+            grp.add(st);
+        }
+        // 5. Build all WORLD WITHOUT SUN obstacles (monoliths, cozy lit cottage, crystalline flora, lantern posts, pillars)
+        for (const ob of mapCityCrossing_1.GLOWING_VALLEY_OBSTACLES) {
+            if (ob.kind === 'building') {
+                const b = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), toon(ob.color, 0x181c38, 0.25));
+                b.position.set(ob.x, ob.h * 0.5, ob.z);
+                b.castShadow = this.highQuality;
+                b.receiveShadow = true;
+                grp.add(b);
+                const cap = new THREE.Mesh(new THREE.BoxGeometry(ob.w + 0.4, 0.35, ob.d + 0.4), new THREE.MeshBasicMaterial({ color: ob.accentColor ?? 0xffd84d }));
+                cap.position.set(ob.x, ob.h - 0.1, ob.z);
+                grp.add(cap);
+                // Subtle warm lit windows on weathered valley building
+                const winMat = new THREE.MeshBasicMaterial({ color: 0xffd84d });
+                const faceZ = ob.z < 0 ? ob.z + ob.d * 0.5 + 0.08 : ob.z - ob.d * 0.5 - 0.08;
+                for (let wy = 3; wy < ob.h - 2; wy += 3.2) {
+                    for (const wx of [-2.2, 2.2]) {
+                        const win = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.5), winMat);
+                        win.position.set(ob.x + wx, wy, faceZ);
+                        if (ob.z > 0)
+                            win.rotation.y = Math.PI;
+                        grp.add(win);
+                    }
+                }
+            }
+            else if (ob.kind === 'cottage') {
+                // Warm glowing valley cottage with pitched roof & welcoming golden windows
+                const body = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), toon(0x362f58, 0x1e1b38, 0.2));
+                body.position.set(ob.x, ob.h * 0.5, ob.z);
+                body.castShadow = this.highQuality;
+                body.receiveShadow = true;
+                grp.add(body);
+                const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(ob.w, ob.d) * 0.76, 3.6, 4), toon(0x1e2749, 0x3b2667, 0.25));
+                roof.rotation.y = Math.PI / 4;
+                roof.position.set(ob.x, ob.h + 1.8, ob.z);
+                grp.add(roof);
+                const warmWinMat = new THREE.MeshBasicMaterial({ color: 0xffe478 });
+                const winFront = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.8), warmWinMat);
+                winFront.position.set(ob.x + 1.6, 2.8, ob.z - ob.d * 0.5 - 0.08);
+                winFront.rotation.y = Math.PI;
+                grp.add(winFront);
+                const door = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.8), new THREE.MeshBasicMaterial({ color: 0xffd84d }));
+                door.position.set(ob.x - 1.5, 1.45, ob.z - ob.d * 0.5 - 0.08);
+                door.rotation.y = Math.PI;
+                grp.add(door);
+                const cottageGlow = new THREE.Mesh(new THREE.CircleGeometry(7.2, 24), new THREE.MeshBasicMaterial({
+                    color: 0xffd84d,
+                    transparent: true,
+                    opacity: 0.16,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                }));
+                cottageGlow.rotation.x = -Math.PI / 2;
+                cottageGlow.position.set(ob.x, 0.04, ob.z - ob.d * 0.45);
+                grp.add(cottageGlow);
+            }
+            else if (ob.kind === 'glow_flora') {
+                // Crystalline glowing yellow valley flora cluster
+                const base = new THREE.Mesh(new THREE.CylinderGeometry(ob.w * 0.44, ob.w * 0.52, 0.55, 8), toon(0x2e2956, 0x1e1b4b, 0.25));
+                base.position.set(ob.x, 0.28, ob.z);
+                grp.add(base);
+                const crystalMat = toon(ob.accentColor ?? 0xffd84d, 0xffd84d, 0.9);
+                const offsets = [
+                    [0, 0, 1.35, 0.42],
+                    [0.55, 0.35, 0.95, 0.28],
+                    [-0.5, -0.3, 1.05, 0.3],
+                    [-0.35, 0.5, 0.8, 0.24],
+                ];
+                for (const [ox, oz, ch, cr] of offsets) {
+                    const crys = new THREE.Mesh(new THREE.ConeGeometry(cr, ch, 5), crystalMat);
+                    crys.position.set(ob.x + ox, 0.45 + ch * 0.45, ob.z + oz);
+                    crys.rotation.z = ox * 0.25;
+                    crys.rotation.x = oz * 0.25;
+                    grp.add(crys);
+                }
+                const halo = new THREE.Mesh(new THREE.CircleGeometry(ob.w * 0.95, 16), new THREE.MeshBasicMaterial({
+                    color: 0xffd84d,
+                    transparent: true,
+                    opacity: 0.15,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                }));
+                halo.rotation.x = -Math.PI / 2;
+                halo.position.set(ob.x, 0.03, ob.z);
+                grp.add(halo);
+            }
+            else if (ob.kind === 'lantern_post') {
+                // Tall dark-navy wrought iron post with warm glowing golden valley lantern
+                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, ob.h, 8), toon(0x1e2749, 0x0f172a, 0.1));
+                post.position.set(ob.x, ob.h * 0.5, ob.z);
+                grp.add(post);
+                const orb = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffe478 }));
+                orb.position.set(ob.x, ob.h + 0.15, ob.z);
+                grp.add(orb);
+                const cap = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.35, 8), toon(0x1e2749));
+                cap.position.set(ob.x, ob.h + 0.62, ob.z);
+                grp.add(cap);
+                const pool = new THREE.Mesh(new THREE.CircleGeometry(4.2, 20), new THREE.MeshBasicMaterial({
+                    color: 0xffd84d,
+                    transparent: true,
+                    opacity: 0.17,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                }));
+                pool.rotation.x = -Math.PI / 2;
+                pool.position.set(ob.x, 0.035, ob.z);
+                grp.add(pool);
+            }
+            else if (ob.kind === 'pillar') {
+                const pil = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), toon(ob.color, 0x1e1b4b, 0.25));
+                pil.position.set(ob.x, ob.h * 0.5, ob.z);
+                grp.add(pil);
+                const rune = new THREE.Mesh(new THREE.BoxGeometry(ob.w + 0.08, 0.18, ob.d + 0.08), new THREE.MeshBasicMaterial({ color: ob.accentColor ?? 0xffd84d }));
+                rune.position.set(ob.x, ob.h * 0.72, ob.z);
+                grp.add(rune);
+            }
         }
     }
     rebuildCityProps() {
@@ -30152,10 +32599,14 @@ class BattleRenderer3D {
             fallback.position.y = 0.9;
             bodyGroup.add(fallback);
         }
-        // Weapon pivot attached to Right Hand if articulated, else right side of body (NORMAL PROGRAMMER floats laptop in front!)
+        // Weapon pivot attached to Right Hand if articulated, else right side of body (NORMAL PROGRAMMER & LIGHTBEARER cradle in front!)
         const weaponPivot = new THREE.Group();
         if (f.characterId === 'programmer') {
             weaponPivot.position.set(0, 1.16, 0.72);
+            bodyGroup.add(weaponPivot);
+        }
+        else if (f.characterId === 'lightbearer') {
+            weaponPivot.position.set(0, 0.96, 0.56);
             bodyGroup.add(weaponPivot);
         }
         else if (rig.armR) {
@@ -30183,7 +32634,7 @@ class BattleRenderer3D {
             const tmpl = this.weaponTemplates[wid];
             const obj = tmpl ? tmpl.clone(true) : this.buildProceduralWeapon(wid);
             obj.visible = wid === f.weaponId;
-            obj.scale.setScalar(wid === 'phone' ? 0.95 : wid === 'railway' ? 1.08 : wid === 'laptop' ? 1.05 : 0.92);
+            obj.scale.setScalar(wid === 'stellarlantern' ? 1.18 : wid === 'phone' ? 0.95 : wid === 'railway' ? 1.08 : wid === 'laptop' ? 1.05 : 0.92);
             const rel = obj.getObjectByName('ReleaseGroup');
             if (rel) {
                 rel.visible = false;
@@ -31340,6 +33791,62 @@ class BattleRenderer3D {
             }
             torsoParent.add(torsoGrp);
         }
+        else if (app.outfitStyle === 'celestial_cloak') {
+            // LIGHTBEARER: Small celestial traveler in star-patterned navy/purple cloak, pointed star-hood, glowing golden eyes, long flowing scarf!
+            const headGrp = new THREE.Group();
+            headGrp.position.y = headOffY;
+            // Large wide-brimmed navy & purple celestial traveler hat/hood
+            const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.48, 0.05, 16), toon(0x1e2749, 0x5c3c92, 0.25));
+            brim.position.set(0, 0.14, 0);
+            const crown = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), toon(0x1e2749, 0x3b2667, 0.25));
+            crown.position.set(0, 0.15, 0);
+            const hatBand = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.025, 6, 16), toon(0xffd84d, 0xffd84d, 0.65));
+            hatBand.rotation.x = Math.PI / 2;
+            hatBand.position.set(0, 0.17, 0);
+            // Pointed star-ear tufts on hood
+            const earL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 6), toon(0x28325e, 0x5c3c92, 0.22));
+            earL.position.set(-0.20, 0.38, 0.02);
+            earL.rotation.z = 0.28;
+            const earR = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 6), toon(0x28325e, 0x5c3c92, 0.22));
+            earR.position.set(0.20, 0.38, 0.02);
+            earR.rotation.z = -0.28;
+            // Glowing warm golden eyes
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd84d });
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), eyeMat);
+            eyeL.position.set(-0.085, 0.03, 0.22);
+            const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), eyeMat);
+            eyeR.position.set(0.085, 0.03, 0.22);
+            headGrp.add(brim, crown, hatBand, earL, earR, eyeL, eyeR);
+            headParent.add(headGrp);
+            // Star-patterned navy/purple cloak & long flowing scarf
+            const torsoGrp = new THREE.Group();
+            torsoGrp.position.y = torsoOffY;
+            const cloak = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.72, 12, 1, true), toon(0x1e2749, 0x3b2667, 0.25));
+            cloak.position.set(0, 0.0, -0.02);
+            // Tiny golden star accents on cloak
+            const starMat = new THREE.MeshBasicMaterial({ color: 0xffd84d });
+            for (const [sx, sy, sz] of [
+                [-0.22, -0.14, 0.22],
+                [0.22, -0.16, 0.20],
+                [0, -0.22, -0.32],
+                [-0.26, -0.04, -0.20],
+                [0.25, -0.08, -0.22],
+            ]) {
+                const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), starMat);
+                st.position.set(sx, sy, sz);
+                torsoGrp.add(st);
+            }
+            // Long flowing indigo scarf wrapped around neck + trailing tail
+            const scarfCollar = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.065, 8, 16), toon(0x313e75, 0x5c3c92, 0.25));
+            scarfCollar.rotation.x = Math.PI / 2;
+            scarfCollar.position.set(0, 0.34, 0.02);
+            const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.56, 0.055), toon(0x283566, 0x5c3c92, 0.2));
+            scarfTail.name = 'LightbearerScarfTail';
+            scarfTail.position.set(0.14, 0.04, -0.24);
+            scarfTail.rotation.x = 0.24;
+            torsoGrp.add(cloak, scarfCollar, scarfTail);
+            torsoParent.add(torsoGrp);
+        }
     }
     buildReleaseAura(wid) {
         const grp = new THREE.Group();
@@ -31799,11 +34306,33 @@ class BattleRenderer3D {
             tip.position.set(0.18, 0.43, 0);
             grp.add(ring1, ring2, ant, tip);
         }
+        else if (wid === 'stellarlantern') {
+            // LIGHTBEARER Clone Soul (ソル): Radiant golden 4-point star-spirit guide with celestial orbit ring!
+            const starCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), new THREE.MeshBasicMaterial({ color: 0xfff3b0 }));
+            const starRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.022, 6, 18), new THREE.MeshBasicMaterial({ color: 0xffd84d }));
+            starRing.rotation.x = Math.PI / 2.2;
+            const starGlow = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd84d, transparent: true, opacity: 0.32, depthWrite: false }));
+            grp.add(starCore, starRing, starGlow);
+        }
         return grp;
     }
     buildProceduralWeapon(wid) {
         const grp = new THREE.Group();
         const wDef = weapons_1.WEAPONS[wid];
+        if (wid === 'stellarlantern') {
+            const bulb = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0, -0.24), new THREE.Vector2(0.17, -0.24), new THREE.Vector2(0.18, -0.12), new THREE.Vector2(0.31, 0.04), new THREE.Vector2(0.42, 0.25), new THREE.Vector2(0.40, 0.43), new THREE.Vector2(0.29, 0.57), new THREE.Vector2(0, 0.65)], 24), new THREE.MeshStandardMaterial({ color: 0xffdf51, emissive: 0xffbf25, emissiveIntensity: 1.2, roughness: 0.32 }));
+            grp.add(bulb);
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.23, 20), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5, roughness: 0.4 }));
+            base.position.y = -0.32;
+            grp.add(base);
+            for (let i = 0; i < 4; i++) {
+                const thread = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.017, 6, 20), new THREE.MeshStandardMaterial({ color: 0x596575 }));
+                thread.rotation.x = Math.PI / 2;
+                thread.position.y = -0.40 + i * 0.05;
+                grp.add(thread);
+            }
+            return grp;
+        }
         if (wid === 'fishbowl') {
             // AQUARIUM Dream Weapon: Little Fishbowl with translucent cyan glass, water sphere, and tiny orange fish
             const glass = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.38 }));
@@ -32560,6 +35089,32 @@ class BattleRenderer3D {
             vis.weaponPivot.rotation.y = swing * -0.55;
             if (f.renInConnectedWorld && Math.random() < 0.22) {
                 this.spawnBurst(f.x, 1.35, f.z, Math.random() < 0.5 ? 0xe11d48 : 0x84cc16, 1, 3.0, 'flipphone', 'light');
+            }
+        }
+        else if (f.characterId === 'lightbearer') {
+            // LIGHTBEARER: Cradles large glowing Stellar Lantern in front; raises overhead during SUNLIGHT charge or SAVE THE WORLD; hides when deployed or broken!
+            const lanternObj = vis.weaponMeshes['stellarlantern'];
+            const hideHandLantern = f.lbLanternDeployed || f.lbLanternBroken;
+            if (lanternObj) {
+                lanternObj.visible = !hideHandLantern;
+            }
+            vis.weaponSoulHalo.visible = !hideHandLantern;
+            const lumScale = 0.72 + 0.35 * (f.lbLuminance / 100);
+            const liftY = f.lbUltSaveWorldTelegraph > 0
+                ? 2.15 + (0.8 - f.lbUltSaveWorldTelegraph) * 0.9
+                : f.isCharging
+                    ? 1.0 + Math.min(1, f.chargeTimer / 1.5) * 0.92
+                    : 0.96 + Math.sin(elapsed * 2.6) * 0.04;
+            vis.weaponPivot.position.set(0, liftY, f.isCharging || f.lbUltSaveWorldTelegraph > 0 ? 0.22 : 0.56);
+            vis.weaponPivot.rotation.set(0, elapsed * (f.lbInLastSun ? 1.8 : 0.6), 0);
+            vis.weaponSoulHalo.scale.setScalar(lumScale * (f.lbInLastSun ? 1.35 : 1.0));
+            const scarf = vis.bodyGroup.getObjectByName('LightbearerScarfTail');
+            if (scarf) {
+                const spd = Math.hypot(f.vx, f.vz);
+                scarf.rotation.x = 0.22 + Math.min(0.65, spd * 0.06) + Math.sin(elapsed * 6.5) * 0.12;
+            }
+            if (f.lbInLastSun && Math.random() < 0.28) {
+                this.spawnBurst(f.x + (Math.random() - 0.5) * 1.4, 1.2 + Math.random() * 1.1, f.z + (Math.random() - 0.5) * 1.4, 0xffd84d, 1, 2.2, 'stellarlantern', 'light');
             }
         }
         else {
@@ -33932,6 +36487,221 @@ class BattleRenderer3D {
             grp.add(floor, outer, inner);
             return grp;
         }
+        if (kind === 'lb_light_aura') {
+            // LIGHTBEARER Skill 1 「光を届ける」: Warm golden light aura + glowing deployed Stellar Lantern!
+            const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 36), new THREE.MeshBasicMaterial({
+                color: 0xffd84d,
+                transparent: true,
+                opacity: 0.18,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+            }));
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = 0.04;
+            const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.93, radius, 36), new THREE.MeshBasicMaterial({ color: 0xffe87c, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false }));
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.055;
+            const lanternMesh = this.weaponTemplates['stellarlantern']
+                ? this.weaponTemplates['stellarlantern'].clone(true)
+                : this.buildProceduralWeapon('stellarlantern');
+            lanternMesh.scale.setScalar(1.35);
+            lanternMesh.position.y = 0.72;
+            grp.add(floor, ring, lanternMesh);
+            return grp;
+        }
+        if (kind === 'lb_guiding_trail') {
+            // LIGHTBEARER Skill 2 「世界の案内人 — GUIDING LIGHT」:
+            // Radiant golden light ribbon + racing comet head + 2.5m endpoint explosion ring
+            const pts = z.lbTrailPoints ?? [];
+            const pathW = z.lbPathWidth ?? 1.7;
+            const enhanced = Boolean(z.lbEnhanced);
+            const ribbonGrp = new THREE.Group();
+            ribbonGrp.name = 'GuidingLightRibbon';
+            const outerMat = new THREE.MeshBasicMaterial({
+                color: enhanced ? 0xfff3a1 : 0xffd84d,
+                transparent: true,
+                opacity: 0.42,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+            });
+            outerMat.userData.baseOpacity = 0.42;
+            const coreMat = new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.88,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+            });
+            coreMat.userData.baseOpacity = 0.88;
+            for (let i = 1; i < pts.length; i++) {
+                const a = pts[i - 1];
+                const b = pts[i];
+                const dx = b.x - a.x;
+                const dz = b.z - a.z;
+                const segLen = Math.hypot(dx, dz);
+                if (segLen < 0.05)
+                    continue;
+                const mx = (a.x + b.x) * 0.5 - z.x;
+                const mz = (a.z + b.z) * 0.5 - z.z;
+                const yaw = Math.atan2(dx, dz);
+                const outerSeg = new THREE.Mesh(new THREE.PlaneGeometry(pathW, segLen + 0.16), outerMat);
+                outerSeg.rotation.x = -Math.PI / 2;
+                outerSeg.rotation.z = -yaw;
+                outerSeg.position.set(mx, 0.05, mz);
+                ribbonGrp.add(outerSeg);
+                const coreSeg = new THREE.Mesh(new THREE.PlaneGeometry(pathW * 0.32, segLen + 0.12), coreMat);
+                coreSeg.rotation.x = -Math.PI / 2;
+                coreSeg.rotation.z = -yaw;
+                coreSeg.position.set(mx, 0.075, mz);
+                ribbonGrp.add(coreSeg);
+            }
+            // Endpoint 2.5m explosion ring marker
+            const endPt = pts[pts.length - 1];
+            if (endPt) {
+                const endRingMat = new THREE.MeshBasicMaterial({
+                    color: enhanced ? 0xfff3a1 : 0xffd84d,
+                    transparent: true,
+                    opacity: 0.65,
+                    side: THREE.DoubleSide,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                });
+                endRingMat.userData.baseOpacity = 0.65;
+                const endRing = new THREE.Mesh(new THREE.RingGeometry(2.25, 2.52, 28), endRingMat);
+                endRing.rotation.x = -Math.PI / 2;
+                endRing.position.set(endPt.x - z.x, 0.06, endPt.z - z.z);
+                ribbonGrp.add(endRing);
+            }
+            grp.add(ribbonGrp);
+            // Blazing racing light comet head (Astra's guiding light core)
+            const headGrp = new THREE.Group();
+            headGrp.name = 'GuidingLightHead';
+            const coreOrb = new THREE.Mesh(new THREE.SphereGeometry(enhanced ? 0.56 : 0.42, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+            const outerHalo = new THREE.Mesh(new THREE.SphereGeometry(enhanced ? 0.92 : 0.72, 12, 10), new THREE.MeshBasicMaterial({
+                color: enhanced ? 0xfff3a1 : 0xffd84d,
+                transparent: true,
+                opacity: 0.52,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+            }));
+            const starFlare = new THREE.Mesh(new THREE.OctahedronGeometry(enhanced ? 0.82 : 0.64, 0), new THREE.MeshBasicMaterial({
+                color: 0xffe87c,
+                transparent: true,
+                opacity: 0.78,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+            }));
+            starFlare.scale.set(1.4, 0.45, 1.4);
+            headGrp.add(coreOrb, outerHalo, starFlare);
+            headGrp.position.set((z.lbHeadX ?? z.x) - z.x, 0.72, (z.lbHeadZ ?? z.z) - z.z);
+            grp.add(headGrp);
+            return grp;
+        }
+        if (kind === 'lb_guiding_star') {
+            // THE LAST SUN lingering star along Guiding Light path (3s duration, 5 dmg on touch)
+            const starBody = new THREE.Group();
+            starBody.name = 'GuidingStarBody';
+            const spikeA = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xfff8c5 }));
+            spikeA.scale.set(0.45, 1.35, 0.45);
+            const spikeB = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xffd84d }));
+            spikeB.scale.set(1.35, 0.45, 0.45);
+            const spikeC = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xffd84d }));
+            spikeC.scale.set(0.45, 0.45, 1.35);
+            starBody.add(spikeA, spikeB, spikeC);
+            starBody.position.y = 0.72;
+            const halo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.88, 18), new THREE.MeshBasicMaterial({
+                color: 0xfff3a1,
+                transparent: true,
+                opacity: 0.72,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+            }));
+            halo.rotation.x = -Math.PI / 2;
+            halo.position.y = 0.06;
+            grp.add(starBody, halo);
+            return grp;
+        }
+        if (kind === 'lb_light_shard') {
+            // Collectible Light Shard spawned by Astra when lantern is broken
+            const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xffe87c }));
+            shard.position.y = 0.78;
+            const halo = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.95, 18), new THREE.MeshBasicMaterial({ color: 0xffd84d, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false }));
+            halo.rotation.x = -Math.PI / 2;
+            halo.position.y = 0.05;
+            grp.add(shard, halo);
+            return grp;
+        }
+        if (kind === 'lb_save_world_telegraph') {
+            // SAVE THE WORLD 0.8s expanding warm golden telegraph ring
+            const fill = new THREE.Mesh(new THREE.CircleGeometry(radius, 36), new THREE.MeshBasicMaterial({
+                color: 0xffd84d,
+                transparent: true,
+                opacity: 0.24,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+            }));
+            fill.rotation.x = -Math.PI / 2;
+            fill.position.y = 0.05;
+            const outer = new THREE.Mesh(new THREE.RingGeometry(radius * 0.91, radius, 36), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }));
+            outer.rotation.x = -Math.PI / 2;
+            outer.position.y = 0.07;
+            grp.add(fill, outer);
+            return grp;
+        }
+        if (kind === 'lb_home_door') {
+            // RETURN HOME: Glowing golden doorway frame with warm house silhouette light!
+            const frameMat = new THREE.MeshBasicMaterial({ color: 0xffe87c });
+            const innerMat = new THREE.MeshBasicMaterial({
+                color: 0xfff8dc,
+                transparent: true,
+                opacity: 0.85,
+                side: THREE.DoubleSide,
+            });
+            const doorPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.7), innerMat);
+            doorPlane.position.y = 1.38;
+            const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.85, 0.16), frameMat);
+            leftPost.position.set(-0.84, 1.42, 0);
+            const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.85, 0.16), frameMat);
+            rightPost.position.set(0.84, 1.42, 0);
+            const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.18, 0.18), frameMat);
+            topBar.position.set(0, 2.84, 0);
+            const baseGlow = new THREE.Mesh(new THREE.CircleGeometry(2.1, 20), new THREE.MeshBasicMaterial({
+                color: 0xffd84d,
+                transparent: true,
+                opacity: 0.28,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+            }));
+            baseGlow.rotation.x = -Math.PI / 2;
+            baseGlow.position.y = 0.04;
+            grp.add(doorPlane, leftPost, rightPost, topBar, baseGlow);
+            return grp;
+        }
+        if (kind === 'lb_last_sun') {
+            // THE LAST SUN: Quiet blue-purple starry field with gentle golden stars (never blinds players!)
+            const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 40), new THREE.MeshBasicMaterial({ color: 0x261f52, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = 0.032;
+            const outer = new THREE.Mesh(new THREE.RingGeometry(radius * 0.96, radius, 40), new THREE.MeshBasicMaterial({ color: 0xffd84d, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }));
+            outer.rotation.x = -Math.PI / 2;
+            outer.position.y = 0.05;
+            grp.add(floor, outer);
+            const starMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+            for (let i = 0; i < 18; i++) {
+                const a = (i / 18) * Math.PI * 2;
+                const r = radius * (0.28 + (i % 4) * 0.19);
+                const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), starMat);
+                st.position.set(Math.cos(a) * r, 0.45 + (i % 3) * 0.55, Math.sin(a) * r);
+                grp.add(st);
+            }
+            return grp;
+        }
         if (kind === 'rei_puzzle_block') {
             // REI PUZZLE 4-color digital block (small walkable glowing cube)
             const box = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.85), new THREE.MeshToonMaterial({ color, emissive: color, emissiveIntensity: 0.45, gradientMap: this.tex.toonGradient }));
@@ -35251,6 +38021,7 @@ class AssetTextureBank {
             drinkbottle: this.vfxWaterDrop,
             chalk: this.vfxSpark,
             flipphone: this.vfxDigitalNoise,
+            stellarlantern: this.vfxSpark,
         };
         // Clone Soul emotion faces
         this.soulFaces = {
@@ -35450,6 +38221,9 @@ class PredictiveAimReticle {
     rectMat;
     lockRingMesh;
     lockRingMat;
+    lbPathGroup = new THREE.Group();
+    lbPathSegs = [];
+    currentPreview = undefined;
     scrollOffset = 0;
     constructor() {
         this.root.position.y = 0.09;
@@ -35608,6 +38382,29 @@ class PredictiveAimReticle {
         this.lockRingMesh.renderOrder = 12;
         this.lockRingMesh.visible = false;
         this.root.add(this.lockRingMesh);
+        // 6. Pooled polyline ribbon segments for LIGHTBEARER 「世界の案内人 — GUIDING LIGHT」
+        const pathSegGeo = new THREE.PlaneGeometry(1, 1);
+        pathSegGeo.rotateX(-Math.PI / 2);
+        for (let i = 0; i < 48; i++) {
+            const segMat = new THREE.MeshBasicMaterial({
+                color: 0xffd84d,
+                transparent: true,
+                opacity: 0.78,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+                polygonOffset: true,
+                polygonOffsetFactor: -3,
+            });
+            const segMesh = new THREE.Mesh(pathSegGeo, segMat);
+            segMesh.position.y = 0.02;
+            segMesh.renderOrder = 11;
+            segMesh.visible = false;
+            this.lbPathGroup.add(segMesh);
+            this.lbPathSegs.push({ mesh: segMesh, mat: segMat });
+        }
+        this.lbPathGroup.visible = false;
+        this.root.add(this.lbPathGroup);
     }
     update(sim, preview, dt, isTitleMode) {
         const player = sim.getPlayer();
@@ -35627,6 +38424,11 @@ class PredictiveAimReticle {
         this.crossMesh.visible = false;
         this.rectMesh.visible = false;
         this.lockRingMesh.visible = false;
+        this.lbPathGroup.visible = false;
+        for (const seg of this.lbPathSegs) {
+            seg.mesh.visible = false;
+        }
+        this.currentPreview = preview;
         const wDef = weapons_1.WEAPONS[player.weaponId];
         const ready = this.isActionReady(sim, player, preview.action);
         const pulse = 0.88 + Math.sin(sim.elapsed * (ready ? 7.5 : 14.0)) * 0.12;
@@ -36517,6 +39319,69 @@ class PredictiveAimReticle {
                 }
                 break;
             }
+            case 'stellarlantern': {
+                const col = 0xffd84d;
+                if (action === 'normal') {
+                    this.showLane(0, sim, p, dirX, dirZ, 13.0, 0.85, 0.38, false, false, col, opacity, elapsed);
+                }
+                else if (action === 'charge') {
+                    const r = 2.2 + 2.3 * Math.min(1, p.chargeTimer / 1.5);
+                    this.showCircle(p.x, p.z, r, col, opacity, elapsed, false);
+                }
+                else if (action === 'skill1') {
+                    if (p.lbLanternDeployed) {
+                        this.showCircle(p.lbLanternX, p.lbLanternZ, 2.2, 0xfef08a, opacity, elapsed, false);
+                    }
+                    else {
+                        const dist = 5.5;
+                        const tx = this.clampArena(p.x + dirX * dist);
+                        const tz = this.clampArena(p.z + dirZ * dist);
+                        const rad = p.lbInLastSun ? 7.5 : 5.0;
+                        this.showCircle(tx, tz, rad, col, opacity, elapsed, false);
+                    }
+                }
+                else if (action === 'skill2') {
+                    const enhanced = p.lbInLastSun || p.imaginationReleased;
+                    const maxRange = enhanced ? 22.0 : 15.0;
+                    const pathWidth = enhanced ? 1.7 * 1.5 : 1.7;
+                    const pts = this.currentPreview?.lbPathPoints;
+                    if (pts && pts.length >= 2) {
+                        this.lbPathGroup.visible = true;
+                        const pathCol = this.currentPreview?.lbLanternCombo ? 0xfff8c5 : enhanced ? 0xfff3a1 : 0xffd84d;
+                        let segIdx = 0;
+                        for (let i = 1; i < pts.length && segIdx < this.lbPathSegs.length; i++) {
+                            const a = pts[i - 1];
+                            const b = pts[i];
+                            const dx = b.x - a.x;
+                            const dz = b.z - a.z;
+                            const segLen = Math.hypot(dx, dz);
+                            if (segLen < 0.04)
+                                continue;
+                            const slot = this.lbPathSegs[segIdx++];
+                            slot.mesh.visible = true;
+                            slot.mesh.position.set((a.x + b.x) * 0.5, 0.02, (a.z + b.z) * 0.5);
+                            slot.mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+                            slot.mesh.scale.set(pathWidth, 1, segLen + 0.14);
+                            slot.mat.color.setHex(pathCol);
+                            slot.mat.opacity = Math.min(0.88, opacity * 0.85);
+                        }
+                        const endPt = pts[pts.length - 1];
+                        this.showCircle(endPt.x, endPt.z, 2.5, pathCol, opacity * 0.95, elapsed, false);
+                    }
+                    else {
+                        this.showLane(0, sim, p, dirX, dirZ, maxRange, pathWidth, 0.36, false, false, 0xfef08a, opacity, elapsed);
+                        const clipped = sim.clipLightbearerPathPreview(p.x, p.z, [{ x: p.x + dirX * maxRange, z: p.z + dirZ * maxRange }], maxRange, p.id);
+                        const endPt = clipped.points[clipped.points.length - 1];
+                        if (endPt) {
+                            this.showCircle(endPt.x, endPt.z, 2.5, 0xfef08a, opacity * 0.85, elapsed, false);
+                        }
+                    }
+                }
+                else {
+                    this.showCircle(p.x, p.z, 8.0, col, opacity * 0.65, elapsed, false);
+                }
+                break;
+            }
         }
     }
     showLane(slotIndex, sim, p, dirX, dirZ, maxRange, width, projRadius, ignoreStatic, ignoreWalls, colorHex, opacity, elapsed) {
@@ -36526,7 +39391,7 @@ class PredictiveAimReticle {
         const startOffset = p.radius + 0.25;
         const ox = p.x + dirX * startOffset;
         const oz = p.z + dirZ * startOffset;
-        const { dist, hitObstacle } = this.raycastLane(ox, oz, dirX, dirZ, Math.max(1.2, maxRange - startOffset), projRadius, ignoreStatic, ignoreWalls, p.id, sim.walls);
+        const { dist, hitObstacle } = this.raycastLane(ox, oz, dirX, dirZ, Math.max(1.2, maxRange - startOffset), projRadius, ignoreStatic, ignoreWalls, p.id, sim.walls, sim.getStaticObstacles());
         const yaw = Math.atan2(dirX, dirZ);
         slot.mesh.visible = true;
         slot.mesh.position.set(ox, 0, oz);
@@ -36615,7 +39480,7 @@ class PredictiveAimReticle {
         this.arcGeo.setIndex(indices);
         this.arcGeo.computeBoundingSphere();
     }
-    raycastLane(ox, oz, dx, dz, maxDist, projRadius, ignoreStatic, ignoreWalls, ownerId, walls) {
+    raycastLane(ox, oz, dx, dz, maxDist, projRadius, ignoreStatic, ignoreWalls, ownerId, walls, obstacles = mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
         let best = maxDist;
         let hitObstacle = false;
         // 1. Arena bounds
@@ -36634,10 +39499,10 @@ class PredictiveAimReticle {
                 hitObstacle = true;
             }
         }
-        // 2. Static urban obstacles (AABB slab test)
+        // 2. Static map obstacles (AABB slab test)
         if (!ignoreStatic) {
             const pad = projRadius * 0.6;
-            for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+            for (const ob of obstacles) {
                 const t = this.rayIntersectAABB(ox, oz, dx, dz, ob.x - ob.w * 0.5 - pad, ob.x + ob.w * 0.5 + pad, ob.z - ob.d * 0.5 - pad, ob.z + ob.d * 0.5 + pad);
                 if (t !== null && t < best) {
                     best = t;
@@ -37241,7 +40106,22 @@ class AudioManager {
             case 'flipphone':
                 this.playRenMailSend();
                 break;
+            case 'stellarlantern':
+                this.playLanternChime();
+                break;
         }
+    }
+    playLanternChime() {
+        this.tone(523.25, 783.99, 0.12, 'sine', 0.18);
+        this.tone(783.99, 1046.5, 0.18, 'triangle', 0.14);
+    }
+    playLanternDoor() {
+        this.tone(440, 659.25, 0.18, 'sine', 0.20);
+        this.tone(659.25, 880, 0.24, 'triangle', 0.16);
+    }
+    playLanternBreak() {
+        this.tone(620, 220, 0.22, 'sawtooth', 0.18);
+        this.tone(360, 140, 0.28, 'triangle', 0.16);
     }
     playChalkDraw() {
         this.tone(720, 1280, 0.08, 'triangle', 0.16);
@@ -37463,6 +40343,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.UIManager = void 0;
 const weapons_1 = require("src/data/weapons.ts");
 const characters_1 = require("src/data/characters.ts");
+const mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
+const littleLightModal_1 = require("src/ui/littleLightModal.ts");
 const drinks_1 = require("src/data/drinks.ts");
 const reiGames_1 = require("src/data/reiGames.ts");
 const chalkShapes_1 = require("src/sim/chalkShapes.ts");
@@ -37493,6 +40375,7 @@ class UIManager {
     paused = false;
     sandboxCollapsed = false;
     cardDeckModals;
+    littleLightModal;
     switchCircuitOpen = false;
     switchWireSourceId = null;
     cardCreatorOpen = false;
@@ -37568,6 +40451,7 @@ class UIManager {
     hudClickTaskTimer;
     lastClickMenuCtx = '';
     lastClickStripSig = '';
+    lbDrawHudState = null;
     // Sandbox HUD control panel refs
     hudSandboxPanel;
     sbCountEl;
@@ -37596,12 +40480,33 @@ class UIManager {
             this.save = updated;
             this.cb.onSaveDataUpdated(updated);
         });
+        this.littleLightModal = new littleLightModal_1.LittleLightModal(this.root, this.save, {
+            onSelectLightbearer: () => {
+                this.save.selectedCharacter = 'lightbearer';
+                this.previewCharId = 'lightbearer';
+                this.cb.onSelectCharacter('lightbearer');
+                this.cb.onPreviewCharacter('lightbearer');
+                this.refreshTitleUI();
+                this.refreshCharacterSelectUI();
+            },
+            onSelectGlowingValley: () => {
+                this.save.selectedMap = 'glowing_valley';
+                this.cb.onSelectMap('glowing_valley');
+                this.refreshTitleUI();
+            },
+            onSaveUpdated: (updated) => {
+                this.save = updated;
+                this.cb.onSaveDataUpdated(updated);
+                this.refreshTitleUI();
+            },
+        });
         this.setScreen('title');
     }
     syncSave(save) {
         this.save = save;
         this.previewCharId = save.selectedCharacter;
         this.cardDeckModals.syncSave(save);
+        this.littleLightModal.syncSave(save);
         this.refreshTitleUI();
         this.refreshCharacterSelectUI();
         this.refreshSettingsUI();
@@ -37615,6 +40520,7 @@ class UIManager {
             this.setPaused(false);
         }
         else {
+            this.littleLightModal.close();
             this.hudCutInEl.classList.remove('active');
             this.hudProgBannerEl.classList.remove('visible');
             this.hudUpdateToastEl.classList.remove('visible');
@@ -37732,7 +40638,8 @@ class UIManager {
         const titleEl = this.root.querySelector('#result-headline');
         titleEl.textContent = playerRank === 1 ? 'VICTORY // 第1位 制圧完了' : `BATTLE FINISHED // 第${playerRank}位`;
         titleEl.style.color = playerRank === 1 ? '#38bdf8' : '#c084fc';
-        this.root.querySelector('#result-mode-badge').textContent = `${MODE_LABELS[mode].title} — CITY CROSSING`;
+        const mapName = (mapCityCrossing_1.MAP_DEFINITIONS[this.save.selectedMap] ?? mapCityCrossing_1.MAP_DEFINITIONS.city_crossing).name;
+        this.root.querySelector('#result-mode-badge').textContent = `${MODE_LABELS[mode].title} — ${mapName}`;
         body.innerHTML = rankings
             .map((f, i) => {
             const w = weapons_1.WEAPONS[f.weaponId];
@@ -37751,7 +40658,8 @@ class UIManager {
             .join('');
         this.setScreen('gameover');
     }
-    updateHUD(sim) {
+    updateHUD(sim, lbDrawState) {
+        this.lbDrawHudState = lbDrawState ?? null;
         const p = sim.getPlayer();
         if (!p)
             return;
@@ -37764,7 +40672,8 @@ class UIManager {
             const s = Math.floor(sim.timeRemaining % 60);
             this.hudTimerEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
         }
-        this.hudModeEl.textContent = `${MODE_LABELS[sim.mode].title} // CITY CROSSING`;
+        const hudMapName = (mapCityCrossing_1.MAP_DEFINITIONS[sim.mapId] ?? mapCityCrossing_1.MAP_DEFINITIONS.city_crossing).name;
+        this.hudModeEl.textContent = `${MODE_LABELS[sim.mode].title} // ${hudMapName}`;
         // Compact live ranking (top 3 + player)
         const ranks = sim.getRankings();
         const pIdx = ranks.findIndex((f) => f.isPlayer);
@@ -38045,6 +40954,22 @@ class UIManager {
             this.hudPassiveBadge.classList.toggle('active', p.renAddressBook.length > 0 || p.renInConnectedWorld);
             this.hudPassiveBadge.style.borderColor = p.renInConnectedWorld ? '#84cc16' : '#e11d48';
             this.hudPassiveBadge.style.color = '#f8fafc';
+        }
+        else if (p.characterId === 'lightbearer') {
+            const sunTag = p.lbInLastSun ? ' ✦THE LAST SUN' : '';
+            if (p.lbLanternBroken) {
+                this.hudPassiveBadge.textContent = `💔 電球復元中 ${p.lbLanternRestoreTimer.toFixed(1)}s | かけら:${p.lbShardsCollected}`;
+                this.hudPassiveBadge.classList.remove('active');
+                this.hudPassiveBadge.style.borderColor = '#f59e0b';
+                this.hudPassiveBadge.style.color = '#fde68a';
+            }
+            else {
+                const depTag = p.lbLanternDeployed ? ' [設置中]' : '';
+                this.hudPassiveBadge.textContent = `✦ 小さな太陽 | 耐久:${Math.ceil(p.lbLanternHp)}/${p.lbLanternMaxHp} | 光量:${Math.round(p.lbLuminance)}%${depTag}${sunTag}`;
+                this.hudPassiveBadge.classList.toggle('active', p.lbLuminance >= 20 || p.lbInLastSun);
+                this.hudPassiveBadge.style.borderColor = '#ffd84d';
+                this.hudPassiveBadge.style.color = '#fef08a';
+            }
         }
         else if (p.renCrosstalkRootTimer > 0) {
             this.hudPassiveBadge.textContent = `⚡ 混線中 ${p.renCrosstalkRootTimer.toFixed(1)}s（移動不可・攻撃/防御可）`;
@@ -38909,6 +41834,75 @@ class UIManager {
         `;
             }
         }
+        else if (p.characterId === 'lightbearer') {
+            this.hudCreativeStripEl.style.display = 'flex';
+            this.syncChalkDrawOverlay(p);
+            const hpCeil = Math.ceil(p.lbLanternHp);
+            const lumRound = Math.round(p.lbLuminance);
+            const depSec = p.lbLanternDeployed ? Math.ceil(p.lbLanternDeployTimer) : 0;
+            const restSec = p.lbLanternBroken ? p.lbLanternRestoreTimer.toFixed(1) : '';
+            const relSec = p.lbInLastSun ? p.releaseTimer.toFixed(1) : '';
+            const choiceSec = p.lbUltChoiceOpen ? Math.ceil(p.lbUltChoiceTimer) : 0;
+            const drawState = this.lbDrawHudState;
+            const drawSig = drawState?.active
+                ? `1|${drawState.timeLeft.toFixed(1)}|${drawState.len.toFixed(1)}|${drawState.maxLen}|${drawState.lanternCombo ? 1 : 0}`
+                : '0';
+            const sig = `lb|${hpCeil}|${lumRound}|${p.lbLanternBroken ? 1 : 0}|${p.lbLanternDeployed ? 1 : 0}|${depSec}|${restSec}|${p.lbShardsCollected}|${p.lbUltChoiceOpen ? 1 : 0}|${choiceSec}|${relSec}|${p.lbAstraGuidanceMsg}|${drawSig}`;
+            if (sig !== this.lastClickStripSig) {
+                this.lastClickStripSig = sig;
+                this.hudCreativeStripEl.style.borderColor = drawState?.active ? '#fff3a1' : p.lbLanternBroken ? '#f59e0b' : '#ffd84d';
+                const hpPct = Math.max(0, Math.min(100, Math.round((p.lbLanternHp / Math.max(1, p.lbLanternMaxHp)) * 100)));
+                const glowAlpha = p.lbLanternBroken ? 0.12 : (0.25 + 0.75 * (p.lbLuminance / 100)).toFixed(2);
+                const lanternSvg = p.lbLanternBroken
+                    ? `<svg width="26" height="26" viewBox="0 0 32 32"><path d="M16 3C4 3 4 15 10 20L12 24H20L22 20C28 15 28 3 16 3Z" fill="#1e2749" stroke="#f59e0b" stroke-width="2"/><path d="M14 7L18 13L13 17L19 22" fill="none" stroke="#fbbf24" stroke-width="2"/><rect x="12" y="24" width="8" height="5" rx="1" fill="#94a3b8"/></svg>`
+                    : `<svg width="26" height="26" viewBox="0 0 32 32"><circle cx="16" cy="13" r="13" fill="#ffd84d" fill-opacity="${glowAlpha}"/><path d="M16 3C4 3 4 15 10 20L12 24H20L22 20C28 15 28 3 16 3Z" fill="#ffe87c" stroke="#f59e0b" stroke-width="1.5"/><path d="M13 23V15L10 11L16 14L22 11L19 15V23" stroke="#fffbe8" stroke-width="1.5" fill="none"/><rect x="12" y="24" width="8" height="5" rx="1" fill="#94a3b8"/><path d="M12 26H20M12 28H20" stroke="#475569" stroke-width="1"/></svg>`;
+                const statusBadge = p.lbLanternBroken
+                    ? `<span style="color:#fde68a;font-weight:700;font-size:11px">💔 破損中 復元:${p.lbLanternRestoreTimer.toFixed(1)}s（かけら:${p.lbShardsCollected}）</span>`
+                    : p.lbLanternDeployed
+                        ? `<span style="color:#fef08a;font-weight:700;font-size:11px">✦ 設置中 ${p.lbLanternDeployTimer.toFixed(1)}s（[Q]で回収）</span>`
+                        : `<span style="color:#cbd5e1;font-size:11px">手元保持中</span>`;
+                const drawBadge = drawState?.active
+                    ? `<div style="font-size:11px;color:#fffbeb;background:rgba(245,158,11,0.34);border:1px solid #ffd84d;padding:2px 8px;border-radius:4px;font-weight:800">✦ 世界の案内人 描画中 ${drawState.timeLeft.toFixed(1)}s ｜ 距離 ${drawState.len.toFixed(1)}/${drawState.maxLen.toFixed(0)}m${drawState.lanternCombo ? ' ｜ ⚡電球共鳴！' : ''}（離して発射・移動可）</div>`
+                    : '';
+                const astraRow = p.lbAstraGuidanceMsg
+                    ? `<div style="font-size:11px;color:#fef08a;background:rgba(30,39,73,0.88);border-left:2px solid #ffd84d;padding:2px 7px;border-radius:4px">✦ ソル：${p.lbAstraGuidanceMsg}</div>`
+                    : '';
+                const choicePanel = p.lbUltChoiceOpen
+                    ? `<div class="lb-ult-choice-box">
+               <div class="lb-ult-choice-q">✦ あなたは、どちらを選びますか？（${p.lbUltChoiceTimer.toFixed(1)}s）</div>
+               <div class="lb-ult-choice-btns">
+                 <button type="button" class="lb-choice-btn save" data-lb-ult="save_world">
+                   <strong>[1] 世界を照らす — SAVE THE WORLD</strong>
+                   <small>半径8m 大ダメージ(45)＋味方30/自分15回復（光量全消費）</small>
+                 </button>
+                 <button type="button" class="lb-choice-btn home" data-lb-ult="return_home">
+                   <strong>[2] 家に帰る — RETURN HOME</strong>
+                   <small>安全地点へ扉移動＋自分45回復＋電球耐久＆光量全回復</small>
+                 </button>
+                 <button type="button" class="lb-choice-btn cancel" data-lb-ult="cancel">[0] キャンセル（CD未消費）</button>
+               </div>
+             </div>`
+                    : '';
+                this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row" style="align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="display:inline-flex;align-items:center;gap:5px;color:#ffd84d;font-weight:800">${lanternSvg} 大きな黄色い電球</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#e2e8f0">
+              耐久 <b>${hpCeil}/${p.lbLanternMaxHp}</b>
+              <span style="width:52px;height:6px;background:#0f172a;border-radius:3px;overflow:hidden;display:inline-block"><span style="display:block;width:${hpPct}%;height:100%;background:${p.lbLanternBroken ? '#ef4444' : '#38bdf8'}"></span></span>
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#fef08a">
+              光量 <b>${lumRound}%</b>
+              <span style="width:58px;height:6px;background:#0f172a;border-radius:3px;overflow:hidden;display:inline-block"><span style="display:block;width:${lumRound}%;height:100%;background:linear-gradient(90deg,#f59e0b,#ffd84d)"></span></span>
+            </span>
+            ${statusBadge}
+            ${p.lbInLastSun ? `<span style="color:#ffd84d;font-weight:800;font-size:11px">🌌 THE LAST SUN ${p.releaseTimer.toFixed(1)}s</span>` : ''}
+          </div>
+          ${drawBadge}
+          ${astraRow}
+          ${choicePanel}
+        `;
+            }
+        }
         else if (p.characterId === 'rei') {
             this.hudCreativeStripEl.style.display = 'flex';
             this.syncChalkDrawOverlay(p);
@@ -39429,6 +42423,12 @@ class UIManager {
             <button class="mode-pill" data-mode="sandbox">
               <strong>SANDBOX</strong><span>何でもあり・自由実験場</span>
             </button>
+          </div>
+
+          <div class="map-selector-bar" id="title-maps">
+            <span class="map-selector-label">STAGE:</span>
+            <div class="map-grid">${Object.values(mapCityCrossing_1.MAP_DEFINITIONS).map((map, i) => `<button type="button" class="map-pill" data-map="${map.id}"><span>MAP ${String(i + 1).padStart(2, '0')}</span> ${map.name}<span>${map.jpName}</span></button>`).join('')}</div>
+            <button type="button" id="btn-little-light-event" class="event-pill">✦ THE LITTLE LIGHT<span>記念イベント</span></button>
           </div>
 
           <div class="title-dreamer-card" id="title-loadout-strip"></div>
@@ -40140,6 +43140,17 @@ class UIManager {
                     return;
                 }
             }
+            const lbUltBtn = e.target?.closest('[data-lb-ult]');
+            if (lbUltBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const choice = lbUltBtn.dataset.lbUlt;
+                if (choice) {
+                    this.cb.onSelectLightbearerUltChoice(choice);
+                    this.lastClickStripSig = '';
+                    return;
+                }
+            }
         });
         // CHALK Freehand Ground Drawing & Ult Blackboard Overlay (PC mouse + iPad finger touch!)
         const chalkOverlay = document.createElement('div');
@@ -40213,6 +43224,21 @@ class UIManager {
                 this.save.mode = btn.dataset.mode;
                 this.refreshTitleUI();
             });
+        });
+        // Title Map Selector pills (CITY CROSSING / WORLD WITHOUT SUN)
+        this.root.querySelectorAll('#title-maps .map-pill').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const mapId = btn.dataset.map;
+                if (mapId) {
+                    this.save.selectedMap = mapId;
+                    this.cb.onSelectMap(mapId);
+                    this.refreshTitleUI();
+                }
+            });
+        });
+        // THE LITTLE LIGHT Commemorative Event & Quests Modal
+        this.root.querySelector('#btn-little-light-event').addEventListener('click', () => {
+            this.littleLightModal.open();
         });
         this.root.querySelector('#btn-start').addEventListener('click', () => {
             this.cb.onStartMatch(this.save.mode);
@@ -40307,11 +43333,18 @@ class UIManager {
         this.root.querySelectorAll('#title-modes .mode-pill').forEach((btn) => {
             btn.classList.toggle('active', btn.dataset.mode === this.save.mode);
         });
+        this.root.querySelectorAll('#title-maps .map-pill').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.map === this.save.selectedMap);
+        });
         const cDef = characters_1.CHARACTERS[this.save.selectedCharacter];
         const wDef = weapons_1.WEAPONS[cDef.weapons[0]];
         const banter = cDef.banter.lobby[this.lobbyBanterIdx % cDef.banter.lobby.length];
         const strip = this.root.querySelector('#title-loadout-strip');
         const isNull = cDef.id === 'null';
+        const equippedTitle = this.save.littleLight?.equippedTitle
+            ? `<span class="strip-pill" style="border-color:#ffd84d;color:#fef08a">✦ 称号：${this.save.littleLight.equippedTitle}</span>`
+            : '';
+        const mapDef = mapCityCrossing_1.MAP_DEFINITIONS[this.save.selectedMap] ?? mapCityCrossing_1.MAP_DEFINITIONS.city_crossing;
         strip.innerHTML = `
       <div class="title-dreamer-avatar" style="border-color:${cDef.color}">
         ${(0, portraits_1.renderCharacterPortraitSVG)(cDef.id, true)}
@@ -40320,7 +43353,8 @@ class UIManager {
         <div class="title-dreamer-head">
           <span class="title-dreamer-name" style="color:${cDef.color}">${cDef.name} <small>${cDef.jpName}</small></span>
           <span class="strip-pill" style="border-color:${cDef.color}">空想武器：${wDef.name}</span>
-          <span class="strip-diff">CPU: ${DIFF_LABELS[this.save.settings.difficulty]}</span>
+          ${equippedTitle}
+          <span class="strip-diff">${mapDef.name} / CPU: ${DIFF_LABELS[this.save.settings.difficulty]}</span>
         </div>
         <div class="title-dreamer-role">${cDef.role} ／ ${isNull ? '純粋空想（クローン魂なし）' : `宿るクローン魂：<b>${wDef.soul.name}</b>（${wDef.soul.code}）`}</div>
         <div class="title-banter-box" style="border-left-color:${cDef.color}">
@@ -40878,6 +43912,149 @@ class UIManager {
     }
 }
 exports.UIManager = UIManager;
+
+},
+"src/ui/littleLightModal.ts":function(module,exports,require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.LittleLightModal = void 0;
+exports.getMapShortLabel = getMapShortLabel;
+const mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
+const littleLightEvent_1 = require("src/data/littleLightEvent.ts");
+/**
+ * THE LITTLE LIGHT — Original Commemorative Event & Quest Modal.
+ * Tracks quests achievable in solo/CPU/team/duel/sandbox play and unlocks titles,
+ * starry lantern skin, Star Treat accessory, and commemorative profile icon.
+ */
+class LittleLightModal {
+    overlay;
+    save;
+    cb;
+    constructor(parent, save, cb) {
+        this.save = save;
+        this.cb = cb;
+        this.overlay = document.createElement('div');
+        this.overlay.className = 'modal-overlay little-light-modal';
+        this.overlay.style.display = 'none';
+        this.overlay.innerHTML = `<div class="modal-card little-light-card"></div>`;
+        parent.appendChild(this.overlay);
+        this.overlay.addEventListener('click', (e) => {
+            if (e.target === this.overlay) {
+                this.close();
+            }
+        });
+    }
+    syncSave(save) {
+        this.save = save;
+        if (this.overlay.style.display !== 'none') {
+            this.render();
+        }
+    }
+    open() {
+        this.render();
+        this.overlay.style.display = 'flex';
+    }
+    close() {
+        this.overlay.style.display = 'none';
+    }
+    render() {
+        const card = this.overlay.querySelector('.little-light-card');
+        const ll = this.save.littleLight;
+        const rewards = (0, littleLightEvent_1.getUnlockedLittleLightRewards)(ll);
+        const questRows = littleLightEvent_1.LITTLE_LIGHT_QUESTS.map((q) => {
+            const cur = Math.min(q.target, ll.quests[q.id] ?? 0);
+            const done = cur >= q.target;
+            const pct = Math.min(100, Math.round((cur / Math.max(1, q.target)) * 100));
+            return `
+        <div class="ll-quest-row ${done ? 'done' : ''}">
+          <div class="ll-quest-top">
+            <span class="ll-quest-title">${done ? '✦ ' : '○ '}${q.title}</span>
+            <span class="ll-quest-count">${cur} / ${q.target}</span>
+          </div>
+          <div class="ll-quest-desc">${q.desc}</div>
+          <div class="ll-quest-bar"><div class="ll-quest-fill" style="width:${pct}%"></div></div>
+          <div class="ll-quest-reward">報酬：${q.rewardLabel}${done ? '（獲得済）' : ''}</div>
+        </div>
+      `;
+        }).join('');
+        const titleBtn = (titleVal, label, unlocked) => {
+            const active = ll.equippedTitle === titleVal;
+            return `<button type="button" class="ll-reward-btn ${active ? 'active' : ''}" data-ll-title="${titleVal}" ${unlocked ? '' : 'disabled'}>
+        ${active ? '★ 装備中: ' : ''}${label}${unlocked ? '' : '（未解放）'}
+      </button>`;
+        };
+        card.innerHTML = `
+      <div class="ll-header">
+        <div>
+          <div class="ll-badge">★ SPECIAL EVENT — ${littleLightEvent_1.LITTLE_LIGHT_EVENT_INFO.subtitle}</div>
+          <h2 class="ll-title">${littleLightEvent_1.LITTLE_LIGHT_EVENT_INFO.title}</h2>
+          <p class="ll-period">${littleLightEvent_1.LITTLE_LIGHT_EVENT_INFO.periodLabel}</p>
+        </div>
+        <button type="button" class="ll-close-btn" data-ll-close="1" aria-label="閉じる">✕</button>
+      </div>
+
+      <div class="ll-hero-strip">
+        <div class="ll-hero-text">
+          <strong>LIGHTBEARER（ライトベアラー）無料解放中！</strong>
+          <span>大きな黄色い電球と道しるべの魂「ソル」と共に、夜の渓谷を照らそう。</span>
+          <small>${littleLightEvent_1.LITTLE_LIGHT_EVENT_INFO.note}</small>
+        </div>
+        <div class="ll-hero-actions">
+          <button type="button" class="ll-cta-btn" data-ll-pick-char="1">✦ LIGHTBEARERを選択</button>
+          <button type="button" class="ll-cta-btn secondary" data-ll-pick-map="1">🌌 WORLD WITHOUT SUNへ</button>
+        </div>
+      </div>
+
+      <div class="ll-section-title">記念クエスト（達成 ${rewards.completedCount} / ${littleLightEvent_1.LITTLE_LIGHT_QUESTS.length}）</div>
+      <div class="ll-quest-grid">${questRows}</div>
+
+      <div class="ll-section-title">イベント報酬・カスタマイズ</div>
+      <div class="ll-rewards-row">
+        ${titleBtn('', '称号なし', true)}
+        ${titleBtn('世界を照らす者', '称号「世界を照らす者」', rewards.titleWorldIlluminator)}
+        ${titleBtn('小さな太陽', '称号「小さな太陽」', rewards.titleLittleSun)}
+        <button type="button" class="ll-reward-btn ${ll.starryLanternSkin ? 'active' : ''}" data-ll-toggle-skin="1" ${rewards.starryLanternSkin ? '' : 'disabled'}>
+          ${ll.starryLanternSkin ? '★ ' : ''}星空模様の電球スキン${rewards.starryLanternSkin ? '' : '（未解放）'}
+        </button>
+        <button type="button" class="ll-reward-btn ${ll.starTreatAccessory ? 'active' : ''}" data-ll-toggle-treat="1" ${rewards.starTreatAccessory ? '' : 'disabled'}>
+          ${ll.starTreatAccessory ? '★ ' : ''}星のお菓子アクセサリー${rewards.starTreatAccessory ? '' : '（未解放）'}
+        </button>
+        <span class="ll-icon-status">${rewards.profileIcon ? '✦ 記念プロフィールアイコン獲得済！' : '○ 記念プロフィールアイコン（3試合で獲得）'}</span>
+      </div>
+    `;
+        card.querySelector('[data-ll-close]')?.addEventListener('click', () => this.close());
+        card.querySelector('[data-ll-pick-char]')?.addEventListener('click', () => {
+            this.cb.onSelectLightbearer();
+            this.close();
+        });
+        card.querySelector('[data-ll-pick-map]')?.addEventListener('click', () => {
+            this.cb.onSelectGlowingValley();
+            this.close();
+        });
+        card.querySelectorAll('[data-ll-title]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const val = (btn.dataset.llTitle ?? '');
+                this.save.littleLight.equippedTitle = val;
+                this.cb.onSaveUpdated(this.save);
+                this.render();
+            });
+        });
+        card.querySelector('[data-ll-toggle-skin]')?.addEventListener('click', () => {
+            this.save.littleLight.starryLanternSkin = !this.save.littleLight.starryLanternSkin;
+            this.cb.onSaveUpdated(this.save);
+            this.render();
+        });
+        card.querySelector('[data-ll-toggle-treat]')?.addEventListener('click', () => {
+            this.save.littleLight.starTreatAccessory = !this.save.littleLight.starTreatAccessory;
+            this.cb.onSaveUpdated(this.save);
+            this.render();
+        });
+    }
+}
+exports.LittleLightModal = LittleLightModal;
+function getMapShortLabel(mapId) {
+    return mapCityCrossing_1.MAP_DEFINITIONS[mapId]?.name ?? 'CITY CROSSING';
+}
 
 },
 "src/ui/chalkNotebookModal.ts":function(module,exports,require){
@@ -42772,6 +45949,82 @@ function renderCharacterPortraitSVG(charId, compact = false) {
           </g>
         </svg>
       `;
+        case 'lightbearer':
+            return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="LIGHTBEARER portrait">
+          <defs>
+            <linearGradient id="bg-lb" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0b1026"/>
+              <stop offset="55%" stop-color="#1e2749"/>
+              <stop offset="100%" stop-color="#3b2667"/>
+            </linearGradient>
+            <radialGradient id="lb-glow" cx="50%" cy="78%" r="48%">
+              <stop offset="0%" stop-color="#ffd84d" stop-opacity="0.72"/>
+              <stop offset="55%" stop-color="#ffd84d" stop-opacity="0.18"/>
+              <stop offset="100%" stop-color="#ffd84d" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-lb)"/>
+          <!-- Starry night sky dots -->
+          <g fill="#fef08a" opacity="0.75">
+            <circle cx="22" cy="24" r="1.5"/>
+            <circle cx="48" cy="18" r="1.1"/>
+            <circle cx="152" cy="22" r="1.4"/>
+            <circle cx="164" cy="58" r="1.2"/>
+            <circle cx="18" cy="76" r="1.3"/>
+            <polygon points="34,42 36,47 41,49 36,51 34,56 32,51 27,49 32,47" fill="#ffd84d" opacity="0.85"/>
+          </g>
+          <!-- Warm golden illumination aura from the Stellar Lantern -->
+          <rect width="180" height="200" fill="url(#lb-glow)"/>
+          <!-- Star-patterned navy & purple celestial cloak -->
+          <path d="M24 200 C30 144, 54 128, 90 128 C126 128, 150 144, 156 200 Z" fill="#1e2749" stroke="#5c3c92" stroke-width="2.5"/>
+          <path d="M40 200 C46 154, 64 136, 90 136 C116 136, 134 154, 140 200 Z" fill="#31245b" opacity="0.85"/>
+          <!-- Tiny gold stars on cloak -->
+          <circle cx="52" cy="164" r="1.8" fill="#ffd84d"/>
+          <circle cx="128" cy="166" r="1.8" fill="#ffd84d"/>
+          <circle cx="44" cy="184" r="1.3" fill="#fef08a"/>
+          <circle cx="136" cy="184" r="1.3" fill="#fef08a"/>
+          <!-- Long flowing navy-indigo scarf -->
+          <path d="M56 128 Q90 146 124 128 L128 144 Q90 160 52 144 Z" fill="#2c3a6e" stroke="#ffd84d" stroke-width="1.4"/>
+          <path d="M114 140 C128 154, 134 176, 128 198 L112 198 C116 178, 112 158, 102 144 Z" fill="#25315e" stroke="#5c3c92" stroke-width="1.4"/>
+          <!-- Head & gentle face -->
+          <rect x="81" y="114" width="18" height="16" rx="6" fill="#fae2cc"/>
+          <ellipse cx="90" cy="86" rx="28" ry="31" fill="#ffebd8" stroke="#1e2749" stroke-width="2"/>
+          <!-- Soft dark indigo hair under hood -->
+          <path d="M62 88 C62 66, 74 56, 90 56 C106 56, 118 66, 118 88 L110 74 L98 68 L90 77 L82 68 L70 74 Z" fill="#26254a"/>
+          <!-- Celestial pointed star-hood / traveler hat in navy & purple -->
+          <path d="M48 76 C50 42, 70 30, 90 30 C110 30, 130 42, 132 76 Q90 66 48 76 Z" fill="#1e2749" stroke="#ffd84d" stroke-width="1.8"/>
+          <!-- Pointed celestial ear-tufts on hood -->
+          <path d="M56 56 L46 28 L72 44 Z" fill="#2b2d5c" stroke="#ffd84d" stroke-width="1.5"/>
+          <path d="M124 56 L134 28 L108 44 Z" fill="#2b2d5c" stroke="#ffd84d" stroke-width="1.5"/>
+          <path d="M44 77 Q90 65 136 77 Q90 83 44 77 Z" fill="#5c3c92" stroke="#ffd84d" stroke-width="1.3"/>
+          <!-- Large glowing golden-yellow gentle eyes -->
+          <ellipse cx="77" cy="89" rx="5.2" ry="5.6" fill="#ffd84d" stroke="#1e2749" stroke-width="1.5"/>
+          <circle cx="77" cy="89.5" r="2.2" fill="#432818"/>
+          <circle cx="78.8" cy="87.2" r="1.4" fill="#ffffff"/>
+          <ellipse cx="103" cy="89" rx="5.2" ry="5.6" fill="#ffd84d" stroke="#1e2749" stroke-width="1.5"/>
+          <circle cx="103" cy="89.5" r="2.2" fill="#432818"/>
+          <circle cx="104.8" cy="87.2" r="1.4" fill="#ffffff"/>
+          <!-- Gentle soft sleepy smile -->
+          <path d="M85 103 Q90 107 95 103" fill="none" stroke="#8a604c" stroke-width="1.8" stroke-linecap="round"/>
+          <!-- Large glowing yellow light bulb cradled in front -->
+          <g transform="translate(90, 164)">
+            <circle r="29" fill="#ffd84d" opacity="0.28"/>
+            <path d="M0 -25 C-29 -25 -29 1 -15 12 L-9 20 H9 L15 12 C29 1 29 -25 0 -25Z" fill="#ffe87c" stroke="#f59e0b" stroke-width="2.2"/>
+            <path d="M-6 20 V3 L-12 -5 L0 1 L12 -5 L6 3 V20" fill="none" stroke="#fffbea" stroke-width="2"/>
+            <rect x="-9" y="20" width="18" height="11" rx="2" fill="#94a3b8" stroke="#475569" stroke-width="1.2"/>
+            <path d="M-8 23H8M-8 27H8" stroke="#475569" stroke-width="1.4"/>
+          </g>
+          <!-- Floating Star-Spirit Guide: Astra -->
+          <g transform="translate(145, 44)">
+            <circle cx="0" cy="0" r="18" fill="#ffd84d" fill-opacity="0.28"/>
+            <polygon points="0,-16 4.5,-5 16,0 4.5,5 0,16 -4.5,5 -16,0 -4.5,-5" fill="#fff3b0" stroke="#ffd84d" stroke-width="1.6"/>
+            <circle cx="-3" cy="-1" r="1.3" fill="#1e2749"/>
+            <circle cx="3" cy="-1" r="1.3" fill="#1e2749"/>
+            <path d="M-2.5 3.2 Q0 5.5 2.5 3.2" fill="none" stroke="#1e2749" stroke-width="1.3" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
     }
 }
 
@@ -43231,9 +46484,11 @@ exports.DEFAULT_SAVE = exports.DEFAULT_SETTINGS = void 0;
 exports.loadSaveData = loadSaveData;
 exports.persistSaveData = persistSaveData;
 exports.registerAutoSave = registerAutoSave;
+const mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
 const characters_1 = require("src/data/characters.ts");
 const cardAndDeckSystem_1 = require("src/data/cardAndDeckSystem.ts");
 const chalkShapes_1 = require("src/sim/chalkShapes.ts");
+const littleLightEvent_1 = require("src/data/littleLightEvent.ts");
 const STORAGE_KEY = 'phantom_vessel_save_v2';
 const VALID_CHARACTERS = new Set(characters_1.CHARACTER_LIST);
 exports.DEFAULT_SETTINGS = {
@@ -43250,6 +46505,7 @@ exports.DEFAULT_SETTINGS = {
 exports.DEFAULT_SAVE = {
     schemaVersion: 2,
     selectedCharacter: 'rei',
+    selectedMap: 'city_crossing',
     mode: 'soul_battle',
     settings: { ...exports.DEFAULT_SETTINGS },
     records: {
@@ -43262,6 +46518,7 @@ exports.DEFAULT_SAVE = {
     duelistDecks: [(0, cardAndDeckSystem_1.createDefaultDuelistDeck)()],
     activeDuelistDeckId: 'deck_default_balanced',
     chalkNotebook: (0, chalkShapes_1.createDefaultChalkNotebook)(),
+    littleLight: (0, littleLightEvent_1.createDefaultLittleLightProgress)(),
 };
 const memFallback = new Map();
 function sanitizeSave(raw) {
@@ -43276,6 +46533,7 @@ function sanitizeSave(raw) {
     else if (Array.isArray(obj.loadout) && obj.loadout[0] && obj.loadout[0] in characters_1.WEAPON_TO_CHARACTER) {
         selectedCharacter = characters_1.WEAPON_TO_CHARACTER[obj.loadout[0]];
     }
+    const selectedMap = obj.selectedMap && Object.prototype.hasOwnProperty.call(mapCityCrossing_1.MAP_DEFINITIONS, obj.selectedMap) ? obj.selectedMap : 'city_crossing';
     const rawSettings = (obj.settings && typeof obj.settings === 'object' ? obj.settings : {});
     const inferredPreset = ['low', 'medium', 'high'].includes(String(rawSettings.qualityPreset))
         ? rawSettings.qualityPreset
@@ -43314,9 +46572,11 @@ function sanitizeSave(raw) {
         ? obj.activeDuelistDeckId
         : duelistDecks[0].id;
     const chalkNotebook = (0, chalkShapes_1.sanitizeChalkNotebook)(obj.chalkNotebook);
+    const littleLight = (0, littleLightEvent_1.sanitizeLittleLightProgress)(obj.littleLight);
     return {
         schemaVersion: 2,
         selectedCharacter,
+        selectedMap,
         mode: ['soul_battle', 'team_battle', 'duel', 'sandbox'].includes(String(obj.mode)) ? obj.mode : 'soul_battle',
         settings,
         records: {
@@ -43329,6 +46589,7 @@ function sanitizeSave(raw) {
         duelistDecks,
         activeDuelistDeckId,
         chalkNotebook,
+        littleLight,
     };
 }
 async function loadSaveData() {

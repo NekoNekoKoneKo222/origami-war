@@ -25,6 +25,8 @@ import {
   GameMode,
   GameSettings,
   KillFeedEntry,
+  LightbearerUltChoice,
+  MapId,
   MousetrapGimmickKind,
   MousetrapTrapKind,
   ReiGameApp,
@@ -37,6 +39,9 @@ import {
 } from '../types';
 import { WEAPONS } from '../data/weapons';
 import { CHARACTER_LIST, CHARACTERS } from '../data/characters';
+import { MAP_DEFINITIONS } from '../data/mapCityCrossing';
+import { LIGHTBEARER_META_LINES } from '../data/littleLightEvent';
+import { LittleLightModal } from './littleLightModal';
 import { BASE_DRINKS, DRINK_ORDER, resolveDrinkProfile } from '../data/drinks';
 import {
   REI_DEBUG_COMBO_DESCS,
@@ -146,6 +151,8 @@ export interface UICallbacks {
   onClearSandboxCpus: () => void;
   onUpdateSandboxSettings: (partial: Partial<SandboxSettings>) => void;
   onFillSandboxUlt: () => void;
+  onSelectMap: (mapId: MapId) => void;
+  onSelectLightbearerUltChoice: (choice: LightbearerUltChoice) => void;
 }
 
 const MODE_LABELS: Record<GameMode, { title: string; sub: string }> = {
@@ -172,6 +179,7 @@ export class UIManager {
   private paused = false;
   private sandboxCollapsed = false;
   private cardDeckModals!: CardDeckModals;
+  private littleLightModal!: LittleLightModal;
   private switchCircuitOpen = false;
   private switchWireSourceId: string | null = null;
   private cardCreatorOpen = false;
@@ -249,6 +257,7 @@ export class UIManager {
   private hudClickTaskTimer!: HTMLElement;
   private lastClickMenuCtx = '';
   private lastClickStripSig = '';
+  private lbDrawHudState: { active: boolean; timeLeft: number; len: number; maxLen: number; lanternCombo: boolean } | null = null;
 
   // Sandbox HUD control panel refs
   private hudSandboxPanel!: HTMLElement;
@@ -284,6 +293,26 @@ export class UIManager {
         this.cb.onSaveDataUpdated(updated);
       }
     );
+    this.littleLightModal = new LittleLightModal(this.root, this.save, {
+      onSelectLightbearer: () => {
+        this.save.selectedCharacter = 'lightbearer';
+        this.previewCharId = 'lightbearer';
+        this.cb.onSelectCharacter('lightbearer');
+        this.cb.onPreviewCharacter('lightbearer');
+        this.refreshTitleUI();
+        this.refreshCharacterSelectUI();
+      },
+      onSelectGlowingValley: () => {
+        this.save.selectedMap = 'glowing_valley';
+        this.cb.onSelectMap('glowing_valley');
+        this.refreshTitleUI();
+      },
+      onSaveUpdated: (updated) => {
+        this.save = updated;
+        this.cb.onSaveDataUpdated(updated);
+        this.refreshTitleUI();
+      },
+    });
     this.setScreen('title');
   }
 
@@ -291,6 +320,7 @@ export class UIManager {
     this.save = save;
     this.previewCharId = save.selectedCharacter;
     this.cardDeckModals.syncSave(save);
+    this.littleLightModal.syncSave(save);
     this.refreshTitleUI();
     this.refreshCharacterSelectUI();
     this.refreshSettingsUI();
@@ -304,6 +334,7 @@ export class UIManager {
     if (screen !== 'playing') {
       this.setPaused(false);
     } else {
+      this.littleLightModal.close();
       this.hudCutInEl.classList.remove('active');
       this.hudProgBannerEl.classList.remove('visible');
       this.hudUpdateToastEl.classList.remove('visible');
@@ -424,7 +455,8 @@ export class UIManager {
     titleEl.textContent = playerRank === 1 ? 'VICTORY // 第1位 制圧完了' : `BATTLE FINISHED // 第${playerRank}位`;
     titleEl.style.color = playerRank === 1 ? '#38bdf8' : '#c084fc';
 
-    this.root.querySelector<HTMLElement>('#result-mode-badge')!.textContent = `${MODE_LABELS[mode].title} — CITY CROSSING`;
+    const mapName = (MAP_DEFINITIONS[this.save.selectedMap] ?? MAP_DEFINITIONS.city_crossing).name;
+    this.root.querySelector<HTMLElement>('#result-mode-badge')!.textContent = `${MODE_LABELS[mode].title} — ${mapName}`;
 
     body.innerHTML = rankings
       .map((f, i) => {
@@ -446,7 +478,11 @@ export class UIManager {
     this.setScreen('gameover');
   }
 
-  public updateHUD(sim: BattleSimulation): void {
+  public updateHUD(
+    sim: BattleSimulation,
+    lbDrawState?: { active: boolean; timeLeft: number; len: number; maxLen: number; lanternCombo: boolean } | null
+  ): void {
+    this.lbDrawHudState = lbDrawState ?? null;
     const p = sim.getPlayer();
     if (!p) return;
 
@@ -458,7 +494,8 @@ export class UIManager {
       const s = Math.floor(sim.timeRemaining % 60);
       this.hudTimerEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
     }
-    this.hudModeEl.textContent = `${MODE_LABELS[sim.mode].title} // CITY CROSSING`;
+    const hudMapName = (MAP_DEFINITIONS[sim.mapId] ?? MAP_DEFINITIONS.city_crossing).name;
+    this.hudModeEl.textContent = `${MODE_LABELS[sim.mode].title} // ${hudMapName}`;
 
     // Compact live ranking (top 3 + player)
     const ranks = sim.getRankings();
@@ -722,6 +759,20 @@ export class UIManager {
       this.hudPassiveBadge.classList.toggle('active', p.renAddressBook.length > 0 || p.renInConnectedWorld);
       this.hudPassiveBadge.style.borderColor = p.renInConnectedWorld ? '#84cc16' : '#e11d48';
       this.hudPassiveBadge.style.color = '#f8fafc';
+    } else if (p.characterId === 'lightbearer') {
+      const sunTag = p.lbInLastSun ? ' ✦THE LAST SUN' : '';
+      if (p.lbLanternBroken) {
+        this.hudPassiveBadge.textContent = `💔 電球復元中 ${p.lbLanternRestoreTimer.toFixed(1)}s | かけら:${p.lbShardsCollected}`;
+        this.hudPassiveBadge.classList.remove('active');
+        this.hudPassiveBadge.style.borderColor = '#f59e0b';
+        this.hudPassiveBadge.style.color = '#fde68a';
+      } else {
+        const depTag = p.lbLanternDeployed ? ' [設置中]' : '';
+        this.hudPassiveBadge.textContent = `✦ 小さな太陽 | 耐久:${Math.ceil(p.lbLanternHp)}/${p.lbLanternMaxHp} | 光量:${Math.round(p.lbLuminance)}%${depTag}${sunTag}`;
+        this.hudPassiveBadge.classList.toggle('active', p.lbLuminance >= 20 || p.lbInLastSun);
+        this.hudPassiveBadge.style.borderColor = '#ffd84d';
+        this.hudPassiveBadge.style.color = '#fef08a';
+      }
     } else if (p.renCrosstalkRootTimer > 0) {
       this.hudPassiveBadge.textContent = `⚡ 混線中 ${p.renCrosstalkRootTimer.toFixed(1)}s（移動不可・攻撃/防御可）`;
       this.hudPassiveBadge.classList.add('active');
@@ -1600,6 +1651,74 @@ export class UIManager {
           <div class="click-taskbar-row" style="gap:4px;flex-wrap:wrap;align-items:center">${cards} ${actionBtns}</div>
         `;
       }
+    } else if (p.characterId === 'lightbearer') {
+      this.hudCreativeStripEl.style.display = 'flex';
+      this.syncChalkDrawOverlay(p);
+      const hpCeil = Math.ceil(p.lbLanternHp);
+      const lumRound = Math.round(p.lbLuminance);
+      const depSec = p.lbLanternDeployed ? Math.ceil(p.lbLanternDeployTimer) : 0;
+      const restSec = p.lbLanternBroken ? p.lbLanternRestoreTimer.toFixed(1) : '';
+      const relSec = p.lbInLastSun ? p.releaseTimer.toFixed(1) : '';
+      const choiceSec = p.lbUltChoiceOpen ? Math.ceil(p.lbUltChoiceTimer) : 0;
+      const drawState = this.lbDrawHudState;
+      const drawSig = drawState?.active
+        ? `1|${drawState.timeLeft.toFixed(1)}|${drawState.len.toFixed(1)}|${drawState.maxLen}|${drawState.lanternCombo ? 1 : 0}`
+        : '0';
+      const sig = `lb|${hpCeil}|${lumRound}|${p.lbLanternBroken ? 1 : 0}|${p.lbLanternDeployed ? 1 : 0}|${depSec}|${restSec}|${p.lbShardsCollected}|${p.lbUltChoiceOpen ? 1 : 0}|${choiceSec}|${relSec}|${p.lbAstraGuidanceMsg}|${drawSig}`;
+      if (sig !== this.lastClickStripSig) {
+        this.lastClickStripSig = sig;
+        this.hudCreativeStripEl.style.borderColor = drawState?.active ? '#fff3a1' : p.lbLanternBroken ? '#f59e0b' : '#ffd84d';
+        const hpPct = Math.max(0, Math.min(100, Math.round((p.lbLanternHp / Math.max(1, p.lbLanternMaxHp)) * 100)));
+        const glowAlpha = p.lbLanternBroken ? 0.12 : (0.25 + 0.75 * (p.lbLuminance / 100)).toFixed(2);
+        const lanternSvg = p.lbLanternBroken
+          ? `<svg width="26" height="26" viewBox="0 0 32 32"><path d="M16 3C4 3 4 15 10 20L12 24H20L22 20C28 15 28 3 16 3Z" fill="#1e2749" stroke="#f59e0b" stroke-width="2"/><path d="M14 7L18 13L13 17L19 22" fill="none" stroke="#fbbf24" stroke-width="2"/><rect x="12" y="24" width="8" height="5" rx="1" fill="#94a3b8"/></svg>`
+          : `<svg width="26" height="26" viewBox="0 0 32 32"><circle cx="16" cy="13" r="13" fill="#ffd84d" fill-opacity="${glowAlpha}"/><path d="M16 3C4 3 4 15 10 20L12 24H20L22 20C28 15 28 3 16 3Z" fill="#ffe87c" stroke="#f59e0b" stroke-width="1.5"/><path d="M13 23V15L10 11L16 14L22 11L19 15V23" stroke="#fffbe8" stroke-width="1.5" fill="none"/><rect x="12" y="24" width="8" height="5" rx="1" fill="#94a3b8"/><path d="M12 26H20M12 28H20" stroke="#475569" stroke-width="1"/></svg>`;
+        const statusBadge = p.lbLanternBroken
+          ? `<span style="color:#fde68a;font-weight:700;font-size:11px">💔 破損中 復元:${p.lbLanternRestoreTimer.toFixed(1)}s（かけら:${p.lbShardsCollected}）</span>`
+          : p.lbLanternDeployed
+            ? `<span style="color:#fef08a;font-weight:700;font-size:11px">✦ 設置中 ${p.lbLanternDeployTimer.toFixed(1)}s（[Q]で回収）</span>`
+            : `<span style="color:#cbd5e1;font-size:11px">手元保持中</span>`;
+        const drawBadge = drawState?.active
+          ? `<div style="font-size:11px;color:#fffbeb;background:rgba(245,158,11,0.34);border:1px solid #ffd84d;padding:2px 8px;border-radius:4px;font-weight:800">✦ 世界の案内人 描画中 ${drawState.timeLeft.toFixed(1)}s ｜ 距離 ${drawState.len.toFixed(1)}/${drawState.maxLen.toFixed(0)}m${drawState.lanternCombo ? ' ｜ ⚡電球共鳴！' : ''}（離して発射・移動可）</div>`
+          : '';
+        const astraRow = p.lbAstraGuidanceMsg
+          ? `<div style="font-size:11px;color:#fef08a;background:rgba(30,39,73,0.88);border-left:2px solid #ffd84d;padding:2px 7px;border-radius:4px">✦ ソル：${p.lbAstraGuidanceMsg}</div>`
+          : '';
+        const choicePanel = p.lbUltChoiceOpen
+          ? `<div class="lb-ult-choice-box">
+               <div class="lb-ult-choice-q">✦ あなたは、どちらを選びますか？（${p.lbUltChoiceTimer.toFixed(1)}s）</div>
+               <div class="lb-ult-choice-btns">
+                 <button type="button" class="lb-choice-btn save" data-lb-ult="save_world">
+                   <strong>[1] 世界を照らす — SAVE THE WORLD</strong>
+                   <small>半径8m 大ダメージ(45)＋味方30/自分15回復（光量全消費）</small>
+                 </button>
+                 <button type="button" class="lb-choice-btn home" data-lb-ult="return_home">
+                   <strong>[2] 家に帰る — RETURN HOME</strong>
+                   <small>安全地点へ扉移動＋自分45回復＋電球耐久＆光量全回復</small>
+                 </button>
+                 <button type="button" class="lb-choice-btn cancel" data-lb-ult="cancel">[0] キャンセル（CD未消費）</button>
+               </div>
+             </div>`
+          : '';
+        this.hudCreativeStripEl.innerHTML = `
+          <div class="creative-strip-row" style="align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="display:inline-flex;align-items:center;gap:5px;color:#ffd84d;font-weight:800">${lanternSvg} 大きな黄色い電球</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#e2e8f0">
+              耐久 <b>${hpCeil}/${p.lbLanternMaxHp}</b>
+              <span style="width:52px;height:6px;background:#0f172a;border-radius:3px;overflow:hidden;display:inline-block"><span style="display:block;width:${hpPct}%;height:100%;background:${p.lbLanternBroken ? '#ef4444' : '#38bdf8'}"></span></span>
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#fef08a">
+              光量 <b>${lumRound}%</b>
+              <span style="width:58px;height:6px;background:#0f172a;border-radius:3px;overflow:hidden;display:inline-block"><span style="display:block;width:${lumRound}%;height:100%;background:linear-gradient(90deg,#f59e0b,#ffd84d)"></span></span>
+            </span>
+            ${statusBadge}
+            ${p.lbInLastSun ? `<span style="color:#ffd84d;font-weight:800;font-size:11px">🌌 THE LAST SUN ${p.releaseTimer.toFixed(1)}s</span>` : ''}
+          </div>
+          ${drawBadge}
+          ${astraRow}
+          ${choicePanel}
+        `;
+      }
     } else if (p.characterId === 'rei') {
       this.hudCreativeStripEl.style.display = 'flex';
       this.syncChalkDrawOverlay(p);
@@ -2143,6 +2262,12 @@ export class UIManager {
             <button class="mode-pill" data-mode="sandbox">
               <strong>SANDBOX</strong><span>何でもあり・自由実験場</span>
             </button>
+          </div>
+
+          <div class="map-selector-bar" id="title-maps">
+            <span class="map-selector-label">STAGE:</span>
+            <div class="map-grid">${Object.values(MAP_DEFINITIONS).map((map, i) => `<button type="button" class="map-pill" data-map="${map.id}"><span>MAP ${String(i+1).padStart(2,'0')}</span> ${map.name}<span>${map.jpName}</span></button>`).join('')}</div>
+            <button type="button" id="btn-little-light-event" class="event-pill">✦ THE LITTLE LIGHT<span>記念イベント</span></button>
           </div>
 
           <div class="title-dreamer-card" id="title-loadout-strip"></div>
@@ -2852,6 +2977,17 @@ export class UIManager {
           return;
         }
       }
+      const lbUltBtn = (e.target as HTMLElement | null)?.closest('[data-lb-ult]') as HTMLElement | null;
+      if (lbUltBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const choice = lbUltBtn.dataset.lbUlt as LightbearerUltChoice | undefined;
+        if (choice) {
+          this.cb.onSelectLightbearerUltChoice(choice);
+          this.lastClickStripSig = '';
+          return;
+        }
+      }
     });
 
     // CHALK Freehand Ground Drawing & Ult Blackboard Overlay (PC mouse + iPad finger touch!)
@@ -2925,6 +3061,23 @@ export class UIManager {
         this.save.mode = btn.dataset.mode as GameMode;
         this.refreshTitleUI();
       });
+    });
+
+    // Title Map Selector pills (CITY CROSSING / WORLD WITHOUT SUN)
+    this.root.querySelectorAll<HTMLButtonElement>('#title-maps .map-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mapId = btn.dataset.map as MapId;
+        if (mapId) {
+          this.save.selectedMap = mapId;
+          this.cb.onSelectMap(mapId);
+          this.refreshTitleUI();
+        }
+      });
+    });
+
+    // THE LITTLE LIGHT Commemorative Event & Quests Modal
+    this.root.querySelector('#btn-little-light-event')!.addEventListener('click', () => {
+      this.littleLightModal.open();
     });
 
     this.root.querySelector('#btn-start')!.addEventListener('click', () => {
@@ -3029,11 +3182,18 @@ export class UIManager {
     this.root.querySelectorAll<HTMLButtonElement>('#title-modes .mode-pill').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.mode === this.save.mode);
     });
+    this.root.querySelectorAll<HTMLButtonElement>('#title-maps .map-pill').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.map === this.save.selectedMap);
+    });
     const cDef = CHARACTERS[this.save.selectedCharacter];
     const wDef = WEAPONS[cDef.weapons[0]];
     const banter = cDef.banter.lobby[this.lobbyBanterIdx % cDef.banter.lobby.length];
     const strip = this.root.querySelector('#title-loadout-strip')!;
     const isNull = cDef.id === 'null';
+    const equippedTitle = this.save.littleLight?.equippedTitle
+      ? `<span class="strip-pill" style="border-color:#ffd84d;color:#fef08a">✦ 称号：${this.save.littleLight.equippedTitle}</span>`
+      : '';
+    const mapDef = MAP_DEFINITIONS[this.save.selectedMap] ?? MAP_DEFINITIONS.city_crossing;
     strip.innerHTML = `
       <div class="title-dreamer-avatar" style="border-color:${cDef.color}">
         ${renderCharacterPortraitSVG(cDef.id, true)}
@@ -3042,7 +3202,8 @@ export class UIManager {
         <div class="title-dreamer-head">
           <span class="title-dreamer-name" style="color:${cDef.color}">${cDef.name} <small>${cDef.jpName}</small></span>
           <span class="strip-pill" style="border-color:${cDef.color}">空想武器：${wDef.name}</span>
-          <span class="strip-diff">CPU: ${DIFF_LABELS[this.save.settings.difficulty]}</span>
+          ${equippedTitle}
+          <span class="strip-diff">${mapDef.name} / CPU: ${DIFF_LABELS[this.save.settings.difficulty]}</span>
         </div>
         <div class="title-dreamer-role">${cDef.role} ／ ${isNull ? '純粋空想（クローン魂なし）' : `宿るクローン魂：<b>${wDef.soul.name}</b>（${wDef.soul.code}）`}</div>
         <div class="title-banter-box" style="border-left-color:${cDef.color}">

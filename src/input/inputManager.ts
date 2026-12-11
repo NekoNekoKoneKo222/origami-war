@@ -1,4 +1,4 @@
-import { AimActionKind, AimPreviewState, AquariumCreatureKind, AutoAimTarget, CardEffectKind, CardElementKind, CardMethodKind, CardTriggerKind, ChalkCompositeKind, ChalkNotebookEntry, ChalkShapeKind, ChalkUltQueuedShape, ChemReagentKind, ClickDesktopAppKind, ClickMenuOption, ClickTaskOption, ConstBuildOption, CraftedCardDef, DrinkKind, FighterInput, FighterState, MousetrapGimmickKind, MousetrapTrapKind, ReiGameApp, SwitchDeviceKind, SwitchLogicGate } from '../types';
+import { AimActionKind, AimPreviewState, AquariumCreatureKind, AutoAimTarget, CardEffectKind, CardElementKind, CardMethodKind, CardTriggerKind, ChalkCompositeKind, ChalkNotebookEntry, ChalkShapeKind, ChalkUltQueuedShape, ChemReagentKind, ClickDesktopAppKind, ClickMenuOption, ClickTaskOption, ConstBuildOption, CraftedCardDef, DrinkKind, FighterInput, FighterState, LightbearerUltChoice, MousetrapGimmickKind, MousetrapTrapKind, ReiGameApp, SwitchDeviceKind, SwitchLogicGate } from '../types';
 import { WEAPONS } from '../data/weapons';
 import { REI_GAME_APPS, REI_GAME_APP_DEFS, REI_INVENTORY_ITEM_DEFS } from '../data/reiGames';
 import type { BattleSimulation } from '../sim/simulation';
@@ -88,6 +88,37 @@ export class InputManager {
   private reiToggleAppMenuQueued = false;
   private reiToggleInvMenuQueued = false;
   private reiCloseMenusQueued = false;
+  private lightbearerUltChoiceQueued: LightbearerUltChoice | null = null;
+  private lbGuidingLightPathQueued: Array<{ x: number; z: number }> | null = null;
+  private lbDrawing = false;
+  private lbLastPlayer: FighterState | undefined;
+  private lbDrawSource: 'pc' | 'touch' | null = null;
+  private lbDrawTimer = 0;
+  private readonly lbDrawMaxTime = 2.0;
+  private lbDrawRawPoints: Array<{ x: number; z: number }> = [];
+  private lbDrawClippedPoints: Array<{ x: number; z: number }> = [];
+  private lbDrawTotalLen = 0;
+  private lbDrawMaxLen = 15.0;
+  private lbDrawWidth = 1.7;
+  private lbDrawLanternCombo = false;
+  private lbDrawStartMouseClient = { x: 0, y: 0 };
+  private lbDrawMaxDragPx = 0;
+  private lbTouchStartGround: { x: number; z: number } | null = null;
+  private lbTouchAnchorPlayer: { x: number; z: number } | null = null;
+  private lbTouchCurrClient = { x: 0, y: 0 };
+  private lastMouseClient = { x: 0, y: 0 };
+  private lbIsReadyCheck: () => boolean = () => false;
+  private lbPathClipper: (
+    startX: number,
+    startZ: number,
+    rawPoints: Array<{ x: number; z: number }>,
+    maxLen: number,
+    ownerId: string
+  ) => { points: Array<{ x: number; z: number }>; totalLen: number; hitWall: boolean } = (sx, sz, pts) => ({
+    points: [{ x: sx, z: sz }, ...pts],
+    totalLen: 0,
+    hitWall: false,
+  });
   private curveSpin = 0.5;
   private prevPadButtons: boolean[] = [];
 
@@ -167,6 +198,218 @@ export class InputManager {
     this.pcAutoAim = enabled;
   }
 
+  public setLightbearerCallbacks(
+    isReady: () => boolean,
+    clipper: (
+      startX: number,
+      startZ: number,
+      rawPoints: Array<{ x: number; z: number }>,
+      maxLen: number,
+      ownerId: string
+    ) => { points: Array<{ x: number; z: number }>; totalLen: number; hitWall: boolean }
+  ): void {
+    this.lbIsReadyCheck = isReady;
+    this.lbPathClipper = clipper;
+  }
+
+  public getLightbearerDrawHudState(): {
+    active: boolean;
+    timeLeft: number;
+    len: number;
+    maxLen: number;
+    lanternCombo: boolean;
+  } {
+    return {
+      active: this.lbDrawing,
+      timeLeft: Math.max(0, this.lbDrawMaxTime - this.lbDrawTimer),
+      len: this.lbDrawTotalLen,
+      maxLen: this.lbDrawMaxLen,
+      lanternCombo: this.lbDrawLanternCombo,
+    };
+  }
+
+  private clientToGround(clientX: number, clientY: number): { x: number; z: number } | null {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+    return this.aimResolver(ndcX, ndcY);
+  }
+
+  private cancelLightbearerDraw(): void {
+    this.lbDrawing = false;
+    this.lbDrawSource = null;
+    this.lbDrawTimer = 0;
+    this.lbDrawRawPoints = [];
+    this.lbDrawClippedPoints = [];
+    this.lbDrawTotalLen = 0;
+    this.lbDrawLanternCombo = false;
+    this.lbTouchStartGround = null;
+    this.lbTouchAnchorPlayer = null;
+  }
+
+  private commitLightbearerDraw(isTouch: boolean): void {
+    // Capture final pointer coordinates, even between fixed simulation ticks.
+    if (!this.lbDrawing || !this.lbIsReadyCheck()) { this.cancelLightbearerDraw(); return; }
+    this.updateLightbearerDraw(this.lbLastPlayer, false);
+    if (!this.lbDrawing) return;
+    const isShort =
+      this.lbDrawTimer < 0.22 &&
+      this.lbDrawMaxDragPx < (isTouch ? 18 : 24) &&
+      this.lbDrawTotalLen < 1.5;
+
+    if (isShort) {
+      this.lbGuidingLightPathQueued = null;
+      if (isTouch) {
+        const target = this.autoAimResolver('skill2');
+        if (target) {
+          this.oneShotAimX = target.dirX;
+          this.oneShotAimZ = target.dirZ;
+          this.oneShotAimDist = target.dist;
+          this.oneShotAutoAim = true;
+          this.preserveFacingOnNextSample = false;
+        } else {
+          this.oneShotAimX = null;
+          this.oneShotAimZ = null;
+          this.oneShotAimDist = undefined;
+          this.oneShotAutoAim = false;
+          this.preserveFacingOnNextSample = true;
+        }
+      }
+      this.skill2Queued = true;
+    } else if (this.lbDrawRawPoints.length > 0) {
+      // Keep every corner. Dropping points can cut through cover or shorten bends.
+      this.lbGuidingLightPathQueued = this.lbDrawClippedPoints.slice(0, 64).map(pt => ({ x: pt.x, z: pt.z }));
+      this.skill2Queued = true;
+    } else {
+      this.lbGuidingLightPathQueued = null;
+      this.skill2Queued = true;
+    }
+    this.cancelLightbearerDraw();
+  }
+
+  private updateLightbearerDraw(player: FighterState | undefined, tick = true): void {
+    if (!this.lbDrawing) return;
+    if (!player || !player.alive || player.characterId !== 'lightbearer' || !this.lbIsReadyCheck()) {
+      if (this.lbDrawSource === 'touch') {
+        this.skillPointerId = null; this.activeSkillAim = null; this.skillMoved = false;
+        this.activeSkillBtn?.classList.remove('aiming');
+        this.activeSkillBtn?.style.setProperty('--aim-x', '0px');
+        this.activeSkillBtn?.style.setProperty('--aim-y', '0px');
+        this.activeSkillBtn = null;
+      }
+      this.cancelLightbearerDraw();
+      return;
+    }
+
+    if (tick) this.lbDrawTimer += 1 / 60;
+    const enhanced = player.lbInLastSun || player.imaginationReleased;
+    this.lbDrawMaxLen = enhanced ? 22.0 : 15.0;
+    this.lbDrawWidth = enhanced ? 1.7 * 1.5 : 1.7;
+
+    if (this.lbDrawSource === 'pc') {
+      const dragPx = Math.hypot(
+        this.lastMouseClient.x - this.lbDrawStartMouseClient.x,
+        this.lastMouseClient.y - this.lbDrawStartMouseClient.y
+      );
+      this.lbDrawMaxDragPx = Math.max(this.lbDrawMaxDragPx, dragPx);
+      if (this.lbDrawTimer >= 0.14 || this.lbDrawMaxDragPx >= 18) {
+        const pt = this.aimResolver(this.mouseNdcX, this.mouseNdcY);
+        if (pt) {
+          const last = this.lbDrawRawPoints[this.lbDrawRawPoints.length - 1];
+          if (this.lbDrawRawPoints.length < 63 && (!last || Math.hypot(pt.x - last.x, pt.z - last.z) >= 0.55)) {
+            this.lbDrawRawPoints.push({ x: pt.x, z: pt.z });
+          }
+        }
+      }
+    } else if (this.lbDrawSource === 'touch') {
+      if (!this.lbTouchAnchorPlayer) {
+        this.lbTouchAnchorPlayer = { x: player.x, z: player.z };
+      }
+      if (this.lbDrawTimer >= 0.14 || this.lbDrawMaxDragPx >= 16) {
+        const currGround = this.clientToGround(this.lbTouchCurrClient.x, this.lbTouchCurrClient.y);
+        if (currGround && this.lbTouchStartGround) {
+          const wx = this.lbTouchAnchorPlayer.x + (currGround.x - this.lbTouchStartGround.x) * 1.25;
+          const wz = this.lbTouchAnchorPlayer.z + (currGround.z - this.lbTouchStartGround.z) * 1.25;
+          const last = this.lbDrawRawPoints[this.lbDrawRawPoints.length - 1];
+          if (this.lbDrawRawPoints.length < 63 && (!last || Math.hypot(wx - last.x, wz - last.z) >= 0.55)) {
+            this.lbDrawRawPoints.push({ x: wx, z: wz });
+          }
+        }
+      }
+    }
+
+    if (this.lbDrawRawPoints.length > 0) {
+      const clipped = this.lbPathClipper(
+        player.x,
+        player.z,
+        this.lbDrawRawPoints,
+        this.lbDrawMaxLen,
+        player.id
+      );
+      this.lbDrawClippedPoints = clipped.points;
+      this.lbDrawTotalLen = clipped.totalLen;
+    } else {
+      // Before drag starts, preview straight line in aim direction
+      const hasAim = Math.hypot(this.lastAimX, this.lastAimZ) > 0.05;
+      const dirX = hasAim ? this.lastAimX : player.facingX;
+      const dirZ = hasAim ? this.lastAimZ : player.facingZ;
+      const clipped = this.lbPathClipper(
+        player.x,
+        player.z,
+        [{ x: player.x + dirX * this.lbDrawMaxLen, z: player.z + dirZ * this.lbDrawMaxLen }],
+        this.lbDrawMaxLen,
+        player.id
+      );
+      this.lbDrawClippedPoints = clipped.points;
+      this.lbDrawTotalLen = 0;
+    }
+
+    // Check lantern synergy highlight for preview
+    this.lbDrawLanternCombo = false;
+    if (
+      player.lbLanternDeployed &&
+      !player.lbLanternBroken &&
+      !player.lbLanternRecalling &&
+      this.lbDrawClippedPoints.length >= 2
+    ) {
+      const triggerR = this.lbDrawWidth * 0.5 + 1.15;
+      for (let i = 1; i < this.lbDrawClippedPoints.length; i++) {
+        const a = this.lbDrawClippedPoints[i - 1];
+        const b = this.lbDrawClippedPoints[i];
+        const abx = b.x - a.x;
+        const abz = b.z - a.z;
+        const lenSq = abx * abx + abz * abz;
+        const t =
+          lenSq > 0.0001
+            ? Math.max(0, Math.min(1, ((player.lbLanternX - a.x) * abx + (player.lbLanternZ - a.z) * abz) / lenSq))
+            : 0;
+        const d = Math.hypot(player.lbLanternX - (a.x + abx * t), player.lbLanternZ - (a.z + abz * t));
+        if (d <= triggerR) {
+          this.lbDrawLanternCombo = true;
+          break;
+        }
+      }
+    }
+
+    // Auto-commit at max 2.0s hold
+    if (tick && this.lbDrawTimer >= this.lbDrawMaxTime) {
+      const wasTouch = this.lbDrawSource === 'touch';
+      this.commitLightbearerDraw(wasTouch);
+      if (wasTouch) {
+        this.skillPointerId = null;
+        this.activeSkillAim = null;
+        this.skillMoved = false;
+        if (this.activeSkillBtn) {
+          this.activeSkillBtn.classList.remove('aiming');
+          this.activeSkillBtn.style.setProperty('--aim-x', '0px');
+          this.activeSkillBtn.style.setProperty('--aim-y', '0px');
+          this.activeSkillBtn = null;
+        }
+      }
+    }
+  }
+
   private isPcAutoAimActive(): boolean {
     return this.pcAutoAim || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
   }
@@ -203,6 +446,23 @@ export class InputManager {
   public getAimPreview(player: FighterState | undefined): AimPreviewState {
     if (!player || !player.alive) {
       return { active: false, strong: false, action: 'normal', dirX: 0, dirZ: -1, chargeRatio: 0 };
+    }
+
+    if (this.lbDrawing && player.characterId === 'lightbearer') {
+      return {
+        active: true,
+        strong: true,
+        action: 'skill2',
+        dirX: this.lastAimX || player.facingX,
+        dirZ: this.lastAimZ || player.facingZ,
+        chargeRatio: Math.min(1, this.lbDrawTimer / this.lbDrawMaxTime),
+        lbPathPoints: this.lbDrawClippedPoints,
+        lbPathWidth: this.lbDrawWidth,
+        lbPathMaxLen: this.lbDrawMaxLen,
+        lbPathLen: this.lbDrawTotalLen,
+        lbDrawTimeLeft: Math.max(0, this.lbDrawMaxTime - this.lbDrawTimer),
+        lbLanternCombo: this.lbDrawLanternCombo,
+      };
     }
 
     const wDef = WEAPONS[player.weaponId];
@@ -471,6 +731,9 @@ export class InputManager {
       moveX = this.touchMoveX;
       moveZ = this.touchMoveZ;
     }
+
+    this.lbLastPlayer = player;
+    this.updateLightbearerDraw(player);
 
     let aimX = fallbackAimX;
     let aimZ = fallbackAimZ;
@@ -751,6 +1014,18 @@ export class InputManager {
       reiToggleAppMenu: this.reiToggleAppMenuQueued,
       reiToggleInvMenu: this.reiToggleInvMenuQueued,
       reiCloseMenus: this.reiCloseMenusQueued,
+      lightbearerUltChoice:
+        this.lightbearerUltChoiceQueued ??
+        (player && player.characterId === 'lightbearer' && player.lbUltChoiceOpen && this.clickMenuDigitQueued >= 0
+          ? this.clickMenuDigitQueued === 0
+            ? 'save_world'
+            : this.clickMenuDigitQueued === 1
+              ? 'return_home'
+              : this.clickMenuDigitQueued === 9
+                ? 'cancel'
+                : null
+          : null),
+      lbGuidingLightPath: this.lbGuidingLightPathQueued,
       curveSpin: this.curveSpin,
       aimTargetDist,
       autoAimUsed,
@@ -807,12 +1082,17 @@ export class InputManager {
     this.reiToggleAppMenuQueued = false;
     this.reiToggleInvMenuQueued = false;
     this.reiCloseMenusQueued = false;
+    this.lightbearerUltChoiceQueued = null;
+    this.lbGuidingLightPathQueued = null;
 
     return input;
   }
 
   public clearState(): void {
     this.keys.clear();
+    this.cancelLightbearerDraw();
+    this.lbGuidingLightPathQueued = null;
+    this.lbLastPlayer = undefined;
     this.mouseDown = false;
     this.wasPcAttackHeld = false;
     this.touchFiring = false;
@@ -1065,6 +1345,10 @@ export class InputManager {
     this.reiCloseMenusQueued = true;
   }
 
+  public triggerLightbearerUltChoice(choice: LightbearerUltChoice): void {
+    this.lightbearerUltChoiceQueued = choice;
+  }
+
   private bindKeyboardAndMouse(): void {
     window.addEventListener('keydown', (e) => {
       this.onUserGesture();
@@ -1085,7 +1369,21 @@ export class InputManager {
       if (!e.repeat) {
         if (e.code === 'Space') this.dashQueued = true;
         if (e.code === 'KeyQ') this.skill1Queued = true;
-        if (e.code === 'KeyE') this.skill2Queued = true;
+        if (e.code === 'KeyE') {
+          if (this.lbIsReadyCheck()) {
+            this.lbDrawing = true;
+            this.lbDrawSource = 'pc';
+            this.lbDrawTimer = 0;
+            this.lbDrawRawPoints = [];
+            this.lbDrawClippedPoints = [];
+            this.lbDrawTotalLen = 0;
+            this.lbDrawLanternCombo = false;
+            this.lbDrawStartMouseClient = { ...this.lastMouseClient };
+            this.lbDrawMaxDragPx = 0;
+          } else {
+            this.skill2Queued = true;
+          }
+        }
         if (e.code === 'KeyR') this.ultQueued = true;
         if (e.code === 'KeyF') this.releaseToggleQueued = true;
         if (e.code === 'Digit1') {
@@ -1145,6 +1443,9 @@ export class InputManager {
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+      if (e.code === 'KeyE' && this.lbDrawing && this.lbDrawSource === 'pc') {
+        this.commitLightbearerDraw(false);
+      }
     });
 
     window.addEventListener('blur', () => {
@@ -1165,6 +1466,7 @@ export class InputManager {
 
     this.canvas.addEventListener('mousemove', (e) => {
       this.hasMouseMoved = true;
+      this.lastMouseClient = { x: e.clientX, y: e.clientY };
       const rect = this.canvas.getBoundingClientRect();
       this.mouseNdcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.mouseNdcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1172,6 +1474,7 @@ export class InputManager {
 
     this.canvas.addEventListener('mousedown', (e) => {
       this.onUserGesture();
+      this.lastMouseClient = { x: e.clientX, y: e.clientY };
       const rect = this.canvas.getBoundingClientRect();
       this.mouseNdcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.mouseNdcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1326,6 +1629,19 @@ export class InputManager {
         this.skillOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
         this.skillDownPos = { x: e.clientX, y: e.clientY };
         btn.classList.add('aiming');
+        if (mapped === 'skill2' && this.lbIsReadyCheck()) {
+          this.lbDrawing = true;
+          this.lbDrawSource = 'touch';
+          this.lbDrawTimer = 0;
+          this.lbDrawRawPoints = [];
+          this.lbDrawClippedPoints = [];
+          this.lbDrawTotalLen = 0;
+          this.lbDrawLanternCombo = false;
+          this.lbDrawMaxDragPx = 0;
+          this.lbTouchAnchorPlayer = null;
+          this.lbTouchCurrClient = { x: e.clientX, y: e.clientY };
+          this.lbTouchStartGround = this.clientToGround(e.clientX, e.clientY);
+        }
       });
     });
 
@@ -1340,6 +1656,13 @@ export class InputManager {
       } else if (e.pointerId === this.skillPointerId) {
         e.preventDefault();
         this.updateSkillAim(e.clientX, e.clientY, skillMaxR);
+        if (this.lbDrawing && this.lbDrawSource === 'touch') {
+          this.lbTouchCurrClient = { x: e.clientX, y: e.clientY };
+          this.lbDrawMaxDragPx = Math.max(
+            this.lbDrawMaxDragPx,
+            Math.hypot(e.clientX - this.skillDownPos.x, e.clientY - this.skillDownPos.y)
+          );
+        }
       }
     }, { passive: false });
 
@@ -1393,7 +1716,15 @@ export class InputManager {
           (this.activeSkillBtn.classList.contains('on-cd') ||
             this.activeSkillBtn.classList.contains('locked') ||
             this.activeSkillBtn.classList.contains('skill-active'));
-        if (!cancelled && skill && !btnBlocked) {
+        if (this.lbDrawing && this.lbDrawSource === 'touch') {
+          if (cancelled || btnBlocked) {
+            this.cancelLightbearerDraw();
+          } else {
+            this.lbTouchCurrClient = { x: e.clientX, y: e.clientY };
+            this.lbDrawMaxDragPx = Math.max(this.lbDrawMaxDragPx, Math.hypot(e.clientX - this.skillDownPos.x, e.clientY - this.skillDownPos.y));
+            this.commitLightbearerDraw(true);
+          }
+        } else if (!cancelled && skill && !btnBlocked) {
           if (this.skillMoved && Math.hypot(this.skillAimX, this.skillAimZ) > 0.1) {
             this.oneShotAimX = this.skillAimX;
             this.oneShotAimZ = this.skillAimZ;

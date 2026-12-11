@@ -1,0 +1,14 @@
+PHANTOM VESSEL — THE LITTLE LIGHT / 10 MAP UPDATE
+
+起動: ZIPを展開し、フォルダ内で node scripts/preview.mjs を実行。
+http://localhost:4173 をブラウザで開く。Node.js 18以上とCDNへのネット接続が必要。
+配布済み dist は npm install 不要。ソースから再ビルドする場合は npm install と npm run build。
+
+マップ順序: CITY CROSSING / TRAINING GRID / SCHOOL COURTYARD / TOY FACTORY / FROZEN LAKE / DESERT RUINS / NEON ROOFTOP / LIBRARY HALL / CLOCKWORK STATION / WORLD WITHOUT SUN。
+新規8マップの障害物配置・色・スポーン位置を追加。氷の滑りなどの特殊物理効果は未追加。
+LIGHTBEARER: 大きな黄色い電球の新規GLBとHUD・ポートレート、ソルへの表示変更。既存セーブ互換のため内部IDは維持。
+GUIDING LIGHT: 壁での経路打ち切り、経路の角保持、CPUの爆発終点、入力処理を修正。既存の被弾後無敵は維持。
+
+確認: Nodeで全10マップの8人初期化と短いシミュレーション、新規マップのスポーン衝突、光量20消費、8秒CD、経路命中24ダメージ、壁で停止を確認。bundle.jsの構文チェック済み。
+環境のDNS制約で外部依存を取得できないため、npm build・ブラウザ3D実機確認・iPad実機確認は未実施。
+元ZIPと同じ静的サイト版。オンライン対戦サーバーの追加は今回行っていない。

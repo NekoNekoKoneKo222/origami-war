@@ -1,6 +1,6 @@
 import { CharacterDef, CharacterId, WeaponId } from '../types';
 
-export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren'];
+export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer'];
 
 export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   phone: 'rei',
@@ -32,6 +32,7 @@ export const WEAPON_TO_CHARACTER: Record<WeaponId, CharacterId> = {
   drinkbottle: 'drinker',
   chalk: 'chalk',
   flipphone: 'ren',
+  stellarlantern: 'lightbearer',
 };
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
@@ -2905,6 +2906,101 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
         {
           dreamerLine: '「電波復活！ バリ3で戻ってきたよー！」',
           soulLine: '「離れていても、つながってるよ！ さあ仕切り直しだ！」',
+        },
+      ],
+    },
+  },
+
+  lightbearer: {
+    id: 'lightbearer',
+    name: 'LIGHTBEARER',
+    jpName: 'ライトベアラー',
+    codename: 'DREAMER-30',
+    role: '光・支援・設置・選択',
+    summary: '暗い世界を照らすことが夢の、星模様のクロークと大きな帽子を被った小さな旅人と、道しるべのクローン魂「ソル」のペア。大切な「大きな黄色い電球」の耐久力と光量を守りながら、光の領域・経路攻撃・2択必殺技ONE CHOICEで戦場を照らす。',
+    personality: 'やさしく少し眠そうな雰囲気の小さな旅人。大きな黄色い電球を単なる武器ではなく絶対に失いたくない大切な存在として抱えている。画面の向こうの「あなた」の存在を感じている。',
+    affinityNote: '黄色・紺色・紫色の星模様クロークと長いマフラー。大きな黄色い電球の光量に応じて明るさと回復・攻撃性能が変化し、必殺技「ONE CHOICE」では戦場の中で2つの選択を迫られる。',
+    color: '#ffd84d',
+    colorHex: 0xffd84d,
+    accentHex: 0x5c3c92,
+    weapons: ['stellarlantern'],
+    passive: {
+      name: '小さな太陽',
+      shortTag: '耐久60・光量100%(+3%/s)',
+      desc: '大きな黄色い電球は独立した耐久力(60)と光量(100%・毎秒3%回復)を持つ。光量が高いほど攻撃・回復が強くなる。破壊されると通常威力50%＆電球系スキル不可になるが、ソルが光弾で援護し光のかけら回収で10秒復元を短縮できる。',
+    },
+    normalDesc: '【LIGHT SHOT】大きな黄色い電球から温かい黄色の光弾を発射（14ダメ・間隔0.5秒・射程13m・光量消費0）。電球設置中や破壊時はソルが代わりに光弾を発射する。',
+    chargeDesc: '【SUNLIGHT】電球を頭上に掲げ最大1.5秒チャージ（低速移動可）。離すと周囲半径4.5mへ光の衝撃波（最大32ダメ・最大光量15%消費）を放ち、敵を外側へ滑らかに吹き飛ばす！',
+    releaseDesc: '【THE LAST SUN】戦場を静かな星空の夜世界へ変化（12秒）。光量回復2倍・攻撃力+20%・光の領域1.5倍・世界の案内人強化（最大22m・幅1.5倍・星最大5個）・一定間隔で光の衝撃波が発生し、電球破壊時は即座に復元！',
+    appearance: {
+      coatColor: 0x1e2749,
+      accentColor: 0xffd84d,
+      secondaryColor: 0x5c3c92,
+      hairColor: 0x26254a,
+      scaleX: 0.86,
+      scaleY: 0.84,
+      scaleZ: 0.86,
+      outfitStyle: 'celestial_cloak',
+    },
+    banter: {
+      lobby: [
+        {
+          dreamerLine: '「あなたが、僕を導いてくれるの？ ……この電球、絶対に離さないよ。」',
+          soulLine: '「僕の声が聞こえる？ なら、きっと大丈夫。一緒に暗い世界を照らそう。」',
+        },
+        {
+          dreamerLine: '「ねえソル、この星のお菓子、あとで一緒に食べようね。」',
+          soulLine: '「うん、約束だよ。まずは大切な電球の光を整えておこう。」',
+        },
+        {
+          dreamerLine: '「光の領域を置けば、みんな少しだけ温かくなれるかな……。」',
+          soulLine: '「きっと届くよ。危険な罠があったら僕が足跡で教えてあげるからね。」',
+        },
+      ],
+      start: [
+        {
+          dreamerLine: '「一緒に行こう。きっと大丈夫だから。」',
+          soulLine: '「僕の声が聞こえる？ なら、きっと大丈夫。大きな黄色い電球を抱えて進もう！」',
+        },
+      ],
+      skill: [
+        {
+          dreamerLine: '「この光、みんなに届きますように……！」',
+          soulLine: '「光の領域展開！ 味方を癒やしながら周囲の罠も見つけられるよ！」',
+        },
+        {
+          dreamerLine: '「ソル、光の道を描いて！」',
+          soulLine: '「任せて！ 描いた経路に沿って、まぶしい光を走らせるよ！」',
+        },
+      ],
+      release: [
+        {
+          dreamerLine: '「あなたとなら、きっと大丈夫。」',
+          soulLine: '「THE LAST SUN展開！ この電球が小さな太陽になって世界を照らすよ！」',
+        },
+      ],
+      ult: [
+        {
+          dreamerLine: '「あなたなら、どっちを選ぶ？」',
+          soulLine: '「世界を照らすか、家に帰るか……あなたの選択を信じるよ。」',
+        },
+      ],
+      ko: [
+        {
+          dreamerLine: '「少しだけ、明るくなった気がするよ……！」',
+          soulLine: '「よくやったね！ 電球の光がしっかり届いたよ。」',
+        },
+      ],
+      defeated: [
+        {
+          dreamerLine: '「うっ……電球、無事かな……。」',
+          soulLine: '「大丈夫、僕がしっかり守ってるよ。5秒でまた戻ろう！」',
+        },
+      ],
+      respawn: [
+        {
+          dreamerLine: '「また会えたね！」',
+          soulLine: '「僕の声が聞こえる？ なら、きっと大丈夫。もう一回歩こう！」',
         },
       ],
     },

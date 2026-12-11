@@ -1,5 +1,21 @@
-export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit' | 'toymousetrap' | 'redbutton' | 'slimejar' | 'blankcards' | 'deckcase' | 'kineticsneaker' | 'drinkbottle' | 'chalk' | 'flipphone';
-export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist' | 'mousetrap' | 'switch' | 'slime' | 'card_maker' | 'duelist' | 'strider' | 'drinker' | 'chalk' | 'ren';
+export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit' | 'toymousetrap' | 'redbutton' | 'slimejar' | 'blankcards' | 'deckcase' | 'kineticsneaker' | 'drinkbottle' | 'chalk' | 'flipphone' | 'stellarlantern';
+export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist' | 'mousetrap' | 'switch' | 'slime' | 'card_maker' | 'duelist' | 'strider' | 'drinker' | 'chalk' | 'ren' | 'lightbearer';
+export type MapId = 'city_crossing' | 'training_grid' | 'school_courtyard' | 'toy_factory' | 'frozen_lake' | 'desert_ruins' | 'neon_rooftop' | 'library_hall' | 'clockwork_station' | 'glowing_valley';
+export type LightbearerUltChoice = 'save_world' | 'return_home' | 'cancel';
+export interface LittleLightEventProgress {
+  quests: {
+    play3Matches: number;
+    auraHeal100: number;
+    revealTraps10: number;
+    useSaveWorld: number;
+    useReturnHome: number;
+    restoreLantern: number;
+  };
+  equippedTitle: '' | '世界を照らす者' | '小さな太陽';
+  starryLanternSkin: boolean;
+  starTreatAccessory: boolean;
+  profileIconUnlocked: boolean;
+}
 export type ChalkShapeKind = 'circle' | 'triangle' | 'square' | 'arrow' | 'star' | 'cross';
 export type ChalkCompositeKind = 'spike_prison' | 'blast_guide' | 'destroy_wall' | 'siege_blast';
 export type ChalkDrawMode = 'none' | 'line' | 'shape' | 'ult';
@@ -124,7 +140,7 @@ export interface CharacterAppearance {
   scaleX: number;
   scaleY: number;
   scaleZ: number;
-  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat' | 'prankster_hoodie' | 'gadget_vest' | 'slime_parka' | 'designer_apron' | 'duelist_coat' | 'aero_runner' | 'pop_soda' | 'school_chalk' | 'retro_flip';
+  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat' | 'prankster_hoodie' | 'gadget_vest' | 'slime_parka' | 'designer_apron' | 'duelist_coat' | 'aero_runner' | 'pop_soda' | 'school_chalk' | 'retro_flip' | 'celestial_cloak';
 }
 
 export interface CharacterDef {
@@ -340,6 +356,8 @@ export interface FighterInput {
   reiToggleAppMenu?: boolean;
   reiToggleInvMenu?: boolean;
   reiCloseMenus?: boolean;
+  lightbearerUltChoice?: LightbearerUltChoice | null;
+  lbGuidingLightPath?: Array<{ x: number; z: number }> | null;
   curveSpin?: number; // -1..1 for BOWLER Curve Shot left/right curve control
   aimTargetDist?: number;
   autoAimUsed?: boolean;
@@ -360,6 +378,12 @@ export interface AimPreviewState {
   autoAimLocked?: boolean;
   targetX?: number;
   targetZ?: number;
+  lbPathPoints?: Array<{ x: number; z: number }>;
+  lbPathWidth?: number;
+  lbPathMaxLen?: number;
+  lbPathLen?: number;
+  lbDrawTimeLeft?: number;
+  lbLanternCombo?: boolean;
 }
 
 export interface FighterState {
@@ -860,6 +884,39 @@ export interface FighterState {
   reiBattery: number;                     // 0..100% smartphone battery gauge
   reiRivalBanterDone: boolean;
 
+  // LIGHTBEARER-specific state (小さな太陽 / 大きな黄色い電球 / 光を届ける / 世界の案内人 / ONE CHOICE / THE LAST SUN)
+  lbLanternHp: number;                    // 0..60 independent lantern durability
+  lbLanternMaxHp: number;                 // 60
+  lbLuminance: number;                    // 0..100% light charge (+3%/s, +6%/s in THE LAST SUN)
+  lbLanternBroken: boolean;               // true when durability hit 0
+  lbLanternRestoreTimer: number;          // 0..10s restoration countdown when broken
+  lbLanternDeployed: boolean;             // true when deployed on ground via Skill 1
+  lbLanternX: number;                     // world X of deployed/recalling lantern
+  lbLanternZ: number;                     // world Z of deployed/recalling lantern
+  lbLanternDeployTimer: number;           // remaining deploy duration (max 12s)
+  lbLanternRecalling: boolean;            // smoothly gliding back to hand
+  lbLanternRecallStartX: number;
+  lbLanternRecallStartZ: number;
+  lbLanternRecallProgress: number;        // 0..1
+  lbLanternAuraHealGiven: Record<string, number>; // per-ally heal cap (max 24)
+  lbLanternAuraTickTimer: number;         // 1s tick interval for aura heal/damage
+  lbUltChoiceOpen: boolean;               // non-blocking 2-choice prompt active
+  lbUltChoiceTimer: number;               // auto-close countdown (refunds CD if cancelled/expired)
+  lbUltSaveWorldTelegraph: number;        // 0.8s telegraph before SAVE THE WORLD burst
+  lbUltSaveWorldLuminance: number;        // luminance snapshot when SAVE THE WORLD confirmed
+  lbUltReturnHomeDoorTimer: number;       // brief glowing door VFX timer
+  lbUltReturnHomeDoorX: number;
+  lbUltReturnHomeDoorZ: number;
+  lbReleasePulseTimer: number;            // periodic shockwave timer during THE LAST SUN
+  lbInLastSun: boolean;                   // true while THE LAST SUN is active
+  lbIdleTimer: number;                    // tracks standing still for snack motion & meta idle line
+  lbMetaQuoteCd: number;                  // cooldown preventing consecutive meta dialogue spam
+  lbLowHpQuoted: boolean;                 // ensures low-HP meta line fires once per life
+  lbShardsCollected: number;              // shards collected during current restoration
+  lbAstraGuidanceMsg: string;             // short Astra guidance message for HUD
+  lbAstraGuidanceTimer: number;
+  lbTrailBuffTimer: number;               // +30% speed while on or briefly after Guiding Voice trail
+
   // General Special Resonance active buff timers (capped, non-stacking)
   resonanceKind: SpecialResonanceKind | null;
   resonanceBuffTimer: number;
@@ -930,7 +987,7 @@ export interface ProjectileEntity {
   attackId: string;
   ownerId: string;
   weaponId: WeaponId;
-  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly' | 'aqua_shot' | 'aqua_burst' | 'aqua_shark' | 'aqua_whale' | 'crusher_drill' | 'crusher_stop_plug' | 'crusher_demo_arm' | 'chem_flask' | 'chem_heavy' | 'mousetrap_snap' | 'mousetrap_heavy' | 'switch_bolt' | 'switch_pulse' | 'switch_laser' | 'slime_grab' | 'card_blank' | 'card_proto' | 'card_custom' | 'duel_bolt' | 'duel_sacrifice' | 'duel_monster_shot' | 'drink_shot' | 'drink_blast' | 'soda_rocket_giant' | 'chalk_slash' | 'ren_signal' | 'ren_arrow' | 'ren_send_mail' | 'rei_slash_wave' | 'rei_laser' | 'rei_magic_bolt' | 'rei_block_shot' | 'rei_plat_shot' | 'rei_note_shot' | 'rei_turret_shot' | 'rei_bomb';
+  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly' | 'aqua_shot' | 'aqua_burst' | 'aqua_shark' | 'aqua_whale' | 'crusher_drill' | 'crusher_stop_plug' | 'crusher_demo_arm' | 'chem_flask' | 'chem_heavy' | 'mousetrap_snap' | 'mousetrap_heavy' | 'switch_bolt' | 'switch_pulse' | 'switch_laser' | 'slime_grab' | 'card_blank' | 'card_proto' | 'card_custom' | 'duel_bolt' | 'duel_sacrifice' | 'duel_monster_shot' | 'drink_shot' | 'drink_blast' | 'soda_rocket_giant' | 'chalk_slash' | 'ren_signal' | 'ren_arrow' | 'ren_send_mail' | 'rei_slash_wave' | 'rei_laser' | 'rei_magic_bolt' | 'rei_block_shot' | 'rei_plat_shot' | 'rei_note_shot' | 'rei_turret_shot' | 'rei_bomb' | 'light_shot' | 'light_astra_shot';
   x: number;
   y: number;
   z: number;
@@ -1123,7 +1180,21 @@ export interface TrackEntity {
 export interface ZoneEntity {
   id: string;
   ownerId: string;
-  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph' | 'crusher_factory' | 'crusher_disassemble' | 'crusher_ult_telegraph' | 'chem_trace' | 'chem_reaction' | 'chem_lab' | 'mousetrap_snare' | 'mousetrap_house' | 'mousetrap_pitfall' | 'mousetrap_spring' | 'mousetrap_bomb_box' | 'mousetrap_fake_heal' | 'switch_device' | 'switch_big_button' | 'switch_lab' | 'slime_trap' | 'slime_predation' | 'slime_pool' | 'card_trap' | 'card_delay_aoe' | 'card_studio' | 'duel_field' | 'strider_road' | 'drink_factory' | 'chalk_line' | 'chalk_circle' | 'chalk_triangle' | 'chalk_arrow' | 'chalk_star' | 'chalk_cross' | 'chalk_blackboard_world' | 'chalk_dust_cloud' | 'chalk_spike_prison' | 'chalk_blast_guide' | 'chalk_siege_blast' | 'chalk_destroy_wall_aura' | 'ren_connected_world' | 'rei_puzzle_block' | 'rei_area_magic' | 'rei_block_drop' | 'rei_rhythm_wave' | 'rei_rpg_heal' | 'rei_speed_pad';
+  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph' | 'crusher_factory' | 'crusher_disassemble' | 'crusher_ult_telegraph' | 'chem_trace' | 'chem_reaction' | 'chem_lab' | 'mousetrap_snare' | 'mousetrap_house' | 'mousetrap_pitfall' | 'mousetrap_spring' | 'mousetrap_bomb_box' | 'mousetrap_fake_heal' | 'switch_device' | 'switch_big_button' | 'switch_lab' | 'slime_trap' | 'slime_predation' | 'slime_pool' | 'card_trap' | 'card_delay_aoe' | 'card_studio' | 'duel_field' | 'strider_road' | 'drink_factory' | 'chalk_line' | 'chalk_circle' | 'chalk_triangle' | 'chalk_arrow' | 'chalk_star' | 'chalk_cross' | 'chalk_blackboard_world' | 'chalk_dust_cloud' | 'chalk_spike_prison' | 'chalk_blast_guide' | 'chalk_siege_blast' | 'chalk_destroy_wall_aura' | 'ren_connected_world' | 'rei_puzzle_block' | 'rei_area_magic' | 'rei_block_drop' | 'rei_rhythm_wave' | 'rei_rpg_heal' | 'rei_speed_pad' | 'lb_light_aura' | 'lb_guiding_trail' | 'lb_guiding_star' | 'lb_light_shard' | 'lb_save_world_telegraph' | 'lb_home_door' | 'lb_last_sun';
+  lbTrailPoints?: Array<{ x: number; z: number }>;
+  lbPathProgress?: number;
+  lbPathTotalLen?: number;
+  lbPathWidth?: number;
+  lbHeadX?: number;
+  lbHeadZ?: number;
+  lbPathHitIds?: Record<string, boolean>;
+  lbLanternTriggered?: boolean;
+  lbExploded?: boolean;
+  lbEnhanced?: boolean;
+  lbStarsSpawned?: number;
+  lbStarThresholds?: number[];
+  lbRevealedTimer?: number;
+  lbRevealedBy?: string;
   reiApp?: ReiGameApp;
   reiPuzzleColor?: ReiPuzzleColor;
   reiMagicEnhanced?: boolean;
@@ -1206,7 +1277,7 @@ export interface SlashEffectEvent {
 
 export interface StaticObstacle {
   id: string;
-  kind: 'building' | 'pillar' | 'vending' | 'planter' | 'traffic_pole';
+  kind: 'building' | 'pillar' | 'vending' | 'planter' | 'traffic_pole' | 'lantern_post' | 'cottage' | 'glow_flora';
   x: number;
   z: number;
   w: number;
@@ -1231,6 +1302,7 @@ export interface GameSettings {
 export interface SaveData {
   schemaVersion: number;
   selectedCharacter: CharacterId;
+  selectedMap: MapId;
   loadout?: [WeaponId, WeaponId, WeaponId];
   mode: GameMode;
   settings: GameSettings;
@@ -1244,6 +1316,7 @@ export interface SaveData {
   duelistDecks: SavedDuelistDeck[];
   activeDuelistDeckId: string;
   chalkNotebook: ChalkNotebookEntry[];
+  littleLight: LittleLightEventProgress;
 }
 
 export interface KillFeedEntry {
@@ -1278,6 +1351,7 @@ export interface GameHandle {
   state: {
     screen: ScreenState;
     mode: GameMode;
+    mapId: MapId;
     score: number;
     lives: number;
     timeRemaining: number;
@@ -1391,6 +1465,15 @@ export interface GameHandle {
       reiPuzzleUiOpen: boolean;
       reiRhythmLastRating: string;
       reiBattery: number;
+      lbLanternHp: number;
+      lbLanternMaxHp: number;
+      lbLuminance: number;
+      lbLanternBroken: boolean;
+      lbLanternRestoreTimer: number;
+      lbLanternDeployed: boolean;
+      lbUltChoiceOpen: boolean;
+      lbInLastSun: boolean;
+      lbShardsCollected: number;
       team: number;
       resonanceGauge: number;
       resonanceActive: boolean;
@@ -1422,6 +1505,7 @@ export interface GameHandle {
   resume(): void;
   startMatch(mode?: GameMode): void;
   selectCharacter(charId: CharacterId): void;
+  selectMap?(mapId: MapId): void;
   selectWeapon(slot: number): void;
   setTouchMode?(mode: 'auto' | 'on' | 'off'): void;
   setAutoAim?(enabled: boolean): void;

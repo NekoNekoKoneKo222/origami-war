@@ -6,8 +6,9 @@ import { BattleRenderer3D, WeaponPreview3D } from './render/renderer3d';
 import { AudioManager } from './audio/audioManager';
 import { UIManager } from './ui/uiManager';
 import { DEFAULT_SAVE, loadSaveData, persistSaveData, registerAutoSave } from './platform';
-import { CharacterId, CpuBehavior, FighterInput, GameMode, GameSettings, SandboxSettings, SaveData, ScreenState, WeaponId } from './types';
+import { CharacterId, CpuBehavior, FighterInput, GameMode, GameSettings, MapId, SandboxSettings, SaveData, ScreenState, WeaponId } from './types';
 import { WEAPONS } from './data/weapons';
+import { LIGHTBEARER_META_LINES } from './data/littleLightEvent';
 
 class PhantomVesselApp {
   private sim = new BattleSimulation();
@@ -17,6 +18,8 @@ class PhantomVesselApp {
   private input: InputManager;
   private audio: AudioManager;
   private ui: UIManager;
+  private online: PVOnline;
+  private hudAccum = 0;
 
   private save: SaveData = structuredClone(DEFAULT_SAVE);
   private screen: ScreenState = 'title';
@@ -24,8 +27,6 @@ class PhantomVesselApp {
   private lastFrameMs = 0;
   private accumulator = 0;
   private renderAccum = 0;
-  private online: PVOnline;
-  private hudAccum = 0;
 
   constructor() {
     const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -44,6 +45,13 @@ class PhantomVesselApp {
       }
     );
     this.input.setPcAutoAim(this.save.settings.pcAutoAim);
+    this.input.setLightbearerCallbacks(
+      () => {
+        const p = this.sim.getPlayer();
+        return Boolean(p && p.characterId === 'lightbearer' && this.sim.canUseSkill2(p));
+      },
+      (sx, sz, pts, maxLen, ownerId) => this.sim.clipLightbearerPathPreview(sx, sz, pts, maxLen, ownerId)
+    );
 
     this.ui = new UIManager(uiRoot, this.save, {
       onStartMatch: (mode) => this.startMatch(mode),
@@ -233,6 +241,14 @@ class PhantomVesselApp {
         this.sim.fillSandboxUlt();
         this.updateHandleState();
       },
+      onSelectMap: (mapId) => {
+        this.audio.playClick();
+        this.selectMap(mapId);
+      },
+      onSelectLightbearerUltChoice: (choice) => {
+        this.audio.playLanternChime();
+        this.input.triggerLightbearerUltChoice(choice);
+      },
     });
 
     // Prevent iPad/mobile long-press context menu and accidental double-tap zoom inside game view
@@ -247,9 +263,9 @@ class PhantomVesselApp {
     this.wireSimEvents();
     this.exposeWindowGame();
 
-    // Start live demo background on City Crossing immediately
+    // Start live demo background on selected map immediately
     this.syncSimLoadoutConfig();
-    this.sim.reset('soul_battle', this.save.selectedCharacter);
+    this.sim.reset('soul_battle', this.save.selectedCharacter, this.save.selectedMap);
 
     // Load 3D GLB assets and persisted save asynchronously without blocking boot
     void this.renderer3d.loadAssets().then(() => {
@@ -263,6 +279,8 @@ class PhantomVesselApp {
       this.save = loaded;
       this.syncSimLoadoutConfig();
       this.applySettings(this.save.settings, false);
+      this.sim.mapId = this.save.selectedMap;
+      this.renderer3d.setMap(this.save.selectedMap);
       this.ui.syncSave(this.save);
       this.weaponPreview.setCharacterGroup(
         this.renderer3d.createCharacterPreviewGroup(this.save.selectedCharacter)
@@ -484,6 +502,21 @@ class PhantomVesselApp {
       this.ui.showSpecialResonanceBanner(ev.text, ev.sub, ev.color, 'BOWLER');
     });
 
+    this.sim.on('lb_sfx', (ev) => {
+      if (this.screen !== 'playing' || !ev.isPlayer) return;
+      if (ev.kind === 'door') this.audio.playLanternDoor();
+      else if (ev.kind === 'break') this.audio.playLanternBreak();
+      else this.audio.playLanternChime();
+    });
+
+    this.sim.on('little_light_quest', (ev) => {
+      if (this.screen !== 'playing' || (this.online.active && ev.fighterId !== this.sim.getPlayer()?.id)) return;
+      const q = this.save.littleLight.quests;
+      q[ev.quest] = (q[ev.quest] ?? 0) + ev.amount;
+      this.ui.syncSave(this.save);
+      void persistSaveData(this.save);
+    });
+
     this.sim.on('gameover', (ev) => {
       this.screen = 'gameover';
       this.audio.setReleaseLayer(false);
@@ -495,6 +528,24 @@ class PhantomVesselApp {
         if (playerRank === 1) this.save.records.wins++;
         this.save.records.totalKOs += player.kos;
         this.save.records.bestKOs = Math.max(this.save.records.bestKOs, player.kos);
+        if (player.characterId === 'lightbearer') {
+          this.save.littleLight.quests.play3Matches = (this.save.littleLight.quests.play3Matches ?? 0) + 1;
+          if (this.save.littleLight.quests.play3Matches >= 3) {
+            this.save.littleLight.profileIconUnlocked = true;
+          }
+          if (playerRank === 1) {
+            this.ui.showQuote({
+              fighterId: player.id,
+              dreamerName: 'LIGHTBEARER',
+              dreamerLine: LIGHTBEARER_META_LINES.victory,
+              soulName: 'ソル',
+              soulLine: '「きっと帰れるよ。よく頑張ったね！」',
+              text: LIGHTBEARER_META_LINES.victory,
+              color: '#ffd84d',
+            });
+          }
+        }
+        this.ui.syncSave(this.save);
         void persistSaveData(this.save);
       }
       this.ui.showResults(ev.rankings, this.sim.mode);
@@ -502,7 +553,7 @@ class PhantomVesselApp {
     });
   }
 
-  public startMatch(mode: GameMode = this.save.mode): void {
+  public startMatch(mode: GameMode = this.save.mode, roomMap?: MapId): void {
     this.audio.unlock();
     this.audio.playClick();
     this.audio.startBGM();
@@ -515,7 +566,8 @@ class PhantomVesselApp {
     this.cpu.difficulty = this.save.settings.difficulty;
     this.cpu.reset();
     this.syncSimLoadoutConfig();
-    this.sim.reset(mode, this.save.selectedCharacter);
+    this.sim.reset(mode, this.save.selectedCharacter, roomMap ?? this.save.selectedMap);
+    this.renderer3d.setMap(roomMap ?? this.save.selectedMap);
     this.renderer3d.resetVisuals();
     this.input.clearState();
     this.ui.setScreen('playing');
@@ -532,7 +584,22 @@ class PhantomVesselApp {
     if (this.screen === 'playing') {
       this.startMatch(this.sim.mode);
     } else {
-      this.sim.reset('soul_battle', this.save.selectedCharacter);
+      this.sim.reset('soul_battle', this.save.selectedCharacter, this.save.selectedMap);
+      this.renderer3d.resetVisuals();
+    }
+    this.updateHandleState();
+  }
+
+  public selectMap(mapId: MapId): void {
+    this.save.selectedMap = mapId;
+    this.sim.mapId = mapId;
+    this.renderer3d.setMap(mapId);
+    void persistSaveData(this.save);
+    this.ui.syncSave(this.save);
+    if (this.screen === 'playing') {
+      this.startMatch(this.sim.mode);
+    } else {
+      this.sim.reset('soul_battle', this.save.selectedCharacter, this.save.selectedMap);
       this.renderer3d.resetVisuals();
     }
     this.updateHandleState();
@@ -545,7 +612,7 @@ class PhantomVesselApp {
     this.paused = false;
     this.screen = 'title';
     this.input.setTouchVisibility(false, this.save.settings.touchMode);
-    this.sim.reset('soul_battle', this.save.selectedCharacter);
+    this.sim.reset('soul_battle', this.save.selectedCharacter, this.save.selectedMap);
     this.renderer3d.resetVisuals();
     this.ui.setScreen('title');
     this.updateHandleState();
@@ -625,7 +692,7 @@ class PhantomVesselApp {
 
     if (this.screen === 'playing') {
       this.hudAccum += renderDt;
-      if (!this.online.active || this.hudAccum >= 0.1) { this.hudAccum = 0; this.ui.updateHUD(this.sim); this.updateHandleState(); this.input.updateTouchHUD(player, this.sim); }
+      if (!this.online.active || this.hudAccum >= 0.1) { this.hudAccum = 0; this.ui.updateHUD(this.sim, this.input.getLightbearerDrawHudState()); this.input.updateTouchHUD(player, this.sim); this.updateHandleState(); }
     } else if (this.screen === 'loadout') {
       this.weaponPreview.render(renderDt);
     }
@@ -636,6 +703,7 @@ class PhantomVesselApp {
       state: {
         screen: this.screen,
         mode: this.sim.mode,
+        mapId: this.sim.mapId,
         score: 0,
         lives: 1,
         timeRemaining: this.sim.timeRemaining,
@@ -749,6 +817,15 @@ class PhantomVesselApp {
           reiPuzzleUiOpen: false,
           reiRhythmLastRating: '',
           reiBattery: 100,
+          lbLanternHp: 60,
+          lbLanternMaxHp: 60,
+          lbLuminance: 100,
+          lbLanternBroken: false,
+          lbLanternRestoreTimer: 0,
+          lbLanternDeployed: false,
+          lbUltChoiceOpen: false,
+          lbInLastSun: false,
+          lbShardsCollected: 0,
           team: 0,
           resonanceGauge: 0,
           resonanceActive: false,
@@ -796,6 +873,7 @@ class PhantomVesselApp {
       },
       startMatch: (mode?: GameMode) => this.startMatch(mode),
       selectCharacter: (charId: CharacterId) => this.selectCharacter(charId),
+      selectMap: (mapId: MapId) => this.selectMap(mapId),
       selectWeapon: (slot: number) => this.input.triggerSwitch(slot),
       setTouchMode: (mode: 'auto' | 'on' | 'off') => {
         this.save.settings.touchMode = mode;
@@ -850,6 +928,7 @@ class PhantomVesselApp {
     if (!h || !p) return;
     h.state.screen = this.screen;
     h.state.mode = this.sim.mode;
+    h.state.mapId = this.sim.mapId;
     h.state.score = p.kos;
     h.state.lives = p.alive ? 1 : 0;
     h.state.timeRemaining = Math.round(this.sim.timeRemaining * 10) / 10;
@@ -966,6 +1045,15 @@ class PhantomVesselApp {
     h.state.player.reiPuzzleUiOpen = p.reiPuzzleUiOpen;
     h.state.player.reiRhythmLastRating = p.reiRhythmLastRating;
     h.state.player.reiBattery = Math.round(p.reiBattery);
+    h.state.player.lbLanternHp = Math.ceil(p.lbLanternHp);
+    h.state.player.lbLanternMaxHp = p.lbLanternMaxHp;
+    h.state.player.lbLuminance = Math.round(p.lbLuminance);
+    h.state.player.lbLanternBroken = p.lbLanternBroken;
+    h.state.player.lbLanternRestoreTimer = Math.round(p.lbLanternRestoreTimer * 10) / 10;
+    h.state.player.lbLanternDeployed = p.lbLanternDeployed;
+    h.state.player.lbUltChoiceOpen = p.lbUltChoiceOpen;
+    h.state.player.lbInLastSun = p.lbInLastSun;
+    h.state.player.lbShardsCollected = p.lbShardsCollected;
     h.state.player.team = p.team;
     h.state.player.resonanceGauge = Math.round(p.resonanceGauge);
     const resZone = this.sim.getActiveResonanceForTeam(p.team);

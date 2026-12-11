@@ -1,7 +1,9 @@
-import { CharacterId, CraftedCardDef, GameSettings, SaveData, SavedDuelistDeck, WeaponId } from './types';
+import { MAP_DEFINITIONS } from './data/mapCityCrossing';
+import { CharacterId, CraftedCardDef, GameSettings, MapId, SaveData, SavedDuelistDeck, WeaponId } from './types';
 import { CHARACTER_LIST, WEAPON_TO_CHARACTER } from './data/characters';
 import { createDefaultDuelistDeck, sanitizeDuelistDeck, validateAndNormalizeCard } from './data/cardAndDeckSystem';
 import { createDefaultChalkNotebook, sanitizeChalkNotebook } from './sim/chalkShapes';
+import { createDefaultLittleLightProgress, sanitizeLittleLightProgress } from './data/littleLightEvent';
 
 const STORAGE_KEY = 'phantom_vessel_save_v2';
 const VALID_CHARACTERS: Set<CharacterId> = new Set(CHARACTER_LIST);
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 export const DEFAULT_SAVE: SaveData = {
   schemaVersion: 2,
   selectedCharacter: 'rei',
+  selectedMap: 'city_crossing',
   mode: 'soul_battle',
   settings: { ...DEFAULT_SETTINGS },
   records: {
@@ -33,6 +36,7 @@ export const DEFAULT_SAVE: SaveData = {
   duelistDecks: [createDefaultDuelistDeck()],
   activeDuelistDeckId: 'deck_default_balanced',
   chalkNotebook: createDefaultChalkNotebook(),
+  littleLight: createDefaultLittleLightProgress(),
 };
 
 const memFallback = new Map<string, string>();
@@ -48,6 +52,8 @@ function sanitizeSave(raw: unknown): SaveData {
   } else if (Array.isArray(obj.loadout) && obj.loadout[0] && obj.loadout[0] in WEAPON_TO_CHARACTER) {
     selectedCharacter = WEAPON_TO_CHARACTER[obj.loadout[0] as WeaponId];
   }
+  const selectedMap: MapId =
+    obj.selectedMap && Object.prototype.hasOwnProperty.call(MAP_DEFINITIONS, obj.selectedMap) ? obj.selectedMap : 'city_crossing';
 
   const rawSettings = (obj.settings && typeof obj.settings === 'object' ? obj.settings : {}) as Partial<GameSettings>;
   const inferredPreset: GameSettings['qualityPreset'] = ['low', 'medium', 'high'].includes(String(rawSettings.qualityPreset))
@@ -93,10 +99,12 @@ function sanitizeSave(raw: unknown): SaveData {
       : duelistDecks[0].id;
 
   const chalkNotebook = sanitizeChalkNotebook(obj.chalkNotebook);
+  const littleLight = sanitizeLittleLightProgress(obj.littleLight);
 
   return {
     schemaVersion: 2,
     selectedCharacter,
+    selectedMap,
     mode: ['soul_battle', 'team_battle', 'duel', 'sandbox'].includes(String(obj.mode)) ? (obj.mode as SaveData['mode']) : 'soul_battle',
     settings,
     records: {
@@ -109,6 +117,7 @@ function sanitizeSave(raw: unknown): SaveData {
     duelistDecks,
     activeDuelistDeckId,
     chalkNotebook,
+    littleLight,
   };
 }
 

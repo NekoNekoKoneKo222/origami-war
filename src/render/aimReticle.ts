@@ -52,6 +52,9 @@ export class PredictiveAimReticle {
 
   private lockRingMesh: THREE.Mesh;
   private lockRingMat: THREE.MeshBasicMaterial;
+  private lbPathGroup = new THREE.Group();
+  private lbPathSegs: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }> = [];
+  private currentPreview: AimPreviewState | undefined = undefined;
 
   private scrollOffset = 0;
 
@@ -227,6 +230,30 @@ export class PredictiveAimReticle {
     this.lockRingMesh.renderOrder = 12;
     this.lockRingMesh.visible = false;
     this.root.add(this.lockRingMesh);
+
+    // 6. Pooled polyline ribbon segments for LIGHTBEARER 「世界の案内人 — GUIDING LIGHT」
+    const pathSegGeo = new THREE.PlaneGeometry(1, 1);
+    pathSegGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 48; i++) {
+      const segMat = new THREE.MeshBasicMaterial({
+        color: 0xffd84d,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+      });
+      const segMesh = new THREE.Mesh(pathSegGeo, segMat);
+      segMesh.position.y = 0.02;
+      segMesh.renderOrder = 11;
+      segMesh.visible = false;
+      this.lbPathGroup.add(segMesh);
+      this.lbPathSegs.push({ mesh: segMesh, mat: segMat });
+    }
+    this.lbPathGroup.visible = false;
+    this.root.add(this.lbPathGroup);
   }
 
   public update(
@@ -254,7 +281,12 @@ export class PredictiveAimReticle {
     this.crossMesh.visible = false;
     this.rectMesh.visible = false;
     this.lockRingMesh.visible = false;
+    this.lbPathGroup.visible = false;
+    for (const seg of this.lbPathSegs) {
+      seg.mesh.visible = false;
+    }
 
+    this.currentPreview = preview;
     const wDef = WEAPONS[player.weaponId];
     const ready = this.isActionReady(sim, player, preview.action);
     const pulse = 0.88 + Math.sin(sim.elapsed * (ready ? 7.5 : 14.0)) * 0.12;
@@ -1083,6 +1115,69 @@ export class PredictiveAimReticle {
         }
         break;
       }
+
+      case 'stellarlantern': {
+        const col = 0xffd84d;
+        if (action === 'normal') {
+          this.showLane(0, sim, p, dirX, dirZ, 13.0, 0.85, 0.38, false, false, col, opacity, elapsed);
+        } else if (action === 'charge') {
+          const r = 2.2 + 2.3 * Math.min(1, p.chargeTimer / 1.5);
+          this.showCircle(p.x, p.z, r, col, opacity, elapsed, false);
+        } else if (action === 'skill1') {
+          if (p.lbLanternDeployed) {
+            this.showCircle(p.lbLanternX, p.lbLanternZ, 2.2, 0xfef08a, opacity, elapsed, false);
+          } else {
+            const dist = 5.5;
+            const tx = this.clampArena(p.x + dirX * dist);
+            const tz = this.clampArena(p.z + dirZ * dist);
+            const rad = p.lbInLastSun ? 7.5 : 5.0;
+            this.showCircle(tx, tz, rad, col, opacity, elapsed, false);
+          }
+        } else if (action === 'skill2') {
+          const enhanced = p.lbInLastSun || p.imaginationReleased;
+          const maxRange = enhanced ? 22.0 : 15.0;
+          const pathWidth = enhanced ? 1.7 * 1.5 : 1.7;
+          const pts = this.currentPreview?.lbPathPoints;
+          if (pts && pts.length >= 2) {
+            this.lbPathGroup.visible = true;
+            const pathCol = this.currentPreview?.lbLanternCombo ? 0xfff8c5 : enhanced ? 0xfff3a1 : 0xffd84d;
+            let segIdx = 0;
+            for (let i = 1; i < pts.length && segIdx < this.lbPathSegs.length; i++) {
+              const a = pts[i - 1];
+              const b = pts[i];
+              const dx = b.x - a.x;
+              const dz = b.z - a.z;
+              const segLen = Math.hypot(dx, dz);
+              if (segLen < 0.04) continue;
+              const slot = this.lbPathSegs[segIdx++];
+              slot.mesh.visible = true;
+              slot.mesh.position.set((a.x + b.x) * 0.5, 0.02, (a.z + b.z) * 0.5);
+              slot.mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+              slot.mesh.scale.set(pathWidth, 1, segLen + 0.14);
+              slot.mat.color.setHex(pathCol);
+              slot.mat.opacity = Math.min(0.88, opacity * 0.85);
+            }
+            const endPt = pts[pts.length - 1];
+            this.showCircle(endPt.x, endPt.z, 2.5, pathCol, opacity * 0.95, elapsed, false);
+          } else {
+            this.showLane(0, sim, p, dirX, dirZ, maxRange, pathWidth, 0.36, false, false, 0xfef08a, opacity, elapsed);
+            const clipped = sim.clipLightbearerPathPreview(
+              p.x,
+              p.z,
+              [{ x: p.x + dirX * maxRange, z: p.z + dirZ * maxRange }],
+              maxRange,
+              p.id
+            );
+            const endPt = clipped.points[clipped.points.length - 1];
+            if (endPt) {
+              this.showCircle(endPt.x, endPt.z, 2.5, 0xfef08a, opacity * 0.85, elapsed, false);
+            }
+          }
+        } else {
+          this.showCircle(p.x, p.z, 8.0, col, opacity * 0.65, elapsed, false);
+        }
+        break;
+      }
     }
   }
 
@@ -1117,7 +1212,8 @@ export class PredictiveAimReticle {
       ignoreStatic,
       ignoreWalls,
       p.id,
-      sim.walls
+      sim.walls,
+      sim.getStaticObstacles()
     );
 
     const yaw = Math.atan2(dirX, dirZ);
@@ -1255,7 +1351,8 @@ export class PredictiveAimReticle {
     ignoreStatic: boolean,
     ignoreWalls: boolean,
     ownerId: string,
-    walls: WallEntity[]
+    walls: WallEntity[],
+    obstacles = CITY_CROSSING_OBSTACLES
   ): { dist: number; hitObstacle: boolean } {
     let best = maxDist;
     let hitObstacle = false;
@@ -1277,10 +1374,10 @@ export class PredictiveAimReticle {
       }
     }
 
-    // 2. Static urban obstacles (AABB slab test)
+    // 2. Static map obstacles (AABB slab test)
     if (!ignoreStatic) {
       const pad = projRadius * 0.6;
-      for (const ob of CITY_CROSSING_OBSTACLES) {
+      for (const ob of obstacles) {
         const t = this.rayIntersectAABB(
           ox,
           oz,

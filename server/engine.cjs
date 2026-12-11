@@ -4,7 +4,7 @@ const modules={
 "server/engine-entry.ts":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sanitizeChalkNotebook = exports.createDefaultDuelistDeck = exports.sanitizeDuelistDeck = exports.validateAndNormalizeCard = exports.CITY_CROSSING_SPAWNS = exports.CHARACTERS = exports.CpuController = exports.FIXED_DT = exports.BattleSimulation = void 0;
+exports.WEAPONS = exports.sanitizeChalkNotebook = exports.createDefaultDuelistDeck = exports.sanitizeDuelistDeck = exports.validateAndNormalizeCard = exports.EXTRA_MAP_THEMES = exports.getMapSpawns = exports.MAP_DEFINITIONS = exports.CITY_CROSSING_SPAWNS = exports.CHARACTERS = exports.CpuController = exports.FIXED_DT = exports.BattleSimulation = void 0;
 var simulation_1 = require("src/sim/simulation.ts");
 Object.defineProperty(exports, "BattleSimulation", { enumerable: true, get: function () { return simulation_1.BattleSimulation; } });
 Object.defineProperty(exports, "FIXED_DT", { enumerable: true, get: function () { return simulation_1.FIXED_DT; } });
@@ -14,12 +14,17 @@ var characters_1 = require("src/data/characters.ts");
 Object.defineProperty(exports, "CHARACTERS", { enumerable: true, get: function () { return characters_1.CHARACTERS; } });
 var mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
 Object.defineProperty(exports, "CITY_CROSSING_SPAWNS", { enumerable: true, get: function () { return mapCityCrossing_1.CITY_CROSSING_SPAWNS; } });
+Object.defineProperty(exports, "MAP_DEFINITIONS", { enumerable: true, get: function () { return mapCityCrossing_1.MAP_DEFINITIONS; } });
+Object.defineProperty(exports, "getMapSpawns", { enumerable: true, get: function () { return mapCityCrossing_1.getMapSpawns; } });
+Object.defineProperty(exports, "EXTRA_MAP_THEMES", { enumerable: true, get: function () { return mapCityCrossing_1.EXTRA_MAP_THEMES; } });
 var cardAndDeckSystem_1 = require("src/data/cardAndDeckSystem.ts");
 Object.defineProperty(exports, "validateAndNormalizeCard", { enumerable: true, get: function () { return cardAndDeckSystem_1.validateAndNormalizeCard; } });
 Object.defineProperty(exports, "sanitizeDuelistDeck", { enumerable: true, get: function () { return cardAndDeckSystem_1.sanitizeDuelistDeck; } });
 Object.defineProperty(exports, "createDefaultDuelistDeck", { enumerable: true, get: function () { return cardAndDeckSystem_1.createDefaultDuelistDeck; } });
 var chalkShapes_1 = require("src/sim/chalkShapes.ts");
 Object.defineProperty(exports, "sanitizeChalkNotebook", { enumerable: true, get: function () { return chalkShapes_1.sanitizeChalkNotebook; } });
+var weapons_1 = require("src/data/weapons.ts");
+Object.defineProperty(exports, "WEAPONS", { enumerable: true, get: function () { return weapons_1.WEAPONS; } });
 
 },
 "src/sim/simulation.ts":function(module,exports,require){
@@ -54,6 +59,7 @@ const drinks_1 = require("src/data/drinks.ts");
 const reiGames_1 = require("src/data/reiGames.ts");
 const chalkShapes_1 = require("src/sim/chalkShapes.ts");
 const mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
+const littleLightEvent_1 = require("src/data/littleLightEvent.ts");
 const cardAndDeckSystem_1 = require("src/data/cardAndDeckSystem.ts");
 exports.FIXED_DT = 1 / 60;
 exports.MATCH_DURATION = 300; // 5 minutes
@@ -237,7 +243,8 @@ function isRangedNormalAttack(f) {
         f.characterId === 'duelist' ||
         f.characterId === 'drinker' ||
         f.characterId === 'chalk' ||
-        f.characterId === 'ren');
+        f.characterId === 'ren' ||
+        f.characterId === 'lightbearer');
 }
 function getFighterCombatArchetype(f) {
     switch (f.characterId) {
@@ -273,6 +280,7 @@ function getFighterCombatArchetype(f) {
         case 'drinker':
         case 'chalk':
         case 'ren':
+        case 'lightbearer':
             return 'mid_range';
         case 'rail':
         case 'mirror':
@@ -292,6 +300,12 @@ function getOptimalRangeMultiplier(travelDist) {
     return 0.88 + ((travelDist - 2.0) / 2.0) * 0.12;
 }
 function computeNormalAttackInterval(f, postComboBonus = 0) {
+    // LIGHTBEARER: 0.50s LIGHT SHOT interval
+    if (f.characterId === 'lightbearer') {
+        const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
+        const domSlow = f.chronosSlowedByDominion ? 0.85 : 1.0;
+        return Math.max(0.38, (0.50 + postComboBonus) / (optMult * domSlow));
+    }
     // CHALK: 0.50s chalk dust slash interval
     if (f.characterId === 'chalk') {
         const optMult = f.progOptimizeTimer > 0 ? 1.25 : f.progAllyOptimizeTimer > 0 ? 1.125 : 1.0;
@@ -409,6 +423,7 @@ const CPU_BEHAVIOR_BADGE = {
 };
 class BattleSimulation extends eventemitter3_1.default {
     mode = 'soul_battle';
+    mapId = 'city_crossing';
     timeRemaining = exports.MATCH_DURATION;
     elapsed = 0;
     finished = false;
@@ -423,6 +438,12 @@ class BattleSimulation extends eventemitter3_1.default {
     playerDuelistDeck = (0, cardAndDeckSystem_1.createDefaultDuelistDeck)();
     playerSavedCards = [];
     playerChalkNotebook = (0, chalkShapes_1.createDefaultChalkNotebook)();
+    getStaticObstacles() {
+        return (0, mapCityCrossing_1.getMapObstacles)(this.mapId);
+    }
+    getSpawnPoints() {
+        return (0, mapCityCrossing_1.getMapSpawns)(this.mapId);
+    }
     setPlayerLoadoutConfig(deck, savedCards, chalkNotebook) {
         this.playerDuelistDeck = (0, cardAndDeckSystem_1.sanitizeDuelistDeck)(deck);
         this.playerSavedCards = savedCards.slice(0, 20).map((c) => (0, cardAndDeckSystem_1.validateAndNormalizeCard)(c));
@@ -448,8 +469,10 @@ class BattleSimulation extends eventemitter3_1.default {
     nextFeedId = 1;
     quoteCooldown = 0;
     reiBatchDamage = new Map();
-    reset(mode, playerCharId = 'rei') {
+    reset(mode, playerCharId = 'rei', mapId) {
         this.mode = mode;
+        if (mapId)
+            this.mapId = mapId;
         this.reiBatchDamage.clear();
         this.sandboxSettings = {
             infiniteImagination: true,
@@ -475,7 +498,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const totalFighters = mode === 'duel' ? 2 : mode === 'sandbox' ? 4 : 8;
         const isTeamMode = mode === 'team_battle';
         // Player fighter (index 0, team 0)
-        const pSpawn = mapCityCrossing_1.CITY_CROSSING_SPAWNS[0];
+        const pSpawn = this.getSpawnPoints()[0];
         const pDef = characters_1.CHARACTERS[playerCharId];
         this.fighters.push(this.createFighter('player', pDef.name, playerCharId, true, pSpawn.x, pSpawn.z, 0, 'mobile_attack'));
         // Pair resonance-compatible allies on Team 0 in TEAM BATTLE & SANDBOX
@@ -522,7 +545,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 : [...otherChars, playerCharId, ...otherChars];
             const usedCounts = new Map([[playerCharId, 1]]);
             for (let i = 1; i < totalFighters; i++) {
-                const sp = mapCityCrossing_1.CITY_CROSSING_SPAWNS[i % mapCityCrossing_1.CITY_CROSSING_SPAWNS.length];
+                const sp = this.getSpawnPoints()[i % this.getSpawnPoints().length];
                 const cid = cpuPool[(i - 1) % cpuPool.length];
                 const count = (usedCounts.get(cid) ?? 0) + 1;
                 usedCounts.set(cid, count);
@@ -605,7 +628,7 @@ class BattleSimulation extends eventemitter3_1.default {
                 const cx = this.clampArena(baseX + Math.cos(ang) * r);
                 const cz = this.clampArena(baseZ + Math.sin(ang) * r);
                 let blocked = false;
-                for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+                for (const ob of this.getStaticObstacles()) {
                     if (Math.abs(cx - ob.x) < ob.w * 0.5 + 1.2 && Math.abs(cz - ob.z) < ob.d * 0.5 + 1.2) {
                         blocked = true;
                         break;
@@ -625,7 +648,7 @@ class BattleSimulation extends eventemitter3_1.default {
                     return { x: cx, z: cz };
             }
         }
-        const fallback = mapCityCrossing_1.CITY_CROSSING_SPAWNS[this.nextEntityId % mapCityCrossing_1.CITY_CROSSING_SPAWNS.length];
+        const fallback = this.getSpawnPoints()[this.nextEntityId % this.getSpawnPoints().length];
         return { x: fallback.x, z: fallback.z };
     }
     spawnSandboxCpu(behavior, charChoice = 'random') {
@@ -1113,6 +1136,37 @@ class BattleSimulation extends eventemitter3_1.default {
             reiPuzzleJumpBoostTimer: 0,
             reiBattery: reiGames_1.REI_BATTERY_MAX,
             reiRivalBanterDone: false,
+            lbLanternHp: 60,
+            lbLanternMaxHp: 60,
+            lbLuminance: 100,
+            lbLanternBroken: false,
+            lbLanternRestoreTimer: 0,
+            lbLanternDeployed: false,
+            lbLanternX: x,
+            lbLanternZ: z,
+            lbLanternDeployTimer: 0,
+            lbLanternRecalling: false,
+            lbLanternRecallStartX: x,
+            lbLanternRecallStartZ: z,
+            lbLanternRecallProgress: 0,
+            lbLanternAuraHealGiven: {},
+            lbLanternAuraTickTimer: 0,
+            lbUltChoiceOpen: false,
+            lbUltChoiceTimer: 0,
+            lbUltSaveWorldTelegraph: 0,
+            lbUltSaveWorldLuminance: 100,
+            lbUltReturnHomeDoorTimer: 0,
+            lbUltReturnHomeDoorX: x,
+            lbUltReturnHomeDoorZ: z,
+            lbReleasePulseTimer: 0,
+            lbInLastSun: false,
+            lbIdleTimer: 0,
+            lbMetaQuoteCd: 0,
+            lbLowHpQuoted: false,
+            lbShardsCollected: 0,
+            lbAstraGuidanceMsg: '',
+            lbAstraGuidanceTimer: 0,
+            lbTrailBuffTimer: 0,
             resonanceKind: null,
             resonanceBuffTimer: 0,
             resonanceProcCd: 0,
@@ -1541,6 +1595,12 @@ class BattleSimulation extends eventemitter3_1.default {
             f.releaseCooldown = 25.0;
             this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'ren_connected_world'));
             f.renInConnectedWorld = false;
+        }
+        else if (f.characterId === 'lightbearer') {
+            // THE LAST SUN ends
+            f.releaseCooldown = 25.0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_last_sun'));
+            f.lbInLastSun = false;
         }
         const w = weapons_1.WEAPONS[f.weaponId];
         this.emit('release', {
@@ -2555,6 +2615,10 @@ class BattleSimulation extends eventemitter3_1.default {
                 }
             }
             f.passiveReady = f.chalkAmount >= 15 || f.chalkInBlackboardWorld;
+        }
+        // LIGHTBEARER update: Stellar Lantern passive, Luminance regen, Light Aura, Shards, ONE CHOICE, THE LAST SUN, Meta dialogue
+        if (f.characterId === 'lightbearer') {
+            this.updateLightbearer(f, rawInp, dt);
         }
         // REN update: Address Book, CONNECTION tether, Skill 2 Tap(SEND) / Hold(CROSSTALK), GROUP CALL, REI banter
         if (f.characterId === 'ren') {
@@ -3608,6 +3672,44 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                     f.reiMorphAnimTimer = 0.45;
                 }
+                else if (f.characterId === 'lightbearer') {
+                    // THE LAST SUN: transforms area into quiet starry night, 2x luminance regen, +20% attack, 1.5x aura radius, periodic shockwaves, immediately restores broken lantern!
+                    this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_last_sun'));
+                    this.zones.push({
+                        id: `zone_${this.nextEntityId++}`,
+                        ownerId: f.id,
+                        kind: 'lb_last_sun',
+                        x: f.x,
+                        z: f.z,
+                        dirX: 0,
+                        dirZ: 1,
+                        radius: 14.5,
+                        life: exports.RELEASE_MAX_DURATION,
+                        maxLife: exports.RELEASE_MAX_DURATION,
+                        tickTimer: 0,
+                        phase: 0,
+                        color: 0xffd84d,
+                    });
+                    f.lbInLastSun = true;
+                    f.lbReleasePulseTimer = 1.8;
+                    if (f.lbLanternBroken) {
+                        f.lbLanternBroken = false;
+                        f.lbLanternHp = f.lbLanternMaxHp;
+                        f.lbLanternRestoreTimer = 0;
+                        f.lbShardsCollected = 0;
+                        this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_light_shard'));
+                        if (f.isPlayer) {
+                            this.emit('little_light_quest', { fighterId: f.id, quest: 'restoreLantern', amount: 1 });
+                        }
+                    }
+                    // Expand any active deployed light aura to 1.5x radius (7.5m)
+                    for (const z of this.zones) {
+                        if (z.ownerId === f.id && z.kind === 'lb_light_aura') {
+                            z.radius = 7.5;
+                        }
+                    }
+                    this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.release, true);
+                }
                 this.emit('release', {
                     fighterId: f.id,
                     weaponId: f.weaponId,
@@ -4239,7 +4341,7 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             // Skill 2 (E) — REN, REI & CHALK handle S2 tap/hold via their own state machines above
             else if (f.characterId !== 'ren' && f.characterId !== 'rei' && f.characterId !== 'chalk' && !f.striderUltCharging && inp.skill2Pressed && this.canUseSkill2(f)) {
-                this.executeSkill2(f);
+                this.executeSkill2(f, rawInp.lbGuidingLightPath);
             }
             // Normal / Charge attack (Left Click / Hold; blocked by ATTACK.exe seal or DRINKER drinking motion)
             else if (!f.striderUltCharging &&
@@ -4330,9 +4432,11 @@ class BattleSimulation extends eventemitter3_1.default {
         else if (f.wasAttackHeld && f.isCharging) {
             const drinkerPartialCharge = (f.characterId === 'drinker' && f.chargeTimer >= 0.30) ||
                 ((f.characterId === 'chalk' || f.characterId === 'ren') && f.chargeTimer >= 0.35) ||
+                (f.characterId === 'lightbearer' && !f.lbLanternBroken && !f.lbLanternDeployed && f.chargeTimer >= 0.35) ||
                 (f.characterId === 'rei' && f.chargeTimer >= 0.42);
             const hasReiChargeBattery = f.characterId !== 'rei' || f.reiBattery >= reiGames_1.REI_BATTERY_COST_CHARGE;
-            if (canAttackNow && (f.chargeTimer >= effectiveChargeTime || drinkerPartialCharge) && f.imagination >= chargeCost && hasReiChargeBattery) {
+            const canLbCharge = f.characterId !== 'lightbearer' || (!f.lbLanternBroken && !f.lbLanternDeployed);
+            if (canAttackNow && canLbCharge && (f.chargeTimer >= effectiveChargeTime || drinkerPartialCharge) && f.imagination >= chargeCost && hasReiChargeBattery) {
                 this.executeChargeAttack(f);
             }
             else if (!isConstTitan && canAttackNow && f.imagination >= normalCost && !(f.characterId === 'rei' && (f.chargeTimer >= effectiveChargeTime || drinkerPartialCharge) && !hasReiChargeBattery)) {
@@ -5044,6 +5148,19 @@ class BattleSimulation extends eventemitter3_1.default {
                 });
                 break;
             }
+            case 'stellarlantern': {
+                // LIGHTBEARER Normal Attack: 「LIGHT SHOT」 (14 base dmg, 0.5s interval, 13m range, 0% luminance cost)
+                // Luminance scales power (0.85..1.15), THE LAST SUN +20%, broken lantern drops to 50% (Astra fallback)
+                const lumMult = 0.85 + 0.30 * (f.lbLuminance / 100);
+                const relMult = f.lbInLastSun ? 1.2 : 1.0;
+                const brokenMult = f.lbLanternBroken ? 0.5 : 1.0;
+                const dmg = Math.max(5, Math.round(w.combat.normalDamage * lumMult * relMult * brokenMult * fatigueMult));
+                const speed = 24.0;
+                const life = 13.0 / speed; // exact 13m range
+                const astraFires = f.lbLanternDeployed || f.lbLanternBroken;
+                this.spawnProjectile(f, astraFires ? 'light_astra_shot' : 'light_shot', f.facingX, f.facingZ, speed, astraFires ? 0.34 : 0.44, dmg, 5.8, life, false, true, astraFires ? 0xfef08a : 0xffd84d, attackId, false, 0, { deflectable: true });
+                break;
+            }
         }
     }
     executeChargeAttack(f) {
@@ -5243,6 +5360,47 @@ class BattleSimulation extends eventemitter3_1.default {
                         if (landed) {
                             this.registerRenContact(f, other.id);
                         }
+                    }
+                }
+                break;
+            }
+            case 'stellarlantern': {
+                // LIGHTBEARER Charge Attack: 「SUNLIGHT」 (max 1.5s charge, max 32 dmg, radius 2.4..4.5m, up to 15% luminance cost, smooth outward knockback)
+                const chargeRatio = Math.max(0.25, Math.min(1.0, f.chargeTimer / 1.5));
+                const lumCost = Math.round(15 * chargeRatio);
+                const effLum = Math.min(100, f.lbLuminance);
+                if (!(this.sandboxInfinite && f.isPlayer)) {
+                    f.lbLuminance = Math.max(0, f.lbLuminance - lumCost);
+                }
+                const lumMult = 0.8 + 0.25 * (effLum / 100);
+                const relMult = f.lbInLastSun ? 1.2 : 1.0;
+                const dmg = Math.max(10, Math.round((12 + 20 * chargeRatio) * lumMult * relMult));
+                const waveRadius = 2.4 + 2.1 * chargeRatio; // up to 4.5m
+                this.emit('slash', {
+                    x: f.x,
+                    z: f.z,
+                    angle: 0,
+                    radius: waveRadius,
+                    arc: Math.PI * 2,
+                    color: 0xffd84d,
+                    weaponId: 'stellarlantern',
+                    isHeavy: true,
+                });
+                this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const dx = other.x - f.x;
+                    const dz = other.z - f.z;
+                    const d = Math.hypot(dx, dz);
+                    if (d <= waveRadius + other.radius) {
+                        const len = d || 1;
+                        const kb = 11.5 + 6.0 * chargeRatio;
+                        this.applyDamage(other, f, dmg, (dx / len) * kb, (dz / len) * kb, 0xffd84d, true, {
+                            attackId,
+                            hitStopTier: 'heavy',
+                            isMelee: false,
+                        });
                     }
                 }
                 break;
@@ -5509,6 +5667,16 @@ class BattleSimulation extends eventemitter3_1.default {
             else if (f.chalkInBlackboardWorld || f.chalkAmount >= 15) {
                 f.chalkDrawMode = 'line';
             }
+            return;
+        }
+        if (f.weaponId === 'stellarlantern' && f.lbLanternDeployed && !f.lbLanternRecalling) {
+            // LIGHTBEARER Skill 1 Recall: smoothly returns lantern to hand with NO extra luminance or cooldown!
+            f.lbLanternRecalling = true;
+            f.lbLanternRecallStartX = f.lbLanternX;
+            f.lbLanternRecallStartZ = f.lbLanternZ;
+            f.lbLanternRecallProgress = 0;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_light_aura'));
+            this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
             return;
         }
         const w = weapons_1.WEAPONS[f.weaponId];
@@ -6425,9 +6593,46 @@ class BattleSimulation extends eventemitter3_1.default {
                 this.spawnProjectile(f, 'ren_arrow', f.facingX, f.facingZ, speed, 0.78, 18, 8.5, life, false, true, 0x84cc16, attackId, false, 0, { deflectable: false });
                 break;
             }
+            case 'stellarlantern': {
+                // LIGHTBEARER Skill 1: 「光を届ける — DELIVER THE LIGHT」 (up to 8m deploy, 5m/7.5m aura, 12s duration, 20% luminance, does NOT restore lantern HP!)
+                if (!(this.sandboxInfinite && f.isPlayer)) {
+                    f.lbLuminance = Math.max(0, f.lbLuminance - 20);
+                }
+                const dist = this.resolveCastDist(f, 5.5, 1.5, 8.0);
+                const rawX = this.clampArena(f.x + f.facingX * dist);
+                const rawZ = this.clampArena(f.z + f.facingZ * dist);
+                const safePt = this.resolveStaticObstacles(rawX, rawZ, 0.75);
+                f.lbLanternDeployed = true;
+                f.lbLanternRecalling = false;
+                f.lbLanternX = this.clampArena(safePt.x);
+                f.lbLanternZ = this.clampArena(safePt.z);
+                f.lbLanternDeployTimer = 12.0;
+                f.lbLanternAuraHealGiven = {};
+                f.lbLanternAuraTickTimer = 0.25;
+                this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_light_aura'));
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'lb_light_aura',
+                    x: f.lbLanternX,
+                    z: f.lbLanternZ,
+                    dirX: 0,
+                    dirZ: 1,
+                    radius: f.lbInLastSun ? 7.5 : 5.0,
+                    life: 12.0,
+                    maxLife: 12.0,
+                    tickTimer: 0.25,
+                    phase: 0,
+                    color: 0xffd84d,
+                });
+                f.lbAstraGuidanceMsg = '光の領域を展開したよ！再入力で回収できるよ。';
+                f.lbAstraGuidanceTimer = 3.0;
+                this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
+                break;
+            }
         }
     }
-    executeSkill2(f) {
+    executeSkill2(f, lbGuidingLightPath) {
         if (!this.canUseSkill2(f))
             return;
         const w = weapons_1.WEAPONS[f.weaponId];
@@ -7023,6 +7228,72 @@ class BattleSimulation extends eventemitter3_1.default {
                 f.chargeTimer = 0;
                 break;
             }
+            case 'stellarlantern': {
+                // LIGHTBEARER Skill 2: 「世界の案内人 — GUIDING LIGHT」
+                // Short press: straight-line light attack; Long press (up to 2s): freehand drawn path
+                // 24 path dmg (max 1/enemy), 16 endpoint 2.5m blast + KB, max 15m (22m in THE LAST SUN),
+                // 20% luminance, 8s CD, wall-clipped, lantern combo shockwave, THE LAST SUN 1.5x width + up to 5 stars
+                f.skill2Cooldown = 8.0;
+                if (!(this.sandboxInfinite && f.isPlayer)) {
+                    f.lbLuminance = Math.max(0, f.lbLuminance - 20);
+                }
+                const enhanced = f.lbInLastSun || f.imaginationReleased;
+                const maxLen = enhanced ? 22.0 : 15.0;
+                const pathWidth = enhanced ? 1.7 * 1.5 : 1.7;
+                const built = this.buildValidatedGuidingLightPath(f, lbGuidingLightPath, maxLen);
+                const pts = built.points;
+                const totalLen = built.totalLen;
+                const speed = 34.0;
+                const travelDur = Math.max(0.06, totalLen / speed);
+                const totalLife = travelDur + 0.55;
+                // Precompute up to 5 evenly distributed star spawn distances during THE LAST SUN
+                const starThresholds = [];
+                if (enhanced && totalLen >= 1.5) {
+                    const starCount = Math.min(5, Math.max(1, Math.floor(totalLen / 2.6)));
+                    for (let i = 0; i < starCount; i++) {
+                        starThresholds.push((totalLen * (i + 1)) / (starCount + 1));
+                    }
+                }
+                const startPt = pts[0] ?? { x: f.x, z: f.z };
+                const endPt = pts[pts.length - 1] ?? startPt;
+                const midPt = pts[Math.floor(pts.length / 2)] ?? startPt;
+                const dxEnd = endPt.x - startPt.x;
+                const dzEnd = endPt.z - startPt.z;
+                const dLen = Math.hypot(dxEnd, dzEnd) || 1;
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'lb_guiding_trail',
+                    x: midPt.x,
+                    z: midPt.z,
+                    dirX: dxEnd / dLen,
+                    dirZ: dzEnd / dLen,
+                    radius: pathWidth * 0.5,
+                    life: totalLife,
+                    maxLife: totalLife,
+                    tickTimer: 0,
+                    phase: 0,
+                    color: enhanced ? 0xfff3a1 : 0xffd84d,
+                    lbTrailPoints: pts,
+                    lbPathProgress: 0,
+                    lbPathTotalLen: totalLen,
+                    lbPathWidth: pathWidth,
+                    lbHeadX: startPt.x,
+                    lbHeadZ: startPt.z,
+                    lbPathHitIds: {},
+                    lbLanternTriggered: false,
+                    lbExploded: false,
+                    lbEnhanced: enhanced,
+                    lbStarsSpawned: 0,
+                    lbStarThresholds: starThresholds,
+                });
+                f.lbAstraGuidanceMsg = enhanced
+                    ? `世界の案内人（強化）！光の経路 ${totalLen.toFixed(1)}m 発射！`
+                    : `世界の案内人！光の経路 ${totalLen.toFixed(1)}m 発射！`;
+                f.lbAstraGuidanceTimer = 2.6;
+                this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
+                break;
+            }
         }
     }
     executeUltimate(f) {
@@ -7030,6 +7301,17 @@ class BattleSimulation extends eventemitter3_1.default {
             return;
         if (f.weaponId === 'mouse') {
             this.openClickTaskManager(f);
+            return;
+        }
+        if (f.weaponId === 'stellarlantern') {
+            // LIGHTBEARER Ultimate: 「ONE CHOICE」 — opens compact non-blocking 2-choice prompt without consuming CD/gauge yet!
+            if (!f.lbUltChoiceOpen) {
+                f.lbUltChoiceOpen = true;
+                f.lbUltChoiceTimer = 8.0;
+                f.lbAstraGuidanceMsg = 'あなたは、どちらを選びますか？';
+                f.lbAstraGuidanceTimer = 4.0;
+                this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.ultChoice, true);
+            }
             return;
         }
         const w = weapons_1.WEAPONS[f.weaponId];
@@ -8293,6 +8575,27 @@ class BattleSimulation extends eventemitter3_1.default {
             }
             // Summon interaction: BOWLER bowling_pin chain reaction, MIRROR prism_beam reflection, AQUARIUM Ray block, enemy summon damage
             const projOwner = this.fighters.find((f) => f.id === p.ownerId) ?? null;
+            // Enemy projectile hitting a deployed LIGHTBEARER Stellar Lantern damages its independent durability!
+            for (const lb of this.fighters) {
+                if (!lb.alive || lb.characterId !== 'lightbearer' || !lb.lbLanternDeployed || lb.lbLanternBroken || lb.lbLanternRecalling)
+                    continue;
+                if (projOwner && (projOwner.id === lb.id || projOwner.team === lb.team))
+                    continue;
+                if (p.hitIds.has(`lantern_${lb.id}`))
+                    continue;
+                if (Math.hypot(lb.lbLanternX - p.x, lb.lbLanternZ - p.z) <= 0.95 + p.radius) {
+                    p.hitIds.add(`lantern_${lb.id}`);
+                    this.damageLightbearerLantern(lb, Math.max(4, Math.round(p.damage * 0.85)));
+                    if (!p.pierce) {
+                        destroyed = true;
+                        break;
+                    }
+                }
+            }
+            if (destroyed) {
+                this.projectiles.splice(i, 1);
+                continue;
+            }
             for (let si = this.summons.length - 1; si >= 0; si--) {
                 const s = this.summons[si];
                 if (!s)
@@ -11710,6 +12013,152 @@ class BattleSimulation extends eventemitter3_1.default {
                     }
                 }
             }
+            else if (z.kind === 'lb_guiding_trail') {
+                // LIGHTBEARER Skill 2 「世界の案内人 — GUIDING LIGHT」:
+                // High-speed light travels along committed path, dealing 24 dmg (max 1/enemy/cast),
+                // triggering 1 bonus shockwave if passing through own deployed lantern,
+                // dropping up to 5 stars during THE LAST SUN, and exploding at endpoint (2.5m, 16 dmg + KB).
+                const pts = z.lbTrailPoints;
+                if (!z.lbExploded && pts && pts.length >= 1) {
+                    const totalLen = Math.max(0, z.lbPathTotalLen ?? 0);
+                    const halfW = (z.lbPathWidth ?? 1.7) * 0.5;
+                    const prevProg = z.lbPathProgress ?? 0;
+                    const nextProg = Math.min(totalLen, prevProg + 34.0 * dt);
+                    z.lbPathProgress = nextProg;
+                    if (!z.lbPathHitIds)
+                        z.lbPathHitIds = {};
+                    // Sub-step swept range [prevProg, nextProg] to prevent tunneling at high speed
+                    const sweepDist = Math.max(0, nextProg - prevProg);
+                    const subSteps = Math.max(1, Math.ceil(sweepDist / 0.45));
+                    let segA = this.samplePolylineAtDist(pts, prevProg);
+                    for (let s = 1; s <= subSteps; s++) {
+                        const dAt = prevProg + (sweepDist * s) / subSteps;
+                        const segB = this.samplePolylineAtDist(pts, dAt);
+                        // 1. Path hit detection: 24 damage, max 1 hit per enemy per cast
+                        const segDx = segB.x - segA.x;
+                        const segDz = segB.z - segA.z;
+                        const segL = Math.hypot(segDx, segDz) || 1;
+                        const dirX = segDx / segL;
+                        const dirZ = segDz / segL;
+                        for (const f of this.fighters) {
+                            if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                                continue;
+                            if (z.lbPathHitIds[f.id])
+                                continue;
+                            const dSeg = this.pointToSegmentDist(f.x, f.z, segA.x, segA.z, segB.x, segB.z);
+                            const segSq = segDx * segDx + segDz * segDz;
+                            const u = segSq > 0 ? Math.max(0, Math.min(1, ((f.x - segA.x) * segDx + (f.z - segA.z) * segDz) / segSq)) : 0;
+                            if (sweepDist > 0 && dSeg <= halfW + f.radius && this.guidingLightHasClearRay(segA.x + segDx * u, segA.z + segDz * u, f.x, f.z, z.ownerId)) {
+                                z.lbPathHitIds[f.id] = true;
+                                this.applyDamage(f, owner, 24, dirX * 4.5, dirZ * 4.5, 0xffd84d, false, {
+                                    attackId: `lb_path_${z.id}`,
+                                    hitStopTier: 'normal',
+                                    isMelee: false,
+                                });
+                            }
+                        }
+                        // 2. Deployed Lantern Synergy: passing through own deployed lantern triggers 1 bonus shockwave
+                        if (!z.lbLanternTriggered &&
+                            owner &&
+                            owner.alive &&
+                            owner.lbLanternDeployed &&
+                            !owner.lbLanternBroken &&
+                            !owner.lbLanternRecalling) {
+                            const dLantern = this.pointToSegmentDist(owner.lbLanternX, owner.lbLanternZ, segA.x, segA.z, segB.x, segB.z);
+                            if (dLantern <= halfW + 1.15 && this.guidingLightHasClearRay(segB.x, segB.z, owner.lbLanternX, owner.lbLanternZ, z.ownerId)) {
+                                z.lbLanternTriggered = true;
+                                this.triggerLightbearerLanternComboShockwave(owner, z.id);
+                            }
+                        }
+                        segA = segB;
+                    }
+                    // 3. THE LAST SUN stars: leave up to 5 glowing stars along the path (3s duration, 5 dmg on touch)
+                    if (z.lbEnhanced && z.lbStarThresholds && z.lbStarThresholds.length > 0) {
+                        let spawned = z.lbStarsSpawned ?? 0;
+                        while (spawned < z.lbStarThresholds.length && spawned < 5 && nextProg >= z.lbStarThresholds[spawned]) {
+                            const starPt = this.samplePolylineAtDist(pts, z.lbStarThresholds[spawned]);
+                            this.zones.push({
+                                id: `zone_${this.nextEntityId++}`,
+                                ownerId: z.ownerId,
+                                kind: 'lb_guiding_star',
+                                x: starPt.x,
+                                z: starPt.z,
+                                dirX: 0,
+                                dirZ: 1,
+                                radius: 0.9,
+                                life: 3.0,
+                                maxLife: 3.0,
+                                tickTimer: 0,
+                                phase: spawned * 1.25,
+                                color: 0xfff3a1,
+                            });
+                            spawned++;
+                        }
+                        z.lbStarsSpawned = spawned;
+                    }
+                    // Update moving head coordinates
+                    z.lbHeadX = segA.x;
+                    z.lbHeadZ = segA.z;
+                    // 4. Endpoint Explosion: 2.5m radius, 16 damage + smooth outward knockback
+                    if (nextProg >= totalLen - 0.001) {
+                        z.lbExploded = true;
+                        z.life = Math.min(z.life, 0.45);
+                        const endPt = pts[pts.length - 1];
+                        z.lbHeadX = endPt.x;
+                        z.lbHeadZ = endPt.z;
+                        const blastRadius = 2.5;
+                        const endAtkId = `lb_path_end_${z.id}`;
+                        this.emit('slash', {
+                            x: endPt.x,
+                            z: endPt.z,
+                            angle: 0,
+                            radius: blastRadius,
+                            arc: Math.PI * 2,
+                            color: z.lbEnhanced ? 0xfff3a1 : 0xffd84d,
+                            weaponId: 'stellarlantern',
+                            isHeavy: true,
+                        });
+                        this.emit('lb_sfx', { fighterId: owner?.id, kind: 'chime', isPlayer: owner?.isPlayer ?? false });
+                        this.cameraShake = Math.max(this.cameraShake, 0.22);
+                        for (const f of this.fighters) {
+                            if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                                continue;
+                            const dx = f.x - endPt.x;
+                            const dz = f.z - endPt.z;
+                            const d = Math.hypot(dx, dz);
+                            if (d <= blastRadius + f.radius && this.guidingLightHasClearRay(endPt.x, endPt.z, f.x, f.z, z.ownerId)) {
+                                const len = d || 1;
+                                const kb = 12.5;
+                                this.applyDamage(f, owner, 16, (dx / len) * kb, (dz / len) * kb, 0xffd84d, true, {
+                                    attackId: endAtkId,
+                                    hitStopTier: 'normal',
+                                    isMelee: false,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            else if (z.kind === 'lb_guiding_star') {
+                // THE LAST SUN lingering star along Guiding Light path: 3s duration, 5 dmg on enemy touch + disappears
+                for (const f of this.fighters) {
+                    if (!f.alive || f.id === z.ownerId || (owner && f.team === owner.team))
+                        continue;
+                    const dx = f.x - z.x;
+                    const dz = f.z - z.z;
+                    const d = Math.hypot(dx, dz);
+                    if (d <= z.radius + f.radius && this.guidingLightHasClearRay(z.x, z.z, f.x, f.z, z.ownerId)) {
+                        const len = d || 1;
+                        this.applyDamage(f, owner, 5, (dx / len) * 3.5, (dz / len) * 3.5, 0xfff3a1, false, {
+                            attackId: `lb_star_${z.id}`,
+                            hitStopTier: 'light',
+                            isMelee: false,
+                        });
+                        z.life = 0;
+                        break;
+                    }
+                }
+            }
         }
     }
     cleanupProgGameWorld(zoneId, owner, emitBanner) {
@@ -12114,6 +12563,15 @@ class BattleSimulation extends eventemitter3_1.default {
             targetId: target.id,
             attackerId: attacker?.id ?? '',
         });
+        // LIGHTBEARER passive: holding the Stellar Lantern exposes it to partial wear on hit (never absorbs player damage)
+        if (target.characterId === 'lightbearer' &&
+            !target.lbLanternDeployed &&
+            !target.lbLanternBroken &&
+            finalDamage > 0 &&
+            !isSharedDmg) {
+            const wear = Math.min(12, Math.max(2, Math.round(finalDamage * 0.25)));
+            this.damageLightbearerLantern(target, wear);
+        }
         // REN Ultimate 「GROUP CALL」: propagate 30% of landed damage to other connected enemies (non-recursive!)
         if (!isSharedDmg && finalDamage > 0) {
             for (const ren of this.fighters) {
@@ -12452,11 +12910,22 @@ class BattleSimulation extends eventemitter3_1.default {
         victim.renCrosstalkRootTimer = 0;
         victim.renCrosstalkGroupId = null;
         victim.renCrosstalkOwnerId = null;
-        this.zones = this.zones.filter((z) => !(z.ownerId === victim.id && (z.kind === 'chalk_blackboard_world' || z.kind === 'ren_connected_world')));
+        victim.lbLanternDeployed = false;
+        victim.lbLanternRecalling = false;
+        victim.lbUltChoiceOpen = false;
+        victim.lbUltSaveWorldTelegraph = 0;
+        victim.lbInLastSun = false;
+        this.zones = this.zones.filter((z) => !(z.ownerId === victim.id &&
+            (z.kind === 'chalk_blackboard_world' ||
+                z.kind === 'ren_connected_world' ||
+                z.kind === 'lb_light_aura' ||
+                z.kind === 'lb_last_sun' ||
+                z.kind === 'lb_light_shard' ||
+                z.kind === 'lb_save_world_telegraph')));
     }
     respawnFighter(f) {
-        let spawnX = mapCityCrossing_1.CITY_CROSSING_SPAWNS[0].x;
-        let spawnZ = mapCityCrossing_1.CITY_CROSSING_SPAWNS[0].z;
+        let spawnX = this.getSpawnPoints()[0].x;
+        let spawnZ = this.getSpawnPoints()[0].z;
         if (this.mode === 'sandbox' &&
             !f.isPlayer &&
             f.cpuBehavior !== 'mobile_attack' &&
@@ -12466,9 +12935,9 @@ class BattleSimulation extends eventemitter3_1.default {
             spawnZ = f.sandboxHomeZ;
         }
         else {
-            let bestSpawn = mapCityCrossing_1.CITY_CROSSING_SPAWNS[0];
+            let bestSpawn = this.getSpawnPoints()[0];
             let bestScore = -1;
-            for (const sp of mapCityCrossing_1.CITY_CROSSING_SPAWNS) {
+            for (const sp of this.getSpawnPoints()) {
                 let minDist = 999;
                 for (const other of this.fighters) {
                     if (!other.alive || other.id === f.id)
@@ -12494,6 +12963,18 @@ class BattleSimulation extends eventemitter3_1.default {
         f.vy = 0;
         f.hp = f.maxHp;
         f.reiBattery = reiGames_1.REI_BATTERY_MAX;
+        if (f.characterId === 'lightbearer') {
+            f.lbLanternHp = f.lbLanternMaxHp;
+            f.lbLanternBroken = false;
+            f.lbLanternRestoreTimer = 0;
+            f.lbLanternDeployed = false;
+            f.lbLanternRecalling = false;
+            f.lbLanternX = spawnX;
+            f.lbLanternZ = spawnZ;
+            f.lbLuminance = Math.max(60, f.lbLuminance);
+            f.lbLowHpQuoted = false;
+            f.lbShardsCollected = 0;
+        }
         f.imagination = f.maxImagination;
         f.invulnTimer = 2.0;
         f.stunTimer = 0;
@@ -12519,7 +13000,12 @@ class BattleSimulation extends eventemitter3_1.default {
         f.combatLockTimer = 0;
         f.lastHitBy = null;
         if (f.isPlayer) {
-            this.emitBanter(f, 'respawn', true);
+            if (f.characterId === 'lightbearer') {
+                this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.respawn, true);
+            }
+            else {
+                this.emitBanter(f, 'respawn', true);
+            }
         }
     }
     // ---- Character-specific helpers for UNKNOWN, NULL, MIRROR, CLICK ----
@@ -12693,7 +13179,7 @@ class BattleSimulation extends eventemitter3_1.default {
         else {
             // Check for nearby movable wall/window or static obstacle at cursor
             const wall = this.walls.find((w) => Math.hypot(w.x - cursorX, w.z - cursorZ) <= 3.6);
-            const staticOb = mapCityCrossing_1.CITY_CROSSING_OBSTACLES.find((ob) => Math.hypot(ob.x - cursorX, ob.z - cursorZ) <= Math.max(ob.w, ob.d) * 0.5 + 2.4);
+            const staticOb = this.getStaticObstacles().find((ob) => Math.hypot(ob.x - cursorX, ob.z - cursorZ) <= Math.max(ob.w, ob.d) * 0.5 + 2.4);
             if (wall) {
                 f.clickMenuContext = 'terrain';
                 f.clickMenuTargetId = wall.id;
@@ -13185,7 +13671,7 @@ class BattleSimulation extends eventemitter3_1.default {
         let x = this.clampArena(tx);
         let z = this.clampArena(tz);
         for (let iter = 0; iter < 3; iter++) {
-            for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+            for (const ob of this.getStaticObstacles()) {
                 const halfW = ob.w * 0.5;
                 const halfD = ob.d * 0.5;
                 const cx = Math.max(ob.x - halfW, Math.min(x, ob.x + halfW));
@@ -14513,7 +14999,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const inEditorCut = this.isPointInEditorCut(f.x, f.z);
         // Static obstacles (AABB vs circle; NULL Wing flight can clear low/mid obstacles; EDITOR CUT temporarily makes walls passable)
         if (!inEditorCut) {
-            for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+            for (const ob of this.getStaticObstacles()) {
                 if (flying && ob.kind !== 'building')
                     continue;
                 const halfW = ob.w * 0.5;
@@ -14638,7 +15124,7 @@ class BattleSimulation extends eventemitter3_1.default {
         return false;
     }
     pointHitsStaticObstacle(x, z, r) {
-        for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+        for (const ob of this.getStaticObstacles()) {
             if (x >= ob.x - ob.w * 0.5 - r &&
                 x <= ob.x + ob.w * 0.5 + r &&
                 z >= ob.z - ob.d * 0.5 - r &&
@@ -14651,7 +15137,7 @@ class BattleSimulation extends eventemitter3_1.default {
     resolveStaticObstacles(x, z, r) {
         let rx = x;
         let rz = z;
-        for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+        for (const ob of this.getStaticObstacles()) {
             const halfW = ob.w * 0.5 + r;
             const halfD = ob.d * 0.5 + r;
             const dx = rx - ob.x;
@@ -14699,7 +15185,7 @@ class BattleSimulation extends eventemitter3_1.default {
         if (Math.abs(x) > mapCityCrossing_1.ARENA_HALF_SIZE - 2.2 || Math.abs(z) > mapCityCrossing_1.ARENA_HALF_SIZE - 2.2)
             return false;
         // Never block spawn points
-        for (const sp of mapCityCrossing_1.CITY_CROSSING_SPAWNS) {
+        for (const sp of this.getSpawnPoints()) {
             if (Math.hypot(x - sp.x, z - sp.z) < 3.0)
                 return false;
         }
@@ -15401,6 +15887,8 @@ class BattleSimulation extends eventemitter3_1.default {
             return f.chalkDrawMode === 'ult' || f.chalkUltQueue.length > 0;
         if (f.weaponId === 'flipphone')
             return f.renGroupCallTimer > 0;
+        if (f.weaponId === 'stellarlantern')
+            return f.lbUltChoiceOpen || f.lbUltSaveWorldTelegraph > 0;
         return false;
     }
     canUseSkill1(f) {
@@ -15410,15 +15898,23 @@ class BattleSimulation extends eventemitter3_1.default {
             return false;
         if (this.canRecastCattiaFeint(f))
             return true;
-        // CLICK Skill 1 Context Menu / CHEMIST / CHALK draw mode can be toggled/closed while open
+        // CLICK Skill 1 Context Menu / CHEMIST / CHALK draw mode / LIGHTBEARER lantern recall can be triggered anytime
         if (f.weaponId === 'mouse' && f.clickMenuTimer > 0)
             return true;
         if (f.weaponId === 'chemkit' && f.chemMenuTimer > 0)
             return true;
         if (f.weaponId === 'chalk' && f.chalkDrawMode === 'line')
             return true;
+        if (f.weaponId === 'stellarlantern' && f.lbLanternDeployed && !f.lbLanternRecalling)
+            return true;
         if (f.skill1PendingCd || this.isSkill1Active(f) || f.skill1Cooldown > 0)
             return false;
+        if (f.characterId === 'lightbearer') {
+            if (f.lbLanternBroken || f.lbLanternRecalling)
+                return false;
+            if (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20)
+                return false;
+        }
         if (f.characterId === 'rei' && f.reiBattery < reiGames_1.REI_BATTERY_COST_SKILL1)
             return false;
         if (f.characterId === 'chalk' && !f.chalkInBlackboardWorld && f.chalkAmount < 15)
@@ -15442,6 +15938,8 @@ class BattleSimulation extends eventemitter3_1.default {
         if (f.weaponId === 'chalk' && f.chalkDrawMode === 'shape')
             return true;
         if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0)
+            return false;
+        if (f.characterId === 'lightbearer' && (f.lbLanternBroken || (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20)))
             return false;
         if (f.characterId === 'rei' && (f.reiInventory.length === 0 || f.reiBattery < reiGames_1.REI_BATTERY_COST_ITEM))
             return false;
@@ -16932,7 +17430,7 @@ class BattleSimulation extends eventemitter3_1.default {
         if (nz < -limit)
             return { nx: 0, nz: 1 };
         if (!this.isPointInEditorCut(nx, nz)) {
-            for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+            for (const ob of this.getStaticObstacles()) {
                 const halfW = ob.w * 0.5;
                 const halfD = ob.d * 0.5;
                 const cx = Math.max(ob.x - halfW, Math.min(nx, ob.x + halfW));
@@ -18378,6 +18876,704 @@ class BattleSimulation extends eventemitter3_1.default {
             this.emitBanter(f, 'skill', false, 2);
         return true;
     }
+    // ==================== LIGHTBEARER (DREAMER-30) SYSTEMS ====================
+    emitLightbearerMetaLine(f, line, force = false) {
+        if (!f.isPlayer)
+            return;
+        if (!force && f.lbMetaQuoteCd > 0)
+            return;
+        f.lbMetaQuoteCd = force ? 2.8 : 6.0;
+        this.emit('quote', {
+            fighterId: f.id,
+            dreamerName: 'LIGHTBEARER',
+            dreamerLine: line,
+            soulName: 'ソル',
+            soulLine: f.lbAstraGuidanceMsg || '「僕の声が聞こえる？ なら、きっと大丈夫。」',
+            text: line,
+            color: '#ffd84d',
+        });
+    }
+    updateLightbearer(f, rawInp, dt) {
+        f.lbInLastSun = f.imaginationReleased;
+        if (f.lbMetaQuoteCd > 0)
+            f.lbMetaQuoteCd = Math.max(0, f.lbMetaQuoteCd - dt);
+        if (f.lbAstraGuidanceTimer > 0) {
+            f.lbAstraGuidanceTimer = Math.max(0, f.lbAstraGuidanceTimer - dt);
+            if (f.lbAstraGuidanceTimer <= 0)
+                f.lbAstraGuidanceMsg = '';
+        }
+        if (f.lbTrailBuffTimer > 0)
+            f.lbTrailBuffTimer = Math.max(0, f.lbTrailBuffTimer - dt);
+        if (f.lbUltReturnHomeDoorTimer > 0)
+            f.lbUltReturnHomeDoorTimer = Math.max(0, f.lbUltReturnHomeDoorTimer - dt);
+        // Decay trap reveal timers across zones
+        for (const z of this.zones) {
+            if (z.lbRevealedTimer && z.lbRevealedTimer > 0 && z.lbRevealedBy === f.id) {
+                z.lbRevealedTimer = Math.max(0, z.lbRevealedTimer - dt);
+            }
+        }
+        // 1. Passive Luminance regen: +3%/s normally, +6%/s during THE LAST SUN
+        const lumRegen = f.lbInLastSun ? 6.0 : 3.0;
+        if (!f.lbLanternBroken) {
+            f.lbLuminance = Math.min(100, f.lbLuminance + lumRegen * dt);
+        }
+        else {
+            f.lbLuminance = Math.min(100, f.lbLuminance + 1.5 * dt);
+        }
+        if (this.sandboxInfinite && f.isPlayer) {
+            f.lbLuminance = 100;
+        }
+        // 2. Keep THE LAST SUN zone centered on LIGHTBEARER + periodic light shockwave every 2.5s
+        if (f.lbInLastSun) {
+            const sunZone = this.zones.find((z) => z.ownerId === f.id && z.kind === 'lb_last_sun');
+            if (sunZone) {
+                sunZone.x = f.x;
+                sunZone.z = f.z;
+            }
+            f.lbReleasePulseTimer -= dt;
+            if (f.lbReleasePulseTimer <= 0) {
+                f.lbReleasePulseTimer = 2.5;
+                const pulseX = f.lbLanternDeployed ? f.lbLanternX : f.x;
+                const pulseZ = f.lbLanternDeployed ? f.lbLanternZ : f.z;
+                const pulseR = 5.5;
+                const atkId = `lb_sunpulse_${this.nextAttackId++}`;
+                this.emit('slash', {
+                    x: pulseX,
+                    z: pulseZ,
+                    angle: 0,
+                    radius: pulseR,
+                    arc: Math.PI * 2,
+                    color: 0xffd84d,
+                    weaponId: 'stellarlantern',
+                    isHeavy: false,
+                });
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const dx = other.x - pulseX;
+                    const dz = other.z - pulseZ;
+                    const d = Math.hypot(dx, dz);
+                    if (d <= pulseR + other.radius) {
+                        const dl = d || 1;
+                        this.applyDamage(other, f, 14, (dx / dl) * 7.5, (dz / dl) * 7.5, 0xffd84d, false, {
+                            attackId: atkId,
+                            hitStopTier: 'light',
+                            noUltCharge: true,
+                        });
+                    }
+                }
+            }
+        }
+        // 3. Broken lantern restoration (10s natural timer + Astra spawns collectible Light Shards)
+        if (f.lbLanternBroken) {
+            f.lbLanternRestoreTimer = Math.max(0, f.lbLanternRestoreTimer - dt);
+            const myShards = this.zones.filter((z) => z.ownerId === f.id && z.kind === 'lb_light_shard');
+            if (myShards.length < 3 && f.lbLanternRestoreTimer > 1.2 && Math.random() < dt * 0.65) {
+                const ang = Math.random() * Math.PI * 2;
+                const dist = 3.2 + Math.random() * 4.5;
+                const pt = this.resolveStaticObstacles(this.clampArena(f.x + Math.cos(ang) * dist), this.clampArena(f.z + Math.sin(ang) * dist), 0.7);
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'lb_light_shard',
+                    x: this.clampArena(pt.x),
+                    z: this.clampArena(pt.z),
+                    dirX: 0,
+                    dirZ: 1,
+                    radius: 1.0,
+                    life: 10.0,
+                    maxLife: 10.0,
+                    tickTimer: 0,
+                    phase: Math.random() * Math.PI * 2,
+                    color: 0xffd84d,
+                });
+            }
+            // Check shard collection
+            for (let i = this.zones.length - 1; i >= 0; i--) {
+                const z = this.zones[i];
+                if (z.ownerId === f.id && z.kind === 'lb_light_shard') {
+                    if (Math.hypot(f.x - z.x, f.z - z.z) <= f.radius + z.radius + 0.45) {
+                        this.zones.splice(i, 1);
+                        f.lbShardsCollected++;
+                        f.lbLanternRestoreTimer = Math.max(0, f.lbLanternRestoreTimer - 2.2);
+                        f.lbLuminance = Math.min(100, f.lbLuminance + 8);
+                        this.emit('pickup', { x: z.x, z: z.z, effect: 'speed' });
+                        f.lbAstraGuidanceMsg = `光のかけら回収！復元まであと${f.lbLanternRestoreTimer.toFixed(1)}秒`;
+                        f.lbAstraGuidanceTimer = 2.0;
+                    }
+                }
+            }
+            if (f.lbLanternRestoreTimer <= 0) {
+                f.lbLanternBroken = false;
+                f.lbLanternHp = f.lbLanternMaxHp;
+                f.lbShardsCollected = 0;
+                this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_light_shard'));
+                f.lbAstraGuidanceMsg = '大きな黄色い電球が復元されたよ！';
+                f.lbAstraGuidanceTimer = 3.0;
+                this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
+                this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.lanternRestored, true);
+                if (f.isPlayer) {
+                    this.emit('little_light_quest', { fighterId: f.id, quest: 'restoreLantern', amount: 1 });
+                }
+            }
+        }
+        // 4. Deployed Stellar Lantern smooth recall & Light Aura tick (heal allies 3/s up to 24, damage enemies 4/s, reveal traps)
+        if (f.lbLanternRecalling) {
+            f.lbLanternRecallProgress = Math.min(1, f.lbLanternRecallProgress + dt * 2.8);
+            const t = 1 - Math.pow(1 - f.lbLanternRecallProgress, 2);
+            f.lbLanternX = f.lbLanternRecallStartX + (f.x - f.lbLanternRecallStartX) * t;
+            f.lbLanternZ = f.lbLanternRecallStartZ + (f.z - f.lbLanternRecallStartZ) * t;
+            if (f.lbLanternRecallProgress >= 1) {
+                f.lbLanternRecalling = false;
+                f.lbLanternDeployed = false;
+                f.lbLanternDeployTimer = 0;
+            }
+        }
+        else if (f.lbLanternDeployed && !f.lbLanternBroken) {
+            f.lbLanternDeployTimer -= dt;
+            const auraRadius = f.lbInLastSun ? 7.5 : 5.0;
+            const auraZone = this.zones.find((z) => z.ownerId === f.id && z.kind === 'lb_light_aura');
+            if (auraZone) {
+                auraZone.x = f.lbLanternX;
+                auraZone.z = f.lbLanternZ;
+                auraZone.radius = auraRadius;
+                auraZone.life = Math.max(0.05, f.lbLanternDeployTimer);
+            }
+            f.lbLanternAuraTickTimer -= dt;
+            if (f.lbLanternAuraTickTimer <= 0) {
+                f.lbLanternAuraTickTimer = 1.0;
+                const lumMult = 0.85 + 0.30 * (f.lbLuminance / 100);
+                const relMult = f.lbInLastSun ? 1.2 : 1.0;
+                const healAmt = Math.max(2, Math.round(3 * lumMult));
+                const enemyDmg = Math.max(3, Math.round(4 * lumMult * relMult));
+                for (const ft of this.fighters) {
+                    if (!ft.alive)
+                        continue;
+                    const d = Math.hypot(ft.x - f.lbLanternX, ft.z - f.lbLanternZ);
+                    if (d > auraRadius + ft.radius)
+                        continue;
+                    if (ft.id === f.id || ft.team === f.team) {
+                        // Heal self/ally up to 24 HP cap per deploy (no infinite healing!)
+                        const given = f.lbLanternAuraHealGiven[ft.id] ?? 0;
+                        if (given < 24 && ft.hp < ft.maxHp) {
+                            const allowed = Math.min(healAmt, 24 - given, ft.maxHp - ft.hp);
+                            if (allowed > 0) {
+                                ft.hp = Math.min(ft.maxHp, ft.hp + allowed);
+                                f.lbLanternAuraHealGiven[ft.id] = given + allowed;
+                                if (f.isPlayer) {
+                                    this.emit('little_light_quest', { fighterId: f.id, quest: 'auraHeal100', amount: Math.round(allowed) });
+                                }
+                            }
+                        }
+                        // Mitigate sight-impairing stealth/dust debuffs inside the warm light
+                        if (ft.chalkStealthTimer > 0)
+                            ft.chalkStealthTimer = Math.max(0, ft.chalkStealthTimer - 0.5);
+                    }
+                    else {
+                        // Damage enemy once per second (never every frame!)
+                        this.applyDamage(ft, f, enemyDmg, 0, 0, 0xffd84d, false, {
+                            attackId: `lb_aura_${Math.floor(this.elapsed * 2)}_${ft.id}`,
+                            hitStopTier: 'light',
+                            unparryable: true,
+                            noUltCharge: false,
+                        });
+                    }
+                }
+                // Reveal hidden enemy traps/deployables inside the Light Aura
+                this.revealTrapsAlongPoints(f, [{ x: f.lbLanternX, z: f.lbLanternZ }], auraRadius, 2.5);
+            }
+            if (f.lbLanternDeployTimer <= 0) {
+                // Auto smooth recall when 12s deploy expires
+                f.lbLanternRecalling = true;
+                f.lbLanternRecallStartX = f.lbLanternX;
+                f.lbLanternRecallStartZ = f.lbLanternZ;
+                f.lbLanternRecallProgress = 0;
+                this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_light_aura'));
+            }
+        }
+        else {
+            f.lbLanternX = f.x;
+            f.lbLanternZ = f.z;
+        }
+        // 5. ONE CHOICE non-blocking choice window & SAVE THE WORLD 0.8s telegraph
+        if (f.lbUltChoiceOpen) {
+            f.lbUltChoiceTimer -= dt;
+            if (rawInp.lightbearerUltChoice) {
+                this.resolveLightbearerUltChoice(f, rawInp.lightbearerUltChoice);
+            }
+            else if (f.lbUltChoiceTimer <= 0) {
+                // Expired without choice -> cancel & refund CD/ultGauge
+                f.lbUltChoiceOpen = false;
+                f.lbUltChoiceTimer = 0;
+            }
+        }
+        if (f.lbUltSaveWorldTelegraph > 0) {
+            f.lbUltSaveWorldTelegraph = Math.max(0, f.lbUltSaveWorldTelegraph - dt);
+            const tZone = this.zones.find((z) => z.ownerId === f.id && z.kind === 'lb_save_world_telegraph');
+            if (tZone) {
+                tZone.x = f.x;
+                tZone.z = f.z;
+            }
+            if (f.lbUltSaveWorldTelegraph <= 0) {
+                this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_save_world_telegraph'));
+                this.triggerSaveWorldBurst(f);
+            }
+        }
+        // 7. Meta-dialogue triggers (strictly in-game, throttled so never consecutive)
+        const isMoving = Math.hypot(rawInp.moveX, rawInp.moveZ) > 0.12 || Math.hypot(f.vx, f.vz) > 0.4 || f.attackAnimTimer > 0;
+        if (isMoving) {
+            f.lbIdleTimer = 0;
+        }
+        else {
+            f.lbIdleTimer += dt;
+            if (f.isPlayer && f.lbIdleTimer >= 12.0 && f.lbMetaQuoteCd <= 0) {
+                f.lbIdleTimer = 0;
+                this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.idle, false);
+            }
+        }
+        if (f.isPlayer && !f.lbLowHpQuoted && f.hp > 0 && f.hp <= f.maxHp * 0.35) {
+            f.lbLowHpQuoted = true;
+            this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.lowHp, false);
+        }
+        f.passiveReady = !f.lbLanternBroken && f.lbLuminance >= 20;
+    }
+    damageLightbearerLantern(f, dmg) {
+        if (f.lbLanternBroken || dmg <= 0)
+            return;
+        f.lbLanternHp = Math.max(0, f.lbLanternHp - dmg);
+        this.emit('hit', {
+            x: f.lbLanternDeployed ? f.lbLanternX : f.x,
+            y: 0.9,
+            z: f.lbLanternDeployed ? f.lbLanternZ : f.z,
+            damage: dmg,
+            color: 0xffd84d,
+            isHeavy: false,
+            targetId: f.id,
+            attackerId: '',
+        });
+        if (f.lbLanternHp <= 0) {
+            f.lbLanternBroken = true;
+            f.lbLanternRestoreTimer = 10.0;
+            f.lbShardsCollected = 0;
+            f.lbLanternDeployed = false;
+            f.lbLanternRecalling = false;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_light_aura'));
+            f.lbAstraGuidanceMsg = '電球が壊れた！光のかけらを集めて復元しよう！';
+            f.lbAstraGuidanceTimer = 4.5;
+            this.emit('lb_sfx', { fighterId: f.id, kind: 'break', isPlayer: f.isPlayer });
+            this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.lanternBroken, true);
+            // Spawn 2 initial light shards around LIGHTBEARER
+            for (let i = 0; i < 2; i++) {
+                const ang = i * Math.PI + Math.random() * 1.1;
+                const pt = this.resolveStaticObstacles(this.clampArena(f.x + Math.cos(ang) * 4.0), this.clampArena(f.z + Math.sin(ang) * 4.0), 0.7);
+                this.zones.push({
+                    id: `zone_${this.nextEntityId++}`,
+                    ownerId: f.id,
+                    kind: 'lb_light_shard',
+                    x: this.clampArena(pt.x),
+                    z: this.clampArena(pt.z),
+                    dirX: 0,
+                    dirZ: 1,
+                    radius: 1.0,
+                    life: 10.0,
+                    maxLife: 10.0,
+                    tickTimer: 0,
+                    phase: i * 1.6,
+                    color: 0xffd84d,
+                });
+            }
+        }
+    }
+    clipLightbearerPathPreview(startX, startZ, rawPoints, maxLength, ownerId) {
+        const limit = mapCityCrossing_1.ARENA_HALF_SIZE - 0.85;
+        const clampedStartX = Math.max(-limit, Math.min(limit, startX));
+        const clampedStartZ = Math.max(-limit, Math.min(limit, startZ));
+        const out = [{ x: clampedStartX, z: clampedStartZ }];
+        let totalLen = 0;
+        let hitWall = false;
+        let cx = clampedStartX;
+        let cz = clampedStartZ;
+        const marchStep = 0.25;
+        for (let i = 0; i < Math.min(rawPoints.length, 64); i++) {
+            const target = rawPoints[i];
+            if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.z))
+                continue;
+            const segDx = target.x - cx;
+            const segDz = target.z - cz;
+            const segLen = Math.hypot(segDx, segDz);
+            if (segLen < 0.08 || !Number.isFinite(segLen))
+                continue;
+            const ux = segDx / segLen;
+            const uz = segDz / segLen;
+            let walked = 0;
+            let lastAddedX = cx;
+            let lastAddedZ = cz;
+            while (walked < segLen && totalLen < maxLength) {
+                const step = Math.min(marchStep, segLen - walked, maxLength - totalLen);
+                if (step <= 0.001)
+                    break;
+                const nx = cx + ux * step;
+                const nz = cz + uz * step;
+                if (Math.abs(nx) > limit ||
+                    Math.abs(nz) > limit ||
+                    (!this.isPointInEditorCut(nx, nz) &&
+                        (this.pointHitsStaticObstacle(nx, nz, 0.36) || this.pointHitsAnyEnemyWall(nx, nz, 0.36, ownerId)))) {
+                    hitWall = true;
+                    break;
+                }
+                cx = nx;
+                cz = nz;
+                walked += step;
+                totalLen += step;
+            }
+            if (Math.hypot(cx - lastAddedX, cz - lastAddedZ) > 0.0001) {
+                out.push({ x: cx, z: cz });
+            }
+            if (hitWall || totalLen >= maxLength - 0.01)
+                break;
+        }
+        return { points: out, totalLen, hitWall };
+    }
+    buildValidatedGuidingLightPath(f, rawPoints, maxLen) {
+        if (Array.isArray(rawPoints) && rawPoints.length > 0) {
+            // Never replace a blocked custom path with an unrelated straight shot.
+            return this.clipLightbearerPathPreview(f.x, f.z, rawPoints, maxLen, f.id);
+        }
+        // Short press / fallback: straight line in facing direction clipped at walls up to maxLen
+        const dirL = Math.hypot(f.facingX, f.facingZ) || 1;
+        const dx = f.facingX / dirL;
+        const dz = f.facingZ / dirL;
+        const straightTarget = [{ x: f.x + dx * maxLen, z: f.z + dz * maxLen }];
+        const straight = this.clipLightbearerPathPreview(f.x, f.z, straightTarget, maxLen, f.id);
+        // A wall immediately in front of the caster produces a local impact, not a fabricated point beyond the wall.
+        return straight;
+    }
+    guidingLightHasClearRay(ax, az, bx, bz, ownerId) {
+        const length = Math.hypot(bx - ax, bz - az);
+        if (!Number.isFinite(length))
+            return false;
+        const count = Math.max(1, Math.ceil(length / 0.18));
+        for (let i = 1; i <= count; i++) {
+            const x = ax + (bx - ax) * i / count;
+            const z = az + (bz - az) * i / count;
+            if (!this.isPointInEditorCut(x, z) &&
+                (this.pointHitsStaticObstacle(x, z, 0.02) || this.pointHitsAnyEnemyWall(x, z, 0.02, ownerId)))
+                return false;
+        }
+        return true;
+    }
+    samplePolylineAtDist(pts, dist) {
+        if (pts.length === 0)
+            return { x: 0, z: 0 };
+        if (pts.length === 1 || dist <= 0)
+            return { x: pts[0].x, z: pts[0].z };
+        let acc = 0;
+        for (let i = 1; i < pts.length; i++) {
+            const a = pts[i - 1];
+            const b = pts[i];
+            const seg = Math.hypot(b.x - a.x, b.z - a.z);
+            if (seg <= 0.0001)
+                continue;
+            if (acc + seg >= dist) {
+                const t = (dist - acc) / seg;
+                return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+            }
+            acc += seg;
+        }
+        const last = pts[pts.length - 1];
+        return { x: last.x, z: last.z };
+    }
+    pointToSegmentDist(px, pz, ax, az, bx, bz) {
+        const abx = bx - ax;
+        const abz = bz - az;
+        const abLenSq = abx * abx + abz * abz;
+        if (abLenSq <= 0.00001)
+            return Math.hypot(px - ax, pz - az);
+        const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / abLenSq));
+        const cx = ax + abx * t;
+        const cz = az + abz * t;
+        return Math.hypot(px - cx, pz - cz);
+    }
+    triggerLightbearerLanternComboShockwave(owner, zoneId) {
+        const lx = owner.lbLanternX;
+        const lz = owner.lbLanternZ;
+        const waveRadius = owner.lbInLastSun ? 5.2 : 4.2;
+        const atkId = `lb_lantern_combo_${zoneId}`;
+        this.emit('slash', {
+            x: lx,
+            z: lz,
+            angle: 0,
+            radius: waveRadius,
+            arc: Math.PI * 2,
+            color: 0xfff3a1,
+            weaponId: 'stellarlantern',
+            isHeavy: true,
+        });
+        this.emit('lb_sfx', { fighterId: owner.id, kind: 'chime', isPlayer: owner.isPlayer });
+        this.cameraShake = Math.max(this.cameraShake, 0.28);
+        owner.lbAstraGuidanceMsg = '電球共鳴！追加の光の衝撃波が発生！';
+        owner.lbAstraGuidanceTimer = 2.8;
+        for (const other of this.fighters) {
+            if (!other.alive || other.id === owner.id || other.team === owner.team)
+                continue;
+            const dx = other.x - lx;
+            const dz = other.z - lz;
+            const d = Math.hypot(dx, dz);
+            if (d <= waveRadius + other.radius && this.guidingLightHasClearRay(lx, lz, other.x, other.z, owner.id)) {
+                const len = d || 1;
+                this.applyDamage(other, owner, 20, (dx / len) * 11.5, (dz / len) * 11.5, 0xfff3a1, true, {
+                    attackId: atkId,
+                    hitStopTier: 'heavy',
+                    isMelee: false,
+                });
+            }
+        }
+    }
+    revealTrapsAlongPoints(f, points, radius, duration) {
+        const trapKinds = new Set([
+            'mousetrap_snare',
+            'mousetrap_pitfall',
+            'mousetrap_spring',
+            'mousetrap_bomb_box',
+            'mousetrap_fake_heal',
+            'switch_device',
+            'switch_big_button',
+            'slime_trap',
+            'chalk_line',
+            'chalk_circle',
+            'chalk_triangle',
+            'chalk_arrow',
+            'chalk_star',
+            'chalk_cross',
+            'chalk_spike_prison',
+            'chalk_blast_guide',
+            'chalk_siege_blast',
+            'chem_trace',
+            'card_trap',
+        ]);
+        let newlyRevealed = 0;
+        for (const z of this.zones) {
+            if (!trapKinds.has(z.kind))
+                continue;
+            if (z.ownerId === f.id)
+                continue;
+            const zOwner = this.fighters.find((ft) => ft.id === z.ownerId);
+            if (zOwner && zOwner.team === f.team)
+                continue;
+            let near = false;
+            for (const pt of points) {
+                if (Math.hypot(z.x - pt.x, z.z - pt.z) <= radius + z.radius) {
+                    near = true;
+                    break;
+                }
+            }
+            if (near) {
+                const wasRevealed = (z.lbRevealedTimer ?? 0) > 0;
+                z.lbRevealedTimer = Math.max(z.lbRevealedTimer ?? 0, duration);
+                z.lbRevealedBy = f.id;
+                if (!wasRevealed)
+                    newlyRevealed++;
+            }
+        }
+        if (newlyRevealed > 0 && f.isPlayer) {
+            this.emit('little_light_quest', { fighterId: f.id, quest: 'revealTraps10', amount: newlyRevealed });
+        }
+        return newlyRevealed;
+    }
+    resolveLightbearerUltChoice(f, choice) {
+        f.lbUltChoiceOpen = false;
+        f.lbUltChoiceTimer = 0;
+        if (choice === 'cancel') {
+            // Cancel refunds CD & ultGauge completely!
+            f.lbAstraGuidanceMsg = '選択をキャンセルしたよ（クールダウン未消費）';
+            f.lbAstraGuidanceTimer = 2.0;
+            return;
+        }
+        if (f.stunTimer > 0 || f.chronosTimeStopTimer > 0)
+            return;
+        const w = weapons_1.WEAPONS[f.weaponId];
+        f.ultGauge = 0;
+        f.ultPendingCd = false;
+        f.ultCooldown = 45.0; // Shared 45s cooldown for both choices!
+        f.skillGlowTimer = 2.0;
+        f.combatLockTimer = Math.max(f.combatLockTimer, 2.5);
+        this.cameraShake = Math.max(this.cameraShake, 0.75);
+        if (choice === 'save_world') {
+            // Choice 1: 「世界を照らす — SAVE THE WORLD」 (0.8s telegraph, 8m radius, 45 base dmg, ally 30 / self 15 heal scaled by luminance, consumes luminance -> 0%)
+            f.lbUltSaveWorldTelegraph = 0.8;
+            f.lbUltSaveWorldLuminance = Math.max(15, f.lbLuminance);
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'lb_save_world_telegraph'));
+            this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'lb_save_world_telegraph',
+                x: f.x,
+                z: f.z,
+                dirX: 0,
+                dirZ: 1,
+                radius: 8.0,
+                life: 0.85,
+                maxLife: 0.85,
+                tickTimer: 0,
+                phase: 0,
+                color: 0xffd84d,
+            });
+            this.emit('ult', {
+                fighterName: f.name,
+                soulName: w.soul.name,
+                ultName: '世界を照らす — SAVE THE WORLD',
+                weaponName: w.name,
+                color: w.color,
+                isPlayer: f.isPlayer,
+                x: f.x,
+                z: f.z,
+            });
+            this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.saveWorld, true);
+            this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
+        }
+        else if (choice === 'return_home') {
+            // Choice 2: 「家に帰る — RETURN HOME」 (glowing door -> safe valid map spot, heal 45 HP, restore lantern HP 60 & luminance 100%, +2s speed boost, no enemy dmg!)
+            const originX = f.x;
+            const originZ = f.z;
+            const spawns = this.getSpawnPoints();
+            let bestPt = spawns[0];
+            let bestMinEnemyDist = -1;
+            for (const sp of spawns) {
+                if (this.pointHitsStaticObstacle(sp.x, sp.z, f.radius + 0.4))
+                    continue;
+                let minEnemyDist = 999;
+                for (const other of this.fighters) {
+                    if (!other.alive || other.id === f.id || other.team === f.team)
+                        continue;
+                    const d = Math.hypot(other.x - sp.x, other.z - sp.z);
+                    if (d < minEnemyDist)
+                        minEnemyDist = d;
+                }
+                if (minEnemyDist > bestMinEnemyDist) {
+                    bestMinEnemyDist = minEnemyDist;
+                    bestPt = sp;
+                }
+            }
+            const safeDst = this.resolveStaticObstacles(this.clampArena(bestPt.x), this.clampArena(bestPt.z), f.radius + 0.2);
+            // Spawn glowing door VFX at origin & destination
+            this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'lb_home_door',
+                x: originX,
+                z: originZ,
+                dirX: f.facingX,
+                dirZ: f.facingZ,
+                radius: 1.8,
+                life: 1.5,
+                maxLife: 1.5,
+                tickTimer: 0,
+                phase: 0,
+                color: 0xffd84d,
+            });
+            f.x = this.clampArena(safeDst.x);
+            f.z = this.clampArena(safeDst.z);
+            f.vx = 0;
+            f.vz = 0;
+            f.hp = Math.min(f.maxHp, f.hp + 45);
+            f.lbLanternHp = f.lbLanternMaxHp;
+            f.lbLanternBroken = false;
+            f.lbLanternRestoreTimer = 0;
+            f.lbLanternDeployed = false;
+            f.lbLanternRecalling = false;
+            f.lbLanternX = f.x;
+            f.lbLanternZ = f.z;
+            f.lbLuminance = 100;
+            f.lbShardsCollected = 0;
+            f.speedBuffTimer = Math.max(f.speedBuffTimer, 2.0);
+            f.invulnTimer = Math.max(f.invulnTimer, 0.8);
+            f.lbUltReturnHomeDoorTimer = 1.2;
+            f.lbUltReturnHomeDoorX = f.x;
+            f.lbUltReturnHomeDoorZ = f.z;
+            this.zones = this.zones.filter((z) => !(z.ownerId === f.id && (z.kind === 'lb_light_aura' || z.kind === 'lb_light_shard')));
+            this.zones.push({
+                id: `zone_${this.nextEntityId++}`,
+                ownerId: f.id,
+                kind: 'lb_home_door',
+                x: f.x,
+                z: f.z,
+                dirX: f.facingX,
+                dirZ: f.facingZ,
+                radius: 1.8,
+                life: 1.5,
+                maxLife: 1.5,
+                tickTimer: 0,
+                phase: 0,
+                color: 0xffd84d,
+            });
+            this.emit('ult', {
+                fighterName: f.name,
+                soulName: w.soul.name,
+                ultName: '家に帰る — RETURN HOME',
+                weaponName: w.name,
+                color: w.color,
+                isPlayer: f.isPlayer,
+                x: f.x,
+                z: f.z,
+            });
+            this.emitLightbearerMetaLine(f, littleLightEvent_1.LIGHTBEARER_META_LINES.returnHome, true);
+            this.emit('lb_sfx', { fighterId: f.id, kind: 'door', isPlayer: f.isPlayer });
+            if (f.isPlayer) {
+                this.emit('little_light_quest', { fighterId: f.id, quest: 'useReturnHome', amount: 1 });
+            }
+        }
+    }
+    triggerSaveWorldBurst(f) {
+        const lumRatio = Math.max(0.2, Math.min(1.0, f.lbUltSaveWorldLuminance / 100));
+        const scale = 0.45 + 0.55 * lumRatio; // 100% luminance = full 1.0x power
+        const dmg = Math.max(18, Math.round(45 * scale * (f.lbInLastSun ? 1.2 : 1.0)));
+        const allyHeal = Math.max(12, Math.round(30 * scale));
+        const selfHeal = Math.max(6, Math.round(15 * scale));
+        const waveRadius = 8.0;
+        // Consumes all luminance (0%), lantern itself is NOT broken!
+        if (!(this.sandboxInfinite && f.isPlayer)) {
+            f.lbLuminance = 0;
+        }
+        const ultAtkId = `lb_saveworld_${this.nextAttackId++}`;
+        this.cameraShake = Math.max(this.cameraShake, 0.9);
+        this.emit('slash', {
+            x: f.x,
+            z: f.z,
+            angle: 0,
+            radius: waveRadius,
+            arc: Math.PI * 2,
+            color: 0xffd84d,
+            weaponId: 'stellarlantern',
+            isHeavy: true,
+        });
+        this.emit('lb_sfx', { fighterId: f.id, kind: 'chime', isPlayer: f.isPlayer });
+        // Self heal (capped at maxHp)
+        f.hp = Math.min(f.maxHp, f.hp + selfHeal);
+        for (const other of this.fighters) {
+            if (!other.alive || other.id === f.id)
+                continue;
+            const dx = other.x - f.x;
+            const dz = other.z - f.z;
+            const d = Math.hypot(dx, dz);
+            if (d > waveRadius + other.radius)
+                continue;
+            if (other.team === f.team) {
+                other.hp = Math.min(other.maxHp, other.hp + allyHeal);
+            }
+            else {
+                const dl = d || 1;
+                this.applyDamage(other, f, dmg, (dx / dl) * 14.0, (dz / dl) * 14.0, 0xffd84d, true, {
+                    attackId: ultAtkId,
+                    hitStopTier: 'ult',
+                    unparryable: true,
+                    noUltCharge: true,
+                });
+            }
+        }
+        if (f.isPlayer) {
+            this.emit('little_light_quest', { fighterId: f.id, quest: 'useSaveWorld', amount: 1 });
+        }
+    }
     clampArena(v) {
         return Math.max(-mapCityCrossing_1.ARENA_HALF_SIZE + 1.5, Math.min(mapCityCrossing_1.ARENA_HALF_SIZE - 1.5, v));
     }
@@ -18389,7 +19585,7 @@ exports.BattleSimulation = BattleSimulation;
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.WEAPONS = exports.WEAPON_LIST = void 0;
-exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone'];
+exports.WEAPON_LIST = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone', 'stellarlantern'];
 exports.WEAPONS = {
     phone: {
         id: 'phone',
@@ -19892,6 +21088,58 @@ exports.WEAPONS = {
             ultCooldown: 38.0,
         },
     },
+    stellarlantern: {
+        id: 'stellarlantern',
+        name: '大きな黄色い電球',
+        enName: 'YELLOW LIGHT BULB',
+        role: '光・支援・設置・選択',
+        summary: '独立した耐久力(60)と光量(100%)を持つ大きな黄色い電球を抱え、光の領域設置・光の経路攻撃・2択必殺技ONE CHOICEで戦場を照らす支援型。',
+        color: '#ffd84d',
+        colorHex: 0xffd84d,
+        accentHex: 0x5c3c92,
+        modelPath: 'assets/models/weapon_yellowbulb.glb',
+        soul: {
+            id: 'soul_030',
+            code: 'CLONE-030',
+            name: 'ソル',
+            personality: 'かつて誰かを目的地まで導こうとしていた人物から複製された、穏やかで頼もしいクローン魂。以前の記憶はないが、小さな旅人に語りかけ進むべき道を教えてくれる',
+            hobby: '星座の道しるべを描くことと旅人の見守り',
+            favorite: '温かい星明かりと旅人の穏やかな笑顔',
+            dislike: '光が途絶えてしまうことと、旅人がひとりで不安になること',
+            catchphrase: '「僕の声が聞こえる？ なら、きっと大丈夫。」',
+            quotes: {
+                start: ['「僕の声が聞こえる？ なら、きっと大丈夫。」', '「大きな黄色い電球、準備はいい？ 一緒に道を照らそう。」'],
+                skill: ['「あたたかな光の領域を広げよう！ みんなを守れるよ。」', '「光の道を描くよ！ ソルの案内で一気に貫こう！」'],
+                ult: ['「大切な選択のときだ……どっちを選んでも、僕はついていくよ。」'],
+                ko: ['「光が届いたね！ よく頑張ったよ！」', '「暗闇の向こうまで、ちゃんと照らせたね。」'],
+                defeated: ['「大丈夫、僕の声が聞こえる？ 5秒でまた光を取り戻そう。」'],
+                release: ['「THE LAST SUN——この電球が、世界を照らす小さな太陽になる！」'],
+                revert: ['「星明かりを収めるよ。無理しないで、光量を整えよう。」'],
+            },
+        },
+        stats: { range: 4, power: 3, mobility: 4, control: 5 },
+        combat: {
+            preferredRange: 10.5,
+            moveSpeedMult: 1.03,
+            normalCooldown: 0.50,
+            normalDamage: 14,
+            normalImagination: 3,
+            chargeTime: 1.5,
+            chargeDamage: 32,
+            chargeImagination: 10,
+            skill1Name: '光を届ける — DELIVER THE LIGHT',
+            skill1Desc: '8m以内に大きな黄色い電球を設置（半径5m・最大12秒・光量20%・CD10秒）。味方を毎秒3回復（最大24）・敵へ毎秒4ダメ＆隠された罠を発見。再入力で滑らかに回収（追加消費なし）。',
+            skill1Cooldown: 10.0,
+            skill1Imagination: 10,
+            skill2Name: '世界の案内人 — GUIDING LIGHT',
+            skill2Desc: '短押しで直線光、長押し（最大2秒・移動可）で最大15mの光の経路を自由描画し高速光を走らせる（経路24ダメ・終点半径2.5m爆発16ダメ＋ノックバック・光量20%・CD8秒・壁貫通不可）。設置電球通過で追加衝撃波！THE LAST SUN中は最大22m・幅1.5倍・星最大5個（3秒・5ダメ）。',
+            skill2Cooldown: 8.0,
+            skill2Imagination: 8,
+            ultName: 'ONE CHOICE',
+            ultDesc: '戦場を止めずに2つの選択を表示！【世界を照らす】光量全消費で半径8mに大ダメージ(45)＋味方30/自分15回復。【家に帰る】光の扉で安全地点へ移動し自分45回復＋電球耐久＆光量全回復＋2秒加速！共通CD45秒。',
+            ultCooldown: 45.0,
+        },
+    },
 };
 
 },
@@ -19900,7 +21148,7 @@ exports.WEAPONS = {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CHARACTERS = exports.WEAPON_TO_CHARACTER = exports.CHARACTER_LIST = void 0;
 exports.getCharacterPrimaryWeapon = getCharacterPrimaryWeapon;
-exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren'];
+exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer'];
 exports.WEAPON_TO_CHARACTER = {
     phone: 'rei',
     umbrella: 'shigure',
@@ -19931,6 +21179,7 @@ exports.WEAPON_TO_CHARACTER = {
     drinkbottle: 'drinker',
     chalk: 'chalk',
     flipphone: 'ren',
+    stellarlantern: 'lightbearer',
 };
 exports.CHARACTERS = {
     rei: {
@@ -22779,6 +24028,100 @@ exports.CHARACTERS = {
             ],
         },
     },
+    lightbearer: {
+        id: 'lightbearer',
+        name: 'LIGHTBEARER',
+        jpName: 'ライトベアラー',
+        codename: 'DREAMER-30',
+        role: '光・支援・設置・選択',
+        summary: '暗い世界を照らすことが夢の、星模様のクロークと大きな帽子を被った小さな旅人と、道しるべのクローン魂「ソル」のペア。大切な「大きな黄色い電球」の耐久力と光量を守りながら、光の領域・経路攻撃・2択必殺技ONE CHOICEで戦場を照らす。',
+        personality: 'やさしく少し眠そうな雰囲気の小さな旅人。大きな黄色い電球を単なる武器ではなく絶対に失いたくない大切な存在として抱えている。画面の向こうの「あなた」の存在を感じている。',
+        affinityNote: '黄色・紺色・紫色の星模様クロークと長いマフラー。大きな黄色い電球の光量に応じて明るさと回復・攻撃性能が変化し、必殺技「ONE CHOICE」では戦場の中で2つの選択を迫られる。',
+        color: '#ffd84d',
+        colorHex: 0xffd84d,
+        accentHex: 0x5c3c92,
+        weapons: ['stellarlantern'],
+        passive: {
+            name: '小さな太陽',
+            shortTag: '耐久60・光量100%(+3%/s)',
+            desc: '大きな黄色い電球は独立した耐久力(60)と光量(100%・毎秒3%回復)を持つ。光量が高いほど攻撃・回復が強くなる。破壊されると通常威力50%＆電球系スキル不可になるが、ソルが光弾で援護し光のかけら回収で10秒復元を短縮できる。',
+        },
+        normalDesc: '【LIGHT SHOT】大きな黄色い電球から温かい黄色の光弾を発射（14ダメ・間隔0.5秒・射程13m・光量消費0）。電球設置中や破壊時はソルが代わりに光弾を発射する。',
+        chargeDesc: '【SUNLIGHT】電球を頭上に掲げ最大1.5秒チャージ（低速移動可）。離すと周囲半径4.5mへ光の衝撃波（最大32ダメ・最大光量15%消費）を放ち、敵を外側へ滑らかに吹き飛ばす！',
+        releaseDesc: '【THE LAST SUN】戦場を静かな星空の夜世界へ変化（12秒）。光量回復2倍・攻撃力+20%・光の領域1.5倍・世界の案内人強化（最大22m・幅1.5倍・星最大5個）・一定間隔で光の衝撃波が発生し、電球破壊時は即座に復元！',
+        appearance: {
+            coatColor: 0x1e2749,
+            accentColor: 0xffd84d,
+            secondaryColor: 0x5c3c92,
+            hairColor: 0x26254a,
+            scaleX: 0.86,
+            scaleY: 0.84,
+            scaleZ: 0.86,
+            outfitStyle: 'celestial_cloak',
+        },
+        banter: {
+            lobby: [
+                {
+                    dreamerLine: '「あなたが、僕を導いてくれるの？ ……この電球、絶対に離さないよ。」',
+                    soulLine: '「僕の声が聞こえる？ なら、きっと大丈夫。一緒に暗い世界を照らそう。」',
+                },
+                {
+                    dreamerLine: '「ねえソル、この星のお菓子、あとで一緒に食べようね。」',
+                    soulLine: '「うん、約束だよ。まずは大切な電球の光を整えておこう。」',
+                },
+                {
+                    dreamerLine: '「光の領域を置けば、みんな少しだけ温かくなれるかな……。」',
+                    soulLine: '「きっと届くよ。危険な罠があったら僕が足跡で教えてあげるからね。」',
+                },
+            ],
+            start: [
+                {
+                    dreamerLine: '「一緒に行こう。きっと大丈夫だから。」',
+                    soulLine: '「僕の声が聞こえる？ なら、きっと大丈夫。大きな黄色い電球を抱えて進もう！」',
+                },
+            ],
+            skill: [
+                {
+                    dreamerLine: '「この光、みんなに届きますように……！」',
+                    soulLine: '「光の領域展開！ 味方を癒やしながら周囲の罠も見つけられるよ！」',
+                },
+                {
+                    dreamerLine: '「ソル、光の道を描いて！」',
+                    soulLine: '「任せて！ 描いた経路に沿って、まぶしい光を走らせるよ！」',
+                },
+            ],
+            release: [
+                {
+                    dreamerLine: '「あなたとなら、きっと大丈夫。」',
+                    soulLine: '「THE LAST SUN展開！ この電球が小さな太陽になって世界を照らすよ！」',
+                },
+            ],
+            ult: [
+                {
+                    dreamerLine: '「あなたなら、どっちを選ぶ？」',
+                    soulLine: '「世界を照らすか、家に帰るか……あなたの選択を信じるよ。」',
+                },
+            ],
+            ko: [
+                {
+                    dreamerLine: '「少しだけ、明るくなった気がするよ……！」',
+                    soulLine: '「よくやったね！ 電球の光がしっかり届いたよ。」',
+                },
+            ],
+            defeated: [
+                {
+                    dreamerLine: '「うっ……電球、無事かな……。」',
+                    soulLine: '「大丈夫、僕がしっかり守ってるよ。5秒でまた戻ろう！」',
+                },
+            ],
+            respawn: [
+                {
+                    dreamerLine: '「また会えたね！」',
+                    soulLine: '「僕の声が聞こえる？ なら、きっと大丈夫。もう一回歩こう！」',
+                },
+            ],
+        },
+    },
 };
 function getCharacterPrimaryWeapon(charId) {
     return exports.CHARACTERS[charId].weapons[0];
@@ -24143,7 +25486,9 @@ function recognizeChalkShape(strokes) {
 "src/data/mapCityCrossing.ts":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CITY_CROSSING_OBSTACLES = exports.CITY_CROSSING_SPAWNS = exports.ARENA_HALF_SIZE = void 0;
+exports.EXTRA_MAP_THEMES = exports.MAP_DEFINITIONS = exports.GLOWING_VALLEY_OBSTACLES = exports.GLOWING_VALLEY_SPAWNS = exports.CITY_CROSSING_OBSTACLES = exports.CITY_CROSSING_SPAWNS = exports.ARENA_HALF_SIZE = void 0;
+exports.getMapObstacles = getMapObstacles;
+exports.getMapSpawns = getMapSpawns;
 exports.ARENA_HALF_SIZE = 30; // 60x60 playable urban intersection
 /**
  * CITY CROSSING — Stylized modern Japanese urban intersection
@@ -24190,6 +25535,209 @@ exports.CITY_CROSSING_OBSTACLES = [
     { id: 'planter_cross_nw', kind: 'planter', x: -5.2, z: -5.2, w: 2.4, d: 2.4, h: 1.35, color: 0x475569, accentColor: 0x38bdf8 },
     { id: 'planter_cross_se', kind: 'planter', x: 5.2, z: 5.2, w: 2.4, d: 2.4, h: 1.35, color: 0x475569, accentColor: 0xa855f7 },
 ];
+/**
+ * WORLD WITHOUT SUN — Mysterious nocturnal valley biome with crystalline glowing flora,
+ * luminescent mist, weathered valley ruins, warm golden lanterns, a distant peak spire,
+ * and a cozy illuminated cottage. Preserves full combat visibility and clean tactical lanes.
+ */
+exports.GLOWING_VALLEY_SPAWNS = [
+    { x: 0, z: 11 },
+    { x: 0, z: -12 },
+    { x: 12, z: 0 },
+    { x: -12, z: 0 },
+    { x: 15, z: 14 },
+    { x: -15, z: -14 },
+    { x: 14, z: -15 },
+    { x: -14, z: 15 },
+];
+exports.GLOWING_VALLEY_OBSTACLES = [
+    // Weathered valley monolith ruins in 3 corners + Warm lit valley cottage in SW corner
+    { id: 'gv_bldg_nw', kind: 'building', x: -22.5, z: -22.5, w: 10.5, d: 10.5, h: 13, color: 0x1e2240, accentColor: 0xffd84d },
+    { id: 'gv_bldg_ne', kind: 'building', x: 22.5, z: -22.5, w: 10.5, d: 10.5, h: 15, color: 0x222044, accentColor: 0xa78bfa },
+    { id: 'gv_cottage_sw', kind: 'cottage', x: -22.0, z: 22.0, w: 9.2, d: 8.6, h: 6.2, color: 0x2d2a4a, accentColor: 0xffd84d },
+    { id: 'gv_bldg_se', kind: 'building', x: 22.5, z: 22.5, w: 10.5, d: 10.5, h: 12, color: 0x202442, accentColor: 0xffd84d },
+    // Crystalline glowing yellow flora clusters providing tactical cover
+    { id: 'gv_flora_nw', kind: 'glow_flora', x: -11.5, z: -11.5, w: 2.8, d: 2.8, h: 1.4, color: 0x2e2956, accentColor: 0xffd84d },
+    { id: 'gv_flora_ne', kind: 'glow_flora', x: 11.5, z: -11.5, w: 2.8, d: 2.8, h: 1.4, color: 0x2e2956, accentColor: 0xffd84d },
+    { id: 'gv_flora_sw', kind: 'glow_flora', x: -11.5, z: 11.5, w: 2.8, d: 2.8, h: 1.4, color: 0x2e2956, accentColor: 0xffd84d },
+    { id: 'gv_flora_se', kind: 'glow_flora', x: 11.5, z: 11.5, w: 2.8, d: 2.8, h: 1.4, color: 0x2e2956, accentColor: 0xffd84d },
+    { id: 'gv_flora_n', kind: 'glow_flora', x: -3.5, z: -17.5, w: 2.8, d: 2.2, h: 1.35, color: 0x2e2956, accentColor: 0xfef08a },
+    { id: 'gv_flora_s', kind: 'glow_flora', x: 3.5, z: 17.5, w: 2.8, d: 2.2, h: 1.35, color: 0x2e2956, accentColor: 0xfef08a },
+    { id: 'gv_flora_e', kind: 'glow_flora', x: 17.5, z: -3.5, w: 2.2, d: 2.8, h: 1.35, color: 0x2e2956, accentColor: 0xfef08a },
+    { id: 'gv_flora_w', kind: 'glow_flora', x: -17.5, z: 3.5, w: 2.2, d: 2.8, h: 1.35, color: 0x2e2956, accentColor: 0xfef08a },
+    // Valley warm lantern posts along the central clearing
+    { id: 'gv_lantern_nw', kind: 'lantern_post', x: -8.6, z: -8.6, w: 0.75, d: 0.75, h: 4.8, color: 0x312e58, accentColor: 0xffd84d },
+    { id: 'gv_lantern_ne', kind: 'lantern_post', x: 8.6, z: -8.6, w: 0.75, d: 0.75, h: 4.8, color: 0x312e58, accentColor: 0xffd84d },
+    { id: 'gv_lantern_sw', kind: 'lantern_post', x: -8.6, z: 8.6, w: 0.75, d: 0.75, h: 4.8, color: 0x312e58, accentColor: 0xffd84d },
+    { id: 'gv_lantern_se', kind: 'lantern_post', x: 8.6, z: 8.6, w: 0.75, d: 0.75, h: 4.8, color: 0x312e58, accentColor: 0xffd84d },
+    // Mid-lane weathered crystalline stone pillars
+    { id: 'gv_pillar_nw', kind: 'pillar', x: -5.4, z: -5.0, w: 2.2, d: 2.2, h: 1.8, color: 0x34315a, accentColor: 0xffd84d },
+    { id: 'gv_pillar_se', kind: 'pillar', x: 5.4, z: 5.0, w: 2.2, d: 2.2, h: 1.8, color: 0x34315a, accentColor: 0xa78bfa },
+];
+exports.MAP_DEFINITIONS = {
+    city_crossing: {
+        id: 'city_crossing',
+        name: 'CITY CROSSING',
+        jpName: '都市交差点',
+        desc: '現代の街の4方向交差点。横断歩道と高架歩道、プランターが並ぶ定番アリーナ。',
+        spawns: exports.CITY_CROSSING_SPAWNS,
+        obstacles: exports.CITY_CROSSING_OBSTACLES,
+    },
+    training_grid: { "id": "training_grid", "name": "TRAINING GRID", "jpName": "訓練場", "desc": "広い中央と対称な訓練用遮蔽物。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 11, "z": 0 }, { "x": -11, "z": 0 }, { "x": -22, "z": -22 }, { "x": -22, "z": -16 }, { "x": -22, "z": -10 }, { "x": -22, "z": -4 }], "obstacles": [{ "id": "training_grid_0", "kind": "pillar", "x": -13, "z": -13, "w": 5, "d": 2, "h": 2, "color": 5797000, "accentColor": 6940415 }, { "id": "training_grid_1", "kind": "pillar", "x": 13, "z": 13, "w": 5, "d": 2, "h": 2, "color": 5797000, "accentColor": 6940415 }, { "id": "training_grid_2", "kind": "pillar", "x": -13, "z": 13, "w": 2, "d": 5, "h": 2, "color": 5797000, "accentColor": 6940415 }, { "id": "training_grid_3", "kind": "pillar", "x": 13, "z": -13, "w": 2, "d": 5, "h": 2, "color": 5797000, "accentColor": 6940415 }, { "id": "training_grid_4", "kind": "pillar", "x": 0, "z": -20, "w": 8, "d": 3, "h": 3, "color": 5797000, "accentColor": 6940415 }, { "id": "training_grid_5", "kind": "pillar", "x": 0, "z": 20, "w": 8, "d": 3, "h": 3, "color": 5797000, "accentColor": 6940415 }] },
+    school_courtyard: { "id": "school_courtyard", "name": "SCHOOL COURTYARD", "jpName": "学校中庭", "desc": "校舎と花壇の間で戦う中庭。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 14, "z": 14 }, { "x": -14, "z": -14 }, { "x": 14, "z": -14 }, { "x": -14, "z": 14 }, { "x": -22, "z": 4 }, { "x": -22, "z": 10 }], "obstacles": [{ "id": "school_courtyard_0", "kind": "building", "x": -22, "z": -15, "w": 10, "d": 24, "h": 7, "color": 12888203, "accentColor": 15321482 }, { "id": "school_courtyard_1", "kind": "building", "x": 22, "z": 15, "w": 10, "d": 24, "h": 7, "color": 12888203, "accentColor": 15321482 }, { "id": "school_courtyard_2", "kind": "pillar", "x": -12, "z": 0, "w": 3, "d": 7, "h": 1.4, "color": 12888203, "accentColor": 15321482 }, { "id": "school_courtyard_3", "kind": "pillar", "x": 12, "z": 0, "w": 3, "d": 7, "h": 1.4, "color": 12888203, "accentColor": 15321482 }, { "id": "school_courtyard_4", "kind": "pillar", "x": 0, "z": -18, "w": 8, "d": 2, "h": 1.6, "color": 12888203, "accentColor": 15321482 }, { "id": "school_courtyard_5", "kind": "pillar", "x": 0, "z": 18, "w": 8, "d": 2, "h": 1.6, "color": 12888203, "accentColor": 15321482 }] },
+    toy_factory: { "id": "toy_factory", "name": "TOY FACTORY", "jpName": "玩具工場", "desc": "色鮮やかな大型ブロックと作業台。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 11, "z": 0 }, { "x": -11, "z": 0 }, { "x": 14, "z": 14 }, { "x": -14, "z": -14 }, { "x": 14, "z": -14 }, { "x": -14, "z": 14 }], "obstacles": [{ "id": "toy_factory_0", "kind": "building", "x": -20, "z": -16, "w": 8, "d": 8, "h": 5, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_1", "kind": "building", "x": 20, "z": 16, "w": 8, "d": 8, "h": 5, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_2", "kind": "pillar", "x": -20, "z": 16, "w": 8, "d": 8, "h": 3, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_3", "kind": "pillar", "x": 20, "z": -16, "w": 8, "d": 8, "h": 3, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_4", "kind": "pillar", "x": -7, "z": -6, "w": 5, "d": 3, "h": 2.5, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_5", "kind": "pillar", "x": 7, "z": 6, "w": 5, "d": 3, "h": 2.5, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_6", "kind": "pillar", "x": -6, "z": 13, "w": 3, "d": 6, "h": 3, "color": 7429006, "accentColor": 16758601 }, { "id": "toy_factory_7", "kind": "pillar", "x": 6, "z": -13, "w": 3, "d": 6, "h": 3, "color": 7429006, "accentColor": 16758601 }] },
+    frozen_lake: { "id": "frozen_lake", "name": "FROZEN LAKE", "jpName": "凍結湖", "desc": "氷の大地と青い結晶の遮蔽物。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": -22, "z": -22 }, { "x": -22, "z": -16 }, { "x": -22, "z": -10 }, { "x": -22, "z": -4 }, { "x": -22, "z": 4 }, { "x": -22, "z": 10 }], "obstacles": [{ "id": "frozen_lake_0", "kind": "building", "x": -16, "z": -16, "w": 4, "d": 5, "h": 5, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_1", "kind": "building", "x": 16, "z": 16, "w": 4, "d": 5, "h": 5, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_2", "kind": "pillar", "x": -16, "z": 16, "w": 5, "d": 4, "h": 3, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_3", "kind": "pillar", "x": 16, "z": -16, "w": 5, "d": 4, "h": 3, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_4", "kind": "pillar", "x": -8, "z": 0, "w": 3, "d": 4, "h": 2, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_5", "kind": "pillar", "x": 8, "z": 0, "w": 3, "d": 4, "h": 2, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_6", "kind": "building", "x": 0, "z": -21, "w": 5, "d": 3, "h": 4, "color": 10277859, "accentColor": 13235711 }, { "id": "frozen_lake_7", "kind": "building", "x": 0, "z": 21, "w": 5, "d": 3, "h": 4, "color": 10277859, "accentColor": 13235711 }] },
+    desert_ruins: { "id": "desert_ruins", "name": "DESERT RUINS", "jpName": "砂漠遺跡", "desc": "古い石壁と柱が立つ砂の闘技場。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 11, "z": 0 }, { "x": -11, "z": 0 }, { "x": -22, "z": -22 }, { "x": -22, "z": -16 }, { "x": -22, "z": -10 }, { "x": -22, "z": -4 }], "obstacles": [{ "id": "desert_ruins_0", "kind": "building", "x": -17, "z": -15, "w": 3, "d": 14, "h": 4, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_1", "kind": "building", "x": 17, "z": 15, "w": 3, "d": 14, "h": 4, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_2", "kind": "pillar", "x": -17, "z": 15, "w": 8, "d": 3, "h": 3, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_3", "kind": "pillar", "x": 17, "z": -15, "w": 8, "d": 3, "h": 3, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_4", "kind": "building", "x": -6, "z": -6, "w": 3, "d": 3, "h": 5, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_5", "kind": "building", "x": 6, "z": 6, "w": 3, "d": 3, "h": 5, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_6", "kind": "pillar", "x": -6, "z": 12, "w": 3, "d": 3, "h": 3, "color": 10451279, "accentColor": 16768145 }, { "id": "desert_ruins_7", "kind": "pillar", "x": 6, "z": -12, "w": 3, "d": 3, "h": 3, "color": 10451279, "accentColor": 16768145 }] },
+    neon_rooftop: { "id": "neon_rooftop", "name": "NEON ROOFTOP", "jpName": "ネオン屋上", "desc": "ネオンの配線と空調設備のある屋上。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 14, "z": 14 }, { "x": -14, "z": -14 }, { "x": 14, "z": -14 }, { "x": -14, "z": 14 }, { "x": -22, "z": -10 }, { "x": -22, "z": -4 }], "obstacles": [{ "id": "neon_rooftop_0", "kind": "pillar", "x": -19, "z": -19, "w": 9, "d": 6, "h": 3, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_1", "kind": "pillar", "x": 19, "z": 19, "w": 9, "d": 6, "h": 3, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_2", "kind": "pillar", "x": -19, "z": 19, "w": 6, "d": 9, "h": 3, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_3", "kind": "pillar", "x": 19, "z": -19, "w": 6, "d": 9, "h": 3, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_4", "kind": "pillar", "x": -10, "z": 0, "w": 3, "d": 8, "h": 2, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_5", "kind": "pillar", "x": 10, "z": 0, "w": 3, "d": 8, "h": 2, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_6", "kind": "pillar", "x": 0, "z": -16, "w": 5, "d": 3, "h": 2, "color": 5724027, "accentColor": 5042651 }, { "id": "neon_rooftop_7", "kind": "pillar", "x": 0, "z": 16, "w": 5, "d": 3, "h": 2, "color": 5724027, "accentColor": 5042651 }] },
+    library_hall: { "id": "library_hall", "name": "LIBRARY HALL", "jpName": "図書館", "desc": "背の高い本棚と読書スペース。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 11, "z": 0 }, { "x": -11, "z": 0 }, { "x": 14, "z": 14 }, { "x": -14, "z": -14 }, { "x": 14, "z": -14 }, { "x": -14, "z": 14 }], "obstacles": [{ "id": "library_hall_0", "kind": "building", "x": -19, "z": 0, "w": 4, "d": 25, "h": 5, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_1", "kind": "building", "x": 19, "z": 0, "w": 4, "d": 25, "h": 5, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_2", "kind": "building", "x": -8, "z": -16, "w": 4, "d": 10, "h": 4, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_3", "kind": "building", "x": 8, "z": 16, "w": 4, "d": 10, "h": 4, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_4", "kind": "building", "x": 8, "z": -16, "w": 4, "d": 10, "h": 4, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_5", "kind": "building", "x": -8, "z": 16, "w": 4, "d": 10, "h": 4, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_6", "kind": "pillar", "x": 0, "z": -5, "w": 5, "d": 2, "h": 1.6, "color": 9201997, "accentColor": 15781253 }, { "id": "library_hall_7", "kind": "pillar", "x": 0, "z": 5, "w": 5, "d": 2, "h": 1.6, "color": 9201997, "accentColor": 15781253 }] },
+    clockwork_station: { "id": "clockwork_station", "name": "CLOCKWORK STATION", "jpName": "時計仕掛けの駅", "desc": "線路を模した床と機械の柱。", "spawns": [{ "x": 0, "z": 11 }, { "x": 0, "z": -11 }, { "x": 11, "z": 0 }, { "x": -11, "z": 0 }, { "x": 14, "z": 14 }, { "x": -14, "z": -14 }, { "x": 14, "z": -14 }, { "x": -14, "z": 14 }], "obstacles": [{ "id": "clockwork_station_0", "kind": "building", "x": -22, "z": -18, "w": 8, "d": 8, "h": 6, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_1", "kind": "building", "x": 22, "z": 18, "w": 8, "d": 8, "h": 6, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_2", "kind": "building", "x": -22, "z": 18, "w": 8, "d": 8, "h": 4, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_3", "kind": "building", "x": 22, "z": -18, "w": 8, "d": 8, "h": 4, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_4", "kind": "building", "x": -10, "z": -8, "w": 3, "d": 3, "h": 4, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_5", "kind": "building", "x": 10, "z": 8, "w": 3, "d": 3, "h": 4, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_6", "kind": "building", "x": -10, "z": 8, "w": 3, "d": 3, "h": 4, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_7", "kind": "building", "x": 10, "z": -8, "w": 3, "d": 3, "h": 4, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_8", "kind": "pillar", "x": 0, "z": -20, "w": 10, "d": 2, "h": 2, "color": 9072992, "accentColor": 16103007 }, { "id": "clockwork_station_9", "kind": "pillar", "x": 0, "z": 20, "w": 10, "d": 2, "h": 2, "color": 9072992, "accentColor": 16103007 }] },
+    glowing_valley: {
+        id: 'glowing_valley',
+        name: 'WORLD WITHOUT SUN',
+        jpName: '太陽のない世界',
+        desc: '結晶植物と発光する霧が漂う神秘的な夜の渓谷。温かいランタンと小さな家、遠くの尖塔が佇む記念マップ。',
+        spawns: exports.GLOWING_VALLEY_SPAWNS,
+        obstacles: exports.GLOWING_VALLEY_OBSTACLES,
+    },
+};
+function getMapObstacles(mapId) {
+    return (exports.MAP_DEFINITIONS[mapId] ?? exports.MAP_DEFINITIONS.city_crossing).obstacles;
+}
+function getMapSpawns(mapId) {
+    return (exports.MAP_DEFINITIONS[mapId] ?? exports.MAP_DEFINITIONS.city_crossing).spawns;
+}
+exports.EXTRA_MAP_THEMES = { "training_grid": { "sky": 5400711, "ground": 3558241, "accent": 6940415 }, "school_courtyard": { "sky": 9550296, "ground": 8756086, "accent": 15321482 }, "toy_factory": { "sky": 4541289, "ground": 4605785, "accent": 16758601 }, "frozen_lake": { "sky": 10206169, "ground": 7511483, "accent": 13235711 }, "desert_ruins": { "sky": 13477498, "ground": 11635291, "accent": 16768145 }, "neon_rooftop": { "sky": 1909312, "ground": 3159631, "accent": 5042651 }, "library_hall": { "sky": 6707816, "ground": 6837320, "accent": 15781253 }, "clockwork_station": { "sky": 5923960, "ground": 4935772, "accent": 16103007 } };
+
+},
+"src/data/littleLightEvent.ts":function(module,exports,require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.LIGHTBEARER_META_LINES = exports.LITTLE_LIGHT_QUESTS = exports.LITTLE_LIGHT_EVENT_INFO = void 0;
+exports.createDefaultLittleLightProgress = createDefaultLittleLightProgress;
+exports.sanitizeLittleLightProgress = sanitizeLittleLightProgress;
+exports.getUnlockedLittleLightRewards = getUnlockedLittleLightRewards;
+exports.LITTLE_LIGHT_EVENT_INFO = {
+    title: 'THE LITTLE LIGHT',
+    subtitle: '星灯りの記念イベント',
+    periodLabel: '開催中（期間限定イベント・獲得報酬は終了後も使用可能）',
+    note: 'オリジナル記念イベント：ソロプレイ・CPU対戦・サンドボックス（実戦）でクエストを達成できます。',
+};
+exports.LITTLE_LIGHT_QUESTS = [
+    {
+        id: 'play3Matches',
+        title: '小さな旅のはじまり',
+        desc: 'LIGHTBEARERで3試合遊ぶ',
+        target: 3,
+        rewardLabel: '記念プロフィールアイコン',
+    },
+    {
+        id: 'auraHeal100',
+        title: 'あたたかな灯火',
+        desc: '光の領域で味方・自分を合計100HP回復する',
+        target: 100,
+        rewardLabel: '限定称号「世界を照らす者」',
+    },
+    {
+        id: 'revealTraps10',
+        title: '星導のまなざし',
+        desc: '世界の案内人・光の領域で敵の罠や設置物を10個発見する',
+        target: 10,
+        rewardLabel: '星のお菓子アクセサリー',
+    },
+    {
+        id: 'useSaveWorld',
+        title: '世界を照らす選択',
+        desc: '必殺技「世界を照らす — SAVE THE WORLD」を使用する',
+        target: 1,
+        rewardLabel: '星空模様の電球スキン',
+    },
+    {
+        id: 'useReturnHome',
+        title: 'あたたかな扉',
+        desc: '必殺技「家に帰る — RETURN HOME」を使用する',
+        target: 1,
+        rewardLabel: '限定称号「小さな太陽」',
+    },
+    {
+        id: 'restoreLantern',
+        title: '消えない光',
+        desc: '大きな黄色い電球が破壊された後に復元する',
+        target: 1,
+        rewardLabel: 'イベントコンプリート証',
+    },
+];
+exports.LIGHTBEARER_META_LINES = {
+    select: '「あなたが、僕を導いてくれるの？」',
+    matchStart: '「一緒に行こう。きっと大丈夫だから。」',
+    idle: '「……まだ、そこにいる？」',
+    lowHp: '「もう少しだけ、頑張れるよ。」',
+    lanternBroken: '「光が……消えちゃった……。」',
+    lanternRestored: '「よかった。また明るくなったね。」',
+    respawn: '「また会えたね！」',
+    ultChoice: '「あなたなら、どっちを選ぶ？」',
+    saveWorld: '「この光を、みんなに届けるんだ。」',
+    returnHome: '「もう一度、お家に帰りたいな。」',
+    release: '「あなたとなら、きっと大丈夫。」',
+    victory: '「これで、お家に帰れるかな？」',
+};
+function createDefaultLittleLightProgress() {
+    return {
+        quests: {
+            play3Matches: 0,
+            auraHeal100: 0,
+            revealTraps10: 0,
+            useSaveWorld: 0,
+            useReturnHome: 0,
+            restoreLantern: 0,
+        },
+        equippedTitle: '',
+        starryLanternSkin: false,
+        starTreatAccessory: false,
+        profileIconUnlocked: false,
+    };
+}
+function sanitizeLittleLightProgress(raw) {
+    const def = createDefaultLittleLightProgress();
+    if (!raw || typeof raw !== 'object')
+        return def;
+    const obj = raw;
+    const q = (obj.quests && typeof obj.quests === 'object' ? obj.quests : {});
+    const clampNum = (v, max) => Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(Number(v)))) : 0;
+    const quests = {
+        play3Matches: clampNum(q.play3Matches, 999),
+        auraHeal100: clampNum(q.auraHeal100, 99999),
+        revealTraps10: clampNum(q.revealTraps10, 9999),
+        useSaveWorld: clampNum(q.useSaveWorld, 999),
+        useReturnHome: clampNum(q.useReturnHome, 999),
+        restoreLantern: clampNum(q.restoreLantern, 999),
+    };
+    const validTitles = ['', '世界を照らす者', '小さな太陽'];
+    const equippedTitle = validTitles.includes(String(obj.equippedTitle ?? ''))
+        ? String(obj.equippedTitle)
+        : '';
+    return {
+        quests,
+        equippedTitle,
+        starryLanternSkin: Boolean(obj.starryLanternSkin),
+        starTreatAccessory: Boolean(obj.starTreatAccessory),
+        profileIconUnlocked: Boolean(obj.profileIconUnlocked) || quests.play3Matches >= 3,
+    };
+}
+function getUnlockedLittleLightRewards(progress) {
+    let completedCount = 0;
+    for (const q of exports.LITTLE_LIGHT_QUESTS) {
+        if (progress.quests[q.id] >= q.target)
+            completedCount++;
+    }
+    return {
+        titleWorldIlluminator: progress.quests.auraHeal100 >= 100 || completedCount >= 2,
+        titleLittleSun: progress.quests.useReturnHome >= 1 || completedCount >= 4,
+        starryLanternSkin: progress.quests.useSaveWorld >= 1,
+        starTreatAccessory: progress.quests.revealTraps10 >= 10,
+        profileIcon: progress.quests.play3Matches >= 3 || progress.profileIconUnlocked,
+        completedCount,
+    };
+}
 
 },
 "src/data/cardAndDeckSystem.ts":function(module,exports,require){
@@ -24742,7 +26290,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.CpuController = void 0;
 const weapons_1 = require("src/data/weapons.ts");
 const reiGames_1 = require("src/data/reiGames.ts");
-const mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
 const DIFF_CONFIG = {
     easy: { reaction: 0.45, skillRate: 0.25, dodgeRate: 0.18, aimJitter: 0.26 },
     normal: { reaction: 0.24, skillRate: 0.52, dodgeRate: 0.42, aimJitter: 0.13 },
@@ -24916,8 +26463,8 @@ class CpuController {
             // Strafe perpendicular to target
             moveX += -dirZ * mem.strafeSign * 0.65;
             moveZ += dirX * mem.strafeSign * 0.65;
-            // Obstacle avoidance steering with tangential slide so CPUs smoothly detour around cover planters
-            for (const ob of mapCityCrossing_1.CITY_CROSSING_OBSTACLES) {
+            // Obstacle avoidance steering with tangential slide so CPUs smoothly detour around cover
+            for (const ob of sim.getStaticObstacles()) {
                 const ox = f.x - ob.x;
                 const oz = f.z - ob.z;
                 const avoidR = Math.max(ob.w, ob.d) * 0.5 + 2.1;
@@ -25840,6 +27387,169 @@ class CpuController {
                         out.renSendTargetId = pokeTarget.id;
                         return out;
                     }
+                }
+            }
+            else if (f.characterId === 'lightbearer') {
+                // LIGHTBEARER CPU AI: manages lantern durability & luminance, deploys near injured allies, recalls threatened lantern, uses Guiding Voice near traps, smartly picks ONE CHOICE!
+                const hpRatio = f.hp / Math.max(1, f.maxHp);
+                const nearbyEnemies = sim.fighters.filter((e) => e.alive && e.id !== f.id && e.team !== f.team && Math.hypot(e.x - f.x, e.z - f.z) <= 8.5);
+                const injuredAllies = sim.fighters.filter((a) => a.alive && a.id !== f.id && a.team === f.team && a.hp / Math.max(1, a.maxHp) < 0.72 && Math.hypot(a.x - f.x, a.z - f.z) <= 10.0);
+                // 0. If ONE CHOICE prompt is open, decide immediately based on battlefield state
+                if (f.lbUltChoiceOpen) {
+                    if (hpRatio < 0.48 || f.lbLanternBroken || f.lbLanternHp < 22) {
+                        out.lightbearerUltChoice = 'return_home';
+                    }
+                    else if ((nearbyEnemies.length >= 2 || injuredAllies.length >= 1 || dist <= 7.5) && f.lbLuminance >= 40) {
+                        out.lightbearerUltChoice = 'save_world';
+                    }
+                    else if (hpRatio < 0.72) {
+                        out.lightbearerUltChoice = 'return_home';
+                    }
+                    else {
+                        out.lightbearerUltChoice = 'save_world';
+                    }
+                    return out;
+                }
+                // 1. Collect nearby Light Shards when lantern is broken
+                if (f.lbLanternBroken) {
+                    let bestShard = null;
+                    let bestSd = 999;
+                    for (const z of sim.zones) {
+                        if (z.kind === 'lb_light_shard' && z.ownerId === f.id) {
+                            const d = Math.hypot(z.x - f.x, z.z - f.z);
+                            if (d < bestSd) {
+                                bestSd = d;
+                                bestShard = z;
+                            }
+                        }
+                    }
+                    if (bestShard && bestSd > 0.4) {
+                        out.moveX = (bestShard.x - f.x) / bestSd;
+                        out.moveZ = (bestShard.z - f.z) / bestSd;
+                    }
+                }
+                // 2. Recall deployed lantern if it is being threatened/low HP
+                if (f.lbLanternDeployed && !f.lbLanternRecalling) {
+                    const enemyNearLantern = sim.fighters.some((e) => e.alive && e.team !== f.team && Math.hypot(e.x - f.lbLanternX, e.z - f.lbLanternZ) <= 3.6);
+                    if ((f.lbLanternHp <= 26 || (enemyNearLantern && f.lbLanternHp <= 42)) && Math.random() < 0.35) {
+                        out.skill1Pressed = true;
+                        return out;
+                    }
+                }
+                // 3. Open ONE CHOICE ultimate when ready
+                if (sim.canUseUlt(f) && (hpRatio < 0.45 || f.lbLanternBroken || nearbyEnemies.length >= 2 || injuredAllies.length >= 1 || (dist <= 7.5 && f.lbLuminance >= 60)) && Math.random() < cfg.skillRate * 0.55) {
+                    out.ultPressed = true;
+                    return out;
+                }
+                // 4. Skill 1: Deploy Stellar Lantern near injured ally or tactical fight spot
+                if (!f.lbLanternDeployed && !f.lbLanternBroken && sim.canUseSkill1(f) && f.lbLuminance >= 25 && Math.random() < cfg.skillRate * 0.55) {
+                    const healTarget = injuredAllies[0] ?? (hpRatio < 0.72 ? f : null);
+                    if (healTarget) {
+                        const dx = healTarget.x - f.x;
+                        const dz = healTarget.z - f.z;
+                        const dl = Math.hypot(dx, dz);
+                        if (dl > 0.5) {
+                            out.aimX = dx / dl;
+                            out.aimZ = dz / dl;
+                            out.aimTargetDist = Math.min(8.0, dl);
+                        }
+                        else {
+                            out.aimTargetDist = 2.0;
+                        }
+                        out.skill1Pressed = true;
+                        return out;
+                    }
+                    else if (dist <= 9.5) {
+                        out.aimTargetDist = Math.min(8.0, Math.max(2.5, dist * 0.75));
+                        out.skill1Pressed = true;
+                        return out;
+                    }
+                }
+                // 5. Skill 2: 「世界の案内人 — GUIDING LIGHT」 (straight-line, curved multi-target/obstacle path, or lantern-combo path)
+                if (sim.canUseSkill2(f) && f.lbLuminance >= 20 && Math.random() < cfg.skillRate * 0.65) {
+                    const maxLen = f.lbInLastSun || f.imaginationReleased ? 22.0 : 15.0;
+                    // 5a. Lantern combo path: route through own deployed lantern toward an enemy to trigger bonus shockwave!
+                    if (f.lbLanternDeployed && !f.lbLanternBroken && !f.lbLanternRecalling) {
+                        const dToLantern = Math.hypot(f.lbLanternX - f.x, f.lbLanternZ - f.z);
+                        const enemyNearOrBeyond = sim.fighters.find((e) => e.alive &&
+                            e.id !== f.id &&
+                            e.team !== f.team &&
+                            Math.hypot(e.x - f.lbLanternX, e.z - f.lbLanternZ) <= 9.5);
+                        if (enemyNearOrBeyond && dToLantern <= maxLen - 1.5) {
+                            const remLen = Math.max(1.5, maxLen - dToLantern);
+                            const edx = enemyNearOrBeyond.x - f.lbLanternX;
+                            const edz = enemyNearOrBeyond.z - f.lbLanternZ;
+                            const ed = Math.hypot(edx, edz) || 1;
+                            const ext = Math.min(remLen, ed + 1.2);
+                            const endX = f.lbLanternX + (edx / ed) * ext;
+                            const endZ = f.lbLanternZ + (edz / ed) * ext;
+                            const comboClipped = sim.clipLightbearerPathPreview(f.x, f.z, [
+                                { x: f.lbLanternX, z: f.lbLanternZ },
+                                { x: endX, z: endZ },
+                            ], maxLen, f.id);
+                            if (comboClipped.points.length >= 2 && comboClipped.totalLen >= dToLantern - 0.8) {
+                                out.lbGuidingLightPath = comboClipped.points;
+                                out.skill2Pressed = true;
+                                return out;
+                            }
+                        }
+                    }
+                    // 5b. Multi-enemy curved path or obstacle-curving path
+                    const enemiesInRange = sim.fighters.filter((e) => e.alive && e.id !== f.id && e.team !== f.team && Math.hypot(e.x - f.x, e.z - f.z) <= maxLen - 0.5);
+                    if (enemiesInRange.length >= 2) {
+                        enemiesInRange.sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z));
+                        const e1 = enemiesInRange[0];
+                        const e2 = enemiesInRange[1];
+                        const curveLen = Math.hypot(e1.x - f.x, e1.z - f.z) + Math.hypot(e2.x - e1.x, e2.z - e1.z);
+                        if (curveLen <= maxLen + 1.5) {
+                            const curveClipped = sim.clipLightbearerPathPreview(f.x, f.z, [
+                                { x: e1.x, z: e1.z },
+                                { x: e2.x, z: e2.z },
+                            ], maxLen, f.id);
+                            if (curveClipped.points.length >= 2 && curveClipped.totalLen >= 3.0) {
+                                out.lbGuidingLightPath = curveClipped.points;
+                                out.skill2Pressed = true;
+                                return out;
+                            }
+                        }
+                    }
+                    // 5c. Straight-line attack or side-curved flank toward primary target
+                    if (dist <= maxLen + 1.5) {
+                        const directClipped = sim.clipLightbearerPathPreview(f.x, f.z, [{ x: target.x, z: target.z }], maxLen, f.id);
+                        const endPt = directClipped.points[directClipped.points.length - 1];
+                        const reachesTarget = endPt && Math.hypot(endPt.x - target.x, endPt.z - target.z) <= 2.4;
+                        if (reachesTarget) {
+                            // Aim the endpoint at the target so the explosion actually lands there.
+                            out.lbGuidingLightPath = directClipped.points;
+                            out.skill2Pressed = true;
+                            return out;
+                        }
+                        // Try curving around blocking obstacle (left or right arc)
+                        const tdx = target.x - f.x;
+                        const tdz = target.z - f.z;
+                        const td = Math.hypot(tdx, tdz) || 1;
+                        const px = -tdz / td;
+                        const pz = tdx / td;
+                        const midX = (f.x + target.x) * 0.5;
+                        const midZ = (f.z + target.z) * 0.5;
+                        for (const side of [1, -1]) {
+                            const arcClipped = sim.clipLightbearerPathPreview(f.x, f.z, [
+                                { x: midX + px * 3.4 * side, z: midZ + pz * 3.4 * side },
+                                { x: target.x, z: target.z },
+                            ], maxLen, f.id);
+                            const arcEnd = arcClipped.points[arcClipped.points.length - 1];
+                            if (arcEnd && Math.hypot(arcEnd.x - target.x, arcEnd.z - target.z) <= 2.6) {
+                                out.lbGuidingLightPath = arcClipped.points;
+                                out.skill2Pressed = true;
+                                return out;
+                            }
+                        }
+                    }
+                }
+                // 6. Focus on normal shots when luminance is low (conserve luminance)
+                if (f.lbLuminance < 22) {
+                    out.attackHeld = dist <= 12.8;
+                    return out;
                 }
             }
             else if (f.characterId === 'rei') {

@@ -1507,5 +1507,82 @@ export function renderCharacterPortraitSVG(charId: CharacterId, compact = false)
           </g>
         </svg>
       `;
+
+    case 'lightbearer':
+      return `
+        <svg class="${sizeClass}" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" aria-label="LIGHTBEARER portrait">
+          <defs>
+            <linearGradient id="bg-lb" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0b1026"/>
+              <stop offset="55%" stop-color="#1e2749"/>
+              <stop offset="100%" stop-color="#3b2667"/>
+            </linearGradient>
+            <radialGradient id="lb-glow" cx="50%" cy="78%" r="48%">
+              <stop offset="0%" stop-color="#ffd84d" stop-opacity="0.72"/>
+              <stop offset="55%" stop-color="#ffd84d" stop-opacity="0.18"/>
+              <stop offset="100%" stop-color="#ffd84d" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <rect width="180" height="200" fill="url(#bg-lb)"/>
+          <!-- Starry night sky dots -->
+          <g fill="#fef08a" opacity="0.75">
+            <circle cx="22" cy="24" r="1.5"/>
+            <circle cx="48" cy="18" r="1.1"/>
+            <circle cx="152" cy="22" r="1.4"/>
+            <circle cx="164" cy="58" r="1.2"/>
+            <circle cx="18" cy="76" r="1.3"/>
+            <polygon points="34,42 36,47 41,49 36,51 34,56 32,51 27,49 32,47" fill="#ffd84d" opacity="0.85"/>
+          </g>
+          <!-- Warm golden illumination aura from the Stellar Lantern -->
+          <rect width="180" height="200" fill="url(#lb-glow)"/>
+          <!-- Star-patterned navy & purple celestial cloak -->
+          <path d="M24 200 C30 144, 54 128, 90 128 C126 128, 150 144, 156 200 Z" fill="#1e2749" stroke="#5c3c92" stroke-width="2.5"/>
+          <path d="M40 200 C46 154, 64 136, 90 136 C116 136, 134 154, 140 200 Z" fill="#31245b" opacity="0.85"/>
+          <!-- Tiny gold stars on cloak -->
+          <circle cx="52" cy="164" r="1.8" fill="#ffd84d"/>
+          <circle cx="128" cy="166" r="1.8" fill="#ffd84d"/>
+          <circle cx="44" cy="184" r="1.3" fill="#fef08a"/>
+          <circle cx="136" cy="184" r="1.3" fill="#fef08a"/>
+          <!-- Long flowing navy-indigo scarf -->
+          <path d="M56 128 Q90 146 124 128 L128 144 Q90 160 52 144 Z" fill="#2c3a6e" stroke="#ffd84d" stroke-width="1.4"/>
+          <path d="M114 140 C128 154, 134 176, 128 198 L112 198 C116 178, 112 158, 102 144 Z" fill="#25315e" stroke="#5c3c92" stroke-width="1.4"/>
+          <!-- Head & gentle face -->
+          <rect x="81" y="114" width="18" height="16" rx="6" fill="#fae2cc"/>
+          <ellipse cx="90" cy="86" rx="28" ry="31" fill="#ffebd8" stroke="#1e2749" stroke-width="2"/>
+          <!-- Soft dark indigo hair under hood -->
+          <path d="M62 88 C62 66, 74 56, 90 56 C106 56, 118 66, 118 88 L110 74 L98 68 L90 77 L82 68 L70 74 Z" fill="#26254a"/>
+          <!-- Celestial pointed star-hood / traveler hat in navy & purple -->
+          <path d="M48 76 C50 42, 70 30, 90 30 C110 30, 130 42, 132 76 Q90 66 48 76 Z" fill="#1e2749" stroke="#ffd84d" stroke-width="1.8"/>
+          <!-- Pointed celestial ear-tufts on hood -->
+          <path d="M56 56 L46 28 L72 44 Z" fill="#2b2d5c" stroke="#ffd84d" stroke-width="1.5"/>
+          <path d="M124 56 L134 28 L108 44 Z" fill="#2b2d5c" stroke="#ffd84d" stroke-width="1.5"/>
+          <path d="M44 77 Q90 65 136 77 Q90 83 44 77 Z" fill="#5c3c92" stroke="#ffd84d" stroke-width="1.3"/>
+          <!-- Large glowing golden-yellow gentle eyes -->
+          <ellipse cx="77" cy="89" rx="5.2" ry="5.6" fill="#ffd84d" stroke="#1e2749" stroke-width="1.5"/>
+          <circle cx="77" cy="89.5" r="2.2" fill="#432818"/>
+          <circle cx="78.8" cy="87.2" r="1.4" fill="#ffffff"/>
+          <ellipse cx="103" cy="89" rx="5.2" ry="5.6" fill="#ffd84d" stroke="#1e2749" stroke-width="1.5"/>
+          <circle cx="103" cy="89.5" r="2.2" fill="#432818"/>
+          <circle cx="104.8" cy="87.2" r="1.4" fill="#ffffff"/>
+          <!-- Gentle soft sleepy smile -->
+          <path d="M85 103 Q90 107 95 103" fill="none" stroke="#8a604c" stroke-width="1.8" stroke-linecap="round"/>
+          <!-- Large glowing yellow light bulb cradled in front -->
+          <g transform="translate(90, 164)">
+            <circle r="29" fill="#ffd84d" opacity="0.28"/>
+            <path d="M0 -25 C-29 -25 -29 1 -15 12 L-9 20 H9 L15 12 C29 1 29 -25 0 -25Z" fill="#ffe87c" stroke="#f59e0b" stroke-width="2.2"/>
+            <path d="M-6 20 V3 L-12 -5 L0 1 L12 -5 L6 3 V20" fill="none" stroke="#fffbea" stroke-width="2"/>
+            <rect x="-9" y="20" width="18" height="11" rx="2" fill="#94a3b8" stroke="#475569" stroke-width="1.2"/>
+            <path d="M-8 23H8M-8 27H8" stroke="#475569" stroke-width="1.4"/>
+          </g>
+          <!-- Floating Star-Spirit Guide: Astra -->
+          <g transform="translate(145, 44)">
+            <circle cx="0" cy="0" r="18" fill="#ffd84d" fill-opacity="0.28"/>
+            <polygon points="0,-16 4.5,-5 16,0 4.5,5 0,16 -4.5,5 -16,0 -4.5,-5" fill="#fff3b0" stroke="#ffd84d" stroke-width="1.6"/>
+            <circle cx="-3" cy="-1" r="1.3" fill="#1e2749"/>
+            <circle cx="3" cy="-1" r="1.3" fill="#1e2749"/>
+            <path d="M-2.5 3.2 Q0 5.5 2.5 3.2" fill="none" stroke="#1e2749" stroke-width="1.3" stroke-linecap="round"/>
+          </g>
+        </svg>
+      `;
   }
 }

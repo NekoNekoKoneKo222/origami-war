@@ -1,6 +1,6 @@
 import { WeaponDef, WeaponId } from '../types';
 
-export const WEAPON_LIST: WeaponId[] = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone'];
+export const WEAPON_LIST: WeaponId[] = ['phone', 'umbrella', 'stopsign', 'paintbrush', 'railway', 'enigma', 'eraser', 'handmirror', 'mouse', 'laptop', 'glasses', 'catheadband', 'flipbook', 'headphones', 'blocks', 'bowling', 'pocketwatch', 'fishbowl', 'toolbox', 'chemkit', 'toymousetrap', 'redbutton', 'slimejar', 'blankcards', 'deckcase', 'kineticsneaker', 'drinkbottle', 'chalk', 'flipphone', 'stellarlantern'];
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   phone: {
@@ -1530,6 +1530,59 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       ultName: 'GROUP CALL',
       ultDesc: '登録済みの敵最大4人を8秒間接続し、1人へのダメージの30%を他の接続敵へ伝達（再伝達なし）！1対1では対象1人に特殊通信信号で直接大ダメージ。CD38秒。',
       ultCooldown: 38.0,
+    },
+  },
+
+  stellarlantern: {
+    id: 'stellarlantern',
+    name: '大きな黄色い電球',
+    enName: 'YELLOW LIGHT BULB',
+    role: '光・支援・設置・選択',
+    summary: '独立した耐久力(60)と光量(100%)を持つ大きな黄色い電球を抱え、光の領域設置・光の経路攻撃・2択必殺技ONE CHOICEで戦場を照らす支援型。',
+    color: '#ffd84d',
+    colorHex: 0xffd84d,
+    accentHex: 0x5c3c92,
+    modelPath: 'assets/models/weapon_yellowbulb.glb',
+    soul: {
+      id: 'soul_030',
+      code: 'CLONE-030',
+      name: 'ソル',
+      personality: 'かつて誰かを目的地まで導こうとしていた人物から複製された、穏やかで頼もしいクローン魂。以前の記憶はないが、小さな旅人に語りかけ進むべき道を教えてくれる',
+      hobby: '星座の道しるべを描くことと旅人の見守り',
+      favorite: '温かい星明かりと旅人の穏やかな笑顔',
+      dislike: '光が途絶えてしまうことと、旅人がひとりで不安になること',
+      catchphrase: '「僕の声が聞こえる？ なら、きっと大丈夫。」',
+      quotes: {
+        start: ['「僕の声が聞こえる？ なら、きっと大丈夫。」', '「大きな黄色い電球、準備はいい？ 一緒に道を照らそう。」'],
+        skill: ['「あたたかな光の領域を広げよう！ みんなを守れるよ。」', '「光の道を描くよ！ ソルの案内で一気に貫こう！」'],
+        ult: ['「大切な選択のときだ……どっちを選んでも、僕はついていくよ。」'],
+        ko: ['「光が届いたね！ よく頑張ったよ！」', '「暗闇の向こうまで、ちゃんと照らせたね。」'],
+        defeated: ['「大丈夫、僕の声が聞こえる？ 5秒でまた光を取り戻そう。」'],
+        release: ['「THE LAST SUN——この電球が、世界を照らす小さな太陽になる！」'],
+        revert: ['「星明かりを収めるよ。無理しないで、光量を整えよう。」'],
+      },
+    },
+    stats: { range: 4, power: 3, mobility: 4, control: 5 },
+    combat: {
+      preferredRange: 10.5,
+      moveSpeedMult: 1.03,
+      normalCooldown: 0.50,
+      normalDamage: 14,
+      normalImagination: 3,
+      chargeTime: 1.5,
+      chargeDamage: 32,
+      chargeImagination: 10,
+      skill1Name: '光を届ける — DELIVER THE LIGHT',
+      skill1Desc: '8m以内に大きな黄色い電球を設置（半径5m・最大12秒・光量20%・CD10秒）。味方を毎秒3回復（最大24）・敵へ毎秒4ダメ＆隠された罠を発見。再入力で滑らかに回収（追加消費なし）。',
+      skill1Cooldown: 10.0,
+      skill1Imagination: 10,
+      skill2Name: '世界の案内人 — GUIDING LIGHT',
+      skill2Desc: '短押しで直線光、長押し（最大2秒・移動可）で最大15mの光の経路を自由描画し高速光を走らせる（経路24ダメ・終点半径2.5m爆発16ダメ＋ノックバック・光量20%・CD8秒・壁貫通不可）。設置電球通過で追加衝撃波！THE LAST SUN中は最大22m・幅1.5倍・星最大5個（3秒・5ダメ）。',
+      skill2Cooldown: 8.0,
+      skill2Imagination: 8,
+      ultName: 'ONE CHOICE',
+      ultDesc: '戦場を止めずに2つの選択を表示！【世界を照らす】光量全消費で半径8mに大ダメージ(45)＋味方30/自分15回復。【家に帰る】光の扉で安全地点へ移動し自分45回復＋電球耐久＆光量全回復＋2秒加速！共通CD45秒。',
+      ultCooldown: 45.0,
     },
   },
 };

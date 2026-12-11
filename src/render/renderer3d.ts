@@ -6,6 +6,7 @@ import {
   CharacterId,
   FighterState,
   GameSettings,
+  MapId,
   SlashEffectEvent,
   SummonEntity,
   WeaponId,
@@ -13,7 +14,7 @@ import {
 } from '../types';
 import { WEAPON_LIST, WEAPONS } from '../data/weapons';
 import { CHARACTERS } from '../data/characters';
-import { ARENA_HALF_SIZE, CITY_CROSSING_OBSTACLES } from '../data/mapCityCrossing';
+import { ARENA_HALF_SIZE, CITY_CROSSING_OBSTACLES, GLOWING_VALLEY_OBSTACLES, MAP_DEFINITIONS, EXTRA_MAP_THEMES } from '../data/mapCityCrossing';
 import { AssetTextureBank, SoulMood } from './assetTextures';
 import { PredictiveAimReticle } from './aimReticle';
 
@@ -107,6 +108,7 @@ export class BattleRenderer3D {
   private highQuality: boolean;
   private qualityPreset: GameSettings['qualityPreset'];
   private sunLight: THREE.DirectionalLight;
+  private hemiLight!: THREE.HemisphereLight;
   private raycaster = new THREE.Raycaster();
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -114,6 +116,13 @@ export class BattleRenderer3D {
   private fighterTemplate: THREE.Object3D | null = null;
   private weaponTemplates: Partial<Record<WeaponId, THREE.Object3D>> = {};
   private propTemplates: Record<string, THREE.Object3D> = {};
+
+  // Map environment groups so CITY CROSSING & WORLD WITHOUT SUN toggle cleanly
+  private cityEnvGroup = new THREE.Group();
+  private glowingValleyGroup = new THREE.Group();
+  private extraMapGroup = new THREE.Group();
+  private activeMapId: MapId = 'city_crossing';
+  private deployedLanternVisuals = new Map<string, THREE.Group>();
 
   // Urban dynamic references so quality toggles can update normal/roughness maps cleanly
   private cityPropGroup = new THREE.Group();
@@ -162,7 +171,7 @@ export class BattleRenderer3D {
       powerPreference: 'high-performance',
     });
     const maxDpr = this.qualityPreset === 'low' ? 1.0 : this.qualityPreset === 'medium' ? 1.5 : 2.0;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * (this.onlineScale ?? 1));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.38;
@@ -178,8 +187,8 @@ export class BattleRenderer3D {
     this.camera.position.copy(this.camPos);
 
     // Bright, high-readability anime urban lighting: strong sky hemisphere + warm key sun + cool rim + soft front fill
-    const hemi = new THREE.HemisphereLight(0xf0f6ff, 0x64748b, 2.35);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(0xf0f6ff, 0x64748b, 2.35);
+    this.scene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight(0xfffcf0, 2.95);
     this.sunLight.position.set(18, 34, 16);
@@ -205,8 +214,13 @@ export class BattleRenderer3D {
     fill.position.set(-12, 22, 24);
     this.scene.add(fill);
 
-    this.scene.add(this.cityPropGroup);
+    this.cityEnvGroup.add(this.cityPropGroup);
+    this.scene.add(this.cityEnvGroup);
+    this.glowingValleyGroup.visible = false;
+    this.scene.add(this.glowingValleyGroup);
+    this.scene.add(this.extraMapGroup);
     this.buildCityCrossing();
+    this.buildGlowingValley();
     this.initParticlePool();
 
     this.aimReticle = new PredictiveAimReticle();
@@ -218,6 +232,88 @@ export class BattleRenderer3D {
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
     });
+  }
+
+  public setMap(mapId: MapId): void {
+    if (this.activeMapId === mapId) return;
+    this.activeMapId = mapId;
+    const isValley = mapId === 'glowing_valley';
+    this.cityEnvGroup.visible = mapId === 'city_crossing';
+    this.extraMapGroup.visible = !!EXTRA_MAP_THEMES[mapId];
+    // Free previous arena geometry and materials before building the next one.
+    this.extraMapGroup.traverse(obj => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) mat.dispose();
+      }
+    });
+    this.extraMapGroup.clear();
+    this.glowingValleyGroup.visible = isValley;
+    const theme = EXTRA_MAP_THEMES[mapId];
+    if (theme) {
+      this.buildExtraMap(mapId);
+      this.scene.background = new THREE.Color(theme.sky);
+      this.scene.fog = new THREE.FogExp2(theme.sky, 0.005);
+      this.hemiLight.color.setHex(0xe5f0ff);
+      this.hemiLight.groundColor.setHex(theme.ground);
+      this.hemiLight.intensity = 2.3;
+      this.sunLight.color.setHex(0xfff2db);
+      this.sunLight.intensity = 2.6;
+    } else if (isValley) {
+      // Quiet starry night valley lighting (kept well-lit so enemies & attack telegraphs remain crystal clear!)
+      this.scene.background = new THREE.Color(0x141836);
+      this.scene.fog = new THREE.FogExp2(0x1b2048, this.qualityPreset === 'low' ? 0.006 : 0.0042);
+      this.hemiLight.color.setHex(0xc7d2fe);
+      this.hemiLight.groundColor.setHex(0x3b2e66);
+      this.hemiLight.intensity = 2.05;
+      this.sunLight.color.setHex(0xffe9a8);
+      this.sunLight.intensity = 2.2;
+    } else {
+      this.scene.background = new THREE.Color(0x33476b);
+      this.scene.fog = new THREE.FogExp2(0x33476b, this.qualityPreset === 'low' ? 0.0065 : 0.0045);
+      this.hemiLight.color.setHex(0xf0f6ff);
+      this.hemiLight.groundColor.setHex(0x64748b);
+      this.hemiLight.intensity = 2.35;
+      this.sunLight.color.setHex(0xfffcf0);
+      this.sunLight.intensity = 2.95;
+    }
+  }
+
+  private buildExtraMap(mapId: MapId): void {
+    const theme = EXTRA_MAP_THEMES[mapId];
+    if (!theme) return;
+    const group = this.extraMapGroup;
+    const box = (x:number,z:number,w:number,d:number,h:number,y:number,col:number,glow=false) => {
+      const material = glow ? new THREE.MeshBasicMaterial({color:col}) : new THREE.MeshStandardMaterial({color:col,roughness:0.86});
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+      mesh.position.set(x,y,z); mesh.receiveShadow = !glow; mesh.castShadow = !glow && h>0.3;
+      group.add(mesh); return mesh;
+    };
+    box(0,0,72,72,0.2,-0.12,theme.ground);
+    // Ground markings and visible arena edge, with no invisible collision geometry.
+    for (const sign of [-1,1]) {
+      box(sign*29.7,0,0.16,60,0.025,0.015,theme.accent,true);
+      box(0,sign*29.7,60,0.16,0.025,0.015,theme.accent,true);
+    }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(3.8,4.0,40),new THREE.MeshBasicMaterial({color:theme.accent,side:THREE.DoubleSide,transparent:true,opacity:0.65}));
+    ring.rotation.x=-Math.PI/2; ring.position.y=0.03; group.add(ring);
+    if (mapId === 'training_grid' || mapId === 'toy_factory' || mapId === 'neon_rooftop') {
+      for(let k=-24;k<=24;k+=6) { box(k,0,0.045,58,0.012,0.002,theme.accent,true);box(0,k,58,0.045,0.012,0.002,theme.accent,true); }
+    } else if(mapId === 'clockwork_station') {
+      for(const x of [-3,3]) box(x,0,0.15,58,0.03,0.014,theme.accent,true);
+      for(let z=-27;z<=27;z+=3) box(0,z,6.5,0.28,0.03,0.009,0x9c8a71);
+    } else {
+      for(const k of [-20,-10,10,20]) {box(k,0,0.10,58,0.012,0.004,theme.accent,true);}
+    }
+    for(const ob of MAP_DEFINITIONS[mapId].obstacles) {
+      box(ob.x,ob.z,ob.w,ob.d,ob.h,ob.h/2,ob.color);
+      box(ob.x,ob.z,ob.w*0.94,ob.d*0.94,0.08,ob.h+0.04,ob.accentColor ?? theme.accent,true);
+      if(mapId==='library_hall') {
+        for(let y=0.6;y<ob.h;y+=0.7) box(ob.x,ob.z,ob.w+0.02,ob.d+0.02,0.07,y,theme.accent);
+      } else if(mapId==='toy_factory' || mapId==='neon_rooftop') {
+        box(ob.x,ob.z,ob.w+0.02,ob.d+0.02,0.10,Math.min(ob.h*0.6,1.4),theme.accent,true);
+      }
+    }
   }
 
   public async loadAssets(): Promise<void> {
@@ -256,6 +352,7 @@ export class BattleRenderer3D {
       drinkbottle,
       chalk,
       flipphone,
+      stellarlantern,
       vending,
       trafficLight,
       planter,
@@ -288,6 +385,7 @@ export class BattleRenderer3D {
       loadModel(WEAPONS.drinkbottle.modelPath, false),
       loadModel(WEAPONS.chalk.modelPath, false),
       loadModel(WEAPONS.flipphone.modelPath, false),
+      loadModel(WEAPONS.stellarlantern.modelPath, false),
       loadModel('assets/models/prop_vending.glb', false),
       loadModel('assets/models/prop_traffic_light.glb', false),
       loadModel('assets/models/prop_planter.glb', false),
@@ -327,6 +425,7 @@ export class BattleRenderer3D {
       ['drinkbottle', drinkbottle],
       ['chalk', chalk],
       ['flipphone', flipphone],
+      ['stellarlantern', stellarlantern],
     ];
     for (const [id, obj] of wMap) {
       if (obj) this.weaponTemplates[id] = obj;
@@ -344,27 +443,13 @@ export class BattleRenderer3D {
     this.rebuildCityProps();
   }
 
-  private onlineScale=1;
-  public setOnlineScale(scale:number): void {
-    this.onlineScale=Math.max(.5,Math.min(1,scale));
-    const maxDpr=this.qualityPreset==='low'?1:this.qualityPreset==='medium'?1.5:2;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,maxDpr)*this.onlineScale);
-    this.resize();
-  }
-  private releaseProjectile(mesh:THREE.Object3D):void {
-    this.scene.remove(mesh);
-    if(mesh.userData.pvShared)return;
-    const geometries=new Set<THREE.BufferGeometry>(), materials=new Set<THREE.Material>();
-    mesh.traverse((obj)=>{const m=obj as THREE.Mesh;if(m.geometry)geometries.add(m.geometry);if(m.material)for(const material of Array.isArray(m.material)?m.material:[m.material])materials.add(material);});
-    for(const g of geometries)g.dispose();for(const m of materials)m.dispose();
-  }
   public applySettings(settings: GameSettings): void {
     this.qualityPreset = settings.qualityPreset ?? (settings.highQuality ? 'high' : 'low');
     this.highQuality = this.qualityPreset === 'high';
     const isLow = this.qualityPreset === 'low';
     const maxDpr = isLow ? 1.0 : this.qualityPreset === 'medium' ? 1.5 : 2.0;
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * (this.onlineScale ?? 1));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.shadowMap.enabled = !isLow;
     this.sunLight.castShadow = !isLow;
     const targetShadowSize = this.highQuality ? 1024 : 512;
@@ -401,6 +486,13 @@ export class BattleRenderer3D {
     this.resize();
   }
 
+  private onlineScale=1;
+  public setOnlineScale(scale:number): void {
+    this.onlineScale=Math.max(.5,Math.min(1,scale));
+    const maxDpr=this.qualityPreset==='low'?1:this.qualityPreset==='medium'?1.5:2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,maxDpr)*this.onlineScale);
+    this.resize();
+  }
   public resize(): void {
     const w = window.innerWidth;
     const h = Math.max(1, window.innerHeight);
@@ -421,7 +513,7 @@ export class BattleRenderer3D {
   public resetVisuals(): void {
     for (const v of this.fighterVisuals.values()) this.scene.remove(v.root);
     this.fighterVisuals.clear();
-    for (const m of this.projMeshes.values()) this.releaseProjectile(m);
+    for (const m of this.projMeshes.values()) this.scene.remove(m);
     this.projMeshes.clear();
     for (const m of this.wallMeshes.values()) this.scene.remove(m);
     this.wallMeshes.clear();
@@ -618,12 +710,44 @@ export class BattleRenderer3D {
     isTitleMode: boolean,
     aimPreview?: AimPreviewState
   ): void {
+    this.setMap(sim.mapId);
+
     // Subtle rotation on center intersection magic circle emblem
     if (this.centerEmblem) {
       this.centerEmblem.rotation.z = sim.elapsed * 0.16;
     }
 
     this.aimReticle.update(sim, aimPreview, dt, isTitleMode);
+
+    // Sync smoothly recalling Stellar Lanterns (returning trail to LIGHTBEARER's hand)
+    const activeRecallIds = new Set<string>();
+    for (const f of sim.fighters) {
+      if (f.alive && f.characterId === 'lightbearer' && f.lbLanternRecalling) {
+        activeRecallIds.add(f.id);
+        let mesh = this.deployedLanternVisuals.get(f.id);
+        if (!mesh) {
+          mesh = new THREE.Group();
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.46, 0.65, 16),
+            new THREE.MeshBasicMaterial({ color: 0xffd84d, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+          );
+          ring.rotation.x = -Math.PI / 2;
+          mesh.add(this.buildProceduralWeapon('stellarlantern'), ring);
+          this.scene.add(mesh);
+          this.deployedLanternVisuals.set(f.id, mesh);
+        }
+        mesh.position.set(f.lbLanternX, 0.95 + Math.sin(f.lbLanternRecallProgress * Math.PI) * 0.8, f.lbLanternZ);
+        if (Math.random() < 0.45) {
+          this.spawnBurst(f.lbLanternX, 0.9, f.lbLanternZ, 0xffd84d, 1, 2.0, 'stellarlantern', 'light');
+        }
+      }
+    }
+    for (const [id, mesh] of this.deployedLanternVisuals) {
+      if (!activeRecallIds.has(id)) {
+        this.scene.remove(mesh);
+        this.deployedLanternVisuals.delete(id);
+      }
+    }
 
     // 1. Sync fighters
     const activeFighterIds = new Set<string>();
@@ -652,7 +776,6 @@ export class BattleRenderer3D {
       let mesh = this.projMeshes.get(p.id);
       if (!mesh) {
         mesh = this.createProjectileMesh(p.kind, p.radius, p.color, p.cracked);
-        mesh.userData.pvShared=(p.kind==='train_mini'||p.kind==='train_express')&&!!this.weaponTemplates.railway;
         this.projMeshes.set(p.id, mesh);
         this.scene.add(mesh);
       }
@@ -661,7 +784,7 @@ export class BattleRenderer3D {
     }
     for (const [id, mesh] of this.projMeshes) {
       if (!activeProjIds.has(id)) {
-        this.releaseProjectile(mesh);
+        this.scene.remove(mesh);
         this.projMeshes.delete(id);
       }
     }
@@ -1096,6 +1219,38 @@ export class BattleRenderer3D {
           winGrp.rotation.y = sim.elapsed * 1.1;
           winGrp.position.y = 1.1 + Math.sin(sim.elapsed * 6.5) * 0.2;
         }
+      } else if (z.kind === 'lb_guiding_trail') {
+        const head = grp.getObjectByName('GuidingLightHead');
+        if (head) {
+          if (z.lbExploded) {
+            head.visible = false;
+          } else {
+            head.visible = true;
+            const hx = (z.lbHeadX ?? z.x) - z.x;
+            const hz = (z.lbHeadZ ?? z.z) - z.z;
+            head.position.set(hx, 0.72, hz);
+            head.rotation.y = sim.elapsed * 9.5;
+            if (Math.random() < 0.55) {
+              this.spawnBurst(z.lbHeadX ?? z.x, 0.65, z.lbHeadZ ?? z.z, z.lbEnhanced ? 0xfff3a1 : 0xffd84d, 1, 3.2, 'stellarlantern', 'light');
+            }
+          }
+        }
+        const ribbon = grp.getObjectByName('GuidingLightRibbon') as THREE.Group | undefined;
+        if (ribbon && z.lbExploded) {
+          const fade = Math.max(0, Math.min(1, z.life / 0.45));
+          ribbon.traverse((obj) => {
+            const m = (obj as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+            if (m && typeof m.opacity === 'number') {
+              m.opacity = (m.userData.baseOpacity ?? 0.65) * fade;
+            }
+          });
+        }
+      } else if (z.kind === 'lb_guiding_star') {
+        const starBody = grp.getObjectByName('GuidingStarBody');
+        if (starBody) {
+          starBody.position.y = 0.72 + Math.sin(sim.elapsed * 6.0 + z.phase) * 0.14;
+          starBody.rotation.y = sim.elapsed * 3.2 + z.phase;
+        }
       } else {
         const border = grp.getObjectByName('DomainBorder') as THREE.Mesh | undefined;
         if (border) {
@@ -1274,7 +1429,7 @@ export class BattleRenderer3D {
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
-    this.scene.add(ground);
+    this.cityEnvGroup.add(ground);
 
     // 2. 4 Corner Raised Sidewalks with concrete curbs & pedestrian metal guardrails
     this.sideMat = new THREE.MeshStandardMaterial({
@@ -1303,26 +1458,26 @@ export class BattleRenderer3D {
       const slab = new THREE.Mesh(new THREE.BoxGeometry(sideSize, 0.26, sideSize), this.sideMat);
       slab.position.set(sx * sideOffset, 0.13, sz * sideOffset);
       slab.receiveShadow = true;
-      this.scene.add(slab);
+      this.cityEnvGroup.add(slab);
 
       // Curb edge strips facing the road
       const curbX = new THREE.Mesh(new THREE.BoxGeometry(sideSize + 0.12, 0.28, 0.35), curbMat);
       curbX.position.set(sx * sideOffset, 0.14, sz * (sideOffset - sideSize * 0.5));
-      this.scene.add(curbX);
+      this.cityEnvGroup.add(curbX);
 
       const curbZ = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.28, sideSize + 0.12), curbMat);
       curbZ.position.set(sx * (sideOffset - sideSize * 0.5), 0.14, sz * sideOffset);
-      this.scene.add(curbZ);
+      this.cityEnvGroup.add(curbZ);
 
       // Japanese metal pedestrian guardrails along outer road approaches (outside crosswalk gaps)
       const rail1 = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 0.95), fenceMat);
       rail1.position.set(sx * 19.5, 0.72, sz * 8.65);
-      this.scene.add(rail1);
+      this.cityEnvGroup.add(rail1);
 
       const rail2 = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 0.95), fenceMat);
       rail2.rotation.y = Math.PI / 2;
       rail2.position.set(sx * 8.65, 0.72, sz * 19.5);
-      this.scene.add(rail2);
+      this.cityEnvGroup.add(rail2);
     }
 
     // 3. Crosswalk Stripes, Stop Lines & Center Lane Dashes
@@ -1332,20 +1487,20 @@ export class BattleRenderer3D {
       const sN = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 3.6), paintMat);
       sN.rotation.x = -Math.PI / 2;
       sN.position.set(i * 1.9, 0.03, -10.5);
-      this.scene.add(sN);
+      this.cityEnvGroup.add(sN);
 
       const sS = sN.clone();
       sS.position.z = 10.5;
-      this.scene.add(sS);
+      this.cityEnvGroup.add(sS);
 
       const sE = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.88), paintMat);
       sE.rotation.x = -Math.PI / 2;
       sE.position.set(10.5, 0.03, i * 1.9);
-      this.scene.add(sE);
+      this.cityEnvGroup.add(sE);
 
       const sW = sE.clone();
       sW.position.x = -10.5;
-      this.scene.add(sW);
+      this.cityEnvGroup.add(sW);
     }
 
     // Stop lines behind each crosswalk + center road lane lines
@@ -1353,22 +1508,22 @@ export class BattleRenderer3D {
       const stopNS = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 0.45), paintMat);
       stopNS.rotation.x = -Math.PI / 2;
       stopNS.position.set(dir * 3.6, 0.03, dir * 13.8);
-      this.scene.add(stopNS);
+      this.cityEnvGroup.add(stopNS);
 
       const stopEW = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 6.8), paintMat);
       stopEW.rotation.x = -Math.PI / 2;
       stopEW.position.set(dir * 13.8, 0.03, -dir * 3.6);
-      this.scene.add(stopEW);
+      this.cityEnvGroup.add(stopEW);
 
       const centerNS = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 14.0), yellowLineMat);
       centerNS.rotation.x = -Math.PI / 2;
       centerNS.position.set(0, 0.028, dir * 21.5);
-      this.scene.add(centerNS);
+      this.cityEnvGroup.add(centerNS);
 
       const centerEW = new THREE.Mesh(new THREE.PlaneGeometry(14.0, 0.24), yellowLineMat);
       centerEW.rotation.x = -Math.PI / 2;
       centerEW.position.set(dir * 21.5, 0.028, 0);
-      this.scene.add(centerEW);
+      this.cityEnvGroup.add(centerEW);
     }
 
     // 4. Urban Circular Iron Manhole Covers on the asphalt
@@ -1381,7 +1536,7 @@ export class BattleRenderer3D {
       const mh = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 1.45), manholeMat);
       mh.rotation.x = -Math.PI / 2;
       mh.position.set(mx, 0.025, mz);
-      this.scene.add(mh);
+      this.cityEnvGroup.add(mh);
     }
 
     // 5. Subtle Center Intersection Emblem (low opacity so combat VFX and characters always read first)
@@ -1399,7 +1554,7 @@ export class BattleRenderer3D {
     );
     this.centerEmblem.rotation.x = -Math.PI / 2;
     this.centerEmblem.position.y = 0.032;
-    this.scene.add(this.centerEmblem);
+    this.cityEnvGroup.add(this.centerEmblem);
 
     // 6. Arena Perimeter Glowing Boundary
     const borderMat = new THREE.MeshBasicMaterial({
@@ -1418,7 +1573,7 @@ export class BattleRenderer3D {
     ]) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(bw, 1.0, bd), borderMat);
       wall.position.set(bx, 0.5, bz);
-      this.scene.add(wall);
+      this.cityEnvGroup.add(wall);
     }
 
     // 7. Textured Modern Japanese Corner Buildings with Rooftop Details & Shop Signs
@@ -1445,16 +1600,16 @@ export class BattleRenderer3D {
       mesh.position.set(ob.x, ob.h * 0.5, ob.z);
       mesh.castShadow = this.highQuality;
       mesh.receiveShadow = true;
-      this.scene.add(mesh);
+      this.cityEnvGroup.add(mesh);
 
       // Rooftop parapet & urban HVAC / mechanical penthouse
       const roofCap = new THREE.Mesh(new THREE.BoxGeometry(ob.w + 0.35, 0.6, ob.d + 0.35), roofMat);
       roofCap.position.set(ob.x, ob.h + 0.2, ob.z);
-      this.scene.add(roofCap);
+      this.cityEnvGroup.add(roofCap);
 
       const hvac = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.4, 2.4), roofMat);
       hvac.position.set(ob.x - 1.5, ob.h + 1.1, ob.z - 1.2);
-      this.scene.add(hvac);
+      this.cityEnvGroup.add(hvac);
 
       // Subtle neon roofline accent strip
       const trim = new THREE.Mesh(
@@ -1462,7 +1617,7 @@ export class BattleRenderer3D {
         new THREE.MeshBasicMaterial({ color: ob.accentColor ?? 0x7c3aed })
       );
       trim.position.set(ob.x, ob.h - 0.15, ob.z);
-      this.scene.add(trim);
+      this.cityEnvGroup.add(trim);
 
       // Mounted Japanese Shop Sign from 2x2 atlas (facing toward center intersection)
       const qx = bldgIndex % 2;
@@ -1479,9 +1634,252 @@ export class BattleRenderer3D {
       const faceZ = ob.z < 0 ? ob.z + ob.d * 0.5 + 0.12 : ob.z - ob.d * 0.5 - 0.12;
       sign.position.set(ob.x + (ob.x < 0 ? 1.2 : -1.2), 4.6, faceZ);
       if (ob.z > 0) sign.rotation.y = Math.PI;
-      this.scene.add(sign);
+      this.cityEnvGroup.add(sign);
 
       bldgIndex++;
+    }
+  }
+
+  private buildGlowingValley(): void {
+    const grp = this.glowingValleyGroup;
+    const toon = (col: number, emissive = 0x000000, ei = 0) =>
+      new THREE.MeshToonMaterial({
+        color: col,
+        emissive,
+        emissiveIntensity: ei,
+        gradientMap: this.tex.toonGradient,
+      });
+
+    // 1. Blue-violet valley ground plane (clear figure-ground contrast for characters & attacks)
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(ARENA_HALF_SIZE * 2 + 12, ARENA_HALF_SIZE * 2 + 12),
+      new THREE.MeshStandardMaterial({
+        map: this.tex.sidewalk,
+        color: 0x3b3668,
+        roughness: 0.88,
+        metalness: 0.05,
+      })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    grp.add(ground);
+
+    // 2. Soft luminescent valley mist patches & stone starlight paths
+    const mistMat = new THREE.MeshBasicMaterial({
+      color: 0x6d5cae,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    for (const [mx, mz, mr] of [
+      [0, 0, 11.5],
+      [-15, -14, 7.5],
+      [15, -14, 7.5],
+      [-15, 14, 7.5],
+      [15, 14, 7.5],
+    ]) {
+      const mist = new THREE.Mesh(new THREE.CircleGeometry(mr, 24), mistMat);
+      mist.rotation.x = -Math.PI / 2;
+      mist.position.set(mx, 0.025, mz);
+      grp.add(mist);
+    }
+
+    // Subtle golden compass ring at valley center
+    const centerRing = new THREE.Mesh(
+      new THREE.RingGeometry(4.4, 4.8, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd84d,
+        transparent: true,
+        opacity: 0.28,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    centerRing.rotation.x = -Math.PI / 2;
+    centerRing.position.y = 0.035;
+    grp.add(centerRing);
+
+    // 3. Perimeter golden-violet boundary glow
+    const borderMat = new THREE.MeshBasicMaterial({
+      color: 0xffd84d,
+      transparent: true,
+      opacity: 0.32,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const full = ARENA_HALF_SIZE * 2;
+    for (const [bx, bz, bw, bd] of [
+      [0, -ARENA_HALF_SIZE, full, 0.28],
+      [0, ARENA_HALF_SIZE, full, 0.28],
+      [-ARENA_HALF_SIZE, 0, 0.28, full],
+      [ARENA_HALF_SIZE, 0, 0.28, full],
+    ]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.85, bd), borderMat);
+      wall.position.set(bx, 0.42, bz);
+      grp.add(wall);
+    }
+
+    // 4. Distant towering spire silhouette beyond north edge (atmospheric landmark)
+    const spireMat = new THREE.MeshBasicMaterial({ color: 0x0f1229 });
+    const spire = new THREE.Mesh(new THREE.BoxGeometry(8.5, 42, 8.5), spireMat);
+    spire.position.set(0, 20, -48);
+    grp.add(spire);
+    const spireBeacon = new THREE.Mesh(
+      new THREE.OctahedronGeometry(2.0, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffd84d })
+    );
+    spireBeacon.position.set(0, 42.5, -48);
+    grp.add(spireBeacon);
+
+    // Distant twilight stars hovering around the outer valley rim
+    const starMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    for (let i = 0; i < 42; i++) {
+      const ang = (i / 42) * Math.PI * 2;
+      const dist = 36 + (i % 4) * 5.5;
+      const sy = 5.5 + (i % 5) * 3.8;
+      const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.22 + (i % 3) * 0.08, 0), starMat);
+      st.position.set(Math.cos(ang) * dist, sy, Math.sin(ang) * dist);
+      grp.add(st);
+    }
+
+    // 5. Build all WORLD WITHOUT SUN obstacles (monoliths, cozy lit cottage, crystalline flora, lantern posts, pillars)
+    for (const ob of GLOWING_VALLEY_OBSTACLES) {
+      if (ob.kind === 'building') {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), toon(ob.color, 0x181c38, 0.25));
+        b.position.set(ob.x, ob.h * 0.5, ob.z);
+        b.castShadow = this.highQuality;
+        b.receiveShadow = true;
+        grp.add(b);
+        const cap = new THREE.Mesh(
+          new THREE.BoxGeometry(ob.w + 0.4, 0.35, ob.d + 0.4),
+          new THREE.MeshBasicMaterial({ color: ob.accentColor ?? 0xffd84d })
+        );
+        cap.position.set(ob.x, ob.h - 0.1, ob.z);
+        grp.add(cap);
+        // Subtle warm lit windows on weathered valley building
+        const winMat = new THREE.MeshBasicMaterial({ color: 0xffd84d });
+        const faceZ = ob.z < 0 ? ob.z + ob.d * 0.5 + 0.08 : ob.z - ob.d * 0.5 - 0.08;
+        for (let wy = 3; wy < ob.h - 2; wy += 3.2) {
+          for (const wx of [-2.2, 2.2]) {
+            const win = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.5), winMat);
+            win.position.set(ob.x + wx, wy, faceZ);
+            if (ob.z > 0) win.rotation.y = Math.PI;
+            grp.add(win);
+          }
+        }
+      } else if (ob.kind === 'cottage') {
+        // Warm glowing valley cottage with pitched roof & welcoming golden windows
+        const body = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), toon(0x362f58, 0x1e1b38, 0.2));
+        body.position.set(ob.x, ob.h * 0.5, ob.z);
+        body.castShadow = this.highQuality;
+        body.receiveShadow = true;
+        grp.add(body);
+        const roof = new THREE.Mesh(
+          new THREE.ConeGeometry(Math.max(ob.w, ob.d) * 0.76, 3.6, 4),
+          toon(0x1e2749, 0x3b2667, 0.25)
+        );
+        roof.rotation.y = Math.PI / 4;
+        roof.position.set(ob.x, ob.h + 1.8, ob.z);
+        grp.add(roof);
+        const warmWinMat = new THREE.MeshBasicMaterial({ color: 0xffe478 });
+        const winFront = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.8), warmWinMat);
+        winFront.position.set(ob.x + 1.6, 2.8, ob.z - ob.d * 0.5 - 0.08);
+        winFront.rotation.y = Math.PI;
+        grp.add(winFront);
+        const door = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.8), new THREE.MeshBasicMaterial({ color: 0xffd84d }));
+        door.position.set(ob.x - 1.5, 1.45, ob.z - ob.d * 0.5 - 0.08);
+        door.rotation.y = Math.PI;
+        grp.add(door);
+        const cottageGlow = new THREE.Mesh(
+          new THREE.CircleGeometry(7.2, 24),
+          new THREE.MeshBasicMaterial({
+            color: 0xffd84d,
+            transparent: true,
+            opacity: 0.16,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        cottageGlow.rotation.x = -Math.PI / 2;
+        cottageGlow.position.set(ob.x, 0.04, ob.z - ob.d * 0.45);
+        grp.add(cottageGlow);
+      } else if (ob.kind === 'glow_flora') {
+        // Crystalline glowing yellow valley flora cluster
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(ob.w * 0.44, ob.w * 0.52, 0.55, 8),
+          toon(0x2e2956, 0x1e1b4b, 0.25)
+        );
+        base.position.set(ob.x, 0.28, ob.z);
+        grp.add(base);
+        const crystalMat = toon(ob.accentColor ?? 0xffd84d, 0xffd84d, 0.9);
+        const offsets: Array<[number, number, number, number]> = [
+          [0, 0, 1.35, 0.42],
+          [0.55, 0.35, 0.95, 0.28],
+          [-0.5, -0.3, 1.05, 0.3],
+          [-0.35, 0.5, 0.8, 0.24],
+        ];
+        for (const [ox, oz, ch, cr] of offsets) {
+          const crys = new THREE.Mesh(new THREE.ConeGeometry(cr, ch, 5), crystalMat);
+          crys.position.set(ob.x + ox, 0.45 + ch * 0.45, ob.z + oz);
+          crys.rotation.z = ox * 0.25;
+          crys.rotation.x = oz * 0.25;
+          grp.add(crys);
+        }
+        const halo = new THREE.Mesh(
+          new THREE.CircleGeometry(ob.w * 0.95, 16),
+          new THREE.MeshBasicMaterial({
+            color: 0xffd84d,
+            transparent: true,
+            opacity: 0.15,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.set(ob.x, 0.03, ob.z);
+        grp.add(halo);
+      } else if (ob.kind === 'lantern_post') {
+        // Tall dark-navy wrought iron post with warm glowing golden valley lantern
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.16, ob.h, 8),
+          toon(0x1e2749, 0x0f172a, 0.1)
+        );
+        post.position.set(ob.x, ob.h * 0.5, ob.z);
+        grp.add(post);
+        const orb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.46, 12, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffe478 })
+        );
+        orb.position.set(ob.x, ob.h + 0.15, ob.z);
+        grp.add(orb);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.35, 8), toon(0x1e2749));
+        cap.position.set(ob.x, ob.h + 0.62, ob.z);
+        grp.add(cap);
+        const pool = new THREE.Mesh(
+          new THREE.CircleGeometry(4.2, 20),
+          new THREE.MeshBasicMaterial({
+            color: 0xffd84d,
+            transparent: true,
+            opacity: 0.17,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(ob.x, 0.035, ob.z);
+        grp.add(pool);
+      } else if (ob.kind === 'pillar') {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), toon(ob.color, 0x1e1b4b, 0.25));
+        pil.position.set(ob.x, ob.h * 0.5, ob.z);
+        grp.add(pil);
+        const rune = new THREE.Mesh(
+          new THREE.BoxGeometry(ob.w + 0.08, 0.18, ob.d + 0.08),
+          new THREE.MeshBasicMaterial({ color: ob.accentColor ?? 0xffd84d })
+        );
+        rune.position.set(ob.x, ob.h * 0.72, ob.z);
+        grp.add(rune);
+      }
     }
   }
 
@@ -1594,10 +1992,13 @@ export class BattleRenderer3D {
       bodyGroup.add(fallback);
     }
 
-    // Weapon pivot attached to Right Hand if articulated, else right side of body (NORMAL PROGRAMMER floats laptop in front!)
+    // Weapon pivot attached to Right Hand if articulated, else right side of body (NORMAL PROGRAMMER & LIGHTBEARER cradle in front!)
     const weaponPivot = new THREE.Group();
     if (f.characterId === 'programmer') {
       weaponPivot.position.set(0, 1.16, 0.72);
+      bodyGroup.add(weaponPivot);
+    } else if (f.characterId === 'lightbearer') {
+      weaponPivot.position.set(0, 0.96, 0.56);
       bodyGroup.add(weaponPivot);
     } else if (rig.armR) {
       weaponPivot.position.set(0.08, -0.54, 0.14);
@@ -1628,7 +2029,7 @@ export class BattleRenderer3D {
       const tmpl = this.weaponTemplates[wid];
       const obj = tmpl ? tmpl.clone(true) : this.buildProceduralWeapon(wid);
       obj.visible = wid === f.weaponId;
-      obj.scale.setScalar(wid === 'phone' ? 0.95 : wid === 'railway' ? 1.08 : wid === 'laptop' ? 1.05 : 0.92);
+      obj.scale.setScalar(wid === 'stellarlantern' ? 1.18 : wid === 'phone' ? 0.95 : wid === 'railway' ? 1.08 : wid === 'laptop' ? 1.05 : 0.92);
       const rel = obj.getObjectByName('ReleaseGroup');
       if (rel) {
         rel.visible = false;
@@ -2926,6 +3327,80 @@ export class BattleRenderer3D {
         torsoGrp.add(bMesh, cap);
       }
       torsoParent.add(torsoGrp);
+    } else if (app.outfitStyle === 'celestial_cloak') {
+      // LIGHTBEARER: Small celestial traveler in star-patterned navy/purple cloak, pointed star-hood, glowing golden eyes, long flowing scarf!
+      const headGrp = new THREE.Group();
+      headGrp.position.y = headOffY;
+      // Large wide-brimmed navy & purple celestial traveler hat/hood
+      const brim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.44, 0.48, 0.05, 16),
+        toon(0x1e2749, 0x5c3c92, 0.25)
+      );
+      brim.position.set(0, 0.14, 0);
+      const crown = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58),
+        toon(0x1e2749, 0x3b2667, 0.25)
+      );
+      crown.position.set(0, 0.15, 0);
+      const hatBand = new THREE.Mesh(
+        new THREE.TorusGeometry(0.28, 0.025, 6, 16),
+        toon(0xffd84d, 0xffd84d, 0.65)
+      );
+      hatBand.rotation.x = Math.PI / 2;
+      hatBand.position.set(0, 0.17, 0);
+      // Pointed star-ear tufts on hood
+      const earL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 6), toon(0x28325e, 0x5c3c92, 0.22));
+      earL.position.set(-0.20, 0.38, 0.02);
+      earL.rotation.z = 0.28;
+      const earR = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 6), toon(0x28325e, 0x5c3c92, 0.22));
+      earR.position.set(0.20, 0.38, 0.02);
+      earR.rotation.z = -0.28;
+      // Glowing warm golden eyes
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd84d });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), eyeMat);
+      eyeL.position.set(-0.085, 0.03, 0.22);
+      const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), eyeMat);
+      eyeR.position.set(0.085, 0.03, 0.22);
+      headGrp.add(brim, crown, hatBand, earL, earR, eyeL, eyeR);
+      headParent.add(headGrp);
+
+      // Star-patterned navy/purple cloak & long flowing scarf
+      const torsoGrp = new THREE.Group();
+      torsoGrp.position.y = torsoOffY;
+      const cloak = new THREE.Mesh(
+        new THREE.ConeGeometry(0.42, 0.72, 12, 1, true),
+        toon(0x1e2749, 0x3b2667, 0.25)
+      );
+      cloak.position.set(0, 0.0, -0.02);
+      // Tiny golden star accents on cloak
+      const starMat = new THREE.MeshBasicMaterial({ color: 0xffd84d });
+      for (const [sx, sy, sz] of [
+        [-0.22, -0.14, 0.22],
+        [0.22, -0.16, 0.20],
+        [0, -0.22, -0.32],
+        [-0.26, -0.04, -0.20],
+        [0.25, -0.08, -0.22],
+      ]) {
+        const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), starMat);
+        st.position.set(sx, sy, sz);
+        torsoGrp.add(st);
+      }
+      // Long flowing indigo scarf wrapped around neck + trailing tail
+      const scarfCollar = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.065, 8, 16),
+        toon(0x313e75, 0x5c3c92, 0.25)
+      );
+      scarfCollar.rotation.x = Math.PI / 2;
+      scarfCollar.position.set(0, 0.34, 0.02);
+      const scarfTail = new THREE.Mesh(
+        new THREE.BoxGeometry(0.15, 0.56, 0.055),
+        toon(0x283566, 0x5c3c92, 0.2)
+      );
+      scarfTail.name = 'LightbearerScarfTail';
+      scarfTail.position.set(0.14, 0.04, -0.24);
+      scarfTail.rotation.x = 0.24;
+      torsoGrp.add(cloak, scarfCollar, scarfTail);
+      torsoParent.add(torsoGrp);
     }
   }
 
@@ -3547,6 +4022,22 @@ export class BattleRenderer3D {
       );
       tip.position.set(0.18, 0.43, 0);
       grp.add(ring1, ring2, ant, tip);
+    } else if (wid === 'stellarlantern') {
+      // LIGHTBEARER Clone Soul (ソル): Radiant golden 4-point star-spirit guide with celestial orbit ring!
+      const starCore = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.24, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfff3b0 })
+      );
+      const starRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.36, 0.022, 6, 18),
+        new THREE.MeshBasicMaterial({ color: 0xffd84d })
+      );
+      starRing.rotation.x = Math.PI / 2.2;
+      const starGlow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffd84d, transparent: true, opacity: 0.32, depthWrite: false })
+      );
+      grp.add(starCore, starRing, starGlow);
     }
     return grp;
   }
@@ -3554,6 +4045,13 @@ export class BattleRenderer3D {
   private buildProceduralWeapon(wid: WeaponId): THREE.Object3D {
     const grp = new THREE.Group();
     const wDef = WEAPONS[wid];
+    if (wid === 'stellarlantern') {
+      const bulb = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0,-0.24),new THREE.Vector2(0.17,-0.24),new THREE.Vector2(0.18,-0.12),new THREE.Vector2(0.31,0.04),new THREE.Vector2(0.42,0.25),new THREE.Vector2(0.40,0.43),new THREE.Vector2(0.29,0.57),new THREE.Vector2(0,0.65)],24),new THREE.MeshStandardMaterial({color:0xffdf51,emissive:0xffbf25,emissiveIntensity:1.2,roughness:0.32}));
+      grp.add(bulb);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.16,0.23,20),new THREE.MeshStandardMaterial({color:0x94a3b8,metalness:0.5,roughness:0.4})); base.position.y=-0.32;grp.add(base);
+      for(let i=0;i<4;i++){const thread=new THREE.Mesh(new THREE.TorusGeometry(0.17,0.017,6,20),new THREE.MeshStandardMaterial({color:0x596575}));thread.rotation.x=Math.PI/2;thread.position.y=-0.40+i*0.05;grp.add(thread);}
+      return grp;
+    }
     if (wid === 'fishbowl') {
       // AQUARIUM Dream Weapon: Little Fishbowl with translucent cyan glass, water sphere, and tiny orange fish
       const glass = new THREE.Mesh(
@@ -4394,6 +4892,32 @@ export class BattleRenderer3D {
       vis.weaponPivot.rotation.y = swing * -0.55;
       if (f.renInConnectedWorld && Math.random() < 0.22) {
         this.spawnBurst(f.x, 1.35, f.z, Math.random() < 0.5 ? 0xe11d48 : 0x84cc16, 1, 3.0, 'flipphone', 'light');
+      }
+    } else if (f.characterId === 'lightbearer') {
+      // LIGHTBEARER: Cradles large glowing Stellar Lantern in front; raises overhead during SUNLIGHT charge or SAVE THE WORLD; hides when deployed or broken!
+      const lanternObj = vis.weaponMeshes['stellarlantern'];
+      const hideHandLantern = f.lbLanternDeployed || f.lbLanternBroken;
+      if (lanternObj) {
+        lanternObj.visible = !hideHandLantern;
+      }
+      vis.weaponSoulHalo.visible = !hideHandLantern;
+      const lumScale = 0.72 + 0.35 * (f.lbLuminance / 100);
+      const liftY =
+        f.lbUltSaveWorldTelegraph > 0
+          ? 2.15 + (0.8 - f.lbUltSaveWorldTelegraph) * 0.9
+          : f.isCharging
+            ? 1.0 + Math.min(1, f.chargeTimer / 1.5) * 0.92
+            : 0.96 + Math.sin(elapsed * 2.6) * 0.04;
+      vis.weaponPivot.position.set(0, liftY, f.isCharging || f.lbUltSaveWorldTelegraph > 0 ? 0.22 : 0.56);
+      vis.weaponPivot.rotation.set(0, elapsed * (f.lbInLastSun ? 1.8 : 0.6), 0);
+      vis.weaponSoulHalo.scale.setScalar(lumScale * (f.lbInLastSun ? 1.35 : 1.0));
+      const scarf = vis.bodyGroup.getObjectByName('LightbearerScarfTail');
+      if (scarf) {
+        const spd = Math.hypot(f.vx, f.vz);
+        scarf.rotation.x = 0.22 + Math.min(0.65, spd * 0.06) + Math.sin(elapsed * 6.5) * 0.12;
+      }
+      if (f.lbInLastSun && Math.random() < 0.28) {
+        this.spawnBurst(f.x + (Math.random() - 0.5) * 1.4, 1.2 + Math.random() * 1.1, f.z + (Math.random() - 0.5) * 1.4, 0xffd84d, 1, 2.2, 'stellarlantern', 'light');
       }
     } else {
       vis.weaponPivot.rotation.x = swing * 1.1;
@@ -6301,6 +6825,277 @@ export class BattleRenderer3D {
       inner.rotation.x = -Math.PI / 2;
       inner.position.y = 0.05;
       grp.add(floor, outer, inner);
+      return grp;
+    }
+    if (kind === 'lb_light_aura') {
+      // LIGHTBEARER Skill 1 「光を届ける」: Warm golden light aura + glowing deployed Stellar Lantern!
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 36),
+        new THREE.MeshBasicMaterial({
+          color: 0xffd84d,
+          transparent: true,
+          opacity: 0.18,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0.04;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.93, radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0xffe87c, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.055;
+      const lanternMesh = this.weaponTemplates['stellarlantern']
+        ? this.weaponTemplates['stellarlantern'].clone(true)
+        : this.buildProceduralWeapon('stellarlantern');
+      lanternMesh.scale.setScalar(1.35);
+      lanternMesh.position.y = 0.72;
+      grp.add(floor, ring, lanternMesh);
+      return grp;
+    }
+    if (kind === 'lb_guiding_trail') {
+      // LIGHTBEARER Skill 2 「世界の案内人 — GUIDING LIGHT」:
+      // Radiant golden light ribbon + racing comet head + 2.5m endpoint explosion ring
+      const pts = z.lbTrailPoints ?? [];
+      const pathW = z.lbPathWidth ?? 1.7;
+      const enhanced = Boolean(z.lbEnhanced);
+      const ribbonGrp = new THREE.Group();
+      ribbonGrp.name = 'GuidingLightRibbon';
+
+      const outerMat = new THREE.MeshBasicMaterial({
+        color: enhanced ? 0xfff3a1 : 0xffd84d,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      outerMat.userData.baseOpacity = 0.42;
+
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.88,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      coreMat.userData.baseOpacity = 0.88;
+
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const segLen = Math.hypot(dx, dz);
+        if (segLen < 0.05) continue;
+        const mx = (a.x + b.x) * 0.5 - z.x;
+        const mz = (a.z + b.z) * 0.5 - z.z;
+        const yaw = Math.atan2(dx, dz);
+
+        const outerSeg = new THREE.Mesh(new THREE.PlaneGeometry(pathW, segLen + 0.16), outerMat);
+        outerSeg.rotation.x = -Math.PI / 2;
+        outerSeg.rotation.z = -yaw;
+        outerSeg.position.set(mx, 0.05, mz);
+        ribbonGrp.add(outerSeg);
+
+        const coreSeg = new THREE.Mesh(new THREE.PlaneGeometry(pathW * 0.32, segLen + 0.12), coreMat);
+        coreSeg.rotation.x = -Math.PI / 2;
+        coreSeg.rotation.z = -yaw;
+        coreSeg.position.set(mx, 0.075, mz);
+        ribbonGrp.add(coreSeg);
+      }
+
+      // Endpoint 2.5m explosion ring marker
+      const endPt = pts[pts.length - 1];
+      if (endPt) {
+        const endRingMat = new THREE.MeshBasicMaterial({
+          color: enhanced ? 0xfff3a1 : 0xffd84d,
+          transparent: true,
+          opacity: 0.65,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        endRingMat.userData.baseOpacity = 0.65;
+        const endRing = new THREE.Mesh(new THREE.RingGeometry(2.25, 2.52, 28), endRingMat);
+        endRing.rotation.x = -Math.PI / 2;
+        endRing.position.set(endPt.x - z.x, 0.06, endPt.z - z.z);
+        ribbonGrp.add(endRing);
+      }
+
+      grp.add(ribbonGrp);
+
+      // Blazing racing light comet head (Astra's guiding light core)
+      const headGrp = new THREE.Group();
+      headGrp.name = 'GuidingLightHead';
+      const coreOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(enhanced ? 0.56 : 0.42, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      const outerHalo = new THREE.Mesh(
+        new THREE.SphereGeometry(enhanced ? 0.92 : 0.72, 12, 10),
+        new THREE.MeshBasicMaterial({
+          color: enhanced ? 0xfff3a1 : 0xffd84d,
+          transparent: true,
+          opacity: 0.52,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      const starFlare = new THREE.Mesh(
+        new THREE.OctahedronGeometry(enhanced ? 0.82 : 0.64, 0),
+        new THREE.MeshBasicMaterial({
+          color: 0xffe87c,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      starFlare.scale.set(1.4, 0.45, 1.4);
+      headGrp.add(coreOrb, outerHalo, starFlare);
+      headGrp.position.set((z.lbHeadX ?? z.x) - z.x, 0.72, (z.lbHeadZ ?? z.z) - z.z);
+      grp.add(headGrp);
+      return grp;
+    }
+    if (kind === 'lb_guiding_star') {
+      // THE LAST SUN lingering star along Guiding Light path (3s duration, 5 dmg on touch)
+      const starBody = new THREE.Group();
+      starBody.name = 'GuidingStarBody';
+      const spikeA = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfff8c5 })
+      );
+      spikeA.scale.set(0.45, 1.35, 0.45);
+      const spikeB = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42, 0),
+        new THREE.MeshBasicMaterial({ color: 0xffd84d })
+      );
+      spikeB.scale.set(1.35, 0.45, 0.45);
+      const spikeC = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42, 0),
+        new THREE.MeshBasicMaterial({ color: 0xffd84d })
+      );
+      spikeC.scale.set(0.45, 0.45, 1.35);
+      starBody.add(spikeA, spikeB, spikeC);
+      starBody.position.y = 0.72;
+
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.88, 18),
+        new THREE.MeshBasicMaterial({
+          color: 0xfff3a1,
+          transparent: true,
+          opacity: 0.72,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.y = 0.06;
+      grp.add(starBody, halo);
+      return grp;
+    }
+    if (kind === 'lb_light_shard') {
+      // Collectible Light Shard spawned by Astra when lantern is broken
+      const shard = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42, 0),
+        new THREE.MeshBasicMaterial({ color: 0xffe87c })
+      );
+      shard.position.y = 0.78;
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(0.65, 0.95, 18),
+        new THREE.MeshBasicMaterial({ color: 0xffd84d, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })
+      );
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.y = 0.05;
+      grp.add(shard, halo);
+      return grp;
+    }
+    if (kind === 'lb_save_world_telegraph') {
+      // SAVE THE WORLD 0.8s expanding warm golden telegraph ring
+      const fill = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 36),
+        new THREE.MeshBasicMaterial({
+          color: 0xffd84d,
+          transparent: true,
+          opacity: 0.24,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      fill.rotation.x = -Math.PI / 2;
+      fill.position.y = 0.05;
+      const outer = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.91, radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false })
+      );
+      outer.rotation.x = -Math.PI / 2;
+      outer.position.y = 0.07;
+      grp.add(fill, outer);
+      return grp;
+    }
+    if (kind === 'lb_home_door') {
+      // RETURN HOME: Glowing golden doorway frame with warm house silhouette light!
+      const frameMat = new THREE.MeshBasicMaterial({ color: 0xffe87c });
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: 0xfff8dc,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+      });
+      const doorPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.7), innerMat);
+      doorPlane.position.y = 1.38;
+      const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.85, 0.16), frameMat);
+      leftPost.position.set(-0.84, 1.42, 0);
+      const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.85, 0.16), frameMat);
+      rightPost.position.set(0.84, 1.42, 0);
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.18, 0.18), frameMat);
+      topBar.position.set(0, 2.84, 0);
+      const baseGlow = new THREE.Mesh(
+        new THREE.CircleGeometry(2.1, 20),
+        new THREE.MeshBasicMaterial({
+          color: 0xffd84d,
+          transparent: true,
+          opacity: 0.28,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      baseGlow.rotation.x = -Math.PI / 2;
+      baseGlow.position.y = 0.04;
+      grp.add(doorPlane, leftPost, rightPost, topBar, baseGlow);
+      return grp;
+    }
+    if (kind === 'lb_last_sun') {
+      // THE LAST SUN: Quiet blue-purple starry field with gentle golden stars (never blinds players!)
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 40),
+        new THREE.MeshBasicMaterial({ color: 0x261f52, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0.032;
+      const outer = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.96, radius, 40),
+        new THREE.MeshBasicMaterial({ color: 0xffd84d, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+      );
+      outer.rotation.x = -Math.PI / 2;
+      outer.position.y = 0.05;
+      grp.add(floor, outer);
+      const starMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        const r = radius * (0.28 + (i % 4) * 0.19);
+        const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), starMat);
+        st.position.set(Math.cos(a) * r, 0.45 + (i % 3) * 0.55, Math.sin(a) * r);
+        grp.add(st);
+      }
       return grp;
     }
     if (kind === 'rei_puzzle_block') {

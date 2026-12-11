@@ -364,7 +364,25 @@ export class AudioManager {
       case 'flipphone':
         this.playRenMailSend();
         break;
+      case 'stellarlantern':
+        this.playLanternChime();
+        break;
     }
+  }
+
+  public playLanternChime(): void {
+    this.tone(523.25, 783.99, 0.12, 'sine', 0.18);
+    this.tone(783.99, 1046.5, 0.18, 'triangle', 0.14);
+  }
+
+  public playLanternDoor(): void {
+    this.tone(440, 659.25, 0.18, 'sine', 0.20);
+    this.tone(659.25, 880, 0.24, 'triangle', 0.16);
+  }
+
+  public playLanternBreak(): void {
+    this.tone(620, 220, 0.22, 'sawtooth', 0.18);
+    this.tone(360, 140, 0.28, 'triangle', 0.16);
   }
 
   public playChalkDraw(): void {
