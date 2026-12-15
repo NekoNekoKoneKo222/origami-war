@@ -1,17 +1,14 @@
 {
-  "name": "anomaly-card",
-  "version": "1.5.0",
+  "name": "inflation-shogi",
+  "version": "1.0.0",
   "private": true,
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check engine.js && node --check public/app.js && node --check account.js",
-    "test": "node test.js && node account-test.js",
+    "check": "node --check server.js && node --check shogi-engine.js && node --check public/app.js",
+    "test": "node shogi-test.js",
     "build": "npm run check && npm test"
-  },
-  "dependencies": {
-    "pg": "^8.13.1"
   }
 }
