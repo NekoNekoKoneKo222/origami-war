@@ -1,4 +1,4 @@
-# MYTHIC ARMS v1.2.2 — ONLINE ROOM
+# MYTHIC ARMS v1.2.3 — iPAD GUI ZOOM HOTFIX
 
 既存30武器・5マップ・CPU対戦を維持したオンラインルーム実装版。
 
@@ -38,3 +38,6 @@ Node.jsサーバーが30Hzで共有CombatSimを実行。ブラウザは20Hz目�
 
 ## GitHub反映
 添付ZIPを解凍後、`UPDATE_GITHUB.bat` を実行する。Git for WindowsとGitHubへの書き込み認証が必要。指定リポジトリを一時フォルダにcloneし、旧mainのバックアップブランチを作成してからプロジェクトファイルを入れ替え、通常のコミットでpushする。強制pushはしない。GitHubの他のブランチは変更しない。
+
+## v1.2.3 iPad GUI拡大対策
+タイトル・武器選択・待機室・設定・戦闘HUDに共通のtouch-actionを適用。連続タップの拡大ジェスチャーを抑止し、必要なクリックは1回だけ再現する。入力欄・セレクト・スライダー・縦スクロール・戦闘マルチタッチを維持。ルームID入力欄のフォーカス時拡大対策も追加。`npm run test:touch` でイベント単体テスト。iPad Safari実機の確認は別途必要。

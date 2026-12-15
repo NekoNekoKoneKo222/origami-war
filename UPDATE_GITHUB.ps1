@@ -31,7 +31,7 @@ try {
     & git diff --cached --quiet
     if ($LASTEXITCODE -eq 0) { Write-Host 'No changes.'; return }
     if ($LASTEXITCODE -ne 1) { throw 'git diff failed' }
-    Run-Git commit -m 'MYTHIC ARMS v1.2.2 online rooms and optional CPU fill'
+    Run-Git commit -m 'MYTHIC ARMS v1.2.3 iPad GUI zoom hotfix'
     Run-Git push origin HEAD:main
     Write-Host "SUCCESS: main updated. Backup: $backup" -ForegroundColor Green
   } finally { Pop-Location }

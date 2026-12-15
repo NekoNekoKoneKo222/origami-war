@@ -78,6 +78,7 @@ async function build() {
   // 3. Assemble standalone static site inside dist/ for Render / static hosts
   console.log('[build] Copying static assets into dist/...');
   fs.copyFileSync(path.join(rootDir, 'styles.css'), path.join(distDir, 'styles.css'));
+  fs.copyFileSync(path.join(rootDir, 'touch-zoom.js'), path.join(distDir, 'touch-zoom.js'));
 
   const assetsSrc = path.join(rootDir, 'assets');
   const assetsDest = path.join(distDir, 'assets');
