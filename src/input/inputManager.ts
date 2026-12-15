@@ -19,18 +19,24 @@ export interface TouchControlState {
   releaseQueued: boolean;
 }
 
+const INPUT_BUFFER_SEC = 0.14; // 140ms buffer so short taps are never dropped at 30Hz
+
 export class InputManager {
   private keys = new Set<string>();
   private mouseNdcX = 0;
   private mouseNdcY = 0;
   private leftDown = false;
   private rightDown = false;
-  private queuedNormal = false;
-  private queuedSuper = false;
-  private queuedSpecial = false;
-  private queuedRelease = false;
+
+  // Input buffers (countdown timers in seconds)
+  private bufNormal = 0;
+  private bufSuper = 0;
+  private bufSpecial = 0;
+  private bufRelease = 0;
+
   private onPause?: () => void;
   private onFirstGesture?: () => void;
+  private onResetTouch?: () => void;
   private canvas: HTMLCanvasElement;
 
   public touch: TouchControlState = {
@@ -54,6 +60,7 @@ export class InputManager {
 
   public isCoarsePointer = false;
   private active = false;
+  private lastTouchEndMs = 0;
 
   constructor(canvas: HTMLCanvasElement, onPause?: () => void, onFirstGesture?: () => void) {
     this.canvas = canvas;
@@ -66,21 +73,43 @@ export class InputManager {
     this.bindEvents();
   }
 
+  public setResetTouchHandler(fn: (() => void) | undefined): void {
+    this.onResetTouch = fn;
+  }
+
   public setActive(v: boolean): void {
     this.active = v;
     if (!v) {
-      this.keys.clear();
-      this.leftDown = false;
-      this.rightDown = false;
-      this.queuedNormal = false;
-      this.queuedSuper = false;
-      this.queuedSpecial = false;
-      this.queuedRelease = false;
-      this.touch.moveX = 0;
-      this.touch.moveZ = 0;
-      this.touch.normalAiming = false;
-      this.touch.superAiming = false;
+      this.resetAllInputs();
     }
+  }
+
+  public resetAllInputs(): void {
+    this.keys.clear();
+    this.leftDown = false;
+    this.rightDown = false;
+    this.bufNormal = 0;
+    this.bufSuper = 0;
+    this.bufSpecial = 0;
+    this.bufRelease = 0;
+    this.touch.moveX = 0;
+    this.touch.moveZ = 0;
+    this.touch.normalAiming = false;
+    this.touch.superAiming = false;
+    this.touch.normalFireQueued = false;
+    this.touch.normalAutoAim = false;
+    this.touch.superFireQueued = false;
+    this.touch.superAutoAim = false;
+    this.touch.specialQueued = false;
+    this.touch.releaseQueued = false;
+    this.onResetTouch?.();
+  }
+
+  public tickBuffers(dt: number): void {
+    if (this.bufNormal > 0) this.bufNormal = Math.max(0, this.bufNormal - dt);
+    if (this.bufSuper > 0) this.bufSuper = Math.max(0, this.bufSuper - dt);
+    if (this.bufSpecial > 0) this.bufSpecial = Math.max(0, this.bufSpecial - dt);
+    if (this.bufRelease > 0) this.bufRelease = Math.max(0, this.bufRelease - dt);
   }
 
   private bindEvents(): void {
@@ -89,19 +118,64 @@ export class InputManager {
     window.addEventListener('mousemove', this.handleMouseMove);
     this.canvas.addEventListener('mousedown', this.handleMouseDown);
     window.addEventListener('mouseup', this.handleMouseUp);
-    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    // Prevent iPad/Safari pinch-zoom and double-tap zoom
+
+    // Prevent stuck inputs on tab switch, focus loss, or iPad orientation rotation
+    window.addEventListener('blur', this.handleBlur);
+    window.addEventListener('orientationchange', this.handleBlur);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.resetAllInputs();
+    });
+
+    // Prevent iPad/Safari double-tap zoom, pinch zoom, context menu, and image dragging
+    document.addEventListener('contextmenu', (e) => {
+      if (this.active) e.preventDefault();
+    });
+    document.addEventListener('dragstart', (e) => e.preventDefault());
+    document.addEventListener('selectstart', (e) => {
+      if (this.active) e.preventDefault();
+    });
     document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
     document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
-    document.addEventListener('touchmove', (e) => {
-      if (e.touches.length > 1) e.preventDefault();
-    }, { passive: false });
+    document.addEventListener('gestureend', (e) => e.preventDefault(), { passive: false });
+    document.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length > 1 || this.active) {
+          const target = e.target as HTMLElement | null;
+          if (!target?.closest('.ma-modal-body')) {
+            e.preventDefault();
+          }
+        }
+      },
+      { passive: false }
+    );
+    document.addEventListener(
+      'touchend',
+      (e) => {
+        if (!this.active) return;
+        const now = performance.now();
+        if (now - this.lastTouchEndMs < 320) {
+          e.preventDefault();
+        }
+        this.lastTouchEndMs = now;
+      },
+      { passive: false }
+    );
+
     window.addEventListener('pointerdown', () => this.onFirstGesture?.(), { passive: true });
-    window.addEventListener('touchstart', () => {
-      this.isCoarsePointer = true;
-      this.onFirstGesture?.();
-    }, { passive: true });
+    window.addEventListener(
+      'touchstart',
+      () => {
+        this.isCoarsePointer = true;
+        this.onFirstGesture?.();
+      },
+      { passive: true }
+    );
   }
+
+  private handleBlur = (): void => {
+    this.resetAllInputs();
+  };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
     this.onFirstGesture?.();
@@ -112,9 +186,12 @@ export class InputManager {
     }
     if (!this.active) return;
     this.keys.add(code);
-    if (code === 'KeyQ') this.queuedSpecial = true;
-    if (code === 'KeyE') this.queuedRelease = true;
-    if (code === 'Space') this.queuedSuper = true;
+    if (code === 'KeyQ') this.bufSpecial = INPUT_BUFFER_SEC;
+    if (code === 'KeyE') this.bufRelease = INPUT_BUFFER_SEC;
+    if (code === 'Space') {
+      e.preventDefault();
+      this.bufSuper = INPUT_BUFFER_SEC;
+    }
   };
 
   private handleKeyUp = (e: KeyboardEvent): void => {
@@ -134,10 +211,10 @@ export class InputManager {
     this.handleMouseMove(e);
     if (e.button === 0) {
       this.leftDown = true;
-      this.queuedNormal = true;
+      this.bufNormal = INPUT_BUFFER_SEC;
     } else if (e.button === 2) {
       this.rightDown = true;
-      this.queuedSuper = true;
+      this.bufSuper = INPUT_BUFFER_SEC;
     }
   };
 
@@ -202,10 +279,10 @@ export class InputManager {
     let aimingNormal = !this.isCoarsePointer;
     let aimingSuper = this.rightDown;
 
-    let fireNormal = this.queuedNormal || this.leftDown || gpFireNormal;
-    let fireSuper = this.queuedSuper || gpFireSuper;
-    let fireSpecial = this.queuedSpecial || this.touch.specialQueued || gpSpecial;
-    let triggerRelease = this.queuedRelease || this.touch.releaseQueued || gpRelease;
+    let fireNormal = this.bufNormal > 0 || this.leftDown || gpFireNormal;
+    let fireSuper = this.bufSuper > 0 || gpFireSuper;
+    let fireSpecial = this.bufSpecial > 0 || this.touch.specialQueued || gpSpecial;
+    let triggerRelease = this.bufRelease > 0 || this.touch.releaseQueued || gpRelease;
 
     // Touch attack / super joysticks
     if (this.touch.superAiming || this.touch.superFireQueued) {
@@ -218,7 +295,7 @@ export class InputManager {
       } else {
         aimX = this.touch.superDx;
         aimZ = this.touch.superDz;
-        aimDist = Math.max(2.5, this.touch.superDistRatio * superRange);
+        aimDist = Math.max(2.0, this.touch.superDistRatio * superRange);
       }
       if (this.touch.superFireQueued) fireSuper = true;
     } else if (this.touch.normalAiming || this.touch.normalFireQueued) {
@@ -230,7 +307,7 @@ export class InputManager {
       } else {
         aimX = this.touch.normalDx;
         aimZ = this.touch.normalDz;
-        aimDist = Math.max(2.5, this.touch.normalDistRatio * weaponRange);
+        aimDist = Math.max(2.0, this.touch.normalDistRatio * weaponRange);
       }
       if (this.touch.normalFireQueued) fireNormal = true;
     } else if (this.isCoarsePointer && autoAimDir) {
@@ -240,11 +317,11 @@ export class InputManager {
       aimingNormal = false;
     }
 
-    // Clear one-shot queues
-    this.queuedNormal = false;
-    this.queuedSuper = false;
-    this.queuedSpecial = false;
-    this.queuedRelease = false;
+    // Consume buffered one-shot triggers once delivered to a 30Hz sim tick
+    if (fireNormal) this.bufNormal = 0;
+    if (fireSuper) this.bufSuper = 0;
+    if (fireSpecial) this.bufSpecial = 0;
+    if (triggerRelease) this.bufRelease = 0;
     this.touch.normalFireQueued = false;
     this.touch.normalAutoAim = false;
     this.touch.superFireQueued = false;

@@ -8,6 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 const distDir = path.join(rootDir, 'dist');
+const stagingDir = path.join(rootDir, '.dist_staging');
 const require = createRequire(import.meta.url);
 
 function resolveTscBin() {
@@ -40,61 +41,73 @@ function resolveEsbuild() {
 }
 
 async function build() {
-  fs.mkdirSync(distDir, { recursive: true });
-  // Remove only obsolete generated copies after successful bundle build below.
-
-  // 1. Type-check TypeScript sources
-  const tscBin = resolveTscBin();
-  console.log('[build] Running TypeScript type-check...');
-  execFileSync(tscBin, ['--noEmit', '-p', path.join(rootDir, 'tsconfig.json')], {
-    cwd: rootDir,
-    stdio: 'inherit',
-  });
-
-  // Server simulation (Node-compatible shared code)
-  execFileSync(tscBin, ['--target','ES2022','--module','commonjs','--outDir','server/compiled','--skipLibCheck','--esModuleInterop','--lib','ES2022,DOM','server/entry.ts'], {cwd:rootDir,stdio:'inherit'});
-
-  // 2. Bundle src/main.ts -> dist/bundle.js
-  console.log('[build] Bundling src/main.ts -> dist/bundle.js...');
-  const esbuild = resolveEsbuild();
-  const nodePaths = [
-    path.join(rootDir, 'node_modules'),
-    ...(process.env.NODE_PATH ? process.env.NODE_PATH.split(path.delimiter) : []),
-  ].filter(Boolean);
-
-  await esbuild.build({
-    entryPoints: [path.join(rootDir, 'src', 'main.ts')],
-    bundle: true,
-    format: 'esm',
-    target: 'es2022',
-    sourcemap: false,
-    minify: true,
-    outfile: path.join(distDir, 'bundle.js'),
-    external: [],
-    nodePaths,
-  });
-
-  fs.rmSync(path.join(distDir,'modules'),{recursive:true,force:true});
-  // 3. Assemble standalone static site inside dist/ for Render / static hosts
-  console.log('[build] Copying static assets into dist/...');
-  fs.copyFileSync(path.join(rootDir, 'styles.css'), path.join(distDir, 'styles.css'));
-  fs.copyFileSync(path.join(rootDir, 'touch-zoom.js'), path.join(distDir, 'touch-zoom.js'));
-
-  const assetsSrc = path.join(rootDir, 'assets');
-  const assetsDest = path.join(distDir, 'assets');
-  if (fs.existsSync(assetsDest)) {
-    fs.rmSync(assetsDest, { recursive: true, force: true });
+  // Clean any leftover staging directory first
+  if (fs.existsSync(stagingDir)) {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
   }
-  fs.cpSync(assetsSrc, assetsDest, { recursive: true });
+  fs.mkdirSync(stagingDir, { recursive: true });
 
-  // Rewrite dist/index.html to load ./bundle.js and use localStorage cleanly on standalone hosts
-  const rawHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
-  const standaloneHtml = rawHtml
-    .replace(/<script\s+src="https:\/\/www\.gstatic\.com\/pillowfort\/storage\/v1\.js"[^>]*><\/script>/g, '')
-    .replace('src="dist/bundle.js"', 'src="bundle.js"');
-  fs.writeFileSync(path.join(distDir, 'index.html'), standaloneHtml, 'utf8');
+  try {
+    // 1. Type-check TypeScript sources (if this fails, dist/ is never touched)
+    const tscBin = resolveTscBin();
+    console.log('[build] Running TypeScript type-check...');
+    execFileSync(tscBin, ['--noEmit', '-p', path.join(rootDir, 'tsconfig.json')], {
+      cwd: rootDir,
+      stdio: 'inherit',
+    });
 
-  console.log('[build] Done! Static site ready in ./dist');
+    execFileSync(tscBin, ['--target','ES2022','--module','commonjs','--outDir','server/compiled','--skipLibCheck','--esModuleInterop','--lib','ES2022,DOM','server/entry.ts'], {cwd:rootDir,stdio:'inherit'});
+
+    // 2. Bundle src/main.ts -> staging/bundle.js
+    console.log('[build] Bundling src/main.ts -> bundle.js...');
+    const esbuild = resolveEsbuild();
+    const nodePaths = [
+      path.join(rootDir, 'node_modules'),
+      ...(process.env.NODE_PATH ? process.env.NODE_PATH.split(path.delimiter) : []),
+    ].filter(Boolean);
+
+    await esbuild.build({
+      entryPoints: [path.join(rootDir, 'src', 'main.ts')],
+      bundle: true,
+      format: 'esm',
+      target: 'es2022',
+      sourcemap: false,
+      minify: true,
+      outfile: path.join(stagingDir, 'bundle.js'),
+      external: [],
+      nodePaths,
+    });
+
+    // 3. Assemble standalone static site inside stagingDir
+    console.log('[build] Copying static assets into staging...');
+    fs.copyFileSync(path.join(rootDir, 'styles.css'), path.join(stagingDir, 'styles.css'));
+    fs.copyFileSync(path.join(rootDir, 'touch-zoom.js'), path.join(stagingDir, 'touch-zoom.js'));
+
+    const assetsSrc = path.join(rootDir, 'assets');
+    const assetsDest = path.join(stagingDir, 'assets');
+    fs.cpSync(assetsSrc, assetsDest, { recursive: true });
+
+    // Rewrite standalone index.html to load ./bundle.js cleanly outside Pillowfort
+    const rawHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+    const standaloneHtml = rawHtml
+      .replace(/<script\s+src="https:\/\/www\.gstatic\.com\/pillowfort\/storage\/v1\.js"[^>]*><\/script>\s*/g, '')
+      .replace('src="dist/bundle.js', 'src="bundle.js');
+    fs.writeFileSync(path.join(stagingDir, 'index.html'), standaloneHtml, 'utf8');
+
+    // 4. Atomically replace dist/ so stale legacy files are never left behind
+    if (fs.existsSync(distDir)) {
+      fs.rmSync(distDir, { recursive: true, force: true });
+    }
+    fs.renameSync(stagingDir, distDir);
+
+    console.log('[build] Done! Clean MYTHIC ARMS v1.3.0 build ready in ./dist');
+  } catch (err) {
+    // Clean staging on failure and never publish incomplete artifacts
+    if (fs.existsSync(stagingDir)) {
+      fs.rmSync(stagingDir, { recursive: true, force: true });
+    }
+    throw err;
+  }
 }
 
 build().catch((err) => {

@@ -26,12 +26,12 @@ try {
     }
     Run-Git add -A
     # Ensure the prebuilt modular client is included (dist assets rebuilt on Render).
-    Run-Git add -f dist/bundle.js dist/modules
+    Run-Git add -f dist/bundle.js dist/modules dist/touch-zoom.js dist/index.html dist/styles.css
     Run-Git status --short
     & git diff --cached --quiet
     if ($LASTEXITCODE -eq 0) { Write-Host 'No changes.'; return }
     if ($LASTEXITCODE -ne 1) { throw 'git diff failed' }
-    Run-Git commit -m 'MYTHIC ARMS v1.2.3 iPad GUI zoom hotfix'
+    Run-Git commit -m 'MYTHIC ARMS v1.3.0 urban legends online and iPad hotfix'
     Run-Git push origin HEAD:main
     Write-Host "SUCCESS: main updated. Backup: $backup" -ForegroundColor Green
   } finally { Pop-Location }

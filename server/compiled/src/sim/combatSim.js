@@ -5,9 +5,13 @@ const weapons_1 = require("../data/weapons");
 const maps_1 = require("../data/maps");
 const modes_1 = require("../data/modes");
 const cpuBrain_1 = require("../ai/cpuBrain");
+const spatialGrid_1 = require("./spatialGrid");
+const networkAdapter_1 = require("../net/networkAdapter");
 const CPU_NAMES = [
     'アレス', 'セレーネ', 'カイン', 'フレイヤ', 'ライデン', 'ヴァルキリー', 'ロキ', 'アルテミス', 'ジーク',
 ];
+const MAX_VFX_DECORATIVE = 64;
+const MAX_POPUPS_DECORATIVE = 36;
 class CombatSim {
     config;
     localPlayerId = "player";
@@ -29,10 +33,15 @@ class CombatSim {
     killFeed = [];
     timeRemaining = 180;
     elapsed = 0;
+    tickCount = 0;
+    terrainVersion = 0;
     finished = false;
     result = null;
+    // Performance instrumentation (ms per tick)
+    lastSimMs = 0;
+    lastAiMs = 0;
     // Mode trackers
-    teamScore = [0, 0]; // Goals in Legend Ball, Round wins in Knockout/Duel, KOs in Mythic Chaos
+    teamScore = [0, 0];
     crystalHoldTeam = -1;
     crystalHoldTimer = 0;
     crystalSpawnTimer = 2.0;
@@ -42,21 +51,82 @@ class CombatSim {
     lavaEventTimer = 6.0;
     bannerText = '';
     bannerTimer = 0;
+    // Spatial partitioning & scratch query buffers (zero per-query allocation)
+    fighterGrid = new spatialGrid_1.SpatialGrid(4.5);
+    cloneGrid = new spatialGrid_1.SpatialGrid(4.5);
+    tileGrid = new spatialGrid_1.TileSpatialGrid(4.5);
+    scratchFighters = [];
+    scratchClones = [];
+    scratchTiles = [];
+    // Reusable object pools (separate gameplay vs decorative)
+    projPool = [];
+    vfxPool = [];
+    popupPool = [];
+    rng = new networkAdapter_1.SeededRng();
     idSeq = 1;
     cpu = new cpuBrain_1.CpuBrain();
     onSfx;
     playerSkin = 'default';
-    constructor(config, playerSkin, onSfx) {
+    constructor(config, playerSkin, onSfx, seed) {
         this.config = config;
         this.playerSkin = playerSkin;
         this.onSfx = onSfx;
         this.modeId = config.modeId;
         this.mode = modes_1.MODES[config.modeId];
         this.map = maps_1.MAPS[config.mapId];
+        this.rng.reseed(seed ?? (Date.now() ^ 0x9e3779b9));
         this.initMatch();
+    }
+    rand() {
+        return this.rng.next();
     }
     nextId(prefix) {
         return `${prefix}_${this.idSeq++}`;
+    }
+    releaseProj(p) {
+        p.hitIds.length = 0;
+        if (p.returnHitIds)
+            p.returnHitIds.length = 0;
+        p.returnDamage = undefined;
+        p.petrifyAdd = undefined;
+        p.slowAdd = undefined;
+        p.fearAdd = undefined;
+        p.poisonDps = undefined;
+        p.poisonDur = undefined;
+        p.burnDps = undefined;
+        p.burnDur = undefined;
+        p.chainCount = undefined;
+        p.curveSide = undefined;
+        p.healAllies = undefined;
+        p.lobRadius = undefined;
+        p.lobZoneKind = undefined;
+        p.pullStrength = undefined;
+        p.knockback = undefined;
+        p.fromRelease = false;
+        p.prophecyMark = false;
+        p.recognitionMark = false;
+        p.mazeMark = false;
+        p.isMeteor = false;
+        p.isFake = false;
+        p.curseAdd = false;
+        p.attackBatchId = undefined;
+        p.triggersCannotClose = false;
+        p.returning = false;
+        p.curveDx = 0;
+        p.curveDz = 0;
+        p.curvePerpX = 0;
+        p.curvePerpZ = 0;
+        p.curveAmp = 0;
+        if (this.projPool.length < 256)
+            this.projPool.push(p);
+    }
+    releaseVfx(v) {
+        if (this.vfxPool.length < 128)
+            this.vfxPool.push(v);
+    }
+    releasePopup(pop) {
+        if (this.popupPool.length < 64)
+            this.popupPool.push(pop);
     }
     initMatch() {
         this.tiles = this.map.tiles.map((t, i) => ({
@@ -64,19 +134,25 @@ class CombatSim {
             id: `tile_${i}`,
             destroyed: false,
         }));
+        this.tileGrid.rebuild(this.tiles);
+        this.terrainVersion++;
+        while (this.projectiles.length > 0)
+            this.releaseProj(this.projectiles.pop());
+        while (this.vfx.length > 0)
+            this.releaseVfx(this.vfx.pop());
+        while (this.popups.length > 0)
+            this.releasePopup(this.popups.pop());
         this.fighters = [];
-        this.projectiles = [];
         this.zones = [];
         this.clones = [];
         this.pickups = [];
         this.cores = [];
         this.ball = null;
-        this.popups = [];
-        this.vfx = [];
         this.killFeed = [];
         this.cpu.reset();
         this.timeRemaining = this.mode.maxTimeSec;
         this.elapsed = 0;
+        this.tickCount = 0;
         this.finished = false;
         this.result = null;
         this.teamScore = [0, 0];
@@ -242,6 +318,10 @@ class CombatSim {
             x,
             y: 0,
             z,
+            prevX: x,
+            prevY: 0,
+            prevZ: z,
+            prevFacing: team === 0 ? Math.PI / 2 : -Math.PI / 2,
             vx: 0,
             vz: 0,
             facing: team === 0 ? Math.PI / 2 : -Math.PI / 2,
@@ -263,6 +343,11 @@ class CombatSim {
             respawnTimer: 0,
             invulnTimer: 1.0,
             slowTimer: 0,
+            fearTimer: 0,
+            fearFromX: 0,
+            fearFromZ: 0,
+            specialSealTimer: 0,
+            noRegenTimer: 0,
             petrifyGauge: 0,
             petrifyTimer: 0,
             petrifyImmunity: 0,
@@ -275,18 +360,48 @@ class CombatSim {
             burnOwnerId: null,
             damageReduceTimer: 0,
             disguiseTimer: 0,
+            copiedWeaponId: null,
+            copyTimer: 0,
             formState: 0,
             comboCounter: 0,
             heatStacks: 0,
             chargeMeters: 0,
             rebirthUsed: false,
             hydraRegenUsed: false,
+            prophecyMonth: 1,
+            prophecyHits: 0,
+            fastProphecyReady: false,
+            prophecyMarkTimer: 0,
+            prophecyMarkOwnerId: null,
+            watcherTimer: 0,
+            watcherReady: false,
+            releasePulseTimer: 0,
+            recognitionMarks: 0,
+            recognitionOwnerId: null,
+            recognitionTimer: 0,
+            noExitHits: 0,
+            wallPassReady: false,
+            wallPassSpeedTimer: 0,
+            mazeMarkTimer: 0,
+            mazeMarkOwnerId: null,
+            dangerSignalHits: 0,
+            dangerSignalReady: false,
+            lastDangerBatchId: 0,
+            curseStage: 0,
+            curseOwnerId: null,
+            curseTimer: 0,
+            lastCurseBatchId: 0,
+            cannotCloseReady: false,
+            stillTimer: 0,
+            totalStillSec: 0,
+            moaiStatueTimer: 0,
             inBush: false,
             revealedTimer: 0,
             animState: 'idle',
             animTimer: 0,
             hitFlash: 0,
             pendingMeleeHits: [],
+            pendingShots: [],
             dashTimer: 0,
             dashVx: 0,
             dashVz: 0,
@@ -300,12 +415,37 @@ class CombatSim {
             kills: 0,
             deaths: 0,
             damageDealt: 0,
+            kbVx: 0,
+            kbVz: 0,
+            burstWindowTimer: 0,
+            burstDmgAccum: 0,
+            damageFlashTimer: 0,
+            lastHitFromX: 0,
+            lastHitFromZ: 0,
+            lastHitDirTimer: 0,
+            lastHitAttackerName: '',
+            lastHitSourceJa: '',
+            lastHitDmg: 0,
+            koBannerTimer: 0,
             aimingKind: 'none',
             aimDirX: 1,
             aimDirZ: 0,
             aimDist: w.normalRange,
         };
     }
+    syncOnlineTerrain(destroyed, tempTiles, version) {
+        if (this.terrainVersion === version && this.onlineTerrainSynced)
+            return;
+        const ids = new Set(destroyed);
+        this.tiles = this.tiles.filter(t => !t.isTempWall);
+        for (const t of this.tiles)
+            t.destroyed = ids.has(t.id);
+        this.tiles.push(...tempTiles);
+        this.tileGrid.rebuild(this.tiles);
+        this.terrainVersion = version;
+        this.onlineTerrainSynced = true;
+    }
+    onlineTerrainSynced = false;
     getPlayer() {
         return this.fighters.find(f => f.id === this.localPlayerId) ?? this.fighters[0];
     }
@@ -329,8 +469,14 @@ class CombatSim {
     findNearestVisibleEnemy(f, maxRange = 20) {
         let best = null;
         let bestD = maxRange;
-        for (const other of this.fighters) {
+        const nearby = this.fighterGrid.queryRadius(f.x, f.z, maxRange, this.scratchFighters);
+        const list = this.online ? this.fighters : nearby.length > 0 ? nearby : this.fighters;
+        for (let i = 0; i < list.length; i++) {
+            const other = list[i];
             if (!other.alive || other.id === f.id || this.isSameTeam(f, other))
+                continue;
+            // MOAI 「ただの石像です」 is excluded from auto-aim / CPU auto-targeting
+            if (other.moaiStatueTimer > 0)
                 continue;
             if (!this.canSeeFighter(f, other))
                 continue;
@@ -352,37 +498,545 @@ class CombatSim {
             this.killFeed.pop();
     }
     addPopup(x, y, z, text, color, big = false) {
-        if (this.popups.length > 32)
-            this.popups.shift();
-        this.popups.push({ id: this.idSeq++, x, y, z, text, color, life: 0.85, maxLife: 0.85, big });
+        if (this.popups.length >= MAX_POPUPS_DECORATIVE) {
+            const old = this.popups.shift();
+            if (old)
+                this.releasePopup(old);
+        }
+        const pop = this.popupPool.pop();
+        if (pop) {
+            pop.id = this.idSeq++;
+            pop.x = x;
+            pop.y = y;
+            pop.z = z;
+            pop.text = text;
+            pop.color = color;
+            pop.life = 0.85;
+            pop.maxLife = 0.85;
+            pop.big = big;
+            this.popups.push(pop);
+        }
+        else {
+            this.popups.push({ id: this.idSeq++, x, y, z, text, color, life: 0.85, maxLife: 0.85, big });
+        }
     }
     addVfx(x, y, z, color, radius, kind, maxLife = 0.35, angle = 0) {
-        if (this.vfx.length > 48)
-            this.vfx.shift();
-        this.vfx.push({ id: this.idSeq++, x, y, z, color, radius, kind, angle, life: maxLife, maxLife });
+        if (this.vfx.length >= MAX_VFX_DECORATIVE) {
+            const old = this.vfx.shift();
+            if (old)
+                this.releaseVfx(old);
+        }
+        const v = this.vfxPool.pop();
+        if (v) {
+            v.id = this.idSeq++;
+            v.x = x;
+            v.y = y;
+            v.z = z;
+            v.color = color;
+            v.radius = radius;
+            v.kind = kind;
+            v.angle = angle;
+            v.life = maxLife;
+            v.maxLife = maxLife;
+            this.vfx.push(v);
+        }
+        else {
+            this.vfx.push({ id: this.idSeq++, x, y, z, color, radius, kind, angle, life: maxLife, maxLife });
+        }
     }
-    isBlocked(x, z, r, ignoreWater) {
+    isBlocked(x, z, r, ignoreWater, fighter) {
         if (Math.abs(x) > this.map.halfWidth - r || Math.abs(z) > this.map.halfDepth - r)
             return true;
-        for (const t of this.tiles) {
+        const nearby = this.tileGrid.queryAabb(x - r, x + r, z - r, z + r, this.scratchTiles);
+        for (let i = 0; i < nearby.length; i++) {
+            const t = nearby[i];
             if (t.destroyed)
                 continue;
+            // NO EXIT owner can freely pass through their own LEVEL 0 yellow maze walls
+            if (fighter && t.tempWallKind === 'yellow' && t.tempOwnerId === fighter.id)
+                continue;
             if (t.kind === 'wall' || t.kind === 'destructible' || (t.kind === 'water' && !ignoreWater)) {
-                const hw = t.w / 2 + r;
-                const hd = t.d / 2 + r;
+                const hw = t.w * 0.5 + r;
+                const hd = t.d * 0.5 + r;
                 if (Math.abs(x - t.x) < hw && Math.abs(z - t.z) < hd)
                     return true;
             }
         }
         return false;
     }
+    hasLineOfSight(ax, az, bx, bz) {
+        const minX = Math.min(ax, bx);
+        const maxX = Math.max(ax, bx);
+        const minZ = Math.min(az, bz);
+        const maxZ = Math.max(az, bz);
+        const nearby = this.tileGrid.queryAabb(minX, maxX, minZ, maxZ, this.scratchTiles);
+        for (let i = 0; i < nearby.length; i++) {
+            const t = nearby[i];
+            if (t.destroyed || (t.kind !== 'wall' && t.kind !== 'destructible'))
+                continue;
+            if ((0, spatialGrid_1.segmentIntersectsAabb)(ax, az, bx, bz, t.x - t.w * 0.5, t.x + t.w * 0.5, t.z - t.d * 0.5, t.z + t.d * 0.5) >= 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+    /**
+     * Returns clipped distance along ray (ox,oz) + dir*d up to maxDist against wall/destructible tiles and arena bounds.
+     * Used by aim telegraph so wall-blocked shots visually terminate at the wall.
+     */
+    raycastWallDist(ox, oz, dirX, dirZ, maxDist) {
+        let bestT = 1.0;
+        const ex = ox + dirX * maxDist;
+        const ez = oz + dirZ * maxDist;
+        // Arena boundary clamp
+        const hw = this.map.halfWidth - 0.2;
+        const hd = this.map.halfDepth - 0.2;
+        if (Math.abs(dirX) > 1e-6) {
+            const bx = dirX > 0 ? hw : -hw;
+            const tx = (bx - ox) / (dirX * maxDist);
+            if (tx >= 0 && tx < bestT)
+                bestT = tx;
+        }
+        if (Math.abs(dirZ) > 1e-6) {
+            const bz = dirZ > 0 ? hd : -hd;
+            const tz = (bz - oz) / (dirZ * maxDist);
+            if (tz >= 0 && tz < bestT)
+                bestT = tz;
+        }
+        const nearby = this.tileGrid.queryAabb(Math.min(ox, ex), Math.max(ox, ex), Math.min(oz, ez), Math.max(oz, ez), this.scratchTiles);
+        for (let i = 0; i < nearby.length; i++) {
+            const t = nearby[i];
+            if (t.destroyed || (t.kind !== 'wall' && t.kind !== 'destructible'))
+                continue;
+            const hitT = (0, spatialGrid_1.segmentIntersectsAabb)(ox, oz, ex, ez, t.x - t.w * 0.5, t.x + t.w * 0.5, t.z - t.d * 0.5, t.z + t.d * 0.5);
+            if (hitT >= 0 && hitT < bestT)
+                bestT = hitT;
+        }
+        return Math.max(0.6, bestT * maxDist);
+    }
+    /**
+     * Moves a fighter incrementally along a pull vector, stopping cleanly before any wall or boundary
+     * so Kraken / Jormungandr / Mimic pulls never clip enemies into or through walls.
+     */
+    pullFighterSafely(target, toX, toZ, pullDist) {
+        const px = toX - target.x;
+        const pz = toZ - target.z;
+        const plen = Math.hypot(px, pz);
+        if (plen < 0.05)
+            return;
+        const actualDist = Math.min(pullDist, Math.max(0, plen - 1.1));
+        if (actualDist <= 0.02)
+            return;
+        const steps = Math.max(2, Math.ceil(actualDist / 0.45));
+        const stepX = (px / plen) * (actualDist / steps);
+        const stepZ = (pz / plen) * (actualDist / steps);
+        for (let s = 0; s < steps; s++) {
+            const nx = target.x + stepX;
+            const nz = target.z + stepZ;
+            if (this.isBlocked(nx, nz, target.radius, false, target))
+                break;
+            target.x = nx;
+            target.z = nz;
+        }
+    }
+    applyFear(target, fromX, fromZ, duration) {
+        if (!target.alive || target.invulnTimer > 0)
+            return;
+        target.fearTimer = Math.max(target.fearTimer, duration);
+        target.fearFromX = fromX;
+        target.fearFromZ = fromZ;
+        this.addPopup(target.x, 2.35, target.z, '恐怖！', '#c084fc', true);
+    }
+    /**
+     * Spawns a temporary destructible wall incrementally in the spatial grid
+     * without rebuilding the map, pushing any overlapping fighter safely clear.
+     */
+    spawnTempRockWall(x, z, w = 2.6, d = 1.6, life = 5.0) {
+        this.spawnTempWall(x, z, w, d, 1.8, 3200, life, 'rock', undefined, 4);
+    }
+    spawnTempWall(x, z, w, d, h, hp, life, wallKind, ownerId, maxPerKind = 6) {
+        const cx = Math.max(-this.map.halfWidth + Math.max(1.2, w * 0.5), Math.min(this.map.halfWidth - Math.max(1.2, w * 0.5), x));
+        const cz = Math.max(-this.map.halfDepth + Math.max(1.2, d * 0.5), Math.min(this.map.halfDepth - Math.max(1.2, d * 0.5), z));
+        if (maxPerKind > 0) {
+            let count = 0;
+            for (let i = 0; i < this.tiles.length; i++) {
+                const t = this.tiles[i];
+                if (t.isTempWall && !t.destroyed && (t.tempWallKind ?? 'rock') === wallKind && (!ownerId || t.tempOwnerId === ownerId)) {
+                    count++;
+                }
+            }
+            if (count >= maxPerKind) {
+                const oldest = this.tiles.find((t) => t.isTempWall && !t.destroyed && (t.tempWallKind ?? 'rock') === wallKind && (!ownerId || t.tempOwnerId === ownerId));
+                if (oldest) {
+                    oldest.destroyed = true;
+                    this.tileGrid.removeTile(oldest);
+                }
+            }
+        }
+        const tile = {
+            id: this.nextId(wallKind),
+            kind: 'destructible',
+            x: cx,
+            z: cz,
+            w,
+            d,
+            h,
+            hp,
+            maxHp: hp,
+            destroyed: false,
+            isTempWall: true,
+            tempLife: life,
+            tempWallKind: wallKind,
+            tempOwnerId: ownerId,
+        };
+        this.tiles.push(tile);
+        this.tileGrid.addTile(tile);
+        this.terrainVersion++;
+        // Push any fighter overlapping the newly spawned wall safely outside (skip NO EXIT owner for yellow walls)
+        for (let i = 0; i < this.fighters.length; i++) {
+            const f = this.fighters[i];
+            if (!f.alive)
+                continue;
+            if (wallKind === 'yellow' && f.id === ownerId)
+                continue;
+            const hw = w * 0.5 + f.radius + 0.15;
+            const hd = d * 0.5 + f.radius + 0.15;
+            if (Math.abs(f.x - cx) < hw && Math.abs(f.z - cz) < hd) {
+                const dx = f.x - cx;
+                const dz = f.z - cz;
+                const pushX = hw - Math.abs(dx);
+                const pushZ = hd - Math.abs(dz);
+                if (pushX < pushZ) {
+                    f.x = cx + (dx >= 0 ? hw : -hw);
+                }
+                else {
+                    f.z = cz + (dz >= 0 ? hd : -hd);
+                }
+                f.x = Math.max(-this.map.halfWidth + f.radius, Math.min(this.map.halfWidth - f.radius, f.x));
+                f.z = Math.max(-this.map.halfDepth + f.radius, Math.min(this.map.halfDepth - f.radius, f.z));
+            }
+        }
+    }
+    applyRedRoomCurse(target, owner, batchId) {
+        if (!target.alive || !owner)
+            return;
+        if (batchId > 0 && target.lastCurseBatchId === batchId)
+            return;
+        if (batchId > 0)
+            target.lastCurseBatchId = batchId;
+        if (target.curseOwnerId !== owner.id) {
+            target.curseOwnerId = owner.id;
+            target.curseStage = 1;
+        }
+        else {
+            target.curseStage += 1;
+        }
+        target.curseTimer = 12.0;
+        const rel = owner.releaseTimer > 0;
+        const threshold = rel ? 3 : 4;
+        if (target.curseStage >= threshold) {
+            target.curseStage = 0;
+            target.curseTimer = 0;
+            target.curseOwnerId = null;
+            const bonus = (rel ? 3000 : 2400) * this.getDamageMult(owner);
+            this.damageFighter(target, owner, bonus, false, true);
+            target.slowTimer = Math.max(target.slowTimer, 2.0);
+            target.noRegenTimer = Math.max(target.noRegenTimer, 4.0);
+            this.addVfx(target.x, 0.9, target.z, 0xef4444, 3.2, 'explosion', 0.45);
+            this.addPopup(target.x, 2.5, target.z, 'あなたは赤い部屋が好きですか？', '#ff4d4d', true);
+            if (rel) {
+                // Spawn small 3s Red Room at completion point (capped at 2 active per owner to prevent infinite chains)
+                this.trimOwnerZones(owner.id, 'mini_red_room', 1);
+                this.zones.push({
+                    id: this.nextId('zone'),
+                    ownerId: owner.id,
+                    team: owner.team,
+                    kind: 'mini_red_room',
+                    x: target.x,
+                    z: target.z,
+                    radius: 2.6,
+                    life: 3.0,
+                    maxLife: 3.0,
+                    tickTimer: 1.0,
+                    damage: 400,
+                    color: 0xef4444,
+                    curseTickCount: 0,
+                });
+            }
+        }
+        else {
+            const lines = ['', 'あなたは　好きですか？', 'あなたは赤い　好きですか？', 'あなたは赤い部屋　好きですか？'];
+            this.addPopup(target.x, 2.35, target.z, lines[target.curseStage] || 'あなたは　好きですか？', '#fca5a5');
+        }
+    }
+    performDeadFreqWave(owner, angle, range, halfAngle, damage, superGain, slowDur, batchId, bothWays, color) {
+        const angles = bothWays ? [angle, angle + Math.PI] : [angle];
+        let hitAny = false;
+        const nearby = this.fighterGrid.queryRadius(owner.x, owner.z, range + 1.5, this.scratchFighters);
+        for (let ai = 0; ai < angles.length; ai++) {
+            const a = angles[ai];
+            const dxA = Math.sin(a);
+            const dzA = Math.cos(a);
+            this.addVfx(owner.x + dxA * Math.min(3.0, range * 0.4), 0.85, owner.z + dzA * Math.min(3.0, range * 0.4), color, range * 0.65, 'slash', 0.22, a);
+            for (let i = 0; i < nearby.length; i++) {
+                const target = nearby[i];
+                if (!target.alive || target.id === owner.id || this.isSameTeam(owner, target))
+                    continue;
+                const dx = target.x - owner.x;
+                const dz = target.z - owner.z;
+                const d = Math.hypot(dx, dz);
+                if (d > range + target.radius)
+                    continue;
+                const dot = (dx * dxA + dz * dzA) / Math.max(0.001, d);
+                if (d < 1.1 || Math.acos(Math.max(-1, Math.min(1, dot))) <= halfAngle) {
+                    // Wall-blocked sonic wave
+                    if (!this.hasLineOfSight(owner.x, owner.z, target.x, target.z))
+                        continue;
+                    this.damageFighter(target, owner, damage, true, false);
+                    if (slowDur > 0)
+                        target.slowTimer = Math.max(target.slowTimer, slowDur);
+                    hitAny = true;
+                }
+            }
+            this.damageCoresInRadius(owner, owner.x + dxA * (range * 0.5), owner.z + dzA * (range * 0.5), range * 0.55, damage);
+        }
+        if (hitAny) {
+            if (superGain > 0)
+                owner.superGauge = Math.min(100, owner.superGauge + superGain);
+            if (owner.weaponId === 'dead_frequency' && batchId > 0 && owner.lastDangerBatchId !== batchId && !owner.dangerSignalReady) {
+                owner.lastDangerBatchId = batchId;
+                const need = owner.releaseTimer > 0 ? 3 : 6;
+                owner.dangerSignalHits = Math.min(need, owner.dangerSignalHits + 1);
+                if (owner.dangerSignalHits >= need) {
+                    owner.dangerSignalReady = true;
+                    this.addPopup(owner.x, 2.4, owner.z, 'DANGER SIGNAL MAX!', '#fb923c', true);
+                }
+            }
+        }
+    }
+    /**
+     * NO EXIT Super: LEVEL 0 — 10x10 tile (15m x 15m) yellow maze lasting 10s, HP 3500,
+     * max 1 active domain per owner, guaranteed >= 2 wide exits, owner passes freely.
+     */
+    spawnLevel0Maze(owner, rawX, rawZ) {
+        // Remove any existing LEVEL 0 domain owned by this fighter (max 1 domain at a time)
+        for (let i = this.tiles.length - 1; i >= 0; i--) {
+            const t = this.tiles[i];
+            if (t.isTempWall && t.tempWallKind === 'yellow' && t.tempOwnerId === owner.id) {
+                t.destroyed = true;
+                this.tileGrid.removeTile(t);
+                this.tiles.splice(i, 1);
+            }
+        }
+        this.terrainVersion++;
+        const halfSpan = 5.0 * weapons_1.TILE_UNIT; // 7.5m => 15m x 15m (10x10 tiles)
+        const cx = Math.max(-this.map.halfWidth + halfSpan + 1.0, Math.min(this.map.halfWidth - halfSpan - 1.0, rawX));
+        const cz = Math.max(-this.map.halfDepth + halfSpan + 1.0, Math.min(this.map.halfDepth - halfSpan - 1.0, rawZ));
+        const wallThick = 1.1;
+        const segLen = 5.0; // Leaves a generous 5.0m wide exit in the center of North & South AND East & West!
+        // Outer perimeter with 4 clear exits (at least 2 guaranteed even near arena edges)
+        const segments = [
+            // North wall (left & right halves, center exit)
+            [cx - halfSpan + segLen * 0.5, cz - halfSpan, segLen, wallThick],
+            [cx + halfSpan - segLen * 0.5, cz - halfSpan, segLen, wallThick],
+            // South wall (left & right halves, center exit)
+            [cx - halfSpan + segLen * 0.5, cz + halfSpan, segLen, wallThick],
+            [cx + halfSpan - segLen * 0.5, cz + halfSpan, segLen, wallThick],
+            // West wall (top & bottom halves, center exit)
+            [cx - halfSpan, cz - halfSpan + segLen * 0.5, wallThick, segLen],
+            [cx - halfSpan, cz + halfSpan - segLen * 0.5, wallThick, segLen],
+            // East wall (top & bottom halves, center exit)
+            [cx + halfSpan, cz - halfSpan + segLen * 0.5, wallThick, segLen],
+            [cx + halfSpan, cz + halfSpan - segLen * 0.5, wallThick, segLen],
+            // Interior labyrinth baffles (creating corridors without sealing any exit)
+            [cx - 2.6, cz - 2.2, 3.4, wallThick],
+            [cx + 2.6, cz + 2.2, 3.4, wallThick],
+            [cx + 2.6, cz - 2.4, wallThick, 3.2],
+            [cx - 2.6, cz + 2.4, wallThick, 3.2],
+        ];
+        for (let i = 0; i < segments.length; i++) {
+            const [sx, sz, sw, sd] = segments[i];
+            this.spawnTempWall(sx, sz, sw, sd, 2.2, 3500, 10.0, 'yellow', owner.id, 0);
+        }
+    }
+    /**
+     * NO EXIT passive / release wall pass: phases through walls up to 3 tiles (4.5m) thick,
+     * strictly guaranteeing a safe unblocked exit inside arena bounds.
+     */
+    tryNoExitWallPass(f, moveX, moveZ) {
+        const len = Math.hypot(moveX, moveZ);
+        if (len < 0.05)
+            return false;
+        const dx = moveX / len;
+        const dz = moveZ / len;
+        const maxThick = 3.0 * weapons_1.TILE_UNIT + f.radius * 2 + 0.4; // up to 3 tiles thick + clearance
+        for (let d = 0.8; d <= maxThick; d += 0.45) {
+            const tx = f.x + dx * d;
+            const tz = f.z + dz * d;
+            if (!this.isBlocked(tx, tz, f.radius, false, f)) {
+                // Ensure we actually crossed a barrier (not starting point)
+                if (d >= 1.1) {
+                    this.addVfx(f.x, 0.8, f.z, 0xfef08a, 1.8, 'ring', 0.25);
+                    f.x = tx;
+                    f.z = tz;
+                    f.prevX = tx;
+                    f.prevZ = tz;
+                    if (f.releaseTimer <= 0) {
+                        f.wallPassReady = false;
+                        f.noExitHits = 0;
+                    }
+                    f.wallPassSpeedTimer = Math.max(f.wallPassSpeedTimer, 1.5);
+                    this.addVfx(tx, 0.8, tz, 0xeab308, 2.0, 'ring', 0.3);
+                    this.addPopup(tx, 2.2, tz, '壁透過！', '#fef08a');
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    /**
+     * NO EXIT 0.35s delayed spatial corridor attack: width 1.5 tiles (2.25m),
+     * clipped by walls, pierces enemies, applies maze mark, counts toward 4-hit wall-pass.
+     */
+    executeNoExitSpatialStrike(owner, dirX, dirZ, range, width, damage, superGain, color) {
+        const clippedDist = this.raycastWallDist(owner.x, owner.z, dirX, dirZ, range);
+        const ex = owner.x + dirX * clippedDist;
+        const ez = owner.z + dirZ * clippedDist;
+        const halfW = width * 0.5;
+        const ang = Math.atan2(dirX, dirZ);
+        // Visual corridor flashes along the beam
+        const steps = Math.max(2, Math.round(clippedDist / 2.4));
+        for (let s = 1; s <= steps; s++) {
+            const t = s / steps;
+            this.addVfx(owner.x + dirX * clippedDist * t, 0.65, owner.z + dirZ * clippedDist * t, color, halfW * 1.15, 'slash', 0.24, ang);
+        }
+        let hitAny = false;
+        const minX = Math.min(owner.x, ex) - halfW - 1.2;
+        const maxX = Math.max(owner.x, ex) + halfW + 1.2;
+        const minZ = Math.min(owner.z, ez) - halfW - 1.2;
+        const maxZ = Math.max(owner.z, ez) + halfW + 1.2;
+        const nearby = this.fighterGrid.queryAabb(minX, maxX, minZ, maxZ, this.scratchFighters);
+        for (let i = 0; i < nearby.length; i++) {
+            const target = nearby[i];
+            if (!target.alive || target.id === owner.id || this.isSameTeam(owner, target))
+                continue;
+            if ((0, spatialGrid_1.segmentIntersectsCircle)(owner.x, owner.z, ex, ez, target.x, target.z, halfW + target.radius)) {
+                this.damageFighter(target, owner, damage, true, false);
+                target.mazeMarkTimer = 6.0;
+                target.mazeMarkOwnerId = owner.id;
+                hitAny = true;
+                if (owner.weaponId === 'no_exit' && !owner.wallPassReady) {
+                    owner.noExitHits = Math.min(4, owner.noExitHits + 1);
+                    if (owner.noExitHits >= 4) {
+                        owner.wallPassReady = true;
+                        this.addPopup(owner.x, 2.4, owner.z, '壁通過可能！', '#fef08a', true);
+                    }
+                }
+            }
+        }
+        // Damage destructible tiles at the stopping point
+        const nearTiles = this.tileGrid.queryAabb(ex - 1.6, ex + 1.6, ez - 1.6, ez + 1.6, this.scratchTiles);
+        for (let i = 0; i < nearTiles.length; i++) {
+            const t = nearTiles[i];
+            if (t.destroyed || t.kind !== 'destructible')
+                continue;
+            if (t.tempWallKind === 'yellow' && t.tempOwnerId === owner.id)
+                continue;
+            if (Math.hypot(t.x - ex, t.z - ez) <= halfW + Math.max(t.w, t.d) * 0.5) {
+                this.damageDestructible(t, damage, owner);
+            }
+        }
+        this.damageCoresInRadius(owner, (owner.x + ex) * 0.5, (owner.z + ez) * 0.5, clippedDist * 0.5 + halfW, damage);
+        if (hitAny && superGain > 0) {
+            owner.superGauge = Math.min(100, owner.superGauge + superGain);
+        }
+    }
+    buildNetworkSnapshot() {
+        let winnerTeam = null;
+        if (this.finished && this.result && !this.result.draw) {
+            winnerTeam = this.result.victory ? 0 : 1;
+        }
+        return {
+            tick: this.tickCount,
+            timeRemaining: this.timeRemaining,
+            teamScore: [this.teamScore[0], this.teamScore[1]],
+            finished: this.finished,
+            winnerTeam,
+            fighters: this.fighters.map((f) => ({
+                id: f.id,
+                team: f.team,
+                weaponId: f.weaponId,
+                x: f.x,
+                z: f.z,
+                vx: f.vx,
+                vz: f.vz,
+                facing: f.facing,
+                hp: f.hp,
+                maxHp: f.maxHp,
+                shield: f.shield,
+                ammo: f.ammo,
+                superGauge: f.superGauge,
+                resonanceGauge: f.resonanceGauge,
+                releaseTimer: f.releaseTimer,
+                alive: f.alive,
+                statuses: {
+                    slow: f.slowTimer,
+                    petrify: f.petrifyTimer,
+                    poison: f.poisonTimer,
+                    burn: f.burnTimer,
+                    disguise: f.disguiseTimer,
+                },
+            })),
+            summonCount: this.clones.length,
+            trapCount: this.zones.length,
+            skillEvents: [],
+            terrainChanges: [],
+        };
+    }
     step(dt, playerInput, humanInputs) {
         if (this.finished)
             return;
+        const t0 = performance.now();
+        this.tickCount++;
         this.elapsed += dt;
         this.timeRemaining = Math.max(0, this.timeRemaining - dt);
         if (this.bannerTimer > 0)
             this.bannerTimer = Math.max(0, this.bannerTimer - dt);
+        // Save previous positions for smooth 60FPS render interpolation
+        for (let i = 0; i < this.fighters.length; i++) {
+            const f = this.fighters[i];
+            f.prevX = f.x;
+            f.prevY = f.y;
+            f.prevZ = f.z;
+            f.prevFacing = f.facing;
+        }
+        for (let i = 0; i < this.projectiles.length; i++) {
+            const p = this.projectiles[i];
+            p.prevX = p.x;
+            p.prevY = p.y;
+            p.prevZ = p.z;
+        }
+        for (let i = 0; i < this.clones.length; i++) {
+            const cl = this.clones[i];
+            cl.prevX = cl.x;
+            cl.prevZ = cl.z;
+        }
+        if (this.ball) {
+            this.ball.prevX = this.ball.x;
+            this.ball.prevZ = this.ball.z;
+        }
+        // Expire temporary Behemoth rock walls incrementally
+        for (let i = this.tiles.length - 1; i >= 0; i--) {
+            const tile = this.tiles[i];
+            if (tile.isTempWall) {
+                if (tile.destroyed || (tile.tempLife !== undefined && (tile.tempLife -= dt) <= 0)) {
+                    tile.destroyed = true;
+                    this.tileGrid.removeTile(tile);
+                    this.tiles.splice(i, 1);
+                    this.terrainVersion++;
+                }
+            }
+        }
         // Round transition delay (Knockout / Duel)
         if (this.roundResetTimer > 0) {
             this.roundResetTimer -= dt;
@@ -390,16 +1044,42 @@ class CombatSim {
                 this.startNextRound();
             }
             this.updateTransientFx(dt);
+            this.lastSimMs = performance.now() - t0;
+            this.lastAiMs = 0;
             return;
         }
-        // Step fighters
-        for (const f of this.fighters) {
-            const inp = humanInputs?.get(f.id) ?? (f.isPlayer ? playerInput : this.cpu.computeInput(this, f, this.config.difficulty, dt));
+        // Rebuild dynamic spatial grids once per 30Hz tick
+        this.fighterGrid.clear();
+        for (let i = 0; i < this.fighters.length; i++) {
+            if (this.fighters[i].alive)
+                this.fighterGrid.insert(this.fighters[i], 0.2);
+        }
+        this.cloneGrid.clear();
+        for (let i = 0; i < this.clones.length; i++) {
+            this.cloneGrid.insert(this.clones[i], 0.8);
+        }
+        // Step fighters & measure CPU AI time separately
+        let aiMs = 0;
+        for (let i = 0; i < this.fighters.length; i++) {
+            const f = this.fighters[i];
+            let inp;
+            if (humanInputs?.has(f.id)) {
+                inp = humanInputs.get(f.id);
+            }
+            else if (f.isPlayer) {
+                inp = playerInput;
+            }
+            else {
+                const aiStart = performance.now();
+                inp = this.cpu.computeInput(this, f, this.config.difficulty, dt);
+                aiMs += performance.now() - aiStart;
+            }
             this.stepFighter(f, inp, dt);
         }
+        this.lastAiMs = aiMs;
         // Step clones
         this.stepClones(dt);
-        // Step projectiles
+        // Step projectiles (with CCD + spatial queries)
         this.stepProjectiles(dt);
         // Step ground zones
         this.stepZones(dt);
@@ -415,11 +1095,18 @@ class CombatSim {
         if (this.timeRemaining <= 0 && !this.finished) {
             this.finishByTimeout();
         }
+        this.lastSimMs = performance.now() - t0;
     }
     stepFighter(f, inp, dt) {
         const w = weapons_1.WEAPONS[f.weaponId];
         // Respawn countdown
         if (!f.alive) {
+            if (f.damageFlashTimer > 0)
+                f.damageFlashTimer = Math.max(0, f.damageFlashTimer - dt);
+            if (f.lastHitDirTimer > 0)
+                f.lastHitDirTimer = Math.max(0, f.lastHitDirTimer - dt);
+            if (f.koBannerTimer > 0)
+                f.koBannerTimer = Math.max(0, f.koBannerTimer - dt);
             if (this.mode.respawnSec > 0) {
                 f.respawnTimer -= dt;
                 if (f.respawnTimer <= 0) {
@@ -435,8 +1122,36 @@ class CombatSim {
                 f.hitFlash = Math.max(0, f.hitFlash - dt);
             if (f.slowTimer > 0)
                 f.slowTimer = Math.max(0, f.slowTimer - dt);
+            if (f.fearTimer > 0)
+                f.fearTimer = Math.max(0, f.fearTimer - dt);
             if (f.petrifyTimer > 0)
                 f.petrifyTimer = Math.max(0, f.petrifyTimer - dt);
+            if (f.prophecyMarkTimer > 0) {
+                f.prophecyMarkTimer = Math.max(0, f.prophecyMarkTimer - dt);
+                if (f.prophecyMarkTimer <= 0)
+                    f.prophecyMarkOwnerId = null;
+            }
+            if (f.recognitionTimer > 0) {
+                f.recognitionTimer = Math.max(0, f.recognitionTimer - dt);
+                if (f.recognitionTimer <= 0) {
+                    f.recognitionMarks = 0;
+                    f.recognitionOwnerId = null;
+                }
+            }
+            if (f.mazeMarkTimer > 0) {
+                f.mazeMarkTimer = Math.max(0, f.mazeMarkTimer - dt);
+                if (f.mazeMarkTimer <= 0)
+                    f.mazeMarkOwnerId = null;
+            }
+            if (f.noRegenTimer > 0)
+                f.noRegenTimer = Math.max(0, f.noRegenTimer - dt);
+            if (f.curseTimer > 0) {
+                f.curseTimer = Math.max(0, f.curseTimer - dt);
+                if (f.curseTimer <= 0) {
+                    f.curseStage = 0;
+                    f.curseOwnerId = null;
+                }
+            }
             if (f.poisonTimer > 0) {
                 f.poisonTimer = Math.max(0, f.poisonTimer - dt);
                 this.damageFighter(f, this.getPlayer(), f.poisonDps * dt, false, false, true);
@@ -445,7 +1160,7 @@ class CombatSim {
                 f.burnTimer = Math.max(0, f.burnTimer - dt);
                 this.damageFighter(f, this.getPlayer(), f.burnDps * dt, false, false, true);
             }
-            if (f.noCombatTimer >= 4.0 && f.hp < f.maxHp) {
+            if (f.noCombatTimer >= 4.0 && f.noRegenTimer <= 0 && f.hp < f.maxHp) {
                 f.hp = Math.min(f.maxHp, f.hp + f.maxHp * 0.35 * dt);
             }
             if (f.isDummy === 'moving' && f.petrifyTimer <= 0) {
@@ -469,12 +1184,33 @@ class CombatSim {
             f.invulnTimer = Math.max(0, f.invulnTimer - dt);
         if (f.slowTimer > 0)
             f.slowTimer = Math.max(0, f.slowTimer - dt);
+        if (f.fearTimer > 0)
+            f.fearTimer = Math.max(0, f.fearTimer - dt);
+        if (f.specialSealTimer > 0)
+            f.specialSealTimer = Math.max(0, f.specialSealTimer - dt);
+        if (f.noRegenTimer > 0)
+            f.noRegenTimer = Math.max(0, f.noRegenTimer - dt);
+        if (f.moaiStatueTimer > 0)
+            f.moaiStatueTimer = Math.max(0, f.moaiStatueTimer - dt);
         if (f.speedBoostTimer > 0)
             f.speedBoostTimer = Math.max(0, f.speedBoostTimer - dt);
+        if (f.wallPassSpeedTimer > 0)
+            f.wallPassSpeedTimer = Math.max(0, f.wallPassSpeedTimer - dt);
         if (f.revealedTimer > 0)
             f.revealedTimer = Math.max(0, f.revealedTimer - dt);
         if (f.hitFlash > 0)
             f.hitFlash = Math.max(0, f.hitFlash - dt);
+        if (f.damageFlashTimer > 0)
+            f.damageFlashTimer = Math.max(0, f.damageFlashTimer - dt);
+        if (f.lastHitDirTimer > 0)
+            f.lastHitDirTimer = Math.max(0, f.lastHitDirTimer - dt);
+        if (f.koBannerTimer > 0)
+            f.koBannerTimer = Math.max(0, f.koBannerTimer - dt);
+        if (f.burstWindowTimer > 0) {
+            f.burstWindowTimer = Math.max(0, f.burstWindowTimer - dt);
+            if (f.burstWindowTimer <= 0)
+                f.burstDmgAccum = 0;
+        }
         if (f.animTimer > 0)
             f.animTimer = Math.max(0, f.animTimer - dt);
         if (f.petrifyImmunity > 0)
@@ -483,8 +1219,52 @@ class CombatSim {
             f.damageReduceTimer = Math.max(0, f.damageReduceTimer - dt);
         if (f.disguiseTimer > 0)
             f.disguiseTimer = Math.max(0, f.disguiseTimer - dt);
+        if (f.prophecyMarkTimer > 0) {
+            f.prophecyMarkTimer = Math.max(0, f.prophecyMarkTimer - dt);
+            if (f.prophecyMarkTimer <= 0)
+                f.prophecyMarkOwnerId = null;
+        }
+        if (f.recognitionTimer > 0) {
+            f.recognitionTimer = Math.max(0, f.recognitionTimer - dt);
+            if (f.recognitionTimer <= 0) {
+                f.recognitionMarks = 0;
+                f.recognitionOwnerId = null;
+            }
+        }
+        if (f.mazeMarkTimer > 0) {
+            f.mazeMarkTimer = Math.max(0, f.mazeMarkTimer - dt);
+            if (f.mazeMarkTimer <= 0)
+                f.mazeMarkOwnerId = null;
+        }
+        if (f.curseTimer > 0) {
+            f.curseTimer = Math.max(0, f.curseTimer - dt);
+            if (f.curseTimer <= 0) {
+                f.curseStage = 0;
+                f.curseOwnerId = null;
+            }
+        }
+        if (f.copyTimer && f.copyTimer > 0) {
+            f.copyTimer = Math.max(0, f.copyTimer - dt);
+            if (f.copyTimer <= 0) {
+                f.copiedWeaponId = null;
+            }
+        }
         if (f.petrifyGauge > 0 && f.petrifyTimer <= 0) {
             f.petrifyGauge = Math.max(0, f.petrifyGauge - 12 * dt);
+        }
+        // WHITE EYES WATCHER passive: observe near enemy for 2s without attacking
+        if (f.weaponId === 'white_eyes' && !f.watcherReady) {
+            const nearEnemy = this.findNearestVisibleEnemy(f, 5.0 * weapons_1.TILE_UNIT);
+            if (nearEnemy) {
+                f.watcherTimer = Math.min(2.0, f.watcherTimer + dt);
+                if (f.watcherTimer >= 2.0) {
+                    f.watcherReady = true;
+                    this.addPopup(f.x, 2.35, f.z, '観察完了！', '#f8fafc', true);
+                }
+            }
+            else if (f.watcherTimer > 0) {
+                f.watcherTimer = Math.max(0, f.watcherTimer - dt * 0.5);
+            }
         }
         // Poison / Burn DoTs
         if (f.poisonTimer > 0) {
@@ -512,11 +1292,43 @@ class CombatSim {
                 }
             }
         }
+        // Process queued delayed shots (OBSERVER ZERO, NO EXIT, DEAD FREQUENCY, RED ROOM, CANNOT CLOSE)
+        if (f.pendingShots.length > 0 && f.petrifyTimer <= 0) {
+            for (let i = f.pendingShots.length - 1; i >= 0; i--) {
+                const s = f.pendingShots[i];
+                s.delay -= dt;
+                if (s.delay <= 0) {
+                    if (s.kind === 'observer_shot') {
+                        this.spawnProj(f, 'normal', s.dirX, s.dirZ, weapons_1.WEAPONS.observer_zero.normalProjSpeed, s.range, 0.68, s.damage, false, false, s.color, 0.95, s.superGain, 0, { recognitionMark: true });
+                    }
+                    else if (s.kind === 'no_exit_beam') {
+                        this.executeNoExitSpatialStrike(f, s.dirX, s.dirZ, s.range, s.width, s.damage, s.superGain, s.color);
+                    }
+                    else if (s.kind === 'dead_freq_wave') {
+                        this.performDeadFreqWave(f, s.angle ?? f.facing, s.range, s.halfAngle ?? 0.742, s.damage, s.superGain, 0, s.batchId ?? 0, Boolean(s.bothWays), s.color);
+                    }
+                    else if (s.kind === 'red_room_shot') {
+                        this.spawnProj(f, 'normal', s.dirX, s.dirZ, weapons_1.WEAPONS.red_room.normalProjSpeed, s.range, 0.72, s.damage, false, false, s.color, 0.95, s.superGain, 0, { curseAdd: true, attackBatchId: s.batchId });
+                    }
+                    else if (s.kind === 'cannot_close_followup' && s.targetId) {
+                        const target = this.fighters.find((x) => x.id === s.targetId && x.alive);
+                        if (target) {
+                            this.damageFighter(target, f, s.damage, false, false);
+                            this.applyRedRoomCurse(target, f, 0);
+                            this.addVfx(target.x, 0.9, target.z, 0xef4444, 2.2, 'explosion', 0.3);
+                        }
+                    }
+                    f.pendingShots.splice(i, 1);
+                }
+            }
+        }
         // Mythic Release countdown
+        const wasReleased = f.releaseTimer > 0;
         if (f.releaseTimer > 0) {
             f.releaseTimer = Math.max(0, f.releaseTimer - dt);
-            // Leviathan release passively leaves water road behind
-            if (f.weaponId === 'leviathan' && Math.random() < dt * 2.5) {
+            // Leviathan release passively leaves water road behind (capped per owner)
+            if (f.weaponId === 'leviathan' && this.rand() < dt * 2.5) {
+                this.trimOwnerZones(f.id, 'water_road', 5);
                 this.zones.push({
                     id: this.nextId('zone'),
                     ownerId: f.id,
@@ -533,7 +1345,7 @@ class CombatSim {
                 });
             }
             // Kraken release lashes nearby enemies automatically
-            if (f.weaponId === 'kraken' && Math.random() < dt * 1.25) {
+            if (f.weaponId === 'kraken' && this.rand() < dt * 1.25) {
                 const near = this.findNearestVisibleEnemy(f, 4.4);
                 if (near) {
                     this.damageFighter(near, f, 550, false, false);
@@ -541,25 +1353,114 @@ class CombatSim {
                     this.addVfx(near.x, 0.5, near.z, 0x19d4c6, 1.5, 'ring', 0.25);
                 }
             }
+            // WHITE EYES release: every 3s, 30% power pursuit phantom strike
+            if (f.weaponId === 'white_eyes') {
+                f.releasePulseTimer -= dt;
+                if (f.releasePulseTimer <= 0) {
+                    f.releasePulseTimer = 3.0;
+                    const near = this.findNearestVisibleEnemy(f, 10.5);
+                    if (near) {
+                        const pDmg = Math.round(weapons_1.WEAPONS.white_eyes.normalDamage * 0.3 * this.getDamageMult(f));
+                        this.damageFighter(near, f, pDmg, false, false);
+                        this.addVfx(near.x, 0.8, near.z, 0xf8fafc, 2.4, 'slash', 0.28, Math.atan2(near.x - f.x, near.z - f.z));
+                        this.addPopup(near.x, 2.2, near.z, '追撃幻影!', '#e2e8f0');
+                    }
+                }
+            }
+            // OBSERVER ZERO release: every 2.5s, shadow extra attack on highest marked enemy
+            if (f.weaponId === 'observer_zero') {
+                f.releasePulseTimer -= dt;
+                if (f.releasePulseTimer <= 0) {
+                    f.releasePulseTimer = 2.5;
+                    let bestTarget = null;
+                    let bestMarks = 0;
+                    for (let ei = 0; ei < this.fighters.length; ei++) {
+                        const o = this.fighters[ei];
+                        if (!o.alive || o.id === f.id || this.isSameTeam(f, o))
+                            continue;
+                        if (o.recognitionOwnerId === f.id && o.recognitionMarks > bestMarks && Math.hypot(o.x - f.x, o.z - f.z) <= 13.0) {
+                            bestMarks = o.recognitionMarks;
+                            bestTarget = o;
+                        }
+                    }
+                    if (bestTarget) {
+                        this.damageFighter(bestTarget, f, 850 * this.getDamageMult(f), false, false);
+                        this.addVfx(bestTarget.x, 0.9, bestTarget.z, 0x38bdf8, 2.2, 'explosion', 0.28);
+                    }
+                }
+            }
+            // NO EXIT release: every 4s, summon maze_entity (HP 1500, contact 1600, life 5s, max 2)
+            if (f.weaponId === 'no_exit') {
+                f.releasePulseTimer -= dt;
+                if (f.releasePulseTimer <= 0) {
+                    f.releasePulseTimer = 4.0;
+                    const ownedEntities = this.clones.filter((c) => c.ownerId === f.id && c.kind === 'maze_entity');
+                    if (ownedEntities.length >= 2) {
+                        const idx = this.clones.indexOf(ownedEntities[0]);
+                        if (idx >= 0)
+                            this.clones.splice(idx, 1);
+                    }
+                    const sx = Math.max(-this.map.halfWidth + 1.5, Math.min(this.map.halfWidth - 1.5, f.x + Math.sin(f.facing) * 1.6));
+                    const sz = Math.max(-this.map.halfDepth + 1.5, Math.min(this.map.halfDepth - 1.5, f.z + Math.cos(f.facing) * 1.6));
+                    this.clones.push({
+                        id: this.nextId('clone'),
+                        ownerId: f.id,
+                        team: f.team,
+                        kind: 'maze_entity',
+                        x: sx,
+                        z: sz,
+                        prevX: sx,
+                        prevZ: sz,
+                        facing: f.facing,
+                        hp: 1500,
+                        maxHp: 1500,
+                        life: 5.0,
+                        fireTimer: 0.2,
+                        color: 0xfef08a,
+                        splitCount: 0,
+                    });
+                    this.addVfx(sx, 0.7, sz, 0xeab308, 2.0, 'ring', 0.3);
+                }
+            }
         }
-        // Ammo auto-reload (reloadTime = seconds per 1 ammo slot)
+        // MOAI MEGA MOAI ends -> revert maxAmmo back to 2
+        if (wasReleased && f.releaseTimer <= 0 && f.weaponId === 'moai') {
+            f.maxAmmo = weapons_1.WEAPONS.moai.maxAmmo; // 2
+            f.ammo = Math.min(f.maxAmmo, f.ammo);
+        }
+        // Ammo auto-reload (reloadTime = seconds per 1 ammo slot; paused mid-swing & speed-capped so no infinite rapid-fire)
         if (f.ammo < f.maxAmmo) {
-            const reloadSpeed = f.releaseTimer > 0 ? 1.2 : 1.0;
-            f.reloadTimer += dt * reloadSpeed;
-            if (f.reloadTimer >= w.reloadTime) {
-                f.reloadTimer -= w.reloadTime;
-                f.ammo = Math.min(f.maxAmmo, f.ammo + 1);
+            if (f.attackCooldown <= 0) {
+                let reloadSpeed = 1.0;
+                if (f.releaseTimer > 0) {
+                    if (f.weaponId === 'no_exit')
+                        reloadSpeed = 1.25;
+                    else if (f.weaponId === 'dead_frequency')
+                        reloadSpeed = 1.8 / 1.4;
+                    else if (f.weaponId === 'red_room')
+                        reloadSpeed = 1.6 / 1.3;
+                    else if (f.weaponId === 'moai')
+                        reloadSpeed = 2.2 / 1.7;
+                    else
+                        reloadSpeed = 1.2;
+                }
+                reloadSpeed = Math.min(1.35, reloadSpeed);
+                f.reloadTimer += dt * reloadSpeed;
+                if (f.reloadTimer >= w.reloadTime) {
+                    f.reloadTimer -= w.reloadTime;
+                    f.ammo = Math.min(f.maxAmmo, f.ammo + 1);
+                }
             }
         }
         else {
             f.reloadTimer = 0;
         }
-        // Natural HP Regeneration when out of combat for 3.5s (10%/s, prevents stall/excessive regen)
+        // Natural HP Regeneration when out of combat for 3.5s (blocked by RED ROOM noRegenTimer)
         f.noCombatTimer += dt;
         if (f.noCombatTimer >= 4.0 && f.heatStacks > 0) {
             f.heatStacks = Math.max(0, f.heatStacks - dt * 1.2);
         }
-        if (f.noCombatTimer >= 3.5 && f.hp < f.maxHp) {
+        if (f.noCombatTimer >= 3.5 && f.noRegenTimer <= 0 && f.hp < f.maxHp) {
             const healAmt = f.maxHp * 0.1 * dt;
             f.hp = Math.min(f.maxHp, f.hp + healAmt);
         }
@@ -578,6 +1479,17 @@ class CombatSim {
             }
             return;
         }
+        // MOAI 「ただの石像です」 statue disguise: immobile, cannot attack, still counts toward stationary passive
+        if (f.moaiStatueTimer > 0) {
+            f.vx = 0;
+            f.vz = 0;
+            f.aimingKind = 'none';
+            f.animState = 'idle';
+            f.totalStillSec += dt;
+            if (f.weaponId === 'moai')
+                f.stillTimer = Math.min(5.0, f.stillTimer + dt);
+            return;
+        }
         // Store live aim preview for renderer
         f.aimingKind = inp.aimingSuper ? 'super' : inp.aimingNormal ? 'normal' : 'none';
         f.aimDirX = inp.aimX;
@@ -587,37 +1499,36 @@ class CombatSim {
         if (inp.triggerRelease && f.resonanceGauge >= 100 && f.releaseTimer <= 0) {
             f.resonanceGauge = 0;
             f.releaseTimer = 15.0;
+            f.releasePulseTimer = 1.2;
             f.hp = Math.min(f.maxHp, f.hp + f.maxHp * 0.1);
+            if (f.weaponId === 'moai') {
+                f.maxAmmo = 3;
+                f.ammo = Math.min(3, f.ammo + 1);
+            }
             this.addVfx(f.x, 0.4, f.z, w.accentHex, 4.2, 'release', 0.65);
-            this.addPopup(f.x, 2.5, f.z, '神獣解放！', w.color, true);
+            const relLabel = f.weaponId === 'clock_1999'
+                ? 'WORLD END 1999!'
+                : f.weaponId === 'dead_frequency'
+                    ? 'FINAL WARNING!'
+                    : f.weaponId === 'red_room'
+                        ? 'FINAL QUESTION!'
+                        : f.weaponId === 'moai'
+                            ? 'MEGA MOAI 🗿'
+                            : '神獣解放！';
+            this.addPopup(f.x, 2.5, f.z, relLabel, w.color, true);
             if (f.isPlayer)
                 this.onSfx?.('release', f.weaponId);
         }
-        // Movement & Dash
+        // Movement & Dash (with substep CCD for fast dashes at 30Hz)
         let mx = 0;
         let mz = 0;
         let ignoreWater = false;
-        if (f.dashTimer > 0) {
+        const isDashing = f.dashTimer > 0;
+        if (isDashing) {
             f.dashTimer = Math.max(0, f.dashTimer - dt);
             mx = f.dashVx;
             mz = f.dashVz;
             ignoreWater = f.dashIgnoresWater;
-            if (f.dashBreaksWalls) {
-                this.breakWallsNear(f.x, f.z, 1.8);
-            }
-            // Check dash collision with enemies (hits each enemy at most ONCE per dash!)
-            if (f.dashDamage > 0) {
-                for (const other of this.fighters) {
-                    if (!other.alive || other.id === f.id || this.isSameTeam(f, other))
-                        continue;
-                    if (f.dashHitIds.includes(other.id))
-                        continue;
-                    if (Math.hypot(other.x - f.x, other.z - f.z) < f.radius + other.radius + 0.6) {
-                        f.dashHitIds.push(other.id);
-                        this.damageFighter(other, f, f.dashDamage, false, true);
-                    }
-                }
-            }
         }
         else {
             let speed = w.moveSpeed;
@@ -626,8 +1537,10 @@ class CombatSim {
             }
             if (f.speedBoostTimer > 0)
                 speed *= 1.3;
+            if (f.wallPassSpeedTimer > 0)
+                speed *= 1.25;
             if (f.slowTimer > 0)
-                speed *= f.weaponId === 'behemoth' ? 0.85 : 0.64;
+                speed *= f.weaponId === 'behemoth' ? 0.85 : 0.7;
             if (this.isOnSpeedTile(f))
                 speed *= 1.32;
             if (f.weaponId === 'leviathan' && this.isOnWaterRoad(f))
@@ -637,20 +1550,106 @@ class CombatSim {
                 if (wounded)
                     speed *= 1.15;
             }
-            mx = inp.moveX * speed;
-            mz = inp.moveZ * speed;
+            if (f.weaponId === 'observer_zero') {
+                const tracking = this.fighters.some((o) => o.alive && !this.isSameTeam(f, o) && o.recognitionOwnerId === f.id && o.recognitionMarks > 0 && Math.hypot(o.x - f.x, o.z - f.z) < 14);
+                if (tracking)
+                    speed *= 1.1;
+            }
+            let moveInX = inp.moveX;
+            let moveInZ = inp.moveZ;
+            if (f.fearTimer > 0) {
+                // Short flee drift away from fear source while preserving partial player control
+                const fx = f.x - f.fearFromX;
+                const fz = f.z - f.fearFromZ;
+                const flen = Math.max(0.01, Math.hypot(fx, fz));
+                moveInX = (fx / flen) * 0.65 + moveInX * 0.35;
+                moveInZ = (fz / flen) * 0.65 + moveInZ * 0.35;
+                speed *= 0.72;
+            }
+            const targetVx = moveInX * speed;
+            const targetVz = moveInZ * speed;
+            const accelBlend = 1 - Math.exp(-18 * dt);
+            mx = f.vx + (targetVx - f.vx) * accelBlend;
+            mz = f.vz + (targetVz - f.vz) * accelBlend;
+            if (Math.abs(targetVx) < 0.01 && Math.abs(mx) < 0.08)
+                mx = 0;
+            if (Math.abs(targetVz) < 0.01 && Math.abs(mz) < 0.08)
+                mz = 0;
+        }
+        // Add smooth decaying knockback velocity
+        if (Math.abs(f.kbVx) > 0.05 || Math.abs(f.kbVz) > 0.05) {
+            mx += f.kbVx;
+            mz += f.kbVz;
+            const kbDecay = Math.exp(-11 * dt);
+            f.kbVx *= kbDecay;
+            f.kbVz *= kbDecay;
+            if (Math.hypot(f.kbVx, f.kbVz) < 0.08) {
+                f.kbVx = 0;
+                f.kbVz = 0;
+            }
         }
         const oldX = f.x;
         const oldZ = f.z;
-        const nx = f.x + mx * dt;
-        const nz = f.z + mz * dt;
-        if (!this.isBlocked(nx, f.z, f.radius, ignoreWater))
-            f.x = nx;
-        if (!this.isBlocked(f.x, nz, f.radius, ignoreWater))
-            f.z = nz;
+        const stepDist = Math.hypot(mx * dt, mz * dt);
+        const subSteps = stepDist > 0.45 ? Math.min(4, Math.ceil(stepDist / 0.45)) : 1;
+        const subDt = dt / subSteps;
+        for (let s = 0; s < subSteps; s++) {
+            const nx = f.x + mx * subDt;
+            const nz = f.z + mz * subDt;
+            if (isDashing && f.dashBreaksWalls) {
+                this.breakWallsNear(nx, nz, 1.8);
+            }
+            const blockedX = this.isBlocked(nx, f.z, f.radius, ignoreWater, f);
+            const blockedZ = this.isBlocked(f.x, nz, f.radius, ignoreWater, f);
+            if (!blockedX)
+                f.x = nx;
+            if (!blockedZ)
+                f.z = nz;
+            if ((blockedX || blockedZ) &&
+                !isDashing &&
+                f.weaponId === 'no_exit' &&
+                (f.wallPassReady || f.releaseTimer > 0) &&
+                stepDist > 0.04) {
+                if (this.tryNoExitWallPass(f, mx, mz))
+                    break;
+            }
+        }
+        // Continuous segment collision for dash damage so 30Hz dashes never tunnel past enemies
+        if (isDashing && f.dashDamage > 0) {
+            const minX = Math.min(oldX, f.x) - 2.2;
+            const maxX = Math.max(oldX, f.x) + 2.2;
+            const minZ = Math.min(oldZ, f.z) - 2.2;
+            const maxZ = Math.max(oldZ, f.z) + 2.2;
+            const nearby = this.fighterGrid.queryAabb(minX, maxX, minZ, maxZ, this.scratchFighters);
+            for (let i = 0; i < nearby.length; i++) {
+                const other = nearby[i];
+                if (!other.alive || other.id === f.id || this.isSameTeam(f, other))
+                    continue;
+                if (f.dashHitIds.includes(other.id))
+                    continue;
+                if ((0, spatialGrid_1.segmentIntersectsCircle)(oldX, oldZ, f.x, f.z, other.x, other.z, f.radius + other.radius + 0.6)) {
+                    f.dashHitIds.push(other.id);
+                    this.damageFighter(other, f, f.dashDamage, false, true);
+                }
+            }
+        }
         const movedDist = Math.hypot(f.x - oldX, f.z - oldZ);
         f.vx = (f.x - oldX) / Math.max(0.001, dt);
         f.vz = (f.z - oldZ) / Math.max(0.001, dt);
+        // Stationary tracking (MOAI 「無言の圧力」 passive & 「動かざる者」 unlock achievement)
+        if (movedDist < 0.015 && !isDashing) {
+            f.totalStillSec += dt;
+            if (f.weaponId === 'moai') {
+                const prevFull = f.stillTimer >= 5.0;
+                f.stillTimer = Math.min(5.0, f.stillTimer + dt);
+                if (!prevFull && f.stillTimer >= 5.0) {
+                    this.addPopup(f.x, 2.35, f.z, '🗿 完全石像', '#cbd5e1', true);
+                }
+            }
+        }
+        else if (movedDist >= 0.02) {
+            f.stillTimer = 0;
+        }
         // Thunderbird CHARGE passive
         if (f.weaponId === 'thunderbird' && movedDist > 0.001) {
             f.chargeMeters = Math.min(100, f.chargeMeters + movedDist * 8.5);
@@ -671,15 +1670,17 @@ class CombatSim {
         if (this.isOnDamageTile(f.x, f.z)) {
             this.damageFighter(f, null, 700 * dt, false, false, true);
         }
-        // Fire actions
-        if (inp.fireSuper && f.superGauge >= 100) {
-            this.executeSuper(f, inp.aimX, inp.aimZ, inp.aimDist);
-        }
-        else if (inp.fireSpecial && f.specialCooldown <= 0) {
-            this.executeSpecial(f, inp.aimX, inp.aimZ);
-        }
-        else if (inp.fireNormal && f.ammo >= 1 && f.attackCooldown <= 0) {
-            this.executeNormalAttack(f, inp.aimX, inp.aimZ, inp.aimDist);
+        // Fire actions (restricted briefly while feared; special sealed by DEAD FREQUENCY)
+        if (f.fearTimer <= 0) {
+            if (inp.fireSuper && f.superGauge >= 100) {
+                this.executeSuper(f, inp.aimX, inp.aimZ, inp.aimDist);
+            }
+            else if (inp.fireSpecial && f.specialCooldown <= 0 && f.specialSealTimer <= 0) {
+                this.executeSpecial(f, inp.aimX, inp.aimZ);
+            }
+            else if (inp.fireNormal && f.ammo >= 1 && f.attackCooldown <= 0) {
+                this.executeNormalAttack(f, inp.aimX, inp.aimZ, inp.aimDist);
+            }
         }
     }
     getDamageMult(f) {
@@ -697,6 +1698,9 @@ class CombatSim {
         return mult;
     }
     executeNormalAttack(f, dirX, dirZ, aimDist = 6) {
+        // Strict shared ammo & cooldown gate for both player and CPU
+        if (f.ammo < 1 || f.attackCooldown > 0)
+            return;
         // If carrying Legend Ball, kick the ball instead!
         if (f.carryingBall && this.ball) {
             f.carryingBall = false;
@@ -710,9 +1714,13 @@ class CombatSim {
                 this.onSfx?.('attack', f.weaponId);
             return;
         }
-        const w = weapons_1.WEAPONS[f.weaponId];
+        // Tanuki reference-based copy (no weapon cloning, no recursion)
+        const effectiveWeaponId = f.weaponId === 'tanuki' && f.copiedWeaponId && f.copiedWeaponId !== 'tanuki'
+            ? f.copiedWeaponId
+            : f.weaponId;
+        const w = weapons_1.WEAPONS[effectiveWeaponId];
         f.ammo = Math.max(0, f.ammo - 1);
-        f.attackCooldown = w.normalCooldown;
+        f.attackCooldown = weapons_1.WEAPONS[f.weaponId].normalCooldown;
         f.noCombatTimer = 0;
         f.revealedTimer = 1.2;
         f.disguiseTimer = 0;
@@ -728,12 +1736,12 @@ class CombatSim {
         }
         const baseAng = Math.atan2(dirX, dirZ);
         const superGain = 22 * this.mode.superMult;
-        const effRange = (0, weapons_1.getEffectiveNormalRange)(f.weaponId, rel);
-        const effHalfAngle = (0, weapons_1.getEffectiveNormalHalfAngle)(f.weaponId, rel);
+        const effRange = (0, weapons_1.getEffectiveNormalRange)(effectiveWeaponId, rel);
+        const effHalfAngle = (0, weapons_1.getEffectiveNormalHalfAngle)(effectiveWeaponId, rel);
         const lobDist = Math.min(effRange, Math.max(2.0, aimDist));
         if (f.isPlayer)
-            this.onSfx?.('attack', f.weaponId);
-        switch (f.weaponId) {
+            this.onSfx?.('attack', effectiveWeaponId);
+        switch (effectiveWeaponId) {
             case 'dragon': {
                 this.performConeHit(f, baseAng, effRange, effHalfAngle, dmg, superGain, 0);
                 this.addVfx(f.x + dirX * 2.2, 0.8, f.z + dirZ * 2.2, w.accentHex, effRange * 0.72, 'slash', 0.24, baseAng);
@@ -1035,16 +2043,8 @@ class CombatSim {
                     if (Math.hypot(other.x - tx, other.z - tz) <= rad + other.radius) {
                         this.damageFighter(other, f, dmg, true, false);
                         hitAny = true;
-                        // Pull slightly toward ring center
-                        const px = tx - other.x;
-                        const pz = tz - other.z;
-                        const plen = Math.max(0.01, Math.hypot(px, pz));
-                        const nx = other.x + (px / plen) * 1.1;
-                        const nz = other.z + (pz / plen) * 1.1;
-                        if (!this.isBlocked(nx, nz, other.radius, false)) {
-                            other.x = nx;
-                            other.z = nz;
-                        }
+                        // Pull safely toward ring center without clipping through walls
+                        this.pullFighterSafely(other, tx, tz, 1.1);
                     }
                 }
                 this.damageCoresInRadius(f, tx, tz, rad, dmg);
@@ -1052,6 +2052,228 @@ class CombatSim {
                     f.superGauge = Math.min(100, f.superGauge + superGain);
                     f.maxShield = Math.max(f.maxShield, 1000);
                     f.shield = Math.min(1500, f.shield + 500);
+                }
+                break;
+            }
+            // ==================== URBAN LEGENDS / ANOMALY & PROPHECY ARMS ====================
+            case 'clock_1999': {
+                const effMonth = rel ? 7 : f.prophecyMonth;
+                const monthSteps = Math.max(0, effMonth - 1);
+                const baseDmg = rel ? 2999 : 1999 + monthSteps * 100;
+                const clockDmg = baseDmg * this.getDamageMult(f);
+                const rad = (1.8 + monthSteps * 0.15) * weapons_1.TILE_UNIT;
+                const delay = f.fastProphecyReady ? 0.35 : 0.7;
+                f.fastProphecyReady = false;
+                const tx = Math.max(-this.map.halfWidth + 1, Math.min(this.map.halfWidth - 1, f.x + dirX * lobDist));
+                const tz = Math.max(-this.map.halfDepth + 1, Math.min(this.map.halfDepth - 1, f.z + dirZ * lobDist));
+                const actualDist = Math.max(0.5, Math.hypot(tx - f.x, tz - f.z));
+                const speedForDelay = Math.max(1, (actualDist - 0.4) / delay);
+                // Pre-impact landing warning circle (always visible before clock/meteor impact)
+                this.zones.push({
+                    id: this.nextId('zone'),
+                    ownerId: f.id,
+                    team: f.team,
+                    kind: 'prophecy_warn',
+                    x: tx,
+                    z: tz,
+                    radius: rad,
+                    life: delay,
+                    maxLife: delay,
+                    tickTimer: 99,
+                    damage: 0,
+                    color: rel ? 0xff4512 : 0xfbbf24,
+                });
+                this.spawnProj(f, 'lob', dirX, dirZ, speedForDelay, actualDist, rad, clockDmg, false, false, rel ? 0xff3b14 : w.glowHex, rel ? 1.45 : 1.1, superGain, 0, {
+                    lobRadius: rad,
+                    prophecyMark: true,
+                    isMeteor: rel,
+                });
+                break;
+            }
+            case 'white_eyes': {
+                const wasWatcher = f.watcherReady;
+                f.watcherTimer = 0;
+                f.watcherReady = false;
+                const slashDmg = (wasWatcher ? 3200 : w.normalDamage) * this.getDamageMult(f);
+                if (wasWatcher) {
+                    this.blinkStep(f, dirX, dirZ, 2.2, false);
+                    this.addVfx(f.x, 0.9, f.z, 0xf8fafc, 2.4, 'ring', 0.28);
+                    this.addPopup(f.x, 2.3, f.z, 'WATCHER 奇襲!', '#f8fafc', true);
+                }
+                const r = effRange; // 3.2 tiles normal, 4.5 tiles in release
+                const halfCone = 0.873; // 100 degrees total arc
+                this.performConeHit(f, baseAng, r, halfCone, slashDmg, superGain, 0);
+                this.addVfx(f.x + dirX * Math.min(2.2, r * 0.45), 0.85, f.z + dirZ * Math.min(2.2, r * 0.45), wasWatcher ? 0xf8fafc : w.glowHex, r * 0.78, 'slash', 0.22, baseAng);
+                if (wasWatcher) {
+                    const nearby = this.fighterGrid.queryRadius(f.x, f.z, r + 1.4, this.scratchFighters);
+                    for (let i = 0; i < nearby.length; i++) {
+                        const target = nearby[i];
+                        if (!target.alive || target.id === f.id || this.isSameTeam(f, target))
+                            continue;
+                        const dx = target.x - f.x;
+                        const dz = target.z - f.z;
+                        const d = Math.hypot(dx, dz);
+                        if (d <= r + target.radius) {
+                            const dot = (dx * dirX + dz * dirZ) / Math.max(0.001, d);
+                            if (d < 1.1 || Math.acos(Math.max(-1, Math.min(1, dot))) <= halfCone) {
+                                this.applyFear(target, f.x, f.z, 0.5);
+                            }
+                        }
+                    }
+                }
+                // During Release: instantly destroy destructible walls in slash range
+                if (rel) {
+                    const nearTiles = this.tileGrid.queryAabb(f.x - r - 2, f.x + r + 2, f.z - r - 2, f.z + r + 2, this.scratchTiles);
+                    for (let i = 0; i < nearTiles.length; i++) {
+                        const tile = nearTiles[i];
+                        if (tile.destroyed || tile.kind !== 'destructible')
+                            continue;
+                        if (Math.hypot(tile.x - f.x, tile.z - f.z) <= r + Math.max(tile.w, tile.d) * 0.5) {
+                            this.damageDestructible(tile, 999999, f);
+                        }
+                    }
+                }
+                break;
+            }
+            case 'observer_zero': {
+                const shotDmg = rel ? 1500 * this.getDamageMult(f) : dmg;
+                this.spawnProj(f, 'normal', dirX, dirZ, w.normalProjSpeed, effRange, 0.68, shotDmg, false, false, w.glowHex, 0.95, rel ? superGain * 0.55 : superGain, 0, { recognitionMark: true });
+                if (rel) {
+                    f.pendingShots.push({
+                        delay: 0.11,
+                        kind: 'observer_shot',
+                        dirX,
+                        dirZ,
+                        range: effRange,
+                        width: 0.68,
+                        damage: shotDmg,
+                        superGain: superGain * 0.55,
+                        color: 0x38bdf8,
+                        fromRelease: true,
+                    });
+                }
+                break;
+            }
+            case 'no_exit': {
+                const strikeDmg = (rel ? 1450 : 2100) * this.getDamageMult(f);
+                const width = 1.5 * weapons_1.TILE_UNIT; // 2.25m
+                // Subtle immediate telegraph flash before 0.35s spatial detonation
+                this.addVfx(f.x + dirX * 2.0, 0.5, f.z + dirZ * 2.0, w.glowHex, 1.4, 'ring', 0.32);
+                f.pendingShots.push({
+                    delay: 0.35,
+                    kind: 'no_exit_beam',
+                    dirX,
+                    dirZ,
+                    range: effRange,
+                    width,
+                    damage: strikeDmg,
+                    superGain: rel ? superGain * 0.55 : superGain,
+                    color: w.glowHex,
+                    fromRelease: rel,
+                });
+                if (rel) {
+                    f.pendingShots.push({
+                        delay: 0.52,
+                        kind: 'no_exit_beam',
+                        dirX,
+                        dirZ,
+                        range: effRange,
+                        width,
+                        damage: strikeDmg,
+                        superGain: superGain * 0.55,
+                        color: w.accentHex,
+                        fromRelease: true,
+                    });
+                }
+                break;
+            }
+            case 'dead_frequency': {
+                const batchId = this.idSeq++;
+                if (f.dangerSignalReady) {
+                    f.dangerSignalReady = false;
+                    f.dangerSignalHits = 0;
+                    const enhDmg = 2940 * this.getDamageMult(f);
+                    this.performDeadFreqWave(f, baseAng, effRange, 1.047, enhDmg, superGain, 2.0, 0, rel, 0xff6b00);
+                    this.addPopup(f.x, 2.35, f.z, 'DANGER SIGNAL!', '#fb923c', true);
+                }
+                else {
+                    const waveDmg = (rel ? 850 : 700) * this.getDamageMult(f);
+                    this.performDeadFreqWave(f, baseAng, effRange, 0.742, waveDmg, superGain * 0.36, 0, batchId, rel, w.glowHex);
+                    for (let h = 1; h <= 2; h++) {
+                        f.pendingShots.push({
+                            delay: h * 0.09,
+                            kind: 'dead_freq_wave',
+                            dirX,
+                            dirZ,
+                            range: effRange,
+                            width: 0.742,
+                            damage: waveDmg,
+                            superGain: superGain * 0.32,
+                            color: h === 2 ? w.accentHex : w.glowHex,
+                            fromRelease: rel,
+                            angle: baseAng,
+                            halfAngle: 0.742,
+                            bothWays: rel,
+                            batchId,
+                        });
+                    }
+                }
+                break;
+            }
+            case 'red_room': {
+                const cannotClose = f.cannotCloseReady;
+                f.cannotCloseReady = false;
+                const batchId = this.idSeq++;
+                const shotDmg = (rel ? 850 : 1800) * this.getDamageMult(f);
+                this.spawnProj(f, 'normal', dirX, dirZ, w.normalProjSpeed, effRange, 0.72, shotDmg, false, false, w.glowHex, 1.0, rel ? superGain * 0.36 : superGain, 0, { curseAdd: true, attackBatchId: batchId, triggersCannotClose: cannotClose });
+                if (rel) {
+                    for (let h = 1; h <= 2; h++) {
+                        f.pendingShots.push({
+                            delay: h * 0.08,
+                            kind: 'red_room_shot',
+                            dirX,
+                            dirZ,
+                            range: effRange,
+                            width: 0.72,
+                            damage: shotDmg,
+                            superGain: superGain * 0.32,
+                            color: h === 2 ? 0xef4444 : w.glowHex,
+                            fromRelease: true,
+                            batchId,
+                        });
+                    }
+                }
+                break;
+            }
+            case 'moai': {
+                const wasFullStatue = f.stillTimer >= 5.0;
+                f.stillTimer = 0;
+                const baseMoaiDmg = wasFullStatue ? 4200 : rel ? 3800 : 3000;
+                const moaiDmg = baseMoaiDmg * this.getDamageMult(f);
+                const r = effRange; // 3.0 tiles normal, 4.5 tiles in MEGA MOAI
+                const halfCone = 0.96; // 110 deg total arc
+                this.performConeHit(f, baseAng, r, halfCone, moaiDmg, superGain, 4.3); // ~1 tile pushback
+                this.addVfx(f.x + dirX * Math.min(2.2, r * 0.48), 0.75, f.z + dirZ * Math.min(2.2, r * 0.48), wasFullStatue ? 0xf8fafc : w.glowHex, r * 0.8, 'explosion', 0.28);
+                this.addPopup(f.x, 2.25, f.z, '🗿', '#cbd5e1', wasFullStatue);
+                // MEGA MOAI: spawn small Moai statue (max 3) behind hit enemies
+                if (rel) {
+                    const nearby = this.fighterGrid.queryRadius(f.x, f.z, r + 1.5, this.scratchFighters);
+                    for (let i = 0; i < nearby.length; i++) {
+                        const target = nearby[i];
+                        if (!target.alive || target.id === f.id || this.isSameTeam(f, target))
+                            continue;
+                        const dx = target.x - f.x;
+                        const dz = target.z - f.z;
+                        const d = Math.hypot(dx, dz);
+                        if (d <= r + target.radius) {
+                            const dot = (dx * dirX + dz * dirZ) / Math.max(0.001, d);
+                            if (d < 1.1 || Math.acos(Math.max(-1, Math.min(1, dot))) <= halfCone) {
+                                const bx = target.x + (dx / Math.max(0.01, d)) * 1.8;
+                                const bz = target.z + (dz / Math.max(0.01, d)) * 1.8;
+                                this.spawnTempWall(bx, bz, 1.5, 1.5, 1.8, 2400, 6.0, 'moai', f.id, 3);
+                            }
+                        }
+                    }
                 }
                 break;
             }
@@ -1119,19 +2341,24 @@ class CombatSim {
                 const cloneCount = rel ? 2 : 1;
                 this.trimOwnerClones(f.id, 2 - cloneCount);
                 for (let c = 0; c < cloneCount; c++) {
+                    const cx = f.x + dirX * 1.8 + (c - (cloneCount - 1) / 2) * 1.6;
+                    const cz = f.z + dirZ * 1.8;
                     this.clones.push({
                         id: this.nextId('clone'),
                         ownerId: f.id,
                         team: f.team,
                         kind: 'mirage',
-                        x: f.x + dirX * 1.8 + (c - (cloneCount - 1) / 2) * 1.6,
-                        z: f.z + dirZ * 1.8,
+                        x: cx,
+                        z: cz,
+                        prevX: cx,
+                        prevZ: cz,
                         facing: f.facing,
                         hp: 2600,
                         maxHp: 2600,
                         life: 9.0,
                         fireTimer: 0.5,
                         color: w.accentHex,
+                        splitCount: 0,
                     });
                 }
                 const baseAng = Math.atan2(dirX, dirZ);
@@ -1151,15 +2378,7 @@ class CombatSim {
                     if (d <= w.superRadius + other.radius) {
                         this.damageFighter(other, f, dmg, false, true);
                         other.slowTimer = Math.max(other.slowTimer, 1.8);
-                        const px = f.x - other.x;
-                        const pz = f.z - other.z;
-                        const plen = Math.max(0.01, Math.hypot(px, pz));
-                        const nx = other.x + (px / plen) * 3.4;
-                        const nz = other.z + (pz / plen) * 3.4;
-                        if (!this.isBlocked(nx, nz, other.radius, false)) {
-                            other.x = nx;
-                            other.z = nz;
-                        }
+                        this.pullFighterSafely(other, f.x, f.z, 3.4);
                     }
                 }
                 this.damageCoresInRadius(f, tx, tz, w.superRadius, dmg);
@@ -1294,19 +2513,23 @@ class CombatSim {
             case 'tsuchigumo':
                 this.trimOwnerClones(f.id, 0);
                 for (let c = 0; c < 2; c++) {
+                    const sx = tx + (c === 0 ? -1.2 : 1.2);
                     this.clones.push({
                         id: this.nextId('clone'),
                         ownerId: f.id,
                         team: f.team,
                         kind: 'spider',
-                        x: tx + (c === 0 ? -1.2 : 1.2),
+                        x: sx,
                         z: tz,
+                        prevX: sx,
+                        prevZ: tz,
                         facing: f.facing,
                         hp: 2000,
                         maxHp: 2000,
                         life: 8.5,
                         fireTimer: 0.3,
                         color: w.accentHex,
+                        splitCount: 0,
                     });
                 }
                 this.addVfx(tx, 0.5, tz, w.glowHex, w.superRadius, 'explosion', 0.45);
@@ -1385,12 +2608,7 @@ class CombatSim {
                         if (d < 1.5 || Math.acos(Math.max(-1, Math.min(1, dot))) <= 0.85) {
                             this.damageFighter(other, f, dmg, false, true);
                             f.hp = Math.min(f.maxHp, f.hp + 700);
-                            const nx = other.x - (dx / Math.max(0.01, d)) * 2.6;
-                            const nz = other.z - (dz / Math.max(0.01, d)) * 2.6;
-                            if (!this.isBlocked(nx, nz, other.radius, false)) {
-                                other.x = nx;
-                                other.z = nz;
-                            }
+                            this.pullFighterSafely(other, f.x, f.z, 2.6);
                         }
                     }
                 }
@@ -1405,12 +2623,15 @@ class CombatSim {
                     kind: 'hydra_head',
                     x: tx,
                     z: tz,
+                    prevX: tx,
+                    prevZ: tz,
                     facing: f.facing,
                     hp: rel ? 3800 : 3000,
                     maxHp: rel ? 3800 : 3000,
                     life: 11.0,
                     fireTimer: 0.4,
                     color: w.accentHex,
+                    splitCount: 0,
                 });
                 this.addVfx(tx, 0.5, tz, w.glowHex, w.superRadius, 'explosion', 0.45);
                 for (const other of this.fighters) {
@@ -1450,19 +2671,23 @@ class CombatSim {
             case 'tanuki':
                 this.trimOwnerClones(f.id, 0);
                 for (let c = 0; c < 2; c++) {
+                    const dx = f.x + (c === 0 ? -1.8 : 1.8);
                     this.clones.push({
                         id: this.nextId('clone'),
                         ownerId: f.id,
                         team: f.team,
                         kind: 'tanuki_decoy',
-                        x: f.x + (c === 0 ? -1.8 : 1.8),
+                        x: dx,
                         z: f.z,
+                        prevX: dx,
+                        prevZ: f.z,
                         facing: f.facing,
                         hp: 1800,
                         maxHp: 1800,
                         life: 7.0,
                         fireTimer: 99,
                         color: w.accentHex,
+                        splitCount: 0,
                     });
                 }
                 this.breakWallsNear(f.x, f.z, w.superRadius);
@@ -1511,6 +2736,195 @@ class CombatSim {
                     color: w.glowHex,
                 });
                 break;
+            // ==================== URBAN LEGENDS SUPERS ====================
+            case 'clock_1999': {
+                const isJuly = f.prophecyMonth >= 7 || rel;
+                const rad = (isJuly ? 4.5 : 3.0) * weapons_1.TILE_UNIT;
+                const delay = isJuly ? 1.5 : 1.0;
+                const superDmg = (isJuly ? 4999 : 3000) * this.getDamageMult(f);
+                const fearDur = isJuly ? 1.0 : 0.5;
+                this.zones.push({
+                    id: this.nextId('zone'),
+                    ownerId: f.id,
+                    team: f.team,
+                    kind: 'terror_warn',
+                    x: tx,
+                    z: tz,
+                    radius: rad,
+                    life: delay,
+                    maxLife: delay,
+                    tickTimer: 99,
+                    damage: superDmg,
+                    color: isJuly ? 0xff1e42 : 0xe11d48,
+                    breaksWalls: isJuly,
+                    fearDur,
+                    isSuperHit: true,
+                });
+                this.addVfx(tx, 0.5, tz, isJuly ? 0xff1e42 : 0xfbbf24, rad * 0.7, 'ring', 0.4);
+                if (isJuly && !rel) {
+                    f.prophecyMonth = 1;
+                    f.prophecyHits = 0;
+                    this.addPopup(f.x, 2.5, f.z, '7月発動 → 1月回帰', '#fbbf24', true);
+                }
+                break;
+            }
+            case 'white_eyes': {
+                // UNKNOWN STRUCTURE: spawn 3 black destructible walls (HP 3000, 8s) perpendicular to aim
+                const perpX = -dirZ;
+                const perpZ = dirX;
+                for (let k = -1; k <= 1; k++) {
+                    const wx = tx + perpX * (k * 2.1);
+                    const wz = tz + perpZ * (k * 2.1);
+                    this.spawnTempWall(wx, wz, 1.8, 1.6, 2.1, 3000, 8.0, 'black', f.id, 6);
+                }
+                this.addVfx(tx, 0.7, tz, 0xf8fafc, 3.2, 'ring', 0.4);
+                break;
+            }
+            case 'observer_zero': {
+                // Find visible enemy within superRange (12m) with highest recognitionMarks (tie-break nearest)
+                let best = null;
+                let bestMarks = -1;
+                let bestDist = w.superRange + 0.5;
+                for (let ei = 0; ei < this.fighters.length; ei++) {
+                    const o = this.fighters[ei];
+                    if (!o.alive || o.id === f.id || this.isSameTeam(f, o))
+                        continue;
+                    if (!this.canSeeFighter(f, o))
+                        continue;
+                    const d = Math.hypot(o.x - f.x, o.z - f.z);
+                    if (d > w.superRange)
+                        continue;
+                    const marks = o.recognitionOwnerId === f.id ? o.recognitionMarks : 0;
+                    if (marks > bestMarks || (marks === bestMarks && d < bestDist)) {
+                        bestMarks = marks;
+                        bestDist = d;
+                        best = o;
+                    }
+                }
+                if (best) {
+                    const dx = best.x - f.x;
+                    const dz = best.z - f.z;
+                    const d = Math.max(0.01, Math.hypot(dx, dz));
+                    const steps = 4;
+                    for (let s = 1; s <= steps; s++) {
+                        this.addVfx(f.x + (dx * s) / steps, 0.9, f.z + (dz * s) / steps, 0x38bdf8, 1.6, 'ring', 0.3);
+                    }
+                    this.damageFighter(best, f, dmg, false, true);
+                    this.applyFear(best, f.x, f.z, 0.8);
+                    this.addVfx(best.x, 1.0, best.z, 0xe0f2fe, 3.2, 'explosion', 0.45);
+                    if (f.releaseTimer <= 0) {
+                        f.resonanceGauge = Math.min(100, f.resonanceGauge + resGain);
+                    }
+                    // Release bonus shadow strike on target
+                    if (rel) {
+                        this.damageFighter(best, f, 900 * this.getDamageMult(f), false, true);
+                        this.addVfx(best.x, 0.8, best.z, 0x38bdf8, 2.6, 'slash', 0.3, Math.atan2(dx, dz));
+                    }
+                }
+                else {
+                    // Fallback shadow wave if no enemy in range
+                    this.spawnProj(f, 'super', dirX, dirZ, 30, w.superRange, 1.8, dmg * 0.75, false, false, 0x38bdf8, 1.6, 0, resGain, { fearAdd: 0.8 });
+                }
+                break;
+            }
+            case 'no_exit': {
+                // LEVEL 0: 10x10 tile yellow maze for 10s, HP 3500, initial 1600 damage
+                const halfSpan = 5.0 * weapons_1.TILE_UNIT;
+                this.spawnLevel0Maze(f, tx, tz);
+                this.addVfx(tx, 0.5, tz, 0xfef08a, halfSpan, 'ring', 0.55);
+                for (let ei = 0; ei < this.fighters.length; ei++) {
+                    const other = this.fighters[ei];
+                    if (!other.alive || other.id === f.id || this.isSameTeam(f, other))
+                        continue;
+                    if (Math.abs(other.x - tx) <= halfSpan + other.radius && Math.abs(other.z - tz) <= halfSpan + other.radius) {
+                        this.damageFighter(other, f, dmg, false, true);
+                        other.mazeMarkTimer = 6.0;
+                        other.mazeMarkOwnerId = f.id;
+                    }
+                }
+                this.damageCoresInRadius(f, tx, tz, halfSpan, dmg);
+                break;
+            }
+            case 'dead_frequency': {
+                // EMERGENCY BROADCAST: summon 1 broadcast tower (HP 4800, 8s, radius 5 tiles / 6.5 in release, 1100 dmg & 0.5s special seal every 2s)
+                for (let ci = this.clones.length - 1; ci >= 0; ci--) {
+                    if (this.clones[ci].ownerId === f.id && this.clones[ci].kind === 'broadcast_tower') {
+                        this.clones.splice(ci, 1);
+                    }
+                }
+                const towerRad = (rel ? 6.5 : 5.0) * weapons_1.TILE_UNIT;
+                this.clones.push({
+                    id: this.nextId('clone'),
+                    ownerId: f.id,
+                    team: f.team,
+                    kind: 'broadcast_tower',
+                    x: tx,
+                    z: tz,
+                    prevX: tx,
+                    prevZ: tz,
+                    facing: f.facing,
+                    hp: 4800,
+                    maxHp: 4800,
+                    life: 8.0,
+                    fireTimer: 0.4,
+                    color: w.glowHex,
+                    splitCount: 0,
+                    radius: towerRad,
+                    tracksEnemy: rel,
+                });
+                this.addVfx(tx, 0.6, tz, w.glowHex, towerRad * 0.6, 'ring', 0.45);
+                break;
+            }
+            case 'red_room': {
+                // THE RED ROOM: 8x8 tile (radius 4 tiles = 6m) red room for 8s, 400/s dmg, +1 curse every 2s, max 1 room, free exit
+                this.trimOwnerZones(f.id, 'red_room_zone', 0);
+                this.zones.push({
+                    id: this.nextId('zone'),
+                    ownerId: f.id,
+                    team: f.team,
+                    kind: 'red_room_zone',
+                    x: tx,
+                    z: tz,
+                    radius: 4.0 * weapons_1.TILE_UNIT,
+                    life: 8.0,
+                    maxLife: 8.0,
+                    tickTimer: 0.5,
+                    damage: 400,
+                    color: 0xef4444,
+                    curseTickCount: 0,
+                });
+                this.addVfx(tx, 0.4, tz, 0xef4444, 4.0 * weapons_1.TILE_UNIT, 'ring', 0.5);
+                break;
+            }
+            case 'moai': {
+                // MOAI INVASION: drop 5 Moai statues in a horizontal line (2600 dmg once per enemy, HP 4000 each, 10s, neutral walls, never seals exits)
+                const perpX = -dirZ;
+                const perpZ = dirX;
+                const hitOnce = new Set();
+                const dropDmg = 2600 * this.getDamageMult(f);
+                for (let k = -2; k <= 2; k++) {
+                    const mx = tx + perpX * (k * 2.0);
+                    const mz = tz + perpZ * (k * 2.0);
+                    // Clamp inside arena leaving >= 2.2m walkway margin around arena edges so exits are never completely sealed
+                    if (Math.abs(mx) > this.map.halfWidth - 2.4 || Math.abs(mz) > this.map.halfDepth - 2.4)
+                        continue;
+                    this.spawnTempWall(mx, mz, 1.5, 1.5, 2.2, 4000, 10.0, 'moai', undefined, 0);
+                    this.addVfx(mx, 0.6, mz, 0xcbd5e1, 2.2, 'explosion', 0.4);
+                    const nearby = this.fighterGrid.queryRadius(mx, mz, 2.6, this.scratchFighters);
+                    for (let i = 0; i < nearby.length; i++) {
+                        const other = nearby[i];
+                        if (!other.alive || other.id === f.id || this.isSameTeam(f, other) || hitOnce.has(other.id))
+                            continue;
+                        if (Math.hypot(other.x - mx, other.z - mz) <= 1.9 + other.radius) {
+                            hitOnce.add(other.id);
+                            this.damageFighter(other, f, dropDmg, false, true);
+                        }
+                    }
+                }
+                this.damageCoresInRadius(f, tx, tz, 4.5, dropDmg);
+                this.addPopup(tx, 2.5, tz, '🗿🗿🗿🗿🗿', '#cbd5e1', true);
+                break;
+            }
         }
     }
     trimOwnerClones(ownerId, maxKeep) {
@@ -1566,8 +2980,12 @@ class CombatSim {
                     const tz = myClone.z;
                     myClone.x = f.x;
                     myClone.z = f.z;
+                    myClone.prevX = myClone.x;
+                    myClone.prevZ = myClone.z;
                     f.x = tx;
                     f.z = tz;
+                    f.prevX = f.x;
+                    f.prevZ = f.z;
                     this.addVfx(f.x, 0.8, f.z, 0xb86bff, 2.2, 'ring', 0.35);
                 }
                 else {
@@ -1579,19 +2997,17 @@ class CombatSim {
                         kind: 'mirage',
                         x: f.x,
                         z: f.z,
+                        prevX: f.x,
+                        prevZ: f.z,
                         facing: f.facing,
                         hp: 2000,
                         maxHp: 2000,
                         life: 7.0,
                         fireTimer: 0.7,
                         color: w.accentHex,
+                        splitCount: 0,
                     });
-                    const bx = f.x + dirX * 4.5;
-                    const bz = f.z + dirZ * 4.5;
-                    if (!this.isBlocked(bx, bz, f.radius, false)) {
-                        f.x = bx;
-                        f.z = bz;
-                    }
+                    this.blinkStep(f, dirX, dirZ, 4.5, false);
                     this.addVfx(f.x, 0.8, f.z, 0xb86bff, 2.0, 'ring', 0.35);
                 }
                 break;
@@ -1887,6 +3303,8 @@ class CombatSim {
             case 'behemoth': {
                 f.maxShield = Math.max(f.maxShield, 1800);
                 f.shield = Math.min(2600, f.shield + 1800);
+                // Spawn a temporary destructible rock wall ahead without rebuilding the map
+                this.spawnTempRockWall(f.x + dirX * 2.8, f.z + dirZ * 2.8, 2.6, 1.6, 5.5);
                 this.addVfx(f.x, 0.6, f.z, w.glowHex, 4.0, 'explosion', 0.4);
                 for (const other of this.fighters) {
                     if (!other.alive || other.id === f.id || this.isSameTeam(f, other))
@@ -1907,18 +3325,27 @@ class CombatSim {
                     kind: 'tanuki_decoy',
                     x: f.x,
                     z: f.z,
+                    prevX: f.x,
+                    prevZ: f.z,
                     facing: f.facing,
                     hp: 1800,
                     maxHp: 1800,
                     life: 6.5,
                     fireTimer: 99,
                     color: w.accentHex,
+                    splitCount: 0,
                 });
+                // Copy nearest visible non-Tanuki enemy's normal attack by reference (no deep clone, no recursion)
+                const copyTarget = this.findNearestVisibleEnemy(f, 14);
+                if (copyTarget && copyTarget.weaponId !== 'tanuki') {
+                    f.copiedWeaponId = copyTarget.weaponId;
+                    f.copyTimer = 6.0;
+                }
                 this.blinkStep(f, dirX, dirZ, 4.5, false);
                 f.disguiseTimer = 3.5;
                 f.speedBoostTimer = Math.max(f.speedBoostTimer, 1.5);
                 this.addVfx(f.x, 0.7, f.z, w.glowHex, 2.2, 'ring', 0.35);
-                this.addPopup(f.x, 2.2, f.z, '木の葉擬態！', w.color);
+                this.addPopup(f.x, 2.2, f.z, f.copiedWeaponId ? `変化: ${weapons_1.WEAPONS[f.copiedWeaponId].code}` : '木の葉擬態！', w.color);
                 break;
             }
             case 'zashiki': {
@@ -1950,6 +3377,174 @@ class CombatSim {
                 }
                 break;
             }
+            // ==================== URBAN LEGENDS SPECIALS ====================
+            case 'clock_1999': {
+                // 予言改変: +1 month, +1 ammo, halve next normal attack detonation delay
+                f.prophecyMonth = Math.min(7, f.prophecyMonth + 1);
+                f.ammo = Math.min(f.maxAmmo, f.ammo + 1);
+                f.fastProphecyReady = true;
+                this.addVfx(f.x, 0.8, f.z, w.glowHex, 3.0, 'release', 0.4);
+                this.addPopup(f.x, 2.35, f.z, `予言改変: ${f.prophecyMonth}月!`, w.color, true);
+                break;
+            }
+            case 'white_eyes': {
+                // SIGHTING: 5-tile blink + 3s phantom at original position; CT halved in Release
+                if (f.releaseTimer > 0) {
+                    f.specialCooldown = w.specialCooldown * 0.5;
+                }
+                const ox = f.x;
+                const oz = f.z;
+                this.clones.push({
+                    id: this.nextId('clone'),
+                    ownerId: f.id,
+                    team: f.team,
+                    kind: 'white_phantom',
+                    x: ox,
+                    z: oz,
+                    prevX: ox,
+                    prevZ: oz,
+                    facing: f.facing,
+                    hp: 1800,
+                    maxHp: 1800,
+                    life: 3.0,
+                    fireTimer: 99,
+                    color: 0xf8fafc,
+                    splitCount: 0,
+                });
+                this.blinkStep(f, dirX, dirZ, 5.0 * weapons_1.TILE_UNIT, false);
+                this.addVfx(ox, 0.8, oz, 0xf8fafc, 2.2, 'ring', 0.35);
+                this.addVfx(f.x, 0.8, f.z, 0xf8fafc, 2.4, 'ring', 0.35);
+                this.addPopup(f.x, 2.2, f.z, 'SIGHTING!', '#f8fafc');
+                break;
+            }
+            case 'observer_zero': {
+                // PHASE FADE: 2s semi-transparent + 2s speed boost
+                f.disguiseTimer = Math.max(f.disguiseTimer, 2.0);
+                f.speedBoostTimer = Math.max(f.speedBoostTimer, 2.0);
+                this.addVfx(f.x, 0.8, f.z, 0x38bdf8, 2.6, 'ring', 0.35);
+                this.addPopup(f.x, 2.2, f.z, '透過加速！', '#38bdf8');
+                break;
+            }
+            case 'no_exit': {
+                // FALSE EXIT: place door within 7 tiles for 6s; re-input teleports to door & explodes for 1200 dmg (max 2 doors in Release)
+                const rel = f.releaseTimer > 0;
+                const myDoors = this.clones.filter((c) => c.ownerId === f.id && c.kind === 'maze_door');
+                if (myDoors.length > 0) {
+                    const targetDoor = myDoors[0];
+                    const ox = f.x;
+                    const oz = f.z;
+                    f.x = targetDoor.x;
+                    f.z = targetDoor.z;
+                    f.prevX = f.x;
+                    f.prevZ = f.z;
+                    // Remove & explode target door for 1200 damage
+                    const idx = this.clones.indexOf(targetDoor);
+                    if (idx >= 0)
+                        this.clones.splice(idx, 1);
+                    this.explodeClone(targetDoor);
+                    this.addVfx(f.x, 0.9, f.z, 0xfef08a, 2.8, 'ring', 0.35);
+                    this.addPopup(f.x, 2.3, f.z, '扉転移！', '#fef08a', true);
+                    // In Release (max 2 doors), leave a return door at origin if under cap; otherwise full 16s CT
+                    if (rel && myDoors.length < 2) {
+                        this.clones.push({
+                            id: this.nextId('clone'),
+                            ownerId: f.id,
+                            team: f.team,
+                            kind: 'maze_door',
+                            x: ox,
+                            z: oz,
+                            prevX: ox,
+                            prevZ: oz,
+                            facing: f.facing,
+                            hp: 2000,
+                            maxHp: 2000,
+                            life: 6.0,
+                            fireTimer: 99,
+                            color: 0xeab308,
+                            splitCount: 0,
+                        });
+                        f.specialCooldown = 0.4;
+                    }
+                    else {
+                        f.specialCooldown = w.specialCooldown;
+                    }
+                }
+                else {
+                    const maxDist = 7.0 * weapons_1.TILE_UNIT; // 10.5m
+                    const placeDist = Math.min(maxDist, Math.max(2.5, f.aimDist || maxDist * 0.7));
+                    let dx = Math.max(-this.map.halfWidth + 1.4, Math.min(this.map.halfWidth - 1.4, f.x + dirX * placeDist));
+                    let dz = Math.max(-this.map.halfDepth + 1.4, Math.min(this.map.halfDepth - 1.4, f.z + dirZ * placeDist));
+                    // Ensure placed door is at an unblocked position
+                    if (this.isBlocked(dx, dz, f.radius, false, f)) {
+                        const safeDist = Math.max(1.2, this.raycastWallDist(f.x, f.z, dirX, dirZ, placeDist) - 0.8);
+                        dx = f.x + dirX * safeDist;
+                        dz = f.z + dirZ * safeDist;
+                    }
+                    this.clones.push({
+                        id: this.nextId('clone'),
+                        ownerId: f.id,
+                        team: f.team,
+                        kind: 'maze_door',
+                        x: dx,
+                        z: dz,
+                        prevX: dx,
+                        prevZ: dz,
+                        facing: f.facing,
+                        hp: 2000,
+                        maxHp: 2000,
+                        life: 6.0,
+                        fireTimer: 99,
+                        color: 0xeab308,
+                        splitCount: 0,
+                    });
+                    this.addVfx(dx, 0.7, dz, 0xfef08a, 2.2, 'ring', 0.35);
+                    this.addPopup(dx, 2.1, dz, '扉設置 (再入力で転移)', '#fef08a');
+                    // Short re-input debounce so player can press Q again to teleport!
+                    f.specialCooldown = 0.35;
+                }
+                break;
+            }
+            case 'dead_frequency': {
+                // FALSE MESSAGE: place speaker within 7 tiles for 4s, emits fake noisy shots/audio, 1000 dmg on expire
+                const maxDist = 7.0 * weapons_1.TILE_UNIT;
+                const placeDist = Math.min(maxDist, Math.max(2.2, f.aimDist || maxDist * 0.7));
+                const sx = Math.max(-this.map.halfWidth + 1.4, Math.min(this.map.halfWidth - 1.4, f.x + dirX * placeDist));
+                const sz = Math.max(-this.map.halfDepth + 1.4, Math.min(this.map.halfDepth - 1.4, f.z + dirZ * placeDist));
+                this.clones.push({
+                    id: this.nextId('clone'),
+                    ownerId: f.id,
+                    team: f.team,
+                    kind: 'false_speaker',
+                    x: sx,
+                    z: sz,
+                    prevX: sx,
+                    prevZ: sz,
+                    facing: f.facing,
+                    hp: 1800,
+                    maxHp: 1800,
+                    life: 4.0,
+                    fireTimer: 0.4,
+                    color: 0xfdba74,
+                    splitCount: 0,
+                });
+                this.addVfx(sx, 0.7, sz, 0xfb923c, 2.2, 'ring', 0.35);
+                this.addPopup(sx, 2.1, sz, 'FALSE MESSAGE!', '#fb923c');
+                break;
+            }
+            case 'red_room': {
+                // CANNOT CLOSE: next normal attack hit triggers 0.8s delayed 900 dmg + curse +1 (missed = wasted)
+                f.cannotCloseReady = true;
+                this.addVfx(f.x, 0.8, f.z, 0xef4444, 2.4, 'ring', 0.35);
+                this.addPopup(f.x, 2.25, f.z, 'CANNOT CLOSE 待機', '#fca5a5');
+                break;
+            }
+            case 'moai': {
+                // ただの石像です: 3s disguise as statue (hidden name/HP, no auto-aim, 60% DR, immobile)
+                f.moaiStatueTimer = 3.0;
+                this.addVfx(f.x, 0.8, f.z, 0xcbd5e1, 2.6, 'ring', 0.4);
+                this.addPopup(f.x, 2.25, f.z, '🗿', '#cbd5e1', true);
+                break;
+            }
         }
     }
     blinkStep(f, dirX, dirZ, dist, ignoreWater) {
@@ -1962,12 +3557,16 @@ class CombatSim {
             f.x = nx;
             f.z = nz;
         }
+        f.prevX = f.x;
+        f.prevZ = f.z;
     }
     performConeHit(attacker, angle, range, halfCone, damage, superGain, knockback) {
         const dirX = Math.sin(angle);
         const dirZ = Math.cos(angle);
         let hitAny = false;
-        for (const target of this.fighters) {
+        const nearbyFighters = this.fighterGrid.queryRadius(attacker.x, attacker.z, range + 1.5, this.scratchFighters);
+        for (let i = 0; i < nearbyFighters.length; i++) {
+            const target = nearbyFighters[i];
             if (!target.alive || target.id === attacker.id || this.isSameTeam(attacker, target))
                 continue;
             const dx = target.x - attacker.x;
@@ -1984,7 +3583,9 @@ class CombatSim {
             }
         }
         // Also damage destructible crates and enemy cores
-        for (const tile of this.tiles) {
+        const nearbyTiles = this.tileGrid.queryAabb(attacker.x - range - 2, attacker.x + range + 2, attacker.z - range - 2, attacker.z + range + 2, this.scratchTiles);
+        for (let i = 0; i < nearbyTiles.length; i++) {
+            const tile = nearbyTiles[i];
             if (tile.destroyed || tile.kind !== 'destructible')
                 continue;
             const d = Math.hypot(tile.x - attacker.x, tile.z - attacker.z);
@@ -2003,37 +3604,120 @@ class CombatSim {
         const startOffset = kind === 'lob' ? 0.4 : 0.9;
         const travelDist = Math.max(0.5, range - startOffset);
         const maxLife = Math.max(0.15, travelDist / Math.max(1, speed));
-        this.projectiles.push({
-            id: this.nextId('proj'),
-            ownerId: owner.id,
-            team: owner.team,
+        const sx = owner.x + dirX * startOffset;
+        const sz = owner.z + dirZ * startOffset;
+        const tx = owner.x + dirX * range;
+        const tz = owner.z + dirZ * range;
+        // Precompute Nekomata curve vectors once on spawn (zero Math.hypot per tick)
+        let curveDx = 0;
+        let curveDz = 0;
+        let curvePerpX = 0;
+        let curvePerpZ = 0;
+        let curveAmp = 0;
+        if (kind === 'curve') {
+            curveDx = tx - owner.x;
+            curveDz = tz - owner.z;
+            const dist = Math.max(0.01, Math.hypot(curveDx, curveDz));
+            const side = extras?.curveSide ?? 1;
+            curvePerpX = (-curveDz / dist) * side;
+            curvePerpZ = (curveDx / dist) * side;
+            curveAmp = dist * 0.28;
+        }
+        const pooled = this.projPool.pop();
+        const p = pooled ?? {
+            id: '',
+            ownerId: '',
+            team: 0,
             weaponId: owner.weaponId,
             kind,
-            x: owner.x + dirX * startOffset,
+            x: 0,
             y: 0.9,
-            z: owner.z + dirZ * startOffset,
-            vx: dirX * speed,
-            vz: dirZ * speed,
-            startX: owner.x,
-            startZ: owner.z,
-            targetX: owner.x + dirX * range,
-            targetZ: owner.z + dirZ * range,
-            radius,
-            damage,
-            life: maxLife,
-            maxLife,
-            pierce,
-            breaksWalls,
+            z: 0,
+            prevX: 0,
+            prevY: 0.9,
+            prevZ: 0,
+            vx: 0,
+            vz: 0,
+            startX: 0,
+            startZ: 0,
+            targetX: 0,
+            targetZ: 0,
+            radius: 0.5,
+            damage: 0,
+            life: 0,
+            maxLife: 1,
+            pierce: false,
+            breaksWalls: false,
             returning: false,
             hitIds: [],
             returnHitIds: [],
-            color,
-            scale,
-            superCharge,
-            resonanceCharge,
-            fromRelease: owner.releaseTimer > 0,
-            ...extras,
-        });
+            color: 0xffffff,
+            scale: 1,
+            superCharge: 0,
+            resonanceCharge: 0,
+        };
+        p.id = this.nextId('proj');
+        p.ownerId = owner.id;
+        p.team = owner.team;
+        p.weaponId = owner.weaponId;
+        p.kind = kind;
+        p.x = sx;
+        p.y = 0.9;
+        p.z = sz;
+        p.prevX = sx;
+        p.prevY = 0.9;
+        p.prevZ = sz;
+        p.vx = dirX * speed;
+        p.vz = dirZ * speed;
+        p.startX = owner.x;
+        p.startZ = owner.z;
+        p.targetX = tx;
+        p.targetZ = tz;
+        p.curveDx = curveDx;
+        p.curveDz = curveDz;
+        p.curvePerpX = curvePerpX;
+        p.curvePerpZ = curvePerpZ;
+        p.curveAmp = curveAmp;
+        p.radius = radius;
+        p.damage = damage;
+        p.life = maxLife;
+        p.maxLife = maxLife;
+        p.pierce = pierce;
+        p.breaksWalls = breaksWalls;
+        p.returning = false;
+        p.hitIds.length = 0;
+        if (p.returnHitIds)
+            p.returnHitIds.length = 0;
+        else
+            p.returnHitIds = [];
+        p.color = color;
+        p.scale = scale;
+        p.superCharge = superCharge;
+        p.resonanceCharge = resonanceCharge;
+        p.fromRelease = owner.releaseTimer > 0;
+        p.returnDamage = extras?.returnDamage;
+        p.petrifyAdd = extras?.petrifyAdd;
+        p.slowAdd = extras?.slowAdd;
+        p.fearAdd = extras?.fearAdd;
+        p.poisonDps = extras?.poisonDps;
+        p.poisonDur = extras?.poisonDur;
+        p.burnDps = extras?.burnDps;
+        p.burnDur = extras?.burnDur;
+        p.chainCount = extras?.chainCount;
+        p.curveSide = extras?.curveSide;
+        p.healAllies = extras?.healAllies;
+        p.lobRadius = extras?.lobRadius;
+        p.lobZoneKind = extras?.lobZoneKind;
+        p.knockback = extras?.knockback;
+        p.prophecyMark = extras?.prophecyMark;
+        p.recognitionMark = extras?.recognitionMark;
+        p.mazeMark = extras?.mazeMark;
+        p.isMeteor = extras?.isMeteor;
+        p.isFake = extras?.isFake;
+        p.curseAdd = extras?.curseAdd;
+        p.attackBatchId = extras?.attackBatchId;
+        p.triggersCannotClose = extras?.triggersCannotClose;
+        this.projectiles.push(p);
     }
     stepProjectiles(dt) {
         for (let i = this.projectiles.length - 1; i >= 0; i--) {
@@ -2044,14 +3728,17 @@ class CombatSim {
                 const prog = Math.max(0, Math.min(1, 1 - p.life / p.maxLife));
                 p.x = p.startX + (p.targetX - p.startX) * prog;
                 p.z = p.startZ + (p.targetZ - p.startZ) * prog;
-                p.y = 0.5 + Math.sin(prog * Math.PI) * 4.2;
+                p.y = p.isMeteor ? (1 - prog) * 14.0 + 0.5 : 0.5 + Math.sin(prog * Math.PI) * 4.2;
                 if (p.life <= 0) {
                     const owner = this.fighters.find((f) => f.id === p.ownerId) ?? null;
                     const rad = p.lobRadius ?? p.radius;
-                    this.addVfx(p.targetX, 0.4, p.targetZ, p.color, rad, 'explosion', 0.4);
+                    this.addVfx(p.targetX, 0.4, p.targetZ, p.color, rad, 'explosion', 0.45);
                     if (p.breaksWalls)
                         this.breakWallsNear(p.targetX, p.targetZ, rad);
-                    for (const target of this.fighters) {
+                    let hitEnemyCount = 0;
+                    const nearby = this.fighterGrid.queryRadius(p.targetX, p.targetZ, rad + 1.0, this.scratchFighters);
+                    for (let ti = 0; ti < nearby.length; ti++) {
+                        const target = nearby[ti];
                         if (!target.alive)
                             continue;
                         const d = Math.hypot(target.x - p.targetX, target.z - p.targetZ);
@@ -2065,13 +3752,37 @@ class CombatSim {
                             }
                             continue;
                         }
+                        const hadProphecyMark = target.prophecyMarkTimer > 0 && target.prophecyMarkOwnerId === owner?.id;
                         const isSuper = p.resonanceCharge > 0;
                         this.damageFighter(target, owner, p.damage, !isSuper, isSuper);
+                        hitEnemyCount++;
                         if (owner) {
                             if (p.superCharge > 0)
                                 owner.superGauge = Math.min(100, owner.superGauge + p.superCharge);
                             if (p.resonanceCharge > 0 && owner.releaseTimer <= 0) {
                                 owner.resonanceGauge = Math.min(100, owner.resonanceGauge + p.resonanceCharge);
+                            }
+                            if (p.prophecyMark) {
+                                target.prophecyMarkTimer = 6.0;
+                                target.prophecyMarkOwnerId = owner.id;
+                                // Release WORLD END 1999: small meteor follow-up on prophecy-marked target (with warning!)
+                                if (p.isMeteor && hadProphecyMark) {
+                                    this.zones.push({
+                                        id: this.nextId('zone'),
+                                        ownerId: owner.id,
+                                        team: owner.team,
+                                        kind: 'meteor_warn',
+                                        x: target.x,
+                                        z: target.z,
+                                        radius: 2.1,
+                                        life: 0.45,
+                                        maxLife: 0.45,
+                                        tickTimer: 99,
+                                        damage: 900 * this.getDamageMult(owner),
+                                        color: 0xff5722,
+                                        isSuperHit: false,
+                                    });
+                                }
                             }
                         }
                         if (p.slowAdd)
@@ -2080,6 +3791,15 @@ class CombatSim {
                             target.poisonTimer = Math.max(target.poisonTimer, p.poisonDur);
                             target.poisonDps = Math.max(target.poisonDps, p.poisonDps);
                             target.poisonOwnerId = owner?.id ?? null;
+                        }
+                    }
+                    // 1999 passive: every 2 hits advances month 1 -> 7
+                    if (owner && p.prophecyMark && hitEnemyCount > 0 && owner.weaponId === 'clock_1999' && owner.releaseTimer <= 0) {
+                        owner.prophecyHits += hitEnemyCount;
+                        while (owner.prophecyHits >= 2 && owner.prophecyMonth < 7) {
+                            owner.prophecyHits -= 2;
+                            owner.prophecyMonth = Math.min(7, owner.prophecyMonth + 1);
+                            this.addPopup(owner.x, 2.4, owner.z, owner.prophecyMonth >= 7 ? '7月到達！必殺技強化！' : `予言進行: ${owner.prophecyMonth}月`, '#fbbf24', owner.prophecyMonth >= 7);
                         }
                     }
                     this.damageCoresInRadius(owner, p.targetX, p.targetZ, rad, p.damage);
@@ -2101,20 +3821,16 @@ class CombatSim {
                         });
                     }
                     this.projectiles.splice(i, 1);
+                    this.releaseProj(p);
                 }
                 continue;
             }
-            // Curved projectiles (NEKOMATA)
+            // Curved projectiles (NEKOMATA) using precomputed perpendicular & amplitude
             if (p.kind === 'curve') {
                 const prog = Math.max(0, Math.min(1, 1 - p.life / p.maxLife));
-                const dx = p.targetX - p.startX;
-                const dz = p.targetZ - p.startZ;
-                const dist = Math.max(0.01, Math.hypot(dx, dz));
-                const perpX = (-dz / dist) * (p.curveSide ?? 1);
-                const perpZ = (dx / dist) * (p.curveSide ?? 1);
-                const bend = Math.sin(prog * Math.PI) * (dist * 0.28);
-                p.x = p.startX + dx * prog + perpX * bend;
-                p.z = p.startZ + dz * prog + perpZ * bend;
+                const bend = Math.sin(prog * Math.PI) * (p.curveAmp ?? 0);
+                p.x = p.startX + (p.curveDx ?? 0) * prog + (p.curvePerpX ?? 0) * bend;
+                p.z = p.startZ + (p.curveDz ?? 0) * prog + (p.curvePerpZ ?? 0) * bend;
             }
             else {
                 if (p.kind === 'boomerang' && p.life <= 0 && !p.returning) {
@@ -2125,6 +3841,7 @@ class CombatSim {
                     const owner = this.fighters.find((f) => f.id === p.ownerId);
                     if (!owner || !owner.alive) {
                         this.projectiles.splice(i, 1);
+                        this.releaseProj(p);
                         continue;
                     }
                     const dx = owner.x - p.x;
@@ -2132,6 +3849,7 @@ class CombatSim {
                     const d = Math.hypot(dx, dz);
                     if (d < 1.2) {
                         this.projectiles.splice(i, 1);
+                        this.releaseProj(p);
                         continue;
                     }
                     const spd = Math.hypot(p.vx, p.vz) || 20;
@@ -2144,17 +3862,31 @@ class CombatSim {
             // Arena bounds
             if (Math.abs(p.x) > this.map.halfWidth || Math.abs(p.z) > this.map.halfDepth || p.life <= 0) {
                 this.projectiles.splice(i, 1);
+                this.releaseProj(p);
                 continue;
             }
-            // Tile collisions (water does NOT block projectiles!)
+            const segMinX = Math.min(p.prevX, p.x) - p.radius - 0.8;
+            const segMaxX = Math.max(p.prevX, p.x) + p.radius + 0.8;
+            const segMinZ = Math.min(p.prevZ, p.z) - p.radius - 0.8;
+            const segMaxZ = Math.max(p.prevZ, p.z) + p.radius + 0.8;
+            // Continuous Tile collisions (spatial query + segment-vs-AABB so fast beams/shots never tunnel at 30Hz)
             let hitWall = false;
-            for (const tile of this.tiles) {
+            const nearTiles = this.tileGrid.queryAabb(segMinX, segMaxX, segMinZ, segMaxZ, this.scratchTiles);
+            for (let ti = 0; ti < nearTiles.length; ti++) {
+                const tile = nearTiles[ti];
                 if (tile.destroyed)
                     continue;
                 if (tile.kind === 'wall' || tile.kind === 'destructible') {
-                    if (Math.abs(p.x - tile.x) < tile.w / 2 + p.radius * 0.5 && Math.abs(p.z - tile.z) < tile.d / 2 + p.radius * 0.5) {
-                        if (p.breaksWalls) {
+                    const pad = p.radius * 0.5;
+                    const hitT = (0, spatialGrid_1.segmentIntersectsAabb)(p.prevX, p.prevZ, p.x, p.z, tile.x - tile.w * 0.5 - pad, tile.x + tile.w * 0.5 + pad, tile.z - tile.d * 0.5 - pad, tile.z + tile.d * 0.5 + pad);
+                    if (hitT >= 0) {
+                        if (p.isFake) {
+                            hitWall = true;
+                        }
+                        else if (p.breaksWalls) {
                             tile.destroyed = true;
+                            this.tileGrid.removeTile(tile);
+                            this.terrainVersion++;
                             this.addVfx(tile.x, 0.8, tile.z, 0xffaa44, 2.4, 'wall_break', 0.45);
                             this.onSfx?.('wall_break');
                         }
@@ -2171,18 +3903,24 @@ class CombatSim {
                 }
             }
             if (hitWall) {
-                this.addVfx(p.x, 0.8, p.z, p.color, 1.1, 'ring', 0.2);
+                this.addVfx(p.x, 0.8, p.z, p.color, p.isFake ? 0.7 : 1.1, 'ring', 0.2);
                 this.projectiles.splice(i, 1);
+                this.releaseProj(p);
                 continue;
             }
-            // Fighter hits
+            // Continuous Fighter hits (spatial query + segment-vs-circle)
             const owner = this.fighters.find((f) => f.id === p.ownerId) ?? null;
             let remove = false;
-            for (const target of this.fighters) {
+            const nearFighters = this.fighterGrid.queryAabb(segMinX, segMaxX, segMinZ, segMaxZ, this.scratchFighters);
+            for (let fi = 0; fi < nearFighters.length; fi++) {
+                const target = nearFighters[fi];
                 if (!target.alive || target.id === p.ownerId)
                     continue;
                 if (owner && this.isSameTeam(owner, target)) {
-                    if (p.healAllies && !p.hitIds.includes(target.id) && Math.hypot(target.x - p.x, target.z - p.z) <= p.radius + target.radius) {
+                    if (!p.isFake &&
+                        p.healAllies &&
+                        !p.hitIds.includes(target.id) &&
+                        (0, spatialGrid_1.segmentIntersectsCircle)(p.prevX, p.prevZ, p.x, p.z, target.x, target.z, p.radius + target.radius)) {
                         p.hitIds.push(target.id);
                         const h = Math.round(p.healAllies);
                         target.hp = Math.min(target.maxHp, target.hp + h);
@@ -2193,8 +3931,14 @@ class CombatSim {
                 const checkList = p.returning ? (p.returnHitIds ?? (p.returnHitIds = [])) : p.hitIds;
                 if (checkList.includes(target.id))
                     continue;
-                if (Math.hypot(target.x - p.x, target.z - p.z) <= p.radius + target.radius) {
+                if ((0, spatialGrid_1.segmentIntersectsCircle)(p.prevX, p.prevZ, p.x, p.z, target.x, target.z, p.radius + target.radius)) {
                     checkList.push(target.id);
+                    if (p.isFake) {
+                        // FALSE MESSAGE fake bullet: harmless static flicker, identifiable by noise
+                        this.addVfx(p.x, 0.9, p.z, 0x94a3b8, 0.9, 'ring', 0.18);
+                        remove = true;
+                        break;
+                    }
                     const isSuper = p.kind === 'super' || p.kind === 'beam';
                     const hitDmg = p.returning && p.hitIds.includes(target.id) && p.returnDamage !== undefined
                         ? p.returnDamage
@@ -2206,6 +3950,38 @@ class CombatSim {
                         if (p.resonanceCharge > 0 && owner.releaseTimer <= 0) {
                             owner.resonanceGauge = Math.min(100, owner.resonanceGauge + p.resonanceCharge);
                         }
+                        if (p.recognitionMark) {
+                            const maxMarks = owner.releaseTimer > 0 ? 5 : 3;
+                            if (target.recognitionOwnerId !== owner.id) {
+                                target.recognitionOwnerId = owner.id;
+                                target.recognitionMarks = 1;
+                            }
+                            else {
+                                target.recognitionMarks = Math.min(maxMarks, target.recognitionMarks + 1);
+                            }
+                            target.recognitionTimer = 8.0;
+                        }
+                        if (p.curseAdd) {
+                            this.applyRedRoomCurse(target, owner, p.attackBatchId ?? 0);
+                        }
+                        if (p.triggersCannotClose) {
+                            owner.pendingShots.push({
+                                delay: 0.8,
+                                kind: 'cannot_close_followup',
+                                dirX: 0,
+                                dirZ: 0,
+                                range: 0,
+                                width: 0,
+                                damage: 900 * this.getDamageMult(owner),
+                                superGain: 0,
+                                color: 0xef4444,
+                                fromRelease: false,
+                                targetId: target.id,
+                            });
+                        }
+                    }
+                    if (p.fearAdd) {
+                        this.applyFear(target, owner ? owner.x : p.x, owner ? owner.z : p.z, p.fearAdd);
                     }
                     if (p.slowAdd)
                         target.slowTimer = Math.max(target.slowTimer, p.slowAdd);
@@ -2240,36 +4016,43 @@ class CombatSim {
                     }
                 }
             }
-            // Hit clones (TRICKSTER passive explosion!)
-            for (let ci = this.clones.length - 1; ci >= 0; ci--) {
-                const cl = this.clones[ci];
-                if (cl.team === p.team)
-                    continue;
-                if (Math.hypot(cl.x - p.x, cl.z - p.z) <= p.radius + 0.8) {
-                    cl.hp -= p.damage;
-                    if (cl.hp <= 0) {
-                        this.explodeClone(cl);
-                        this.clones.splice(ci, 1);
-                    }
-                    if (!p.pierce)
-                        remove = true;
-                    break;
-                }
-            }
-            // Hit enemy team cores (SOUL BREAK)
-            for (const core of this.cores) {
-                if (core.team === p.team || core.hp <= 0)
-                    continue;
-                if (Math.hypot(core.x - p.x, core.z - p.z) <= p.radius + core.radius) {
-                    this.damageCore(core, p.damage, owner);
-                    if (!p.pierce) {
-                        remove = true;
+            // Hit clones (spatial query + CCD)
+            if (!p.isFake) {
+                const nearClones = this.cloneGrid.queryAabb(segMinX, segMaxX, segMinZ, segMaxZ, this.scratchClones);
+                for (let ci = 0; ci < nearClones.length; ci++) {
+                    const cl = nearClones[ci];
+                    if (cl.team === p.team || cl.hp <= 0)
+                        continue;
+                    if ((0, spatialGrid_1.segmentIntersectsCircle)(p.prevX, p.prevZ, p.x, p.z, cl.x, cl.z, p.radius + 0.8)) {
+                        cl.hp -= p.damage;
+                        if (cl.hp <= 0) {
+                            const idx = this.clones.indexOf(cl);
+                            if (idx >= 0)
+                                this.clones.splice(idx, 1);
+                            this.explodeClone(cl);
+                        }
+                        if (!p.pierce)
+                            remove = true;
                         break;
+                    }
+                }
+                // Hit enemy team cores (SOUL BREAK)
+                for (let ci = 0; ci < this.cores.length; ci++) {
+                    const core = this.cores[ci];
+                    if (core.team === p.team || core.hp <= 0)
+                        continue;
+                    if ((0, spatialGrid_1.segmentIntersectsCircle)(p.prevX, p.prevZ, p.x, p.z, core.x, core.z, p.radius + core.radius)) {
+                        this.damageCore(core, p.damage, owner);
+                        if (!p.pierce) {
+                            remove = true;
+                            break;
+                        }
                     }
                 }
             }
             if (remove) {
                 this.projectiles.splice(i, 1);
+                this.releaseProj(p);
             }
         }
     }
@@ -2306,19 +4089,140 @@ class CombatSim {
             cl.life -= dt;
             if (cl.life <= 0 || cl.hp <= 0) {
                 this.explodeClone(cl);
+                // If a NO EXIT door expired naturally, put special on cooldown if not already cooling down
+                if (cl.kind === 'maze_door') {
+                    const owner = this.fighters.find((f) => f.id === cl.ownerId);
+                    if (owner && owner.specialCooldown < 1.0) {
+                        owner.specialCooldown = weapons_1.WEAPONS.no_exit.specialCooldown;
+                    }
+                }
                 this.clones.splice(i, 1);
                 continue;
             }
             const owner = this.fighters.find((f) => f.id === cl.ownerId);
             if (!owner)
                 continue;
-            const enemy = this.findNearestVisibleEnemy(owner, 14);
+            if (cl.kind === 'white_phantom' || cl.kind === 'maze_door')
+                continue;
+            // DEAD FREQUENCY: EMERGENCY BROADCAST tower (pulses every 2s, 1100 dmg + 0.5s special seal; slow tracks in Release)
+            if (cl.kind === 'broadcast_tower') {
+                const trackTarget = cl.tracksEnemy ? this.findNearestVisibleEnemy(owner, 18) : null;
+                if (cl.tracksEnemy && trackTarget) {
+                    const dx = trackTarget.x - cl.x;
+                    const dz = trackTarget.z - cl.z;
+                    const d = Math.max(0.01, Math.hypot(dx, dz));
+                    cl.facing = Math.atan2(dx, dz);
+                    if (d > 2.2) {
+                        const nx = cl.x + (dx / d) * 2.6 * dt;
+                        const nz = cl.z + (dz / d) * 2.6 * dt;
+                        if (!this.isBlocked(nx, nz, 0.7, false)) {
+                            cl.x = nx;
+                            cl.z = nz;
+                        }
+                    }
+                }
+                cl.fireTimer -= dt;
+                if (cl.fireTimer <= 0) {
+                    cl.fireTimer = 2.0;
+                    const rad = cl.radius ?? 7.5;
+                    const dmg = 1100 * this.getDamageMult(owner);
+                    this.addVfx(cl.x, 0.6, cl.z, 0xd97706, rad, 'ring', 0.45);
+                    this.onSfx?.('attack', 'dead_frequency');
+                    const nearby = this.fighterGrid.queryRadius(cl.x, cl.z, rad + 1.0, this.scratchFighters);
+                    for (let ti = 0; ti < nearby.length; ti++) {
+                        const target = nearby[ti];
+                        if (!target.alive || this.isSameTeam(owner, target))
+                            continue;
+                        if (Math.hypot(target.x - cl.x, target.z - cl.z) <= rad + target.radius) {
+                            this.damageFighter(target, owner, dmg, false, true);
+                            target.specialSealTimer = Math.max(target.specialSealTimer, 0.5);
+                            this.addPopup(target.x, 2.3, target.z, '特殊封印', '#f59e0b');
+                        }
+                    }
+                    this.damageCoresInRadius(owner, cl.x, cl.z, rad, dmg);
+                }
+                continue;
+            }
+            // DEAD FREQUENCY: FALSE MESSAGE speaker (emits harmless noisy decoy bullets & fake sounds)
+            if (cl.kind === 'false_speaker') {
+                cl.fireTimer -= dt;
+                if (cl.fireTimer <= 0) {
+                    cl.fireTimer = 0.85;
+                    const target = this.findNearestVisibleEnemy(owner, 14);
+                    let dirX = Math.sin(cl.facing);
+                    let dirZ = Math.cos(cl.facing);
+                    if (target) {
+                        const dx = target.x - cl.x;
+                        const dz = target.z - cl.z;
+                        const d = Math.max(0.01, Math.hypot(dx, dz));
+                        dirX = dx / d;
+                        dirZ = dz / d;
+                        cl.facing = Math.atan2(dirX, dirZ);
+                    }
+                    else {
+                        cl.facing += 1.1;
+                        dirX = Math.sin(cl.facing);
+                        dirZ = Math.cos(cl.facing);
+                    }
+                    this.spawnProj(owner, 'normal', dirX, dirZ, 20, 9.5, 0.48, 0, false, false, 0x94a3b8, 0.85, 0, 0, {
+                        isFake: true,
+                    });
+                    const fp = this.projectiles[this.projectiles.length - 1];
+                    if (fp) {
+                        fp.x = cl.x + dirX * 0.7;
+                        fp.z = cl.z + dirZ * 0.7;
+                        fp.prevX = fp.x;
+                        fp.prevZ = fp.z;
+                        fp.startX = cl.x;
+                        fp.startZ = cl.z;
+                    }
+                    this.addVfx(cl.x, 0.8, cl.z, 0x94a3b8, 1.4, 'ring', 0.22);
+                    if (owner.isPlayer)
+                        this.onSfx?.('special', 'dead_frequency');
+                }
+                continue;
+            }
+            // NO EXIT maze_entity prioritizes maze-marked enemies
+            let enemy = null;
+            if (cl.kind === 'maze_entity') {
+                let bestD = 18;
+                for (let ei = 0; ei < this.fighters.length; ei++) {
+                    const o = this.fighters[ei];
+                    if (!o.alive || o.id === owner.id || this.isSameTeam(owner, o))
+                        continue;
+                    if (o.mazeMarkTimer > 0 && o.mazeMarkOwnerId === owner.id) {
+                        const d = Math.hypot(o.x - cl.x, o.z - cl.z);
+                        if (d < bestD) {
+                            bestD = d;
+                            enemy = o;
+                        }
+                    }
+                }
+            }
+            if (!enemy)
+                enemy = this.findNearestVisibleEnemy(owner, 14);
             if (enemy) {
                 const dx = enemy.x - cl.x;
                 const dz = enemy.z - cl.z;
                 const d = Math.max(0.01, Math.hypot(dx, dz));
                 cl.facing = Math.atan2(dx, dz);
-                if (cl.kind === 'spider') {
+                if (cl.kind === 'maze_entity') {
+                    const spd = 8.4;
+                    const nx = cl.x + (dx / d) * spd * dt;
+                    const nz = cl.z + (dz / d) * spd * dt;
+                    if (!this.isBlocked(nx, nz, 0.5, false, owner)) {
+                        cl.x = nx;
+                        cl.z = nz;
+                    }
+                    if (d <= 1.25 + enemy.radius) {
+                        this.damageFighter(enemy, owner, 1600 * this.getDamageMult(owner), false, false);
+                        this.addVfx(cl.x, 0.8, cl.z, 0xfef08a, 2.4, 'explosion', 0.35);
+                        cl.life = 0;
+                        this.clones.splice(i, 1);
+                        continue;
+                    }
+                }
+                else if (cl.kind === 'spider') {
                     if (d > 1.3) {
                         const nx = cl.x + (dx / d) * 7.2 * dt;
                         const nz = cl.z + (dz / d) * 7.2 * dt;
@@ -2364,12 +4268,49 @@ class CombatSim {
     }
     explodeClone(cl) {
         const owner = this.fighters.find((f) => f.id === cl.ownerId) ?? null;
-        this.addVfx(cl.x, 0.7, cl.z, cl.color, 3.0, 'explosion', 0.4);
-        for (const f of this.fighters) {
+        if (cl.kind === 'white_phantom' || cl.kind === 'maze_entity' || cl.kind === 'broadcast_tower') {
+            this.addVfx(cl.x, 0.7, cl.z, cl.color, cl.kind === 'broadcast_tower' ? 3.2 : 2.2, 'ring', 0.35);
+            return;
+        }
+        const explodeDmg = cl.kind === 'maze_door'
+            ? 1200 * (owner ? this.getDamageMult(owner) : 1)
+            : cl.kind === 'false_speaker'
+                ? 1000 * (owner ? this.getDamageMult(owner) : 1)
+                : 900;
+        const explodeRad = cl.kind === 'maze_door' || cl.kind === 'false_speaker' ? 3.5 : 3.2;
+        this.addVfx(cl.x, 0.7, cl.z, cl.color, explodeRad, 'explosion', 0.4);
+        const nearby = this.fighterGrid.queryRadius(cl.x, cl.z, explodeRad + 0.6, this.scratchFighters);
+        for (let i = 0; i < nearby.length; i++) {
+            const f = nearby[i];
             if (!f.alive || (owner && this.isSameTeam(owner, f)))
                 continue;
-            if (Math.hypot(f.x - cl.x, f.z - cl.z) < 3.2) {
-                this.damageFighter(f, owner, 900, false, false);
+            if (Math.hypot(f.x - cl.x, f.z - cl.z) < explodeRad) {
+                this.damageFighter(f, owner, explodeDmg, false, false);
+            }
+        }
+        // Hydra head splits at most once (splitCount === 0 -> 1) and never exceeds 2 total heads per owner
+        if (cl.kind === 'hydra_head' && cl.splitCount < 1 && owner && owner.alive) {
+            const ownedHeads = this.clones.filter((c) => c.ownerId === owner.id && c.kind === 'hydra_head').length;
+            if (ownedHeads < 2) {
+                const sx = Math.max(-this.map.halfWidth + 1.5, Math.min(this.map.halfWidth - 1.5, cl.x + 1.1));
+                const sz = Math.max(-this.map.halfDepth + 1.5, Math.min(this.map.halfDepth - 1.5, cl.z));
+                this.clones.push({
+                    id: this.nextId('clone'),
+                    ownerId: owner.id,
+                    team: owner.team,
+                    kind: 'hydra_head',
+                    x: sx,
+                    z: sz,
+                    prevX: sx,
+                    prevZ: sz,
+                    facing: cl.facing,
+                    hp: Math.round(cl.maxHp * 0.55),
+                    maxHp: Math.round(cl.maxHp * 0.55),
+                    life: 5.5,
+                    fireTimer: 0.5,
+                    color: cl.color,
+                    splitCount: cl.splitCount + 1,
+                });
             }
         }
     }
@@ -2395,15 +4336,47 @@ class CombatSim {
                     });
                     this.addVfx(z.x, 0.4, z.z, 0xff4512, z.radius, 'explosion', 0.5);
                 }
+                else if (z.kind === 'terror_warn' || z.kind === 'meteor_warn') {
+                    const owner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
+                    if (z.breaksWalls)
+                        this.breakWallsNear(z.x, z.z, z.radius);
+                    this.addVfx(z.x, 0.5, z.z, z.color, z.radius, 'explosion', 0.55);
+                    const nearby = this.fighterGrid.queryRadius(z.x, z.z, z.radius + 1.2, this.scratchFighters);
+                    for (let ti = 0; ti < nearby.length; ti++) {
+                        const target = nearby[ti];
+                        if (!target.alive || (owner && this.isSameTeam(owner, target)))
+                            continue;
+                        if (Math.hypot(target.x - z.x, target.z - z.z) <= z.radius + target.radius) {
+                            this.damageFighter(target, owner, z.damage, false, Boolean(z.isSuperHit));
+                            if (z.fearDur && z.fearDur > 0) {
+                                this.applyFear(target, z.x, z.z, z.fearDur);
+                            }
+                        }
+                    }
+                    this.damageCoresInRadius(owner, z.x, z.z, z.radius, z.damage);
+                }
                 this.zones.splice(i, 1);
                 continue;
             }
-            if (z.kind === 'water_road' || z.kind === 'lava_warning')
+            if (z.kind === 'water_road' ||
+                z.kind === 'lava_warning' ||
+                z.kind === 'prophecy_warn' ||
+                z.kind === 'terror_warn' ||
+                z.kind === 'meteor_warn') {
                 continue;
+            }
             z.tickTimer -= dt;
             if (z.tickTimer <= 0) {
-                z.tickTimer = z.kind === 'deep_trap' || z.kind === 'web_snare' ? 0.2 : 0.5;
+                z.tickTimer =
+                    z.kind === 'deep_trap' || z.kind === 'web_snare'
+                        ? 0.2
+                        : z.kind === 'red_room_zone' || z.kind === 'mini_red_room'
+                            ? 1.0
+                            : 0.5;
                 const owner = this.fighters.find((f) => f.id === z.ownerId) ?? null;
+                if (z.kind === 'red_room_zone' || z.kind === 'mini_red_room') {
+                    z.curseTickCount = (z.curseTickCount ?? 0) + 1;
+                }
                 for (const f of this.fighters) {
                     if (!f.alive)
                         continue;
@@ -2427,6 +4400,13 @@ class CombatSim {
                         this.addVfx(z.x, 0.5, z.z, z.color, z.radius, 'explosion', 0.35);
                         z.life = 0; // trap triggers once
                         break;
+                    }
+                    else if (z.kind === 'red_room_zone' || z.kind === 'mini_red_room') {
+                        const roomDmg = z.damage * (owner ? this.getDamageMult(owner) : 1);
+                        this.damageFighter(f, owner, roomDmg, false, z.kind === 'red_room_zone', true);
+                        if (owner && (z.curseTickCount ?? 0) % 2 === 0) {
+                            this.applyRedRoomCurse(f, owner, 0);
+                        }
                     }
                     else if (z.kind === 'stone_field') {
                         this.damageFighter(f, owner, z.damage, false, false);
@@ -2452,15 +4432,7 @@ class CombatSim {
                     }
                     else if (z.kind === 'serpent_ring') {
                         this.damageFighter(f, owner, z.damage, false, true);
-                        const px = z.x - f.x;
-                        const pz = z.z - f.z;
-                        const plen = Math.max(0.01, Math.hypot(px, pz));
-                        const nx = f.x + (px / plen) * 1.1;
-                        const nz = f.z + (pz / plen) * 1.1;
-                        if (!this.isBlocked(nx, nz, f.radius, false)) {
-                            f.x = nx;
-                            f.z = nz;
-                        }
+                        this.pullFighterSafely(f, z.x, z.z, 1.1);
                     }
                     else if (z.kind === 'thunder_storm' || z.kind === 'flame_rain') {
                         this.damageFighter(f, owner, z.damage, false, true);
@@ -2474,7 +4446,7 @@ class CombatSim {
                         z.tickTimer = 1.0;
                     }
                 }
-                if (z.kind === 'thunder_storm' || z.kind === 'flame_rain' || z.kind === 'blizzard' || z.kind === 'serpent_ring') {
+                if (z.kind === 'thunder_storm' || z.kind === 'flame_rain' || z.kind === 'blizzard' || z.kind === 'serpent_ring' || z.kind === 'red_room_zone') {
                     this.damageCoresInRadius(owner, z.x, z.z, z.radius, z.damage);
                 }
             }
@@ -2502,12 +4474,44 @@ class CombatSim {
             });
         }
     }
-    damageFighter(target, attacker, amount, _isNormalHit, isSuperHit, isTick = false) {
+    damageFighter(target, attacker, amount, isNormalHit, isSuperHit, isTick = false) {
         if (!target.alive || target.invulnTimer > 0)
             return;
-        let scaled = amount;
-        if (target.damageReduceTimer > 0)
-            scaled *= 0.65;
+        // Global damage relief (0.72x) so battles have clear counterplay and avoid sudden 1-2 shot KOs
+        let scaled = amount * 0.72;
+        // OBSERVER ZERO passive: +15% damage against enemy with max recognition marks
+        if (attacker && attacker.weaponId === 'observer_zero' && target.recognitionOwnerId === attacker.id) {
+            const maxMarks = attacker.releaseTimer > 0 ? 5 : 3;
+            if (target.recognitionMarks >= maxMarks) {
+                scaled *= 1.15;
+            }
+        }
+        // Non-stacking damage reduction: always take the single highest DR source
+        let bestDr = target.damageReduceTimer > 0 ? 0.35 : 0;
+        if (target.weaponId === 'moai') {
+            if (target.moaiStatueTimer > 0)
+                bestDr = Math.max(bestDr, 0.6);
+            if (target.stillTimer >= 1.0)
+                bestDr = Math.max(bestDr, Math.min(0.5, Math.floor(target.stillTimer) * 0.1));
+            if (target.releaseTimer > 0)
+                bestDr = Math.max(bestDr, 0.25);
+        }
+        if (bestDr > 0)
+            scaled *= 1 - bestDr;
+        // Anti-instant-burst protection: soften stacked multi-hits exceeding 32% maxHp within 0.45s
+        if (!target.isDummy) {
+            if (target.burstWindowTimer <= 0) {
+                target.burstDmgAccum = 0;
+                target.burstWindowTimer = 0.45;
+            }
+            const burstCap = target.maxHp * 0.32;
+            if (target.burstDmgAccum + scaled > burstCap) {
+                const room = Math.max(0, burstCap - target.burstDmgAccum);
+                const excess = scaled - room;
+                scaled = room + excess * 0.55;
+            }
+            target.burstDmgAccum += scaled;
+        }
         const dmg = Math.max(1, Math.round(scaled));
         // Absorb with shield first
         let remaining = dmg;
@@ -2521,6 +4525,31 @@ class CombatSim {
         target.hitFlash = 0.14;
         target.revealedTimer = 1.0;
         target.disguiseTimer = 0;
+        // Record hit telemetry for damage vignette, hit direction arrow, and KO cause banner
+        if (!isTick || dmg >= 120) {
+            const flashBoost = Math.min(0.48, 0.18 + (dmg / Math.max(1, target.maxHp)) * 1.1);
+            target.damageFlashTimer = Math.max(target.damageFlashTimer, flashBoost);
+        }
+        if (attacker) {
+            target.lastHitFromX = attacker.x;
+            target.lastHitFromZ = attacker.z;
+            target.lastHitDirTimer = 1.1;
+            target.lastHitAttackerName = attacker.name;
+            const wName = weapons_1.WEAPONS[attacker.weaponId].nameJa;
+            target.lastHitSourceJa = isSuperHit
+                ? `${wName}（必殺技）`
+                : isNormalHit
+                    ? `${wName}（通常攻撃）`
+                    : isTick
+                        ? `${wName}（継続ダメージ）`
+                        : `${wName}（スキル/効果）`;
+            target.lastHitDmg = dmg;
+        }
+        else {
+            target.lastHitAttackerName = this.modeId === 'last_legend' ? '毒霧ゾーン' : 'ステージ地形';
+            target.lastHitSourceJa = '環境ダメージ';
+            target.lastHitDmg = dmg;
+        }
         if (attacker) {
             attacker.damageDealt += dmg;
             if (isSuperHit && attacker.releaseTimer <= 0) {
@@ -2563,9 +4592,12 @@ class CombatSim {
             target.alive = false;
             target.deaths += 1;
             target.respawnTimer = this.mode.respawnSec;
+            target.koBannerTimer = Math.max(this.mode.respawnSec, 3.8);
+            target.damageFlashTimer = 0.55;
             target.animState = 'ko';
             target.releaseTimer = 0;
             target.pendingMeleeHits = [];
+            target.pendingShots = [];
             target.heatStacks = 0;
             // Drop carried Legend Ball
             if (target.carryingBall && this.ball) {
@@ -2621,9 +4653,28 @@ class CombatSim {
         tile.hp = (tile.hp ?? 5000) - dmg;
         if (tile.hp <= 0) {
             tile.destroyed = true;
-            this.addVfx(tile.x, 0.8, tile.z, 0xffcc66, 2.2, 'wall_break', 0.4);
+            this.tileGrid.removeTile(tile);
+            this.terrainVersion++;
+            this.addVfx(tile.x, 0.8, tile.z, tile.tempWallKind === 'black' ? 0xf8fafc : 0xffcc66, 2.2, 'wall_break', 0.4);
             this.onSfx?.('wall_break');
-            if (this.modeId === 'last_legend') {
+            // WHITE EYES UNKNOWN STRUCTURE: self-destroying own black wall shatters for 1200 AoE shrapnel damage!
+            if (tile.tempWallKind === 'black' && attacker && tile.tempOwnerId === attacker.id) {
+                const shrapnelRad = 3.6;
+                const shrapnelDmg = 1200 * this.getDamageMult(attacker);
+                this.addVfx(tile.x, 0.9, tile.z, 0xf8fafc, shrapnelRad, 'explosion', 0.42);
+                this.addPopup(tile.x, 2.2, tile.z, '黒壁破片 1200!', '#f8fafc', true);
+                const nearby = this.fighterGrid.queryRadius(tile.x, tile.z, shrapnelRad + 1.0, this.scratchFighters);
+                for (let i = 0; i < nearby.length; i++) {
+                    const other = nearby[i];
+                    if (!other.alive || other.id === attacker.id || this.isSameTeam(attacker, other))
+                        continue;
+                    if (Math.hypot(other.x - tile.x, other.z - tile.z) <= shrapnelRad + other.radius) {
+                        this.damageFighter(other, attacker, shrapnelDmg, false, true);
+                    }
+                }
+                this.damageCoresInRadius(attacker, tile.x, tile.z, shrapnelRad, shrapnelDmg);
+            }
+            if (this.modeId === 'last_legend' && !tile.isTempWall) {
                 this.pickups.push({
                     id: this.nextId('shard'),
                     kind: 'power_shard',
@@ -2637,12 +4688,16 @@ class CombatSim {
         }
     }
     breakWallsNear(x, z, radius) {
-        for (const tile of this.tiles) {
+        const nearTiles = this.tileGrid.queryAabb(x - radius - 3, x + radius + 3, z - radius - 3, z + radius + 3, this.scratchTiles);
+        for (let i = 0; i < nearTiles.length; i++) {
+            const tile = nearTiles[i];
             if (tile.destroyed)
                 continue;
             if (tile.kind === 'wall' || tile.kind === 'destructible') {
                 if (Math.hypot(tile.x - x, tile.z - z) <= radius + Math.max(tile.w, tile.d) * 0.5) {
                     tile.destroyed = true;
+                    this.tileGrid.removeTile(tile);
+                    this.terrainVersion++;
                     this.addVfx(tile.x, 0.8, tile.z, 0xffaa44, 2.4, 'wall_break', 0.45);
                     this.onSfx?.('wall_break');
                 }
@@ -2674,13 +4729,16 @@ class CombatSim {
         }
     }
     applyKnockback(target, dx, dz, force) {
-        const len = Math.max(0.01, Math.hypot(dx, dz));
-        const nx = target.x + (dx / len) * force * 0.35;
-        const nz = target.z + (dz / len) * force * 0.35;
-        if (!this.isBlocked(nx, nz, target.radius, false)) {
-            target.x = nx;
-            target.z = nz;
+        // MOAI passive (5s stationary), MEGA MOAI release, and statue disguise grant knockback immunity
+        if (target.weaponId === 'moai' &&
+            (target.stillTimer >= 5.0 || target.releaseTimer > 0 || target.moaiStatueTimer > 0)) {
+            return;
         }
+        const len = Math.max(0.01, Math.hypot(dx, dz));
+        // Smooth decaying knockback velocity (integrated in stepFighter instead of jarring teleport)
+        const impulse = Math.min(18, force * 3.8);
+        target.kbVx += (dx / len) * impulse;
+        target.kbVz += (dz / len) * impulse;
     }
     respawnFighter(f) {
         const teamMembers = this.fighters.filter((x) => x.team === f.team);
@@ -2688,18 +4746,59 @@ class CombatSim {
         const pos = this.getTeamSpawn(f.team, slot, teamMembers.length);
         f.x = pos.x;
         f.z = pos.z;
+        f.prevX = pos.x;
+        f.prevZ = pos.z;
+        f.prevFacing = f.facing;
         f.hp = f.maxHp;
         f.shield = 0;
+        f.maxAmmo = weapons_1.WEAPONS[f.weaponId].maxAmmo;
         f.ammo = f.maxAmmo;
         f.alive = true;
         f.invulnTimer = 2.0;
         f.petrifyGauge = 0;
         f.petrifyTimer = 0;
         f.slowTimer = 0;
+        f.fearTimer = 0;
         f.poisonTimer = 0;
         f.burnTimer = 0;
+        f.copiedWeaponId = null;
+        f.copyTimer = 0;
         f.hydraRegenUsed = false;
+        f.prophecyMonth = 1;
+        f.prophecyHits = 0;
+        f.fastProphecyReady = false;
+        f.prophecyMarkTimer = 0;
+        f.prophecyMarkOwnerId = null;
+        f.watcherTimer = 0;
+        f.watcherReady = false;
+        f.releasePulseTimer = 0;
+        f.recognitionMarks = 0;
+        f.recognitionOwnerId = null;
+        f.recognitionTimer = 0;
+        f.noExitHits = 0;
+        f.wallPassReady = false;
+        f.wallPassSpeedTimer = 0;
+        f.mazeMarkTimer = 0;
+        f.mazeMarkOwnerId = null;
+        f.specialSealTimer = 0;
+        f.noRegenTimer = 0;
+        f.dangerSignalHits = 0;
+        f.dangerSignalReady = false;
+        f.curseStage = 0;
+        f.curseOwnerId = null;
+        f.curseTimer = 0;
+        f.cannotCloseReady = false;
+        f.stillTimer = 0;
+        f.moaiStatueTimer = 0;
+        f.kbVx = 0;
+        f.kbVz = 0;
+        f.burstWindowTimer = 0;
+        f.burstDmgAccum = 0;
+        f.damageFlashTimer = 0;
+        f.lastHitDirTimer = 0;
+        f.koBannerTimer = 0;
         f.pendingMeleeHits = [];
+        f.pendingShots = [];
         f.animState = 'idle';
     }
     stepModeObjectives(dt) {
@@ -2750,12 +4849,12 @@ class CombatSim {
                 const t0 = this.getTeamCrystals(0);
                 const t1 = this.getTeamCrystals(1);
                 this.teamScore = [t0, t1];
-                const leader = t0 >= 10 && t0 > t1 ? 0 : t1 >= 10 && t1 > t0 ? 1 : -1;
+                const leader = t0 >= 12 && t0 > t1 ? 0 : t1 >= 12 && t1 > t0 ? 1 : -1;
                 if (leader !== -1) {
                     if (this.crystalHoldTeam !== leader) {
                         this.crystalHoldTeam = leader;
-                        this.crystalHoldTimer = 15.0;
-                        this.showBanner(leader === 0 ? '味方カウントダウン開始！15秒守り切れ！' : '敵チームが10個達成！奪い返せ！', 2.4);
+                        this.crystalHoldTimer = 16.0;
+                        this.showBanner(leader === 0 ? '味方カウントダウン開始！16秒守り切れ！' : '敵チームが12個達成！奪い返せ！', 2.4);
                     }
                     else {
                         this.crystalHoldTimer -= dt;
@@ -2772,12 +4871,12 @@ class CombatSim {
             }
             case 'last_legend': {
                 const minR = 4.5;
-                this.zoneRadius = Math.max(minR, this.zoneRadius - dt * 0.24);
+                this.zoneRadius = Math.max(minR, this.zoneRadius - dt * 0.17);
                 for (const f of this.fighters) {
                     if (!f.alive)
                         continue;
                     if (Math.hypot(f.x, f.z) > this.zoneRadius) {
-                        this.damageFighter(f, null, 850 * dt, false, false, true);
+                        this.damageFighter(f, null, 520 * dt, false, false, true);
                     }
                 }
                 const aliveList = this.fighters.filter((f) => f.alive);
@@ -2812,9 +4911,9 @@ class CombatSim {
                 break;
             }
             case 'mythic_chaos': {
-                if (this.teamScore[0] >= 15 || this.teamScore[1] >= 15) {
-                    const win = this.teamScore[0] >= 15;
-                    this.finishMatch(win, false, win ? '15KO達成で勝利！' : '敵チームが15KOを達成した…');
+                if (this.teamScore[0] >= 20 || this.teamScore[1] >= 20) {
+                    const win = this.teamScore[0] >= 20;
+                    this.finishMatch(win, false, win ? '20KO達成で勝利！' : '敵チームが20KOを達成した…');
                 }
                 break;
             }
@@ -2855,8 +4954,8 @@ class CombatSim {
                     const scoringTeam = b.x > 0 ? 0 : 1;
                     this.teamScore[scoringTeam] += 1;
                     this.onSfx?.('goal');
-                    if (this.teamScore[scoringTeam] >= 2) {
-                        this.finishMatch(scoringTeam === 0, false, scoringTeam === 0 ? '2ゴール先取で勝利！' : '敵チームに2ゴール許した…');
+                    if (this.teamScore[scoringTeam] >= 3) {
+                        this.finishMatch(scoringTeam === 0, false, scoringTeam === 0 ? '3ゴール先取で勝利！' : '敵チームに3ゴール許した…');
                     }
                     else {
                         this.showBanner(scoringTeam === 0 ? 'GOAL!! 味方チーム得点！' : '敵チーム得点…！', 2.2);
@@ -2885,11 +4984,12 @@ class CombatSim {
     resetBall() {
         for (const f of this.fighters)
             f.carryingBall = false;
-        this.ball = { x: 0, y: 0.48, z: 0, vx: 0, vz: 0, carrierId: null, lastTouchTeam: -1, superKicked: false };
+        this.ball = { x: 0, y: 0.48, z: 0, prevX: 0, prevZ: 0, vx: 0, vz: 0, carrierId: null, lastTouchTeam: -1, superKicked: false };
     }
     startNextRound() {
         this.roundNumber += 1;
-        this.projectiles = [];
+        while (this.projectiles.length > 0)
+            this.releaseProj(this.projectiles.pop());
         this.zones = [];
         this.clones = [];
         for (const f of this.fighters) {
@@ -2906,34 +5006,41 @@ class CombatSim {
         return sum;
     }
     isInBush(x, z) {
-        for (const t of this.tiles) {
+        const near = this.tileGrid.queryAabb(x - 0.5, x + 0.5, z - 0.5, z + 0.5, this.scratchTiles);
+        for (let i = 0; i < near.length; i++) {
+            const t = near[i];
             if (t.destroyed || t.kind !== 'bush')
                 continue;
-            if (Math.abs(x - t.x) < t.w / 2 && Math.abs(z - t.z) < t.d / 2)
+            if (Math.abs(x - t.x) < t.w * 0.5 && Math.abs(z - t.z) < t.d * 0.5)
                 return true;
         }
         return false;
     }
     isOnDamageTile(x, z) {
-        for (const t of this.tiles) {
+        const near = this.tileGrid.queryAabb(x - 0.5, x + 0.5, z - 0.5, z + 0.5, this.scratchTiles);
+        for (let i = 0; i < near.length; i++) {
+            const t = near[i];
             if (t.destroyed || t.kind !== 'damage')
                 continue;
-            if (Math.abs(x - t.x) < t.w / 2 && Math.abs(z - t.z) < t.d / 2)
+            if (Math.abs(x - t.x) < t.w * 0.5 && Math.abs(z - t.z) < t.d * 0.5)
                 return true;
         }
         return false;
     }
     isOnSpeedTile(f) {
-        for (const t of this.tiles) {
+        const near = this.tileGrid.queryAabb(f.x - 0.5, f.x + 0.5, f.z - 0.5, f.z + 0.5, this.scratchTiles);
+        for (let i = 0; i < near.length; i++) {
+            const t = near[i];
             if (t.destroyed || t.kind !== 'speed')
                 continue;
-            if (Math.abs(f.x - t.x) < t.w / 2 && Math.abs(f.z - t.z) < t.d / 2)
+            if (Math.abs(f.x - t.x) < t.w * 0.5 && Math.abs(f.z - t.z) < t.d * 0.5)
                 return true;
         }
         return false;
     }
     isOnWaterRoad(f) {
-        for (const z of this.zones) {
+        for (let i = 0; i < this.zones.length; i++) {
+            const z = this.zones[i];
             if (z.kind !== 'water_road')
                 continue;
             if (Math.hypot(f.x - z.x, f.z - z.z) <= z.radius)
@@ -2943,15 +5050,21 @@ class CombatSim {
     }
     updateTransientFx(dt) {
         for (let i = this.popups.length - 1; i >= 0; i--) {
-            this.popups[i].life -= dt;
-            this.popups[i].y += dt * 1.4;
-            if (this.popups[i].life <= 0)
+            const pop = this.popups[i];
+            pop.life -= dt;
+            pop.y += dt * 1.4;
+            if (pop.life <= 0) {
                 this.popups.splice(i, 1);
+                this.releasePopup(pop);
+            }
         }
         for (let i = this.vfx.length - 1; i >= 0; i--) {
-            this.vfx[i].life -= dt;
-            if (this.vfx[i].life <= 0)
+            const v = this.vfx[i];
+            v.life -= dt;
+            if (v.life <= 0) {
                 this.vfx.splice(i, 1);
+                this.releaseVfx(v);
+            }
         }
         for (let i = this.killFeed.length - 1; i >= 0; i--) {
             this.killFeed[i].life -= dt;
@@ -2971,9 +5084,10 @@ class CombatSim {
         }
         if (this.mode.teamCount === 0) {
             const p = this.getPlayer();
-            const sorted = [...this.fighters].sort((a, b) => Number(b.alive) - Number(a.alive) || b.kills - a.kills);
+            const sorted = [...this.fighters].sort((a, b) => Number(b.alive) - Number(a.alive) || b.kills - a.kills || b.damageDealt - a.damageDealt);
+            const rank = Math.max(1, sorted.findIndex((f) => f.id === p.id) + 1);
             this.winnerId = sorted[0].id;
-            this.finishMatch(sorted[0].id === p.id, false, 'タイムアップ！');
+            this.finishMatch(sorted[0].id === p.id, false, `タイムアップ！（最終順位 ${rank}位）`, rank);
             return;
         }
         if (this.teamScore[0] === this.teamScore[1]) {
@@ -2983,15 +5097,18 @@ class CombatSim {
             this.finishMatch(this.teamScore[0] > this.teamScore[1], false, this.teamScore[0] > this.teamScore[1] ? 'タイムアップ — スコア優勢で勝利！' : 'タイムアップ — スコア劣勢で敗北…');
         }
     }
-    finishMatch(victory, draw, reasonJa) {
+    finishMatch(victory, draw, reasonJa, explicitPlayerRank) {
         if (this.finished)
             return;
         this.finished = true;
         const p = this.getPlayer();
-        const shardsEarned = (victory ? 65 : draw ? 40 : 30) + p.kills * 12;
-        const masteryXpEarned = (victory ? 70 : 40) + p.kills * 18 + Math.floor(p.damageDealt / 1800);
         const ranking = [...this.fighters]
-            .sort((a, b) => b.kills - a.kills || b.damageDealt - a.damageDealt)
+            .sort((a, b) => {
+            if (this.mode.teamCount === 0) {
+                return Number(b.alive) - Number(a.alive) || b.kills - a.kills || b.damageDealt - a.damageDealt;
+            }
+            return b.kills - a.kills || b.damageDealt - a.damageDealt;
+        })
             .map((f) => ({
             name: f.name,
             team: f.team,
@@ -3000,6 +5117,13 @@ class CombatSim {
             damage: f.damageDealt,
             isPlayer: f.isPlayer,
         }));
+        const computedRank = Math.max(1, ranking.findIndex((row) => row.isPlayer) + 1);
+        const playerRank = explicitPlayerRank ?? computedRank;
+        // Shards are awarded ONLY when finishing 5th place or higher (1st..5th)
+        const shardEligible = playerRank <= 5;
+        const shardsEarned = shardEligible ? (victory ? 65 : draw ? 40 : 30) + p.kills * 12 : 0;
+        const masteryXpEarned = (victory ? 70 : 40) + p.kills * 18 + Math.floor(p.damageDealt / 1800);
+        const unlockedMoaiAchievement = victory && !draw && p.kills >= 1 && p.totalStillSec >= 60 && p.damageDealt > 0;
         this.result = {
             victory,
             draw,
@@ -3010,10 +5134,14 @@ class CombatSim {
             kills: p.kills,
             deaths: p.deaths,
             damageDealt: p.damageDealt,
+            playerRank,
+            shardEligible,
             shardsEarned,
             masteryXpEarned,
             newMasteryLevel: 1,
             ranking,
+            totalStillSec: Math.round(p.totalStillSec),
+            unlockedMoaiAchievement,
         };
     }
 }

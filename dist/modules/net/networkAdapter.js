@@ -1,3 +1,22 @@
+/**
+ * Deterministic PRNG (Mulberry32) so simulations can reproduce identical
+ * outcomes locally or on a future authoritative server.
+ */
+export class SeededRng {
+    state;
+    constructor(seed = 0x51a7c0de) {
+        this.state = seed >>> 0;
+    }
+    reseed(seed) {
+        this.state = seed >>> 0;
+    }
+    next() {
+        let t = (this.state += 0x6d2b79f5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
+}
 const actionKeys = ['fireNormal', 'fireSuper', 'fireSpecial', 'triggerRelease'];
 export class MatchTransport {
     room = null;

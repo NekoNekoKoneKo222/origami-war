@@ -3,6 +3,97 @@ export interface RoomInfo {
   roomId:string; hostName:string; modeId:ModeId; mapId:MapId; difficulty:Difficulty; maxPlayers:number; cpuFill:boolean; isPrivate:boolean;
   transportMode:'online'; count:number; host:boolean; started:boolean; players:{name:string;weaponId:WeaponId}[];
 }
+/**
+ * Common player input frame ready for future authoritative WebSocket transport.
+ */
+export interface NetworkInputFrame {
+  playerId: string;
+  weaponId: WeaponId;
+  seq: number;
+  tick: number;
+  input: FighterInput;
+}
+
+export interface NetworkSkillEvent {
+  tick: number;
+  playerId: string;
+  weaponId: WeaponId;
+  action: 'normal' | 'super' | 'special' | 'release';
+  dirX: number;
+  dirZ: number;
+}
+
+export interface NetworkTerrainChange {
+  tick: number;
+  tileId: string;
+  action: 'destroy' | 'spawn' | 'remove';
+  x: number;
+  z: number;
+}
+
+export interface NetworkFighterSync {
+  id: string;
+  team: number;
+  weaponId: WeaponId;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  facing: number;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  ammo: number;
+  superGauge: number;
+  resonanceGauge: number;
+  releaseTimer: number;
+  alive: boolean;
+  statuses: {
+    slow: number;
+    petrify: number;
+    poison: number;
+    burn: number;
+    disguise: number;
+  };
+}
+
+export interface NetworkWorldSnapshot {
+  tick: number;
+  timeRemaining: number;
+  teamScore: [number, number];
+  finished: boolean;
+  winnerTeam: number | null;
+  fighters: NetworkFighterSync[];
+  summonCount: number;
+  trapCount: number;
+  skillEvents: NetworkSkillEvent[];
+  terrainChanges: NetworkTerrainChange[];
+}
+
+/**
+ * Deterministic PRNG (Mulberry32) so simulations can reproduce identical
+ * outcomes locally or on a future authoritative server.
+ */
+export class SeededRng {
+  private state: number;
+
+  constructor(seed = 0x51a7c0de) {
+    this.state = seed >>> 0;
+  }
+
+  public reseed(seed: number): void {
+    this.state = seed >>> 0;
+  }
+
+  public next(): number {
+    let t = (this.state += 0x6d2b79f5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+}
+
+
 const actionKeys=['fireNormal','fireSuper','fireSpecial','triggerRelease'] as const;
 export class MatchTransport {
   public room:RoomInfo|null=null;

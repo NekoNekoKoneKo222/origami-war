@@ -26,7 +26,7 @@ const stick=new El('joystick');assert.equal(tap(stick).defaultPrevented,false);a
 const list=new El('list');fire('touchstart',list,[20,20],1);assert.equal(fire('touchmove',list,[20,90],1).defaultPrevented,false);assert.equal(fire('touchend',list,[20,90]).defaultPrevented,false);
 assert.equal(fire('touchmove',stick,[20,20],2).defaultPrevented,true);assert.equal(fire('gesturestart',btn).defaultPrevented,true);
 assert.equal(fire('contextmenu',btn).defaultPrevented,true);assert.equal(fire('contextmenu',field).defaultPrevented,false);
-for(const f of ['index.html','dist/index.html']){const s=fs.readFileSync(path.join(root,f),'utf8');assert(s.includes('touch-zoom.js?v=1.2.3'));assert(s.includes('styles.css?v=1.2.3'));}
+for(const f of ['index.html','dist/index.html']){const s=fs.readFileSync(path.join(root,f),'utf8');assert(s.includes('touch-zoom.js?v=1.3.0'));assert(s.includes('styles.css?v=1.3.0'));}
 assert.equal(fs.readFileSync(path.join(root,'dist/touch-zoom.js'),'utf8'),script);
 assert.equal(fs.readFileSync(path.join(root,'dist/styles.css'),'utf8'),fs.readFileSync(path.join(root,'styles.css'),'utf8'));
 assert(fs.readFileSync(path.join(root,'styles.css'),'utf8').includes('font-size: 16px;'));

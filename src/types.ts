@@ -30,7 +30,15 @@ export type WeaponId =
   | 'behemoth'
   | 'tanuki'
   | 'zashiki'
-  | 'jormungandr';
+  | 'jormungandr'
+  // URBAN LEGENDS / ANOMALY & PROPHECY ARMS (7 weapons)
+  | 'clock_1999'
+  | 'white_eyes'
+  | 'observer_zero'
+  | 'no_exit'
+  | 'dead_frequency'
+  | 'red_room'
+  | 'moai';
 
 export type MapId =
   | 'ancient_arena'
@@ -49,8 +57,12 @@ export type ModeId =
   | 'mythic_chaos'
   | 'training';
 
+export const SIM_HZ = 30;
+export const SIM_DT = 1 / SIM_HZ;
+
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type QualityPreset = 'low' | 'medium' | 'high';
+export type ConcreteQuality = 'low' | 'medium' | 'high';
 export type AimShape = 'line' | 'cone' | 'self_circle' | 'circle' | 'parabola' | 'parabola_point' | 'dash' | 'curve' | 'ring_surround';
 export type SkinTier = 'default' | 'silver' | 'gold' | 'awakened';
 export type WeaponCategory = 'melee' | 'ranged' | 'thrower' | 'tank' | 'support' | 'assassin' | 'controller';
@@ -61,13 +73,14 @@ export interface WeaponDef {
   nameJa: string;
   beastJa: string;
   roleJa: string;
-  version: 'v1.0' | 'v1.1' | 'v1.2';
+  version: 'v1.0' | 'v1.1' | 'v1.2' | 'URBAN';
   categories: WeaponCategory[];
   color: string;
   accentHex: number;
   glowHex: number;
   modelFile?: string;
   unlockCost: number; // 0 for DRAGON
+  unlockConditionJa?: string; // Optional achievement unlock condition (e.g. MOAI)
   maxHp: number;
   moveSpeed: number;
   maxAmmo: number;
@@ -111,6 +124,10 @@ export interface MapTile {
   hp?: number;
   maxHp?: number;
   destroyed?: boolean;
+  isTempWall?: boolean;
+  tempLife?: number;
+  tempWallKind?: 'rock' | 'black' | 'yellow' | 'moai';
+  tempOwnerId?: string;
 }
 
 export interface MapDef {
@@ -172,6 +189,24 @@ export interface PendingMeleeHit {
   vfxColor: number;
 }
 
+export interface PendingDelayedShot {
+  delay: number;
+  kind: 'observer_shot' | 'no_exit_beam' | 'dead_freq_wave' | 'red_room_shot' | 'cannot_close_followup';
+  dirX: number;
+  dirZ: number;
+  range: number;
+  width: number;
+  damage: number;
+  superGain: number;
+  color: number;
+  fromRelease: boolean;
+  angle?: number;
+  halfAngle?: number;
+  bothWays?: boolean;
+  batchId?: number;
+  targetId?: string;
+}
+
 export interface FighterState {
   id: string;
   name: string;
@@ -185,6 +220,10 @@ export interface FighterState {
   x: number;
   y: number;
   z: number;
+  prevX: number;
+  prevY: number;
+  prevZ: number;
+  prevFacing: number;
   vx: number;
   vz: number;
   facing: number; // radians, atan2(dx, dz)
@@ -207,6 +246,11 @@ export interface FighterState {
   invulnTimer: number;
   // Status effects & passives
   slowTimer: number;
+  fearTimer: number; // 恐怖: short flee drift + action hesitation
+  fearFromX: number;
+  fearFromZ: number;
+  specialSealTimer: number; // DEAD FREQUENCY: seals special skill for 0.5s
+  noRegenTimer: number; // RED ROOM: blocks natural HP regen for 4s
   petrifyGauge: number; // 0..100
   petrifyTimer: number; // >0 = frozen in stone
   petrifyImmunity: number; // prevents stunlock
@@ -218,21 +262,53 @@ export interface FighterState {
   burnDps: number;
   burnOwnerId: string | null;
   damageReduceTimer: number;
-  disguiseTimer: number; // MIMIC / TANUKI disguise
+  disguiseTimer: number; // MIMIC / TANUKI / OBSERVER ZERO stealth/translucency
+  copiedWeaponId?: WeaponId | null; // TANUKI reference-only copied normal weapon (no deep clone, no recursion)
+  copyTimer?: number;
   formState: number; // NUE form 0=ranged lightning, 1=melee tiger
   comboCounter: number; // YATAGARASU / SUZAKU / YAMATA stacks
   heatStacks: number; // Dragon passive 0..5
   chargeMeters: number; // Thunderbird passive 0..100
   rebirthUsed: boolean; // Phoenix passive once per match
   hydraRegenUsed: boolean; // Hydra passive once per life
+  // URBAN LEGENDS passives & marks
+  prophecyMonth: number; // 1999: 1..7
+  prophecyHits: number; // 1999: 0..1 (every 2 hits -> month +1)
+  fastProphecyReady: boolean; // 1999 special halves next normal delay
+  prophecyMarkTimer: number; // target marked by 1999
+  prophecyMarkOwnerId: string | null;
+  watcherTimer: number; // WHITE EYES: 0..2.0s observing near enemy without attacking
+  watcherReady: boolean; // WHITE EYES: next normal = 3200 dmg + short blink + 0.5s fear
+  releasePulseTimer: number; // WHITE EYES (3s phantom) / NO EXIT (4s maze entity) / OBSERVER ZERO (2.5s shadow)
+  recognitionMarks: number; // target marked by OBSERVER ZERO (0..3, or 0..5 in release)
+  recognitionOwnerId: string | null;
+  recognitionTimer: number;
+  noExitHits: number; // NO EXIT: 0..4 hits for wall-pass
+  wallPassReady: boolean; // NO EXIT: next move through wall <=3 tiles
+  wallPassSpeedTimer: number; // NO EXIT: 1.5s +25% speed after wall pass
+  mazeMarkTimer: number; // target marked by NO EXIT
+  mazeMarkOwnerId: string | null;
+  // URBAN WAVE-2 passives & marks (DEAD FREQUENCY, RED ROOM, MOAI)
+  dangerSignalHits: number; // DEAD FREQUENCY: 0..6 (or 0..3 in release)
+  dangerSignalReady: boolean; // DEAD FREQUENCY: next normal enhanced (2940 / 120deg / 2s slow)
+  lastDangerBatchId: number; // ensures multi-hit normal counts at most once
+  curseStage: number; // target cursed by RED ROOM (0..4)
+  curseOwnerId: string | null;
+  curseTimer: number; // 12s decay without update
+  lastCurseBatchId: number; // ensures 1 normal multi-hit adds at most +1 curse
+  cannotCloseReady: boolean; // RED ROOM special: next normal hit triggers 0.8s 900 dmg + curse
+  stillTimer: number; // MOAI passive: 0..5s stationary -> 10%/s DR (max 50%), 5s = full statue (4200 + KB immune)
+  totalStillSec: number; // Match cumulative stationary seconds (for 「動かざる者」 unlock)
+  moaiStatueTimer: number; // MOAI special: 3s disguise as statue (hidden name/HP, no auto-aim, 60% DR, immobile)
   inBush: boolean;
   revealedTimer: number; // revealed briefly when attacking from bush
   // Animation cues
   animState: 'idle' | 'run' | 'attack' | 'super' | 'hit' | 'ko';
   animTimer: number;
   hitFlash: number;
-  // Multi-hit melee queue
+  // Multi-hit melee & delayed shot queues
   pendingMeleeHits: PendingMeleeHit[];
+  pendingShots: PendingDelayedShot[];
   // Dash / movement override
   dashTimer: number;
   dashVx: number;
@@ -248,6 +324,20 @@ export interface FighterState {
   kills: number;
   deaths: number;
   damageDealt: number;
+  // Smooth knockback & anti-oneshot burst window
+  kbVx: number;
+  kbVz: number;
+  burstWindowTimer: number;
+  burstDmgAccum: number;
+  // Hit feedback & KO cause telemetry
+  damageFlashTimer: number;
+  lastHitFromX: number;
+  lastHitFromZ: number;
+  lastHitDirTimer: number;
+  lastHitAttackerName: string;
+  lastHitSourceJa: string;
+  lastHitDmg: number;
+  koBannerTimer: number;
   // Live aim preview (for local player)
   aimingKind: 'none' | 'normal' | 'super';
   aimDirX: number;
@@ -264,12 +354,20 @@ export interface ProjectileState {
   x: number;
   y: number;
   z: number;
+  prevX: number;
+  prevY: number;
+  prevZ: number;
   vx: number;
   vz: number;
   startX: number;
   startZ: number;
   targetX: number;
   targetZ: number;
+  curveDx?: number;
+  curveDz?: number;
+  curvePerpX?: number;
+  curvePerpZ?: number;
+  curveAmp?: number;
   radius: number;
   damage: number;
   returnDamage?: number;
@@ -284,6 +382,7 @@ export interface ProjectileState {
   scale: number;
   petrifyAdd?: number;
   slowAdd?: number;
+  fearAdd?: number;
   poisonDps?: number;
   poisonDur?: number;
   burnDps?: number;
@@ -298,6 +397,14 @@ export interface ProjectileState {
   superCharge: number;
   resonanceCharge: number;
   fromRelease?: boolean;
+  prophecyMark?: boolean;
+  recognitionMark?: boolean;
+  mazeMark?: boolean;
+  isMeteor?: boolean;
+  isFake?: boolean; // DEAD FREQUENCY harmless decoy projectile
+  curseAdd?: boolean; // RED ROOM curse projectile
+  attackBatchId?: number;
+  triggersCannotClose?: boolean;
 }
 
 export interface GroundZoneState {
@@ -317,7 +424,12 @@ export interface GroundZoneState {
     | 'web_snare'
     | 'venom_pool'
     | 'fortune_shrine'
-    | 'serpent_ring';
+    | 'serpent_ring'
+    | 'prophecy_warn'
+    | 'terror_warn'
+    | 'meteor_warn'
+    | 'red_room_zone'
+    | 'mini_red_room';
   x: number;
   z: number;
   radius: number;
@@ -327,21 +439,39 @@ export interface GroundZoneState {
   damage: number;
   heal?: number;
   color: number;
+  breaksWalls?: boolean;
+  fearDur?: number;
+  isSuperHit?: boolean;
+  curseTickCount?: number;
 }
 
 export interface CloneState {
   id: string;
   ownerId: string;
   team: number;
-  kind: 'mirage' | 'spider' | 'hydra_head' | 'tanuki_decoy';
+  kind:
+    | 'mirage'
+    | 'spider'
+    | 'hydra_head'
+    | 'tanuki_decoy'
+    | 'white_phantom'
+    | 'maze_door'
+    | 'maze_entity'
+    | 'broadcast_tower'
+    | 'false_speaker';
   x: number;
   z: number;
+  prevX: number;
+  prevZ: number;
   facing: number;
   hp: number;
   maxHp: number;
   life: number;
   fireTimer: number;
   color: number;
+  splitCount: number; // Hydra split cap to prevent infinite splitting
+  radius?: number;
+  tracksEnemy?: boolean;
 }
 
 export interface PickupItem {
@@ -366,6 +496,8 @@ export interface LegendBallState {
   x: number;
   y: number;
   z: number;
+  prevX: number;
+  prevZ: number;
   vx: number;
   vz: number;
   carrierId: string | null;
@@ -426,6 +558,10 @@ export interface MatchResult {
   kills: number;
   deaths: number;
   damageDealt: number;
+  totalStillSec?: number;
+  unlockedMoaiAchievement?: boolean;
+  playerRank: number;
+  shardEligible: boolean;
   shardsEarned: number;
   masteryXpEarned: number;
   newMasteryLevel: number;
@@ -442,6 +578,46 @@ export interface GameSettings {
   touchScale: number; // 0.8 .. 1.3
   touchOffsetY: number; // 0 .. 40
   difficulty: Difficulty;
+  showPerfMonitor: boolean;
+}
+
+export interface PerfSnapshot {
+  fps: number;
+  avgFps: number;
+  frameMs: number;
+  simMs: number;
+  aiMs: number;
+  renderMs: number;
+  drawCalls: number;
+  triangles: number;
+  projectiles: number;
+  particles: number;
+  summons: number;
+  geometries: number;
+  textures: number;
+  memoryMb: number | null; // null -> display "N/A"
+  quality: ConcreteQuality;
+  qualityPreset: QualityPreset;
+  simHz: number;
+}
+
+export interface StressTestReport {
+  scenarioJa: string;
+  durationSec: number;
+  rematchesTested: number;
+  avgFps: number;
+  minFps: number;
+  p95FrameMs: number;
+  maxDrawCalls: number;
+  geometriesStart: number;
+  geometriesEnd: number;
+  texturesStart: number;
+  texturesEnd: number;
+  memoryStartMb: number | null;
+  memoryEndMb: number | null;
+  peakProjectiles: number;
+  peakSummons: number;
+  passed: boolean;
 }
 
 export interface WeaponMastery {
@@ -463,6 +639,7 @@ export interface SaveData {
     matches: number;
     wins: number;
     totalKOs: number;
+    unmovingUnlocked?: boolean;
   };
 }
 
@@ -496,6 +673,8 @@ export interface GameHandle {
   startQuickMatch(): void;
   setPlayerWeapon(id: WeaponId): void;
   chargeGauges(): void;
+  getPerf?(): PerfSnapshot;
+  runStressTest?(): Promise<StressTestReport>;
 }
 
 declare global {

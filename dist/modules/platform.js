@@ -4,7 +4,7 @@ import { MODE_LIST } from './data/modes.js';
 const STORAGE_KEY = 'mythic_arms_save_v1';
 export const DEFAULT_SETTINGS = {
     fps30Mode: false,
-    quality: 'high',
+    quality: 'medium',
     bgmVolume: 0.4,
     sfxVolume: 0.7,
     muted: false,
@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS = {
     touchScale: 1.0,
     touchOffsetY: 0,
     difficulty: 'normal',
+    showPerfMonitor: false,
 };
 function createDefaultMastery() {
     const rec = {};
@@ -87,7 +88,9 @@ function sanitizeSave(raw) {
     const rs = (obj.settings && typeof obj.settings === 'object' ? obj.settings : {});
     const settings = {
         fps30Mode: Boolean(rs.fps30Mode),
-        quality: ['low', 'medium', 'high'].includes(String(rs.quality)) ? rs.quality : 'high',
+        quality: ['low', 'medium', 'high'].includes(String(rs.quality))
+            ? rs.quality
+            : 'medium',
         bgmVolume: Number.isFinite(rs.bgmVolume) ? Math.max(0, Math.min(1, Number(rs.bgmVolume))) : DEFAULT_SETTINGS.bgmVolume,
         sfxVolume: Number.isFinite(rs.sfxVolume) ? Math.max(0, Math.min(1, Number(rs.sfxVolume))) : DEFAULT_SETTINGS.sfxVolume,
         muted: Boolean(rs.muted),
@@ -95,6 +98,7 @@ function sanitizeSave(raw) {
         touchScale: Number.isFinite(rs.touchScale) ? Math.max(0.75, Math.min(1.35, Number(rs.touchScale))) : 1.0,
         touchOffsetY: Number.isFinite(rs.touchOffsetY) ? Math.max(0, Math.min(48, Number(rs.touchOffsetY))) : 0,
         difficulty: ['easy', 'normal', 'hard'].includes(String(rs.difficulty)) ? rs.difficulty : 'normal',
+        showPerfMonitor: Boolean(rs.showPerfMonitor),
     };
     const rr = (obj.records && typeof obj.records === 'object' ? obj.records : {});
     return {
@@ -110,6 +114,7 @@ function sanitizeSave(raw) {
             matches: Number.isFinite(rr.matches) ? Math.max(0, Math.floor(Number(rr.matches))) : 0,
             wins: Number.isFinite(rr.wins) ? Math.max(0, Math.floor(Number(rr.wins))) : 0,
             totalKOs: Number.isFinite(rr.totalKOs) ? Math.max(0, Math.floor(Number(rr.totalKOs))) : 0,
+            unmovingUnlocked: Boolean(rr.unmovingUnlocked),
         },
     };
 }

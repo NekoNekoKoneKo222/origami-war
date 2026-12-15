@@ -139,6 +139,35 @@ export class SoundEngine {
                 this.tone(now, 'sine', 300, 140, 0.18, vol * 0.8);
                 this.noise(now, 0.15, vol * 0.45, 1100);
                 break;
+            case 'clock_1999':
+                this.tone(now, 'triangle', 440, 220, 0.16, vol * 0.85);
+                this.tone(now + 0.04, 'sine', 880, 660, 0.14, vol * 0.65);
+                break;
+            case 'white_eyes':
+                this.tone(now, 'sawtooth', 320, 95, 0.13, vol * 0.85);
+                this.noise(now, 0.1, vol * 0.55, 1500);
+                break;
+            case 'observer_zero':
+                this.tone(now, 'sine', 980, 420, 0.12, vol * 0.75);
+                break;
+            case 'no_exit':
+                this.tone(now, 'square', 280, 520, 0.18, vol * 0.65);
+                this.noise(now, 0.12, vol * 0.4, 900);
+                break;
+            case 'dead_frequency':
+                this.tone(now, 'sawtooth', 620, 180, 0.14, vol * 0.75);
+                this.noise(now, 0.13, vol * 0.6, 2200);
+                break;
+            case 'red_room':
+                this.tone(now, 'square', 520, 740, 0.08, vol * 0.65);
+                this.tone(now + 0.05, 'triangle', 380, 290, 0.09, vol * 0.55);
+                break;
+            case 'moai':
+                // Heavy resonant stone 'ゴンッ' impact
+                this.tone(now, 'sine', 135, 48, 0.24, vol * 1.25);
+                this.tone(now, 'triangle', 190, 62, 0.18, vol * 0.9);
+                this.noise(now, 0.12, vol * 0.7, 360);
+                break;
         }
     }
     tone(start, type, f0, f1, dur, gainVal) {

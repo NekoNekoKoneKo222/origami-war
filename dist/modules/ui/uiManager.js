@@ -12,11 +12,38 @@ export class UiManager {
     screen = 'title';
     lastResult = null;
     save;
-    // Dynamic HUD element refs
+    // Dynamic HUD element refs & differential cache (zero redundant DOM writes)
     hudLayer = null;
     worldOverlay = null;
     touchLayer = null;
     touchBound = false;
+    hudRefs = null;
+    hudCache = {
+        modeKey: '',
+        scoreHtml: '',
+        bannerVisible: false,
+        bannerText: '',
+        killFeedKey: '',
+        weaponHtml: '',
+        trVisible: false,
+        statusHtml: '',
+        hpHtml: '',
+        hpPct: -1,
+        ammoMax: 0,
+        superPct: -1,
+        resPct: -1,
+        resTxt: '',
+        qCd: '',
+        superReady: false,
+        resReady: false,
+    };
+    // Pooled DOM nodes for world HP plates & damage popups
+    platePool = [];
+    popPool = [];
+    scratchProj = { x: 0, y: 0, visible: false };
+    // Persistent overlays outside root.innerHTML
+    perfEl = null;
+    loadingEl = null;
     // Room create draft state
     roomDraft = {
         modeId: 'crystal_hunt',
@@ -42,14 +69,67 @@ export class UiManager {
         this.roomDraft.modeId = save.selectedMode;
         this.roomDraft.mapId = save.selectedMap;
         this.roomDraft.difficulty = save.settings.difficulty;
+        this.syncPerfMonitorVisibility();
     }
     isWeaponUnlocked(id) {
         return this.save.unlockedWeapons.includes(id);
+    }
+    showLoading(pct, labelJa) {
+        if (!this.loadingEl) {
+            this.loadingEl = document.createElement('div');
+            this.loadingEl.className = 'ma-loading-overlay';
+            this.loadingEl.innerHTML = `
+        <div class="ma-loading-title">MYTHIC ARMS v1.3.0</div>
+        <div class="ma-loading-sub" id="ma-load-label"></div>
+        <div class="ma-loading-bar"><div class="ma-loading-fill" id="ma-load-fill"></div></div>
+        <div class="ma-loading-pct" id="ma-load-pct">0%</div>
+      `;
+            document.body.appendChild(this.loadingEl);
+        }
+        this.loadingEl.style.display = 'flex';
+        const lbl = this.loadingEl.querySelector('#ma-load-label');
+        const fill = this.loadingEl.querySelector('#ma-load-fill');
+        const pctEl = this.loadingEl.querySelector('#ma-load-pct');
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        if (lbl)
+            lbl.textContent = labelJa;
+        if (fill)
+            fill.style.width = `${clamped}%`;
+        if (pctEl)
+            pctEl.textContent = `${clamped}%`;
+    }
+    hideLoading() {
+        if (this.loadingEl) {
+            this.loadingEl.style.display = 'none';
+        }
+    }
+    syncPerfMonitorVisibility() {
+        const show = Boolean(this.save?.settings?.showPerfMonitor);
+        if (show && !this.perfEl) {
+            this.perfEl = document.createElement('div');
+            this.perfEl.className = 'ma-perf-mon';
+            document.body.appendChild(this.perfEl);
+        }
+        if (this.perfEl) {
+            this.perfEl.style.display = show ? 'block' : 'none';
+        }
+    }
+    updatePerfMonitor(p) {
+        if (!this.save?.settings?.showPerfMonitor)
+            return;
+        if (!this.perfEl)
+            this.syncPerfMonitorVisibility();
+        if (!this.perfEl)
+            return;
+        this.perfEl.textContent = `FPS: ${Math.round(p.fps)} (avg ${Math.round(p.avgFps)}) | ${p.quality.toUpperCase()}`;
     }
     showTitle(save) {
         this.setSave(save);
         this.screen = 'title';
         this.activeModal = 'none';
+        this.hudRefs = null;
+        this.platePool.length = 0;
+        this.popPool.length = 0;
         this.renderTitle();
     }
     showPlaying(save, input) {
@@ -74,6 +154,9 @@ export class UiManager {
         this.setSave(save);
         this.lastResult = result;
         this.screen = 'gameover';
+        this.hudRefs = null;
+        this.platePool.length = 0;
+        this.popPool.length = 0;
         this.renderResult();
     }
     renderTitle() {
@@ -85,7 +168,7 @@ export class UiManager {
       <div class="ma-title-wrap">
         <div class="ma-topbar">
           <div class="ma-brand-pill">
-            <span class="ma-version">MYTHIC ARMS v1.2 / BEYOND THE LEGENDS</span>
+            <span class="ma-version">MYTHIC ARMS v1.3.0 — URBAN LEGENDS ONLINE</span>
           </div>
           <div class="ma-shard-pill" title="神獣の欠片">
             <span class="ma-gem-icon">◆</span>
@@ -94,7 +177,7 @@ export class UiManager {
         </div>
 
         <div class="ma-title-hero">
-          <div class="ma-title-sub">神 獣 武 装 ア リ ー ナ — 全30神獣武装</div>
+          <div class="ma-title-sub">より軽く、より速く、より快適な神獣対戦。</div>
           <h1 class="ma-title-logo">MYTHIC ARMS</h1>
           <div class="ma-loadout-strip">
             <div class="ma-loadout-chip" style="border-color:${w.color}">
@@ -117,7 +200,7 @@ export class UiManager {
           </button>
 
           <div class="ma-menu-grid">
-            <button class="ma-nav-btn" data-modal="weapons">武器選択 (30)</button>
+            <button class="ma-nav-btn" data-modal="weapons">武器選択 (${WEAPON_LIST.length})</button>
             <button class="ma-nav-btn" data-modal="mode_map">モード・マップ</button>
             <button class="ma-nav-btn" data-modal="codex">武器図鑑</button>
             <button class="ma-nav-btn" id="btn-training-go">練習場</button>
@@ -181,7 +264,7 @@ export class UiManager {
         const FILTER_CATS = ['all', 'melee', 'ranged', 'thrower', 'tank', 'support', 'assassin', 'controller'];
         const renderFilterBar = (kind, active) => `<div class="ma-filter-bar">${FILTER_CATS.map((cat) => `<button class="ma-filter-btn ${active === cat ? 'active' : ''}" data-filter-${kind}="${cat}">${CATEGORY_LABELS_JA[cat]}</button>`).join('')}</div>`;
         if (this.activeModal === 'weapons') {
-            title = '武器選択 — 全30神獣武装';
+            title = `武器選択 — 全${WEAPON_LIST.length}武装`;
             const filtered = WEAPON_LIST.filter((id) => this.weaponFilter === 'all' || WEAPONS[id].categories.includes(this.weaponFilter));
             const cards = filtered.map((id) => {
                 const w = WEAPONS[id];
@@ -248,7 +331,7 @@ export class UiManager {
       `;
         }
         else if (this.activeModal === 'codex') {
-            title = '武器図鑑 — 全30神獣武装';
+            title = `武器図鑑 — 全${WEAPON_LIST.length}武装`;
             const filtered = WEAPON_LIST.filter((id) => this.codexFilter === 'all' || WEAPONS[id].categories.includes(this.codexFilter));
             body = `${renderFilterBar('codex', this.codexFilter)}<div class="ma-codex-list">` + filtered.map((id) => {
                 const w = WEAPONS[id];
@@ -268,6 +351,7 @@ export class UiManager {
               <div><b>特殊スキル【${w.specialNameJa}】</b>: ${w.specialDescJa}</div>
               <div><b>パッシブ【${w.passiveNameJa}】</b>: ${w.passiveDescJa}</div>
               <div><b>神獣解放 (15秒)</b>: ${w.releaseDescJa}</div>
+              ${w.unlockConditionJa ? `<div><b>解放条件</b>: ${w.unlockConditionJa}</div>` : ''}
               <div class="ma-procon">長所: ${w.prosJa} ／ 短所: ${w.consJa}</div>
             </div>
           </div>
@@ -366,7 +450,7 @@ export class UiManager {
       `;
         }
         else if (this.activeModal === 'settings') {
-            title = '設定';
+            title = '設定 — MYTHIC ARMS v1.3.0';
             const s = this.save.settings;
             body = `
         <div class="ma-form">
@@ -379,14 +463,18 @@ export class UiManager {
           </label>
           <label>グラフィック品質
             <select id="st-qual">
-              <option value="high" ${s.quality === 'high' ? 'selected' : ''}>高品質</option>
-              <option value="medium" ${s.quality === 'medium' ? 'selected' : ''}>標準</option>
-              <option value="low" ${s.quality === 'low' ? 'selected' : ''}>軽量</option>
+              <option value="low" ${s.quality === 'low' ? 'selected' : ''}>LOW（軽量・影OFF）</option>
+              <option value="medium" ${s.quality === 'medium' ? 'selected' : ''}>MEDIUM（標準）</option>
+              <option value="high" ${s.quality === 'high' ? 'selected' : ''}>HIGH（高品質）</option>
             </select>
           </label>
           <label class="ma-toggle">
             <input type="checkbox" id="st-fps30" ${s.fps30Mode ? 'checked' : ''}>
             <span>省電力 30FPS モード（通常は60FPS目標）</span>
+          </label>
+          <label class="ma-toggle">
+            <input type="checkbox" id="st-perf" ${s.showPerfMonitor ? 'checked' : ''}>
+            <span>FPS表示（現在のFPSを画面左上に表示）</span>
           </label>
           <label>タッチ操作表示
             <select id="st-touch">
@@ -566,6 +654,12 @@ export class UiManager {
         bindSetting('#st-bgm', (el) => ({ bgmVolume: Number(el.value) }));
         bindSetting('#st-sfx', (el) => ({ sfxVolume: Number(el.value) }));
         bindSetting('#st-mute', (el) => ({ muted: el.checked }));
+        bindSetting('#st-perf', (el) => ({ showPerfMonitor: el.checked }));
+        host.querySelector('#btn-run-stress')?.addEventListener('click', () => {
+            this.cb.onUiClick();
+            this.activeModal = 'none';
+            this.cb.onStartStressTest();
+        });
     }
     renderMatchShell(input) {
         const showTouch = this.save.settings.touchMode === 'on' ||
@@ -573,6 +667,9 @@ export class UiManager {
         const ts = this.save.settings.touchScale;
         this.root.innerHTML = `
       <div id="ma-world-overlay" class="ma-world-overlay"></div>
+      <div id="hud-dmg-vignette" class="ma-dmg-vignette"></div>
+      <div id="hud-hit-dir" class="ma-hit-dir" style="display:none"><div class="ma-hit-arrow"></div></div>
+      <div id="hud-ko-banner" class="ma-ko-banner" style="display:none"></div>
       <div id="ma-hud-layer" class="ma-hud-layer">
         <div class="ma-hud-top">
           <div class="ma-hud-topleft" id="hud-mode-badge"></div>${this.transport.room ? '<span id="ma-online-status" style="color:#fff;font-size:12px">ONLINE</span>' : ''}
@@ -650,6 +747,51 @@ export class UiManager {
         this.worldOverlay = document.getElementById('ma-world-overlay');
         this.touchLayer = document.getElementById('ma-touch-layer');
         this.touchBound = false;
+        // Cache all HUD DOM refs once on match mount
+        this.hudRefs = {
+            modeBadge: document.getElementById('hud-mode-badge'),
+            scoreBar: document.getElementById('hud-scorebar'),
+            banner: document.getElementById('hud-banner'),
+            killFeed: document.getElementById('hud-killfeed'),
+            weaponName: document.getElementById('hud-weapon-name'),
+            trBar: document.getElementById('hud-training-bar'),
+            trSelect: document.getElementById('tr-weapon-select'),
+            statusTags: document.getElementById('hud-status-tags'),
+            hpNum: document.getElementById('hud-hp-num'),
+            hpFill: document.getElementById('hud-hp-fill'),
+            ammoRow: document.getElementById('hud-ammo-row'),
+            ammoFills: [],
+            superFill: document.getElementById('hud-super-fill'),
+            superTxt: document.getElementById('hud-super-pct'),
+            resFill: document.getElementById('hud-res-fill'),
+            resTxt: document.getElementById('hud-res-pct'),
+            qCd: document.getElementById('hud-q-cd'),
+            touchSuperPad: document.getElementById('touch-super-pad'),
+            touchReleaseBtn: document.getElementById('touch-btn-release'),
+            dmgVignette: document.getElementById('hud-dmg-vignette'),
+            hitDir: document.getElementById('hud-hit-dir'),
+            koBanner: document.getElementById('hud-ko-banner'),
+        };
+        // Reset differential cache
+        this.hudCache.modeKey = '';
+        this.hudCache.scoreHtml = '';
+        this.hudCache.bannerVisible = false;
+        this.hudCache.bannerText = '';
+        this.hudCache.killFeedKey = '';
+        this.hudCache.weaponHtml = '';
+        this.hudCache.trVisible = false;
+        this.hudCache.statusHtml = '';
+        this.hudCache.hpHtml = '';
+        this.hudCache.hpPct = -1;
+        this.hudCache.ammoMax = 0;
+        this.hudCache.superPct = -1;
+        this.hudCache.resPct = -1;
+        this.hudCache.resTxt = '';
+        this.hudCache.qCd = '';
+        this.hudCache.superReady = false;
+        this.hudCache.resReady = false;
+        this.platePool.length = 0;
+        this.popPool.length = 0;
         document.getElementById('btn-hud-pause')?.addEventListener('click', () => {
             this.cb.onUiClick();
             this.cb.onPauseToggle();
@@ -680,6 +822,7 @@ export class UiManager {
         if (this.touchBound)
             return;
         this.touchBound = true;
+        const resetCallbacks = [];
         const bindJoy = (padId, knobId, onMove, onEnd) => {
             const pad = document.getElementById(padId);
             const knob = document.getElementById(knobId);
@@ -692,12 +835,22 @@ export class UiManager {
             let lastNz = 0;
             let lastRatio = 0;
             let maxMoved = 0;
+            const forceReset = () => {
+                activeId = null;
+                knob.style.transform = 'translate3d(0px, 0px, 0)';
+            };
+            resetCallbacks.push(forceReset);
             pad.addEventListener('pointerdown', (e) => {
                 e.preventDefault();
                 if (activeId !== null)
                     return;
                 activeId = e.pointerId;
-                pad.setPointerCapture(e.pointerId);
+                try {
+                    pad.setPointerCapture(e.pointerId);
+                }
+                catch {
+                    // ignore if capture unavailable
+                }
                 const rect = pad.getBoundingClientRect();
                 startX = rect.left + rect.width / 2;
                 startY = rect.top + rect.height / 2;
@@ -717,7 +870,7 @@ export class UiManager {
                 const ang = Math.atan2(dy, dx);
                 const kx = Math.cos(ang) * clamped;
                 const ky = Math.sin(ang) * clamped;
-                knob.style.transform = `translate(${kx}px, ${ky}px)`;
+                knob.style.transform = `translate3d(${kx}px, ${ky}px, 0)`;
                 if (dist > 6) {
                     lastNx = dx / dist;
                     lastNz = dy / dist;
@@ -725,15 +878,16 @@ export class UiManager {
                     onMove(lastNx, lastNz, lastRatio);
                 }
             });
-            const finish = (e) => {
+            const finish = (e, cancelled) => {
                 if (e.pointerId !== activeId)
                     return;
                 activeId = null;
-                knob.style.transform = 'translate(0px, 0px)';
-                onEnd(maxMoved < 14, lastNx, lastNz, lastRatio);
+                knob.style.transform = 'translate3d(0px, 0px, 0)';
+                onEnd(maxMoved < 14, lastNx, lastNz, lastRatio, cancelled);
             };
-            pad.addEventListener('pointerup', finish);
-            pad.addEventListener('pointercancel', finish);
+            pad.addEventListener('pointerup', (e) => finish(e, false));
+            pad.addEventListener('pointercancel', (e) => finish(e, true));
+            pad.addEventListener('lostpointercapture', (e) => finish(e, true));
         };
         // Left movement joystick
         bindJoy('touch-move-pad', 'touch-move-knob', (nx, nz, ratio) => {
@@ -749,8 +903,10 @@ export class UiManager {
             input.touch.normalDx = nx;
             input.touch.normalDz = nz;
             input.touch.normalDistRatio = ratio;
-        }, (wasTap, nx, nz, ratio) => {
+        }, (wasTap, nx, nz, ratio, cancelled) => {
             input.touch.normalAiming = false;
+            if (cancelled)
+                return;
             input.touch.normalDx = nx;
             input.touch.normalDz = nz;
             input.touch.normalDistRatio = ratio;
@@ -763,8 +919,10 @@ export class UiManager {
             input.touch.superDx = nx;
             input.touch.superDz = nz;
             input.touch.superDistRatio = ratio;
-        }, (wasTap, nx, nz, ratio) => {
+        }, (wasTap, nx, nz, ratio, cancelled) => {
             input.touch.superAiming = false;
+            if (cancelled)
+                return;
             input.touch.superDx = nx;
             input.touch.superDz = nz;
             input.touch.superDistRatio = ratio;
@@ -779,22 +937,58 @@ export class UiManager {
             e.preventDefault();
             input.touch.releaseQueued = true;
         });
+        input.setResetTouchHandler(() => {
+            for (let i = 0; i < resetCallbacks.length; i++)
+                resetCallbacks[i]();
+        });
+    }
+    getPooledPlate(idx) {
+        let entry = this.platePool[idx];
+        if (!entry && this.worldOverlay) {
+            const el = document.createElement('div');
+            el.className = 'wf-plate';
+            const nameEl = document.createElement('div');
+            nameEl.className = 'wf-name';
+            const hpWrap = document.createElement('div');
+            hpWrap.className = 'wf-hp';
+            const fillEl = document.createElement('div');
+            hpWrap.appendChild(fillEl);
+            el.appendChild(nameEl);
+            el.appendChild(hpWrap);
+            this.worldOverlay.appendChild(el);
+            entry = { el, nameEl, fillEl, lastCls: '', lastName: '', lastPct: -1, visible: true };
+            this.platePool[idx] = entry;
+        }
+        return entry;
+    }
+    getPooledPop(idx) {
+        let entry = this.popPool[idx];
+        if (!entry && this.worldOverlay) {
+            const el = document.createElement('div');
+            el.className = 'wf-pop';
+            this.worldOverlay.appendChild(el);
+            entry = { el, lastText: '', lastColor: '', lastBig: false, visible: true };
+            this.popPool[idx] = entry;
+        }
+        return entry;
     }
     updateHud(sim, renderer) {
-        if (this.screen !== 'playing' || !this.hudLayer)
+        if (this.screen !== 'playing' || !this.hudLayer || !this.hudRefs)
             return;
+        const refs = this.hudRefs;
+        const c = this.hudCache;
         const p = sim.getPlayer();
         const w = WEAPONS[p.weaponId];
-        // Top-left mode badge
-        const modeBadge = document.getElementById('hud-mode-badge');
-        if (modeBadge) {
-            modeBadge.innerHTML = `<b>${sim.mode.nameJa}</b><span>${sim.map.nameJa}</span>`;
+        // 1. Top-left mode badge (only written once per match)
+        const modeKey = `${sim.mode.nameJa}|${sim.map.nameJa}`;
+        if (refs.modeBadge && modeKey !== c.modeKey) {
+            c.modeKey = modeKey;
+            refs.modeBadge.innerHTML = `<b>${sim.mode.nameJa}</b><span>${sim.map.nameJa}</span>`;
         }
-        // Center scoreboard + timer
+        // 2. Center scoreboard + timer (differential update)
         const mins = Math.floor(sim.timeRemaining / 60);
         const secs = Math.floor(sim.timeRemaining % 60).toString().padStart(2, '0');
-        const scoreBar = document.getElementById('hud-scorebar');
-        if (scoreBar) {
+        if (refs.scoreBar) {
             let mid = '';
             if (sim.modeId === 'crystal_hunt') {
                 const hold = sim.crystalHoldTeam !== -1 ? `<span class="ma-hold-warn">防衛 ${Math.ceil(sim.crystalHoldTimer)}秒</span>` : '';
@@ -806,55 +1000,156 @@ export class UiManager {
                 mid = `<span class="ma-blue">味方核 ${p0}%</span><span class="ma-timer">${mins}:${secs}</span><span class="ma-red">敵核 ${p1}%</span>`;
             }
             else if (sim.modeId === 'last_legend') {
-                const alive = sim.fighters.filter((f) => f.alive).length;
+                let alive = 0;
+                for (let i = 0; i < sim.fighters.length; i++)
+                    if (sim.fighters[i].alive)
+                        alive++;
                 mid = `<span class="ma-blue">生存 ${alive}人</span><span class="ma-timer">${mins}:${secs}</span><span class="ma-gold">KO ${p.kills}</span>`;
             }
             else {
                 mid = `<span class="ma-blue">味方 ${sim.teamScore[p.team === 1 ? 1 : 0]}</span><span class="ma-timer">${mins}:${secs}</span><span class="ma-red">敵 ${sim.teamScore[p.team === 1 ? 0 : 1]}</span>`;
             }
-            scoreBar.innerHTML = mid;
-        }
-        // Banner
-        const banner = document.getElementById('hud-banner');
-        if (banner) {
-            if (sim.bannerTimer > 0) {
-                banner.style.display = 'block';
-                banner.textContent = sim.bannerText;
-            }
-            else {
-                banner.style.display = 'none';
+            if (mid !== c.scoreHtml) {
+                c.scoreHtml = mid;
+                refs.scoreBar.innerHTML = mid;
             }
         }
-        // Kill feed
-        const kf = document.getElementById('hud-killfeed');
-        if (kf) {
-            kf.innerHTML = sim.killFeed.map((k) => `<div style="color:${k.color}">${k.text}</div>`).join('');
-        }
-        // Bottom player panel
-        const wname = document.getElementById('hud-weapon-name');
-        if (wname)
-            wname.innerHTML = `<b style="color:${w.color}">${w.nameJa}</b> ${p.releaseTimer > 0 ? `<span class="ma-rel-tag">神獣解放 ${p.releaseTimer.toFixed(1)}s</span>` : ''}`;
-        const trBar = document.getElementById('hud-training-bar');
-        if (trBar) {
-            if (sim.modeId === 'training') {
-                trBar.style.display = 'flex';
-                const sel = document.getElementById('tr-weapon-select');
-                if (sel && sel.value !== p.weaponId)
-                    sel.value = p.weaponId;
+        // 3. Banner (differential)
+        if (refs.banner) {
+            const vis = sim.bannerTimer > 0;
+            if (vis !== c.bannerVisible) {
+                c.bannerVisible = vis;
+                refs.banner.style.display = vis ? 'block' : 'none';
             }
-            else {
-                trBar.style.display = 'none';
+            if (vis && sim.bannerText !== c.bannerText) {
+                c.bannerText = sim.bannerText;
+                refs.banner.textContent = sim.bannerText;
             }
         }
-        const stags = document.getElementById('hud-status-tags');
-        if (stags) {
+        // 4. Kill feed (differential)
+        if (refs.killFeed) {
+            const kfKey = sim.killFeed.map((k) => k.id).join(',');
+            if (kfKey !== c.killFeedKey) {
+                c.killFeedKey = kfKey;
+                refs.killFeed.innerHTML = sim.killFeed.map((k) => `<div style="color:${k.color}">${k.text}</div>`).join('');
+            }
+        }
+        // 5. Weapon name & Release countdown
+        if (refs.weaponName) {
+            const wHtml = `<b style="color:${w.color}">${w.nameJa}</b> ${p.releaseTimer > 0 ? `<span class="ma-rel-tag">神獣解放 ${p.releaseTimer.toFixed(1)}s</span>` : ''}`;
+            if (wHtml !== c.weaponHtml) {
+                c.weaponHtml = wHtml;
+                refs.weaponName.innerHTML = wHtml;
+            }
+        }
+        // 6. Training bar
+        if (refs.trBar) {
+            const isTr = sim.modeId === 'training';
+            if (isTr !== c.trVisible) {
+                c.trVisible = isTr;
+                refs.trBar.style.display = isTr ? 'flex' : 'none';
+            }
+            if (isTr && refs.trSelect && refs.trSelect.value !== p.weaponId) {
+                refs.trSelect.value = p.weaponId;
+            }
+        }
+        // 7. Status tags (differential)
+        if (refs.statusTags) {
             const tags = [];
             if (p.inBush)
                 tags.push('<span class="st-bush">潜伏中</span>');
             if (p.disguiseTimer > 0)
-                tags.push('<span class="st-bush">擬態中</span>');
+                tags.push('<span class="st-bush">透過/擬態</span>');
+            if (p.copiedWeaponId && p.copyTimer && p.copyTimer > 0) {
+                tags.push(`<span class="st-chg">変化:${WEAPONS[p.copiedWeaponId].code}</span>`);
+            }
             if (p.weaponId === 'nue')
                 tags.push(`<span class="st-chg">${p.formState === 1 ? '虎蛇形態' : '雷獣形態'}</span>`);
+            // URBAN LEGENDS HUD indicators (月 / 観察 / 認識 / 扉・壁透過)
+            if (p.weaponId === 'clock_1999') {
+                const m = p.releaseTimer > 0 ? 7 : p.prophecyMonth;
+                tags.push(`<span class="st-urban">予言: ${m}月${m >= 7 ? ' MAX' : ''}</span>`);
+                if (p.fastProphecyReady)
+                    tags.push('<span class="st-chg">爆発半減</span>');
+            }
+            else if (p.weaponId === 'white_eyes') {
+                if (p.watcherReady) {
+                    tags.push('<span class="st-urban">観察 MAX (3200)</span>');
+                }
+                else if (p.watcherTimer > 0.05) {
+                    tags.push(`<span class="st-chg">観察 ${Math.round((p.watcherTimer / 2.0) * 100)}%</span>`);
+                }
+            }
+            else if (p.weaponId === 'observer_zero') {
+                const maxM = p.releaseTimer > 0 ? 5 : 3;
+                let peak = 0;
+                for (let ei = 0; ei < sim.fighters.length; ei++) {
+                    const o = sim.fighters[ei];
+                    if (o.alive && o.recognitionOwnerId === p.id && o.recognitionMarks > peak) {
+                        peak = o.recognitionMarks;
+                    }
+                }
+                tags.push(`<span class="st-urban">認識 ${peak}/${maxM}</span>`);
+            }
+            else if (p.weaponId === 'no_exit') {
+                if (p.releaseTimer > 0) {
+                    tags.push('<span class="st-urban">壁透過 自由</span>');
+                }
+                else if (p.wallPassReady) {
+                    tags.push('<span class="st-urban">壁透過 READY</span>');
+                }
+                else {
+                    tags.push(`<span class="st-chg">壁透過 ${p.noExitHits}/4</span>`);
+                }
+                let doorCount = 0;
+                for (let ci = 0; ci < sim.clones.length; ci++) {
+                    if (sim.clones[ci].ownerId === p.id && sim.clones[ci].kind === 'maze_door')
+                        doorCount++;
+                }
+                if (doorCount > 0)
+                    tags.push(`<span class="st-urban">扉 ${doorCount} (Q転移)</span>`);
+            }
+            else if (p.weaponId === 'dead_frequency') {
+                const need = p.releaseTimer > 0 ? 3 : 6;
+                if (p.dangerSignalReady) {
+                    tags.push('<span class="st-urban">信号 MAX (2940/120°)</span>');
+                }
+                else {
+                    tags.push(`<span class="st-chg">信号 ${p.dangerSignalHits}/${need}</span>`);
+                }
+            }
+            else if (p.weaponId === 'red_room') {
+                const maxC = p.releaseTimer > 0 ? 3 : 4;
+                let peakC = 0;
+                for (let ei = 0; ei < sim.fighters.length; ei++) {
+                    const o = sim.fighters[ei];
+                    if (o.alive && o.curseOwnerId === p.id && o.curseStage > peakC)
+                        peakC = o.curseStage;
+                }
+                tags.push(`<span class="st-urban">呪い ${peakC}/${maxC}</span>`);
+                if (p.cannotCloseReady)
+                    tags.push('<span class="st-fear">CANNOT CLOSE</span>');
+            }
+            else if (p.weaponId === 'moai') {
+                if (p.moaiStatueTimer > 0) {
+                    tags.push(`<span class="st-urban">🗿石像擬態 ${p.moaiStatueTimer.toFixed(1)}s (-60%)</span>`);
+                }
+                else if (p.stillTimer >= 5.0) {
+                    tags.push('<span class="st-urban">🗿完全石像 (-50% / 4200)</span>');
+                }
+                else if (p.stillTimer >= 1.0) {
+                    tags.push(`<span class="st-chg">🗿静止 -${Math.floor(p.stillTimer) * 10}%</span>`);
+                }
+                else {
+                    tags.push(`<span class="st-chg">🗿静止累計 ${Math.floor(p.totalStillSec)}s</span>`);
+                }
+            }
+            if (p.specialSealTimer > 0)
+                tags.push('<span class="st-fear">特殊封印</span>');
+            if (p.noRegenTimer > 0)
+                tags.push('<span class="st-fear">回復停止</span>');
+            if (p.fearTimer > 0)
+                tags.push('<span class="st-fear">恐怖</span>');
             if (p.petrifyTimer > 0)
                 tags.push('<span class="st-pet">石化</span>');
             if (p.slowTimer > 0)
@@ -869,83 +1164,218 @@ export class UiManager {
                 tags.push('<span class="st-chg">帯電MAX</span>');
             if (!p.alive && p.respawnTimer > 0)
                 tags.push(`<span class="st-ko">復活まで ${p.respawnTimer.toFixed(1)}s</span>`);
-            stags.innerHTML = tags.join('');
+            const sHtml = tags.join('');
+            if (sHtml !== c.statusHtml) {
+                c.statusHtml = sHtml;
+                refs.statusTags.innerHTML = sHtml;
+            }
         }
-        const hpNum = document.getElementById('hud-hp-num');
-        const hpFill = document.getElementById('hud-hp-fill');
+        // 8. HP & Shield (differential)
         const shieldStr = p.shield > 0 ? `<span class="ma-shield-tag">+${Math.ceil(p.shield)}</span>` : '';
-        if (hpNum)
-            hpNum.innerHTML = `${Math.ceil(p.hp)} / ${p.maxHp}${shieldStr}`;
-        if (hpFill)
-            hpFill.style.width = `${Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100))}%`;
-        // Ammo slots
-        const ammoRow = document.getElementById('hud-ammo-row');
-        if (ammoRow) {
-            let html = '';
-            for (let i = 0; i < p.maxAmmo; i++) {
+        const hpHtml = `${Math.ceil(p.hp)} / ${p.maxHp}${shieldStr}`;
+        if (refs.hpNum && hpHtml !== c.hpHtml) {
+            c.hpHtml = hpHtml;
+            refs.hpNum.innerHTML = hpHtml;
+        }
+        const hpPct = Math.round(Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100)) * 2) / 2;
+        if (refs.hpFill && hpPct !== c.hpPct) {
+            c.hpPct = hpPct;
+            refs.hpFill.style.width = `${hpPct}%`;
+        }
+        // 9. Ammo slots (reused DOM nodes — zero innerHTML per frame!)
+        if (refs.ammoRow) {
+            if (c.ammoMax !== p.maxAmmo) {
+                c.ammoMax = p.maxAmmo;
+                refs.ammoRow.innerHTML = '';
+                refs.ammoFills.length = 0;
+                for (let i = 0; i < p.maxAmmo; i++) {
+                    const slot = document.createElement('div');
+                    slot.className = 'ma-ammo-slot';
+                    const fill = document.createElement('div');
+                    slot.appendChild(fill);
+                    refs.ammoRow.appendChild(slot);
+                    refs.ammoFills.push(fill);
+                }
+            }
+            for (let i = 0; i < refs.ammoFills.length; i++) {
                 let pct = 0;
                 if (i < p.ammo)
                     pct = 100;
                 else if (i === p.ammo)
-                    pct = Math.min(100, (p.reloadTimer / w.reloadTime) * 100);
-                html += `<div class="ma-ammo-slot"><div style="width:${pct}%"></div></div>`;
+                    pct = Math.min(100, Math.round((p.reloadTimer / w.reloadTime) * 100));
+                const fill = refs.ammoFills[i];
+                const wStr = `${pct}%`;
+                if (fill.style.width !== wStr)
+                    fill.style.width = wStr;
             }
-            ammoRow.innerHTML = html;
         }
-        // Gauges
+        // 10. Super & Resonance Gauges + Special CD (differential)
         const sPct = Math.floor(p.superGauge);
-        const rPct = Math.floor(p.resonanceGauge);
-        const sFill = document.getElementById('hud-super-fill');
-        const sTxt = document.getElementById('hud-super-pct');
-        if (sFill)
-            sFill.style.width = `${sPct}%`;
-        if (sTxt)
-            sTxt.textContent = sPct >= 100 ? 'READY!' : `${sPct}%`;
-        const rFill = document.getElementById('hud-res-fill');
-        const rTxt = document.getElementById('hud-res-pct');
-        if (rFill)
-            rFill.style.width = p.releaseTimer > 0 ? `${(p.releaseTimer / 15) * 100}%` : `${rPct}%`;
-        if (rTxt)
-            rTxt.textContent = p.releaseTimer > 0 ? `解放中` : rPct >= 100 ? 'READY!' : `${rPct}%`;
-        const qCd = document.getElementById('hud-q-cd');
-        if (qCd)
-            qCd.textContent = p.specialCooldown > 0 ? `${p.specialCooldown.toFixed(1)}s` : 'OK';
-        // Touch button ready glow
-        document.getElementById('touch-super-pad')?.classList.toggle('ready', sPct >= 100);
-        document.getElementById('touch-btn-release')?.classList.toggle('ready', rPct >= 100 || p.releaseTimer > 0);
-        // Floating world HP bars & damage popups (clipped clear of top/bottom HUD bars)
+        if (sPct !== c.superPct) {
+            c.superPct = sPct;
+            if (refs.superFill)
+                refs.superFill.style.width = `${sPct}%`;
+            if (refs.superTxt)
+                refs.superTxt.textContent = sPct >= 100 ? 'READY!' : `${sPct}%`;
+        }
+        const rPct = p.releaseTimer > 0 ? Math.round((p.releaseTimer / 15) * 100) : Math.floor(p.resonanceGauge);
+        const rTxt = p.releaseTimer > 0 ? '解放中' : rPct >= 100 ? 'READY!' : `${rPct}%`;
+        if (rPct !== c.resPct) {
+            c.resPct = rPct;
+            if (refs.resFill)
+                refs.resFill.style.width = `${rPct}%`;
+        }
+        if (rTxt !== c.resTxt) {
+            c.resTxt = rTxt;
+            if (refs.resTxt)
+                refs.resTxt.textContent = rTxt;
+        }
+        const qStr = p.specialSealTimer > 0 ? '封印' : p.specialCooldown > 0 ? `${p.specialCooldown.toFixed(1)}s` : 'OK';
+        if (qStr !== c.qCd) {
+            c.qCd = qStr;
+            if (refs.qCd)
+                refs.qCd.textContent = qStr;
+        }
+        const sReady = sPct >= 100;
+        if (sReady !== c.superReady) {
+            c.superReady = sReady;
+            refs.touchSuperPad?.classList.toggle('ready', sReady);
+        }
+        const rReady = rPct >= 100 || p.releaseTimer > 0;
+        if (rReady !== c.resReady) {
+            c.resReady = rReady;
+            refs.touchReleaseBtn?.classList.toggle('ready', rReady);
+        }
+        // 11. Pooled Floating World HP Plates & Damage Popups (GPU translate3d, ZERO innerHTML!)
         if (this.worldOverlay) {
-            let html = '';
             const minY = 56;
             const maxY = window.innerHeight - 118;
-            for (const f of sim.fighters) {
+            let usedPlates = 0;
+            const curseLines = ['', '「あなたは　好きですか？」', '「あなたは赤い　好きですか？」', '「あなたは赤い部屋　好きですか？」', '「あなたは赤い部屋が好きですか？」'];
+            for (let i = 0; i < sim.fighters.length; i++) {
+                const f = sim.fighters[i];
                 if (!f.alive || !sim.canSeeFighter(p, f))
                     continue;
-                const pt = renderer.projectToScreen(f.x, 2.55, f.z);
+                // MOAI 「ただの石像です」 hides name & HP bar from enemy team
+                if (f.moaiStatueTimer > 0 && !sim.isSameTeam(p, f))
+                    continue;
+                const pt = renderer.projectToScreen(f.x, 2.55, f.z, this.scratchProj);
                 if (!pt.visible || pt.y < minY || pt.y > maxY)
                     continue;
-                const hpPct = Math.max(0, Math.min(100, (f.hp / f.maxHp) * 100));
-                const teamCls = f.isPlayer ? 'self' : sim.isSameTeam(p, f) ? 'ally' : 'enemy';
-                const badge = sim.modeId === 'crystal_hunt' && f.crystals > 0
-                    ? `<span class="wf-badge">◆${f.crystals}</span>`
+                const plate = this.getPooledPlate(usedPlates++);
+                if (!plate.visible) {
+                    plate.el.style.display = 'block';
+                    plate.visible = true;
+                }
+                plate.el.style.transform = `translate3d(${Math.round(pt.x)}px, ${Math.round(pt.y)}px, 0) translate(-50%, -100%)`;
+                const teamCls = f.isPlayer ? 'wf-plate self' : sim.isSameTeam(p, f) ? 'wf-plate ally' : 'wf-plate enemy';
+                if (plate.lastCls !== teamCls) {
+                    plate.lastCls = teamCls;
+                    plate.el.className = teamCls;
+                }
+                let badge = sim.modeId === 'crystal_hunt' && f.crystals > 0
+                    ? ` ◆${f.crystals}`
                     : sim.modeId === 'last_legend' && f.powerShards > 0
-                        ? `<span class="wf-badge green">★${f.powerShards}</span>`
+                        ? ` ★${f.powerShards}`
                         : '';
-                html += `
-          <div class="wf-plate ${teamCls}" style="left:${pt.x}px;top:${pt.y}px">
-            <div class="wf-name">${f.name}${badge}</div>
-            <div class="wf-hp"><div style="width:${hpPct}%"></div></div>
-          </div>
-        `;
+                if (f.recognitionMarks > 0 && f.recognitionOwnerId === p.id)
+                    badge += ` 👁${f.recognitionMarks}`;
+                if (f.prophecyMarkTimer > 0 && f.prophecyMarkOwnerId === p.id)
+                    badge += ' ⏰';
+                if (f.mazeMarkTimer > 0 && f.mazeMarkOwnerId === p.id)
+                    badge += ' 🗝';
+                if (f.curseStage > 0)
+                    badge += ` ${curseLines[Math.min(4, f.curseStage)]}`;
+                if (f.fearTimer > 0)
+                    badge += ' [恐怖]';
+                const nameStr = f.name + badge;
+                if (plate.lastName !== nameStr) {
+                    plate.lastName = nameStr;
+                    plate.nameEl.textContent = nameStr;
+                }
+                const hpPctI = Math.round(Math.max(0, Math.min(100, (f.hp / f.maxHp) * 100)));
+                if (plate.lastPct !== hpPctI) {
+                    plate.lastPct = hpPctI;
+                    plate.fillEl.style.width = `${hpPctI}%`;
+                }
             }
-            for (const pop of sim.popups) {
-                const pt = renderer.projectToScreen(pop.x, pop.y, pop.z);
+            for (let i = usedPlates; i < this.platePool.length; i++) {
+                if (this.platePool[i].visible) {
+                    this.platePool[i].el.style.display = 'none';
+                    this.platePool[i].visible = false;
+                }
+            }
+            let usedPops = 0;
+            for (let i = 0; i < sim.popups.length; i++) {
+                const pop = sim.popups[i];
+                const pt = renderer.projectToScreen(pop.x, pop.y, pop.z, this.scratchProj);
                 if (!pt.visible || pt.y < minY || pt.y > maxY)
                     continue;
-                const op = Math.max(0, pop.life / pop.maxLife);
-                html += `<div class="wf-pop ${pop.big ? 'big' : ''}" style="left:${pt.x}px;top:${pt.y}px;color:${pop.color};opacity:${op}">${pop.text}</div>`;
+                const entry = this.getPooledPop(usedPops++);
+                if (!entry.visible) {
+                    entry.el.style.display = 'block';
+                    entry.visible = true;
+                }
+                entry.el.style.transform = `translate3d(${Math.round(pt.x)}px, ${Math.round(pt.y)}px, 0) translate(-50%, -50%)`;
+                entry.el.style.opacity = String(Math.max(0, pop.life / pop.maxLife).toFixed(2));
+                if (entry.lastText !== pop.text) {
+                    entry.lastText = pop.text;
+                    entry.el.textContent = pop.text;
+                }
+                if (entry.lastColor !== pop.color) {
+                    entry.lastColor = pop.color;
+                    entry.el.style.color = pop.color;
+                }
+                const isBig = Boolean(pop.big);
+                if (entry.lastBig !== isBig) {
+                    entry.lastBig = isBig;
+                    entry.el.className = isBig ? 'wf-pop big' : 'wf-pop';
+                }
             }
-            this.worldOverlay.innerHTML = html;
+            for (let i = usedPops; i < this.popPool.length; i++) {
+                if (this.popPool[i].visible) {
+                    this.popPool[i].el.style.display = 'none';
+                    this.popPool[i].visible = false;
+                }
+            }
+        }
+        // 12. Damage screen-edge flash, hit direction arrow, and KO cause banner
+        if (refs.dmgVignette) {
+            const op = p.damageFlashTimer > 0 ? Math.min(0.85, p.damageFlashTimer * 2.1).toFixed(2) : '0';
+            if (refs.dmgVignette.style.opacity !== op) {
+                refs.dmgVignette.style.opacity = op;
+            }
+        }
+        if (refs.hitDir) {
+            if (p.lastHitDirTimer > 0 && p.alive) {
+                const dx = p.lastHitFromX - p.x;
+                const dz = p.lastHitFromZ - p.z;
+                const deg = Math.round(Math.atan2(dx, -dz) * (180 / Math.PI));
+                refs.hitDir.style.display = 'block';
+                refs.hitDir.style.opacity = Math.min(1, p.lastHitDirTimer * 1.4).toFixed(2);
+                refs.hitDir.style.transform = `rotate(${deg}deg)`;
+            }
+            else if (refs.hitDir.style.display !== 'none') {
+                refs.hitDir.style.display = 'none';
+            }
+        }
+        if (refs.koBanner) {
+            if (!p.alive && p.koBannerTimer > 0) {
+                const attacker = p.lastHitAttackerName || '環境ダメージ';
+                const src = p.lastHitSourceJa || '攻撃';
+                const dmgTxt = p.lastHitDmg > 0 ? `（-${p.lastHitDmg} DMG）` : '';
+                const respTxt = sim.mode.respawnSec > 0 && p.respawnTimer > 0
+                    ? `リスポーンまで ${p.respawnTimer.toFixed(1)} 秒`
+                    : '戦闘不能';
+                const html = `<div class="ma-ko-title">KOされた！</div><div class="ma-ko-detail">${attacker} の ${src} で撃破${dmgTxt}</div><div class="ma-ko-timer">${respTxt}</div>`;
+                if (refs.koBanner.style.display !== 'block')
+                    refs.koBanner.style.display = 'block';
+                if (refs.koBanner.innerHTML !== html)
+                    refs.koBanner.innerHTML = html;
+            }
+            else if (refs.koBanner.style.display !== 'none') {
+                refs.koBanner.style.display = 'none';
+            }
         }
     }
     renderResult() {
@@ -955,20 +1385,23 @@ export class UiManager {
         const heading = r.draw ? 'DRAW — 引き分け' : r.victory ? 'VICTORY — 勝利！' : 'DEFEAT — 敗北';
         const cls = r.draw ? 'draw' : r.victory ? 'win' : 'lose';
         const w = WEAPONS[r.playerWeapon];
+        const shardText = r.shardEligible
+            ? `+◆${r.shardsEarned}（${r.playerRank}位入賞）`
+            : `0（${r.playerRank}位：5位以上で獲得）`;
         this.root.innerHTML = `
       <div class="ma-modal-backdrop">
         <div class="ma-modal-box result">
           <div class="ma-res-banner ${cls}">
             <h2>${heading}</h2>
-            <p>${r.reasonJa}</p>
+            <p>${r.reasonJa}${r.unlockedMoaiAchievement ? ' ／ 実績「動かざる者」達成！🗿MOAI解放！' : ''}</p>
           </div>
           <div class="ma-res-rewards">
-            <div class="ma-rw-card"><span>獲得 神獣の欠片</span><b>+◆${r.shardsEarned}</b></div>
+            <div class="ma-rw-card ${r.shardEligible ? '' : 'no-shards'}"><span>獲得 神獣の欠片（5位以上）</span><b>${shardText}</b></div>
             <div class="ma-rw-card"><span>${w.nameJa} マスタリーXP</span><b>+${r.masteryXpEarned} (Lv.${r.newMasteryLevel})</b></div>
-            <div class="ma-rw-card"><span>あなたの戦績</span><b>${r.kills} KO / ${r.damageDealt} DMG</b></div>
+            <div class="ma-rw-card"><span>あなたの戦績（#${r.playerRank}）</span><b>${r.kills} KO / ${r.damageDealt} DMG</b></div>
           </div>
           <div class="ma-rank-list">
-            ${r.ranking.slice(0, 6).map((row, idx) => `
+            ${r.ranking.slice(0, 10).map((row, idx) => `
               <div class="ma-rank-row ${row.isPlayer ? 'me' : ''}">
                 <span>#${idx + 1}</span>
                 <b>${row.name}</b>
