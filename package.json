@@ -1,14 +1,17 @@
 {
   "name": "anomaly-card",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check engine.js && node --check public/app.js",
-    "test": "node test.js",
+    "check": "node --check server.js && node --check engine.js && node --check public/app.js && node --check account.js",
+    "test": "node test.js && node account-test.js",
     "build": "npm run check && npm test"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
   }
 }

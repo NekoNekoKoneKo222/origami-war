@@ -1,6 +1,6 @@
 "use strict";
 const http=require("node:http"), fs=require("node:fs"), path=require("node:path"), crypto=require("node:crypto");
-const E=require("./engine");
+const E=require("./engine"), A=require("./account");
 const rooms=new Map(), tokens=new Map(), limits=new Map();
 const root=path.join(__dirname,"public");
 const id=(n=24)=>crypto.randomBytes(n).toString("hex");
@@ -18,7 +18,7 @@ function auth(req){let t=String(req.headers.authorization||"").replace(/^Bearer 
 function response(r,i){return {code:r.code,mode:r.mode,status:r.g?"battle":"waiting",name:r.names[i],anomaly:r.a[i],game:r.g?E.view(r.g,i):null,serverTime:Date.now()}}
 function session(r,i){let token=id();tokens.set(token,{code:r.code,i});r.tokens.push(token);return {token,...response(r,i)}}
 function start(r){r.g=E.newGame(r.a[0],r.a[1],r.names,Date.now(),rng);r.nextCPU=Date.now()+650}
-function advance(r,now=Date.now()){if(!r.g||r.g.winner!==null)return;if(E.check(r.g,now))return;if(now>=r.g.turnDeadline){E.end(r.g,now,rng);r.nextCPU=now+650}if(r.mode==="cpu"&&r.g.active===1&&r.g.winner===null&&now>=r.nextCPU){E.cpu(r.g,now,rng);r.nextCPU=now+500}}
+function advance(r,now=Date.now()){if(!r.g)return;if(r.g.winner!==null){if(!r.saved&&!r.saving&&now>=(r.nextSave||0))void A.recordMatch(r);return;}if(E.check(r.g,now))return;if(now>=r.g.turnDeadline){E.end(r.g,now,rng);r.nextCPU=now+650}if(r.mode==="cpu"&&r.g.active===1&&r.g.winner===null&&now>=r.nextCPU){E.cpu(r.g,now,rng);r.nextCPU=now+500}}
 function rate(req){const k=String(req.headers["x-forwarded-for"]||req.socket.remoteAddress||"unknown").split(",").pop().trim();const bearer=String(req.headers.authorization||"").replace(/^Bearer /,"");const key=tokens.has(bearer)?"session:"+bearer:"ip:"+k;let v=limits.get(key),n=Date.now();if(!v||n-v.at>60000){v={at:n,c:0};limits.set(key,v)}if(++v.c>300)fail("アクセスが多すぎます",429)}
 async function generate(){
  if(!process.env.GEMINI_API_KEY)fail("Gemini APIキーが設定されていません",503);
@@ -40,23 +40,26 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Referrer-Policy","no-referrer");res.setHeader("X-Frame-Options","DENY");res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
  try{
  let u=new URL(req.url,"http://localhost"), p=u.pathname;
- if(req.method==="GET"&&(p==="/healthz"||p==="/health"))return send(res,200,{ok:true,game:"ANOMALY CARD",version:"1.0.0"});
+ if(req.method==="GET"&&(p==="/healthz"||p==="/health"))return send(res,200,{ok:true,game:"ANOMALY CARD",version:"1.1.0"});
  if(req.method==="GET"&&Object.hasOwn(routes,p)){let file=path.join(root,routes[p]);res.writeHead(200,{"Content-Type":mime[path.extname(file)],"Cache-Control":"no-cache"});return res.end(fs.readFileSync(file))}
  if(!p.startsWith("/api/"))return send(res,404,{error:"ページがありません"});
  rate(req);
- if(req.method==="GET"&&p==="/api/info")return send(res,200,{version:"1.0.0",ai:!!process.env.GEMINI_API_KEY,catalog:E.catalog,generated:generated.length,rules:E.rules});
+ if(req.method==="GET"&&p==="/api/account/me")return send(res,200,await A.route(req,res,p));
+ if(req.method==="GET"&&p==="/api/info")return send(res,200,{version:"1.1.0",ai:!!process.env.GEMINI_API_KEY,catalog:E.catalog,generated:generated.length,rules:E.rules});
  if(req.method==="GET"&&p==="/api/state"){let {r,i}=auth(req);advance(r);return send(res,200,response(r,i))}
  if(req.method!=="POST")return send(res,405,{error:"操作が不正です"});
  if(req.headers.origin){let origin=new URL(req.headers.origin);if(origin.host!==req.headers.host&&origin.host!==req.headers["x-forwarded-host"])fail("異なるサイトからの操作はできません",403)}
  let b=await body(req);
- if(p==="/api/create"){if(rooms.size>=cap)fail("混雑しています",503);if(!["cpu","online"].includes(b.mode))fail("対戦方式が不正です");let a=b.ai===true?await generate():pick([...E.catalog,...generated]);if(rooms.size>=cap)fail("混雑しています",503);let code=roomCode(),r={code,mode:b.mode,a:[a,pick([...E.catalog,...generated])],names:[cleanName(b.name),"CPU研究員"],tokens:[],created:Date.now(),g:null};rooms.set(code,r);if(r.mode==="cpu")start(r);return send(res,200,session(r,0))}
- if(p==="/api/join"){let r=rooms.get(String(b.code||"").trim().toUpperCase());if(!r||r.mode!=="online"||r.g)fail("参加できるルームがありません",404);r.names[1]=cleanName(b.name);start(r);return send(res,200,session(r,1))}
+ if(p.startsWith("/api/account/"))return send(res,200,await A.route(req,res,p,b));
+ if(p==="/api/create"){if(rooms.size>=cap)fail("混雑しています",503);if(!["cpu","online"].includes(b.mode))fail("対戦方式が不正です");let account=await A.current(req);let a=b.ai===true?await generate():pick([...E.catalog,...generated]);if(rooms.size>=cap)fail("混雑しています",503);let code=roomCode(),r={code,mode:b.mode,a:[a,pick([...E.catalog,...generated])],names:[account?.display_name||cleanName(b.name),"CPU研究員"],accountIds:[account?.id||null,null],matchId:crypto.randomUUID(),tokens:[],created:Date.now(),g:null};rooms.set(code,r);if(r.mode==="cpu")start(r);return send(res,200,session(r,0))}
+ if(p==="/api/join"){let r=rooms.get(String(b.code||"").trim().toUpperCase());if(!r||r.mode!=="online"||r.g)fail("参加できるルームがありません",404);let account=await A.current(req);if(r.g||!rooms.has(r.code))fail("参加できるルームがありません",404);if(account&&account.id===r.accountIds[0])fail("同じアカウントで対戦することはできません",409);r.accountIds[1]=account?.id||null;r.names[1]=account?.display_name||cleanName(b.name);start(r);return send(res,200,session(r,1))}
  if(p==="/api/act"){let {r,i}=auth(req);advance(r);if(!r.g)fail("対戦開始前です");if(b.rev!==r.g.rev)fail("状態が更新されました。もう一度操作してください",409);E.act(r.g,i,b,Date.now(),rng);r.nextCPU=Date.now()+500;return send(res,200,response(r,i))}
- if(p==="/api/leave"){let {r,i}=auth(req);if(r.g&&r.g.winner===null){r.g.winner=1-i;r.g.reason="相手が降参しました";r.g.rev++}else if(!r.g){rooms.delete(r.code);for(const t of r.tokens)tokens.delete(t)}return send(res,200,{ok:true})}
+ if(p==="/api/leave"){let {r,i}=auth(req);if(r.g&&r.g.winner===null){r.g.winner=1-i;r.g.reason="相手が降参しました";r.g.rev++;void A.recordMatch(r)}else if(!r.g){rooms.delete(r.code);for(const t of r.tokens)tokens.delete(t)}return send(res,200,{ok:true})}
  return send(res,404,{error:"APIがありません"});
  }catch(e){if(!res.headersSent)send(res,e.status||400,{error:e.status?e.message:e.message&&req.url==="/api/act"?e.message:"操作を処理できませんでした"});else res.end()}
 });
 const ticker=setInterval(()=>{let now=Date.now();for(const [k,r] of rooms){advance(r,now);if(now-r.created>900000){rooms.delete(k);for(const t of r.tokens)tokens.delete(t)}}for(const[k,v]of limits)if(now-v.at>120000)limits.delete(k)},250);
+const accountCleanup=setInterval(A.cleanup,3600000);accountCleanup.unref();
 server.requestTimeout=35000;server.headersTimeout=10000;
-server.listen(Number(process.env.PORT)||10000,"0.0.0.0",()=>console.log("ANOMALY CARD 1.0.0 listening"));
+server.listen(Number(process.env.PORT)||10000,"0.0.0.0",()=>console.log("ANOMALY CARD 1.1.0 listening; account database configured:",!!process.env.ANOMALY_DATABASE_URL));
 process.on("SIGTERM",()=>{clearInterval(ticker);server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),5000).unref()});
