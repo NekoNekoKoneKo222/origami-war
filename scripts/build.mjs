@@ -41,6 +41,7 @@ function resolveEsbuild() {
 
 async function build() {
   fs.mkdirSync(distDir, { recursive: true });
+  // Remove only obsolete generated copies after successful bundle build below.
 
   // 1. Type-check TypeScript sources
   const tscBin = resolveTscBin();
@@ -49,6 +50,9 @@ async function build() {
     cwd: rootDir,
     stdio: 'inherit',
   });
+
+  // Server simulation (Node-compatible shared code)
+  execFileSync(tscBin, ['--target','ES2022','--module','commonjs','--outDir','server/compiled','--skipLibCheck','--esModuleInterop','--lib','ES2022,DOM','server/entry.ts'], {cwd:rootDir,stdio:'inherit'});
 
   // 2. Bundle src/main.ts -> dist/bundle.js
   console.log('[build] Bundling src/main.ts -> dist/bundle.js...');
@@ -66,12 +70,11 @@ async function build() {
     sourcemap: false,
     minify: true,
     outfile: path.join(distDir, 'bundle.js'),
-    external: ['three', 'three/*', '@dimforge/rapier3d-compat'],
+    external: [],
     nodePaths,
   });
 
-  await esbuild.build({entryPoints:[path.join(rootDir,'server','engine-entry.ts')],bundle:true,platform:'node',format:'cjs',target:'node18',outfile:path.join(rootDir,'server','engine.cjs')});
-
+  fs.rmSync(path.join(distDir,'modules'),{recursive:true,force:true});
   // 3. Assemble standalone static site inside dist/ for Render / static hosts
   console.log('[build] Copying static assets into dist/...');
   fs.copyFileSync(path.join(rootDir, 'styles.css'), path.join(distDir, 'styles.css'));

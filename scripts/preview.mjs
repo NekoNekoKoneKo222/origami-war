@@ -31,13 +31,13 @@ const MIME_TYPES = {
   '.ogg': 'audio/ogg',
 };
 
-const server = http.createServer((req, res) => {
-  if (req.url === '/healthz') { res.writeHead(200); res.end('ok'); return; }
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url || '/', 'http://localhost');
+  if (await online.handle(req,res,url)) return;
   const reqPath = (req.url || '/').split('?')[0];
-  let filePath;
-  try { filePath = path.join(distDir, reqPath === '/' ? 'index.html' : decodeURIComponent(reqPath)); } catch { res.writeHead(400); res.end('Bad request'); return; }
+  let filePath;try{filePath=path.resolve(distDir,'.'+(reqPath==='/'?'/index.html':decodeURIComponent(reqPath)));}catch{res.writeHead(400);res.end('Bad request');return;}
 
-  if (!filePath.startsWith(distDir + path.sep)) {
+  if (filePath !== distDir && !filePath.startsWith(distDir + path.sep)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;
@@ -48,11 +48,10 @@ const server = http.createServer((req, res) => {
   }
 
   const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+  res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream', 'Cache-Control': ext==='.html'||ext==='.js'?'no-cache':'public, max-age=3600' });
   fs.createReadStream(filePath).pipe(res);
 });
 
-online.attach(server);
 server.listen(port, '0.0.0.0', () => {
-  console.log(`PHANTOM VESSEL preview running at http://localhost:${port}`);
+  console.log(`MYTHIC ARMS online server running at http://localhost:${port}`);
 });

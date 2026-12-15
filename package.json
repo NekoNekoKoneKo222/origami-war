@@ -1,24 +1,14 @@
 {
-  "name": "phantom-vessel",
-  "version": "1.13.0",
+  "name": "mythic-arms",
+  "version": "1.2.2",
   "private": true,
-  "description": "PHANTOM VESSEL — 3D action battle web game",
+  "description": "MYTHIC ARMS \u2014 online arena battles",
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "preview": "node scripts/preview.mjs",
     "start": "node scripts/preview.mjs",
-    "prepare:host": "node scripts/prepare-host.cjs",
-    "test:online": "node server/test-online.cjs",
-    "test:maps": "node tests/check-maps-and-guiding-light.cjs",
-    "test:volt": "node tests/check-volt.cjs",
-    "test:volt-aim": "node tests/check-volt-aim.cjs",
-    "test:touch": "node tests/check-touch-zoom.cjs",
-    "test:lightbearer": "node tests/check-lightbearer-guard.cjs",
-    "test:slime": "node tests/check-slime-balance.cjs",
-    "test:bug": "node tests/check-bug.cjs",
-    "test:patch-broom-traps": "node tests/check-patch-broom-traps.cjs",
-    "test:four": "node tests/check-four-imaginations.cjs"
+    "test:online": "node server/test-online.cjs"
   },
   "dependencies": {
     "eventemitter3": "^5.0.4"
@@ -30,6 +20,6 @@
     "typescript": "^5.9.3"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=18"
   }
 }
