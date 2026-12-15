@@ -1,4 +1,4 @@
-# INFLATION SHOGI v1.0.1
+# INFLATION SHOGI v1.1.0
 
 Node.js 20+ / 依存ライブラリ不要。`npm run build` でチェックとテスト、`npm start` で起動。Render Web Service の Start Command は `npm start`、Build Command は `npm run build`、PORT 自動設定、Health Check `/healthz`。トップページ `/`。
 
@@ -6,3 +6,6 @@ CPU、同端末2人、オンラインコード対戦。自分の5手ごとに3�
 
 ## v1.0.1 操作最適化
 CPU・同端末対戦はブラウザー内で動作。オンライン戦はサーバー判定を維持し、移動を先行表示して確定時に同期。変更なしのポーリングは軽量応答。駒の選択は盤面の既存DOMのみ変更。CPUの王への危険評価を上位18候補に限定。
+
+## v1.1.0 AWAKENING
+着手・捕獲・成り・復活・強化・弱体化・コンビネーション・王捕獲・勝利の演出と6段階インフレ表示を追加。演出切替と reduced-motion 対応。演出は表示のみで、対戦ルールや通信は変更しない。
