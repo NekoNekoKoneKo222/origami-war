@@ -1,11 +1,3 @@
 node_modules/
-.DS_Store
-*.log
-.gemini/
-.web/
-
-# Generated static site copies in dist/ (recreated by `npm run build`)
-# Keep dist/bundle.js tracked for root index.html preview
-dist/index.html
-dist/styles.css
-dist/assets/
+.env
+.env.*
