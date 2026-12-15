@@ -34,4 +34,6 @@ async function route(req,res,p,b){
 }
 async function recordMatch(r){if(!pool||!r.g||r.g.winner===null||r.saved||r.saving||!r.accountIds?.some(Boolean))return;r.saving=true;try{let rows=[];for(let i=0;i<2;i++){let a=r.accountIds[i];if(a&&(!i||a!==r.accountIds[0]))rows.push([r.matchId,a,r.g.winner===-1?"draw":r.g.winner===i?"win":"lose",r.mode])}if(rows.length){let params=rows.flat(),values=rows.map((_,i)=>"($"+(i*4+1)+",$"+(i*4+2)+",$"+(i*4+3)+",$"+(i*4+4)+")").join(",");await pool.query("INSERT INTO match_results(match_id,account_id,outcome,mode) VALUES "+values+" ON CONFLICT DO NOTHING",params)}r.saved=true}catch(e){console.warn("Match history save failed",e.code||"connection");r.nextSave=Date.now()+15000}finally{r.saving=false}}
 function cleanup(){let now=Date.now();for(const[k,v]of attempts)if(now-v.at>600000)attempts.delete(k);if(pool)pool.query("DELETE FROM sessions WHERE expires_at<now()").catch(()=>{})}
-module.exports={current,route,recordMatch,cleanup,encode,verify,username,displayName,password};
+async function saveBlueprint(c){await db().query("INSERT INTO card_blueprints(id,card) VALUES($1,$2::jsonb)",[c.id,JSON.stringify(c)])}
+async function loadBlueprints(ids){if(!ids.length)return [];const {rows}=await db().query("SELECT card FROM card_blueprints WHERE id=ANY($1::uuid[])",[ids]);return rows.map(r=>r.card)}
+module.exports={saveBlueprint,loadBlueprints,current,route,recordMatch,cleanup,encode,verify,username,displayName,password};
