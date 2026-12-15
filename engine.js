@@ -29,7 +29,7 @@ rules.initial=[...battleCards,...researchCards,...fallback()].map(c=>({...c,qty:
 rules.deckCounts={anomaly:10,battle:20,research:10};
 rules.prepTurns=prepLimit;
 function player(a,name,rng){
- let p={name,a,hp:100,shield:0,energy:4,turns:0,research:0,peak:0,success:0,fail:rules.base[a.rank],hand:[],deck:shuffle(researchCards.map(c=>({...c})),rng),discard:[],passives:[],manufactured:0,discount:0,slow:0,breach:0,prepTurn:1,ready:false,prepRev:0,privateLog:[],privateSeq:0,slots:fallback(),made:0};
+ let p={name,a,hp:100,shield:0,energy:4,turns:0,research:0,peak:0,success:0,fail:rules.base[a.rank],hand:[],deck:shuffle(researchCards.map(c=>({...c})),rng),discard:[],passives:[],manufactured:0,discount:0,slow:0,breach:0,prepTurn:1,ready:false,prepRev:0,privateLog:[],privateSeq:0,slots:fallback(),inventory:[],made:0,loadoutBattle:battleCards.map(c=>({...c})),loadoutResearch:researchCards.map(c=>({...c}))};
  p.anomalies=[];p.selected=0;addAnomaly(p,a,rng);for(const k of ["a","research","peak","success","fail"]){delete p[k];Object.defineProperty(p,k,{get(){return p.anomalies[p.selected][k]},set(v){p.anomalies[p.selected][k]=v},enumerable:true})}
  draw(p,3,rng);privateLog(p,"準備ターン 1 / 10");return p;
 }
@@ -45,14 +45,23 @@ function prepResearch(p,c,rng){
  const local={log:p.privateLog,seq:p.privateSeq};
  research(local,p,c,rng);p.privateLog=local.log;p.privateSeq=local.seq;p.hp=Math.max(1,p.hp)
 }
+function beginSetup(g,now){g.phase="setup";g.deadline=now+45000;g.turnDeadline=g.deadline;for(const p of g.p){p.ready=false;p.setupTouched=false;p.prepRev++;privateLog(p,"デッキ編成開始。製造済みカードをセットしてください")}}
+function autoSet(p){let base=fallback();p.slots=base.map((c,i)=>p.inventory[i]?{...p.inventory[i],inventoryIndex:i}:c)}
+function setupAct(g,i,a,now,rng){let p=g.p[i];if(p.ready)throw Error("編成は確定済みです");
+ if(a.kind==="end"){p.ready=true;p.prepRev++;privateLog(p,"デッキ確定");if(g.p.every(x=>x.ready))beginBattle(g,now,rng);return}
+ if(a.kind==="autoSet"){autoSet(p)}
+ else if(a.kind==="setCard"){let slot=a.slot,j=a.index;if(!Number.isInteger(slot)||slot<0||slot>=10||!Number.isInteger(j)||j< -1||j>=p.inventory.length)throw Error("不正なカード指定");let old=p.slots[slot];if(j===-1)p.slots[slot]=fallback()[slot];else{let other=p.slots.findIndex(c=>c.inventoryIndex===j);if(other>=0&&other!==slot)p.slots[other]=old.fallback?fallback()[other]:old;p.slots[slot]={...p.inventory[j],inventoryIndex:j}}}
+ else if(a.kind==="swapBase"){let list=a.category==="battle"?p.loadoutBattle:a.category==="research"?p.loadoutResearch:null,pool=a.category==="battle"?battleCards:researchCards;if(!list||!Number.isInteger(a.slot)||a.slot<0||a.slot>=list.length||!Number.isInteger(a.index)||a.index<0||a.index>=pool.length)throw Error("不正なカード指定");let c=pool[a.index],max=a.category==="battle"?8:5;if(list[a.slot].name!==c.name&&list.filter(x=>x.name===c.name).length>=max)throw Error("同名カードの上限です");list[a.slot]={...c}}
+ else throw Error("編成中はカードのセットのみ可能です");p.setupTouched=true;p.prepRev++;
+}
 function beginBattle(g,now,rng){
  g.phase="battle";g.deadline=now+battleMs;g.active=Math.floor(rng()*2);g.turn=1;g.rev=100000;g.log=[];g.seq=0;
- for(const p of g.p){p.hand=[];p.discard=[];p.deck=shuffle([...battleCards,...researchCards,...p.slots].map(c=>({...c})),rng);p.turns=0;p.energy=0;p.shield=0;p.slow=0;p.discount=0;p.manufactured=0;draw(p,3,rng)}
+ for(const p of g.p){p.hand=[];p.discard=[];p.deck=shuffle([...p.loadoutBattle,...p.loadoutResearch,...p.slots].map(c=>({...c})),rng);p.turns=0;p.energy=0;p.shield=0;p.slow=0;p.discount=0;p.manufactured=0;draw(p,3,rng)}
  log(g,"準備完了。40枚デッキで戦闘開始");begin(g,now,rng);
 }
 function advancePrep(g,now,rng){
  while(g.phase==="prep"&&(g.p.every(p=>p.ready)||now>=g.prepDeadline)){
-  if(g.p.every(p=>p.prepTurn===prepLimit)){beginBattle(g,now,rng);return}
+  if(g.p.every(p=>p.prepTurn===prepLimit)){beginSetup(g,now);return}
   for(const p of g.p){p.prepTurn++;p.ready=false;p.energy=4;p.manufactured=0;p.discount=0;p.prepRev++;if(p.prepTurn%2===1){let pool=catalog.filter(a=>!p.anomalies.some(r=>r.a.id===a.id));addAnomaly(p,pool[Math.floor(rng()*pool.length)],rng)}if(p.passives.includes("cool"))for(const r of p.anomalies)r.fail=Math.max(rules.base[r.a.rank],r.fail-4);draw(p,1,rng);privateLog(p,"準備ターン "+p.prepTurn+" / 10")}
   g.prepDeadline=Math.min(g.deadline,now+prepMs);g.turnDeadline=g.prepDeadline;
  }
@@ -61,7 +70,7 @@ function prepAct(g,i,a,now,rng){
  let p=g.p[i];if(p.ready)throw Error("次の準備ターンを待っています");
  if(a.kind==="select"){if(!Number.isInteger(a.index)||!p.anomalies[a.index])throw Error("個体がありません");p.selected=a.index;p.prepRev++;return}
  if(a.kind==="end"){p.ready=true;p.prepRev++;privateLog(p,"準備完了");advancePrep(g,now,rng);return}
- if(a.kind==="make"){let j=a.index;if(!Number.isInteger(j)||j<0||j>2||p.peak<[25,60,100][j])throw Error("未解放の製造レシピ");if(p.manufactured||p.made>=10)throw Error("製造は1ターン1枚、合計10枚まで");let cost=Math.max(0,2-p.discount);if(p.energy<cost)throw Error("エネルギー不足");p.energy-=cost;p.discount=0;p.manufactured=1;p.slots[p.made++]={...p.a.cards[j],category:"anomaly",fallback:false};privateLog(p,p.a.cards[j].name+" を製造 ("+p.made+"/10)");p.prepRev++;return}
+ if(a.kind==="make"){let j=a.index;if(!Number.isInteger(j)||j<0||j>2||p.peak<[25,60,100][j])throw Error("未解放の製造レシピ");if(p.manufactured||p.made>=10)throw Error("製造は1ターン1枚、合計10枚まで");let cost=Math.max(0,2-p.discount);if(p.energy<cost)throw Error("エネルギー不足");p.energy-=cost;p.discount=0;p.manufactured=1;p.inventory.push({...p.a.cards[j],category:"anomaly",fallback:false});p.made++;privateLog(p,p.a.cards[j].name+" を製造 ("+p.made+"/10)");p.prepRev++;return}
  if(a.kind!=="play"||!Number.isInteger(a.index)||!p.hand[a.index])throw Error("不正なカード");
  let c=p.hand[a.index];if(c.cost>p.energy)throw Error("エネルギー不足");if(["observe","research"].includes(c.type)&&p.research>=100)throw Error("研究完了");if(c.type==="manufacture"&&(p.peak<25||p.manufactured||p.discount||p.made>=10))throw Error("製造補助を使える状態ではありません");
  p.energy-=c.cost;p.hand.splice(a.index,1);p.discard.push(c);privateLog(p,c.name);
@@ -87,16 +96,17 @@ function aiNormalize(req,x){
 function aiCommit(g,i,req,result,now){
  let p=g.p[i];if(g.phase!=="prep"||g.winner!==null||p.prepTurn!==req.turn||p.selected!==req.selected||p.prepRev!==req.rev||now>=g.prepDeadline)throw Error("準備ターンが変わったため製造を取り消しました");
  aiRequest(g,i,req,now);let c=aiNormalize(req,result);
- p.energy-=Math.max(0,2-p.discount);p.discount=0;p.manufactured=1;p.slots[p.made++]=c;p.prepRev++;privateLog(p,"AI製造： "+c.name+" ("+p.made+"/10)");return c
+ p.energy-=Math.max(0,2-p.discount);p.discount=0;p.manufactured=1;p.inventory.push(c);p.made++;p.prepRev++;privateLog(p,"AI製造： "+c.name+" ("+p.made+"/10)");return c
 }
 function begin(g,now,rng){let p=g.p[g.active];p.turns++;p.energy=Math.max(1,Math.min(6,4+Math.floor((p.turns-1)/3))+(p.passives.includes("battery")&&p.turns%3===0?1:0)-p.slow);p.slow=0;if(p.turns>1)draw(p,1,rng);if(p.passives.includes("regen"))p.hp=Math.min(100,p.hp+2);if(p.passives.includes("armor"))p.shield=Math.min(30,p.shield+2);g.turnDeadline=Math.min(g.deadline,now+battleTurnMs);log(g,p.name+" のターン");g.rev++}
 function finish(g,reason){g.winner=g.p[0].hp===g.p[1].hp?-1:g.p[0].hp>g.p[1].hp?0:1;g.reason=reason;log(g,reason);g.rev++}
-function check(g,now){if(g.winner!==null)return true;if(g.phase==="prep")return false;if(g.p.some(p=>p.hp<=0)){finish(g,"施設機能停止");return true}if(now>=g.deadline){finish(g,"制限時間終了");return true}return false}
+function check(g,now){if(g.winner!==null)return true;if(g.phase!=="battle")return false;if(g.p.some(p=>p.hp<=0)){finish(g,"施設機能停止");return true}if(now>=g.deadline){finish(g,"制限時間終了");return true}return false}
 function end(g,now,rng=Math.random){if(check(g,now))return;if(g.turn>=30){finish(g,"15ラウンド終了");return}g.turn++;g.active=1-g.active;begin(g,now,rng)}
-function tick(g,now=Date.now(),rng=Math.random){if(check(g,now))return;if(g.phase==="prep"){advancePrep(g,now,rng);return}if(now>=g.turnDeadline)end(g,now,rng)}
+function tick(g,now=Date.now(),rng=Math.random){if(check(g,now))return;if(g.phase==="prep"){advancePrep(g,now,rng);return}if(g.phase==="setup"){if(now>=g.deadline){for(const p of g.p)if(!p.ready&&!p.setupTouched)autoSet(p);beginBattle(g,now,rng)}return}if(now>=g.turnDeadline)end(g,now,rng)}
 function effect(c){return c.category==="research"?c.alt:c}
 function act(g,i,a,now=Date.now(),rng=Math.random){
  if(check(g,now))throw Error("試合は終了しました");
+ if(g.phase==="setup"){if(now>=g.deadline){tick(g,now,rng);throw Error("編成時間切れ")}return setupAct(g,i,a,now,rng)}
  if(g.phase==="prep"){if(now>=g.prepDeadline){tick(g,now,rng);throw Error("準備ターン時間切れ")}return prepAct(g,i,a,now,rng)}
  if(g.active!==i)throw Error("相手のターンです");if(now>=g.turnDeadline){end(g,now,rng);throw Error("ターン時間切れ")}
  let p=g.p[i],q=g.p[1-i];if(a.kind==="end"){end(g,now,rng);return}
@@ -106,7 +116,7 @@ function act(g,i,a,now=Date.now(),rng=Math.random){
  g.rev++;check(g,now)
 }
 function cpu(g,now=Date.now(),rng=Math.random,i=1){
- if(g.winner!==null)return;if(g.phase==="prep"){let p=g.p[i];if(p.ready)return;let best=p.anomalies.map((r,j)=>({j,v:r.peak>=100?100:r.peak>=60?85:r.peak>=25?70:30-r.fail})).sort((a,b)=>b.v-a.v)[0].j;if(best!==p.selected)p.selected=best;let options=[];if(!p.manufactured&&p.made<10&&p.energy>=Math.max(0,2-p.discount))for(let j=0;j<3;j++)if(p.peak>=[25,60,100][j])options.push({kind:"make",index:j,v:16+j*3});
+ if(g.winner!==null)return;if(g.phase==="setup"){if(!g.p[i].ready){autoSet(g.p[i]);setupAct(g,i,{kind:"end"},now,rng)}return}if(g.phase==="prep"){let p=g.p[i];if(p.ready)return;let best=p.anomalies.map((r,j)=>({j,v:r.peak>=100?100:r.peak>=60?85:r.peak>=25?70:30-r.fail})).sort((a,b)=>b.v-a.v)[0].j;if(best!==p.selected)p.selected=best;let options=[];if(!p.manufactured&&p.made<10&&p.energy>=Math.max(0,2-p.discount))for(let j=0;j<3;j++)if(p.peak>=[25,60,100][j])options.push({kind:"make",index:j,v:16+j*3});
  p.hand.forEach((c,j)=>{if(c.cost>p.energy)return;let v=0;if(["observe","research"].includes(c.type)&&p.research<100)v=(100-p.fail)/100*(p.peak<25?35:p.peak<80?23:18);if(c.type==="calm"&&p.research<100)v=Math.min(c.power,p.fail-rules.base[p.a.rank])*1.2;if(c.type==="manufacture"&&p.peak>=25&&!p.manufactured&&!p.discount&&p.made<10)v=18;if(v>0)options.push({kind:"play",index:j,v})});
  let a=options.sort((a,b)=>b.v-a.v)[0]||{kind:"end"};try{act(g,i,a,now,rng)}catch{if(g.phase==="prep"&&!p.ready)prepAct(g,i,{kind:"end"},now,rng)}return}
  i=g.active;let p=g.p[i],q=g.p[1-i],opts=p.hand.map((c,j)=>{let v=-1,e=effect(c);if(c.cost<=p.energy)switch(e.type){case"attack":case"pierce":case"hybrid":v=e.power+(q.hp<=e.power?50:0);break;case"heal":v=Math.min(e.power,100-p.hp)*1.1;break;case"shield":case"calm":v=Math.min(e.power,30-p.shield)*.65;break;case"draw":v=p.hand.length<5?8:0;break;case"drain":v=5+e.power;break}return {kind:"play",index:j,v}});
@@ -114,7 +124,7 @@ function cpu(g,now=Date.now(),rng=Math.random,i=1){
 }
 function publicP(x){return {name:x.name,a:x.a,hp:x.hp,shield:x.shield,energy:x.energy,turns:x.turns,research:x.research,peak:x.peak,fail:x.fail,success:x.success,passives:x.passives,deckCount:x.deck.length,discardCount:x.discard.length,handCount:x.hand.length,manufactured:x.manufactured,discount:x.discount,breach:x.breach,made:x.made,selected:x.selected,anomalies:x.anomalies.map(r=>({a:r.a,research:r.research,peak:r.peak,success:r.success,fail:r.fail}))}}
 function outcome(g,i){return g.winner===null?null:g.winner===-1?"draw":g.winner===i?"win":"lose"}
-function view(g,i){let p=g.p[i];if(g.phase==="prep"){return {phase:"prep",me:{...publicP(p),hand:p.hand,slots:p.slots,ready:p.ready},enemy:null,yourTurn:!p.ready&&g.winner===null,turn:p.prepTurn,deadline:g.deadline,turnDeadline:g.prepDeadline,winner:outcome(g,i),reason:g.reason,log:p.privateLog,rev:p.prepRev+(g.winner===null?0:99999)}}
+function view(g,i){let p=g.p[i];if(g.phase!=="battle"){return {phase:g.phase,me:{...publicP(p),hand:p.hand,slots:p.slots,inventory:p.inventory,loadoutBattle:p.loadoutBattle,loadoutResearch:p.loadoutResearch,ready:p.ready},enemy:null,yourTurn:!p.ready&&g.winner===null,turn:p.prepTurn,deadline:g.deadline,turnDeadline:g.phase==="setup"?g.deadline:g.prepDeadline,winner:outcome(g,i),reason:g.reason,log:p.privateLog,rev:p.prepRev+(g.winner===null?0:99999)}}
  return {phase:"battle",me:{...publicP(p),hand:p.hand,slots:p.slots},enemy:publicP(g.p[1-i]),yourTurn:g.active===i,turn:g.turn,deadline:g.deadline,turnDeadline:g.turnDeadline,winner:outcome(g,i),reason:g.reason,log:g.log,rev:g.rev}}
 const catalog=specs.map(makeAnomaly);
 module.exports={rules,catalog,normalizeAI,newGame,act,cpu,view,check,end,tick,card,battleCards,researchCards,aiRequest,aiNormalize,aiCommit};
