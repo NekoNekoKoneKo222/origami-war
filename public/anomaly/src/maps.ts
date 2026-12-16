@@ -38,7 +38,7 @@ export class MapBuilder {
   }
 
   private loadTiled(path: string, repeat: number): THREE.Texture {
-    const tex = this.texLoader.load(path);
+    const tex = typeof document === 'undefined' ? new THREE.Texture() : this.texLoader.load(path);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;

@@ -52,7 +52,7 @@ module.exports = function serveAnomaly(req,res,p) {
   res.writeHead(200, {
     "Content-Type":mime[path.extname(rel)],
     "Content-Length":content.length,
-    "Content-Security-Policy":csp,
+    "Content-Security-Policy":csp.replace("connect-src 'self'", "connect-src 'self'" + (/^[a-z0-9.:-]+$/i.test(req.headers.host || "") ? " ws://" + req.headers.host + " wss://" + req.headers.host : "")),
     "Cache-Control":"no-cache"
   });
   res.end(req.method === "HEAD" ? undefined : content);

@@ -39,6 +39,7 @@ export type ModalTab =
 
 export interface UiCallbacks {
   onStartMatch: (mode: GameMode, mapId: MapId) => void;
+  onOnline: (action: "create"|"join",code:string)=>void;
   onReturnToLobby: () => void;
   onLobbyInteract: () => void;
   onSelectAnomaly: (id: string) => void;
@@ -144,6 +145,8 @@ export class TerminalUI {
             </div>
           </div>
           <div class="lobby-quick-nav">
+            <button class="term-btn primary" data-modal="ROOM">オンライン対戦</button>
+            <button class="term-btn" data-modal="PLAY">出撃設定</button>
             <button class="term-btn primary" data-modal="ANOMALY" data-subtab="LOADOUT">装備選択</button>
             <button class="term-btn" data-modal="ANOMALY" data-subtab="AWAKENING" style="border-color:#9b4dff;">異常覚醒</button>
             <button class="term-btn" data-modal="RESEARCH_LOG" style="border-color:#c084fc;">研究ログ</button>
@@ -263,7 +266,7 @@ export class TerminalUI {
       <div id="scoreboard-overlay" class="modal-backdrop hidden" style="pointer-events:none;">
         <div class="term-panel modal-window" style="max-width:780px;">
           <div class="modal-header">
-            <div class="modal-title"><span class="accent-bar"></span>戦況スコアボード (ローカルCPU対戦)</div>
+            <div class="modal-title"><span class="accent-bar"></span>戦況スコアボード</div>
             <span class="mono" style="font-size:12px; color:var(--text-sub);">TABキーで切替</span>
           </div>
           <div class="modal-body" id="scoreboard-body"></div>
@@ -611,7 +614,7 @@ export class TerminalUI {
       MASTERY: '異常物品マスタリー // MASTERY LV.100',
       RANKING: '研究施設ランキング // RANKING',
       SETTINGS: 'システム端末設定 // SETTINGS',
-      ROOM: 'ローカルルーム // LOCAL CPU BATTLE',
+      ROOM: 'オンラインルーム // ONLINE BATTLE',
     };
 
     let bodyHtml = '';
@@ -1033,22 +1036,26 @@ export class TerminalUI {
           <div class="anomaly-card" style="border-left:3px solid var(--red);">
             <div style="font-size:14px; font-weight:700;">ローカルCPU対戦 / オンラインマルチプレイの区分</div>
             <div style="font-size:12px; color:var(--text-sub); line-height:1.5;">
-              本ビルドはブラウザ内で完結する<strong>ローカルCPU対戦専用環境</strong>です（外部オンライン対戦サーバーには接続していません）。最大16名のFREE BATTLE、全異常物品・運命のサイコロ・お風呂の温度は1D100度・異常融合・異常災害をローカル環境で完全にプレイ可能です。
+              オンライン：別端末とルームコードで接続。最大16人、CPU補充は設定に従います。オンラインの撃破・覚醒進捗はローカル保存に反映しません。
             </div>
           </div>
           <div class="anomaly-card">
-            <div class="hud-metric-label">LOCAL SESSION ID</div>
-            <div style="display:flex; gap:10px; align-items:center; margin-top:6px;">
-              <input id="room-code-input" value="${this.room.roomCode}" style="background:#0c0f14; color:#fff; border:1px solid var(--border-strong); padding:8px 12px; font-family:var(--font-mono); font-size:15px; width:180px;" />
-              <button class="term-btn" id="room-gen-btn">ID再生成</button>
-              <button class="term-btn primary" id="room-start-btn">ローカルFREE BATTLE開始</button>
+            <div class="hud-metric-label">ONLINE ROOM</div>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:6px;">
+              <button class="term-btn primary" id="room-create-btn">オンラインルーム作成</button>
+              <input id="room-code-input" placeholder="8桁ルームコード" maxlength="8" autocomplete="off" style="background:#0c0f14;color:#fff;border:1px solid var(--border-strong);padding:8px 12px;width:160px;" />
+              <button class="term-btn primary" id="room-join-btn">参加</button>
+              <button class="term-btn" id="room-start-btn">ローカルCPU対戦</button>
             </div>
+            <div style="margin-top:8px">マップ・人数・CPU補充は出撃設定／設定で変更できます。作成後はHUDにルームコードを表示します。</div>
           </div>
         </div>
       `;
     }
 
     const quickTabs: Array<{ id: Exclude<ModalTab, null>; label: string }> = [
+      { id: 'ROOM', label: 'オンライン' },
+      { id: 'PLAY', label: '出撃' },
       { id: 'ANOMALY', label: '装備/覚醒' },
       { id: 'RESEARCH_LOG', label: '研究ログ' },
       { id: 'SUPPORT', label: '補助装備' },
@@ -1226,17 +1233,9 @@ export class TerminalUI {
       });
     } else if (tab === 'ROOM') {
       const input = this.modalEl.querySelector('#room-code-input') as HTMLInputElement;
-      this.modalEl.querySelector('#room-gen-btn')!.addEventListener('click', () => {
-        this.cb.onClickSfx();
-        const code = `ANM-${Math.floor(1000 + Math.random() * 9000)}`;
-        this.room.roomCode = code;
-        input.value = code;
-      });
-      this.modalEl.querySelector('#room-start-btn')!.addEventListener('click', () => {
-        this.cb.onClickSfx();
-        this.room.roomCode = input.value.trim() || 'ANM-0001';
-        this.cb.onStartMatch('FREE_BATTLE', this.room.mapId);
-      });
+      this.modalEl.querySelector('#room-create-btn')!.addEventListener('click',()=>{this.cb.onClickSfx();this.cb.onOnline('create','');});
+      this.modalEl.querySelector('#room-join-btn')!.addEventListener('click',()=>{this.cb.onClickSfx();this.cb.onOnline('join',input.value.trim().toUpperCase());});
+      this.modalEl.querySelector('#room-start-btn')!.addEventListener('click',()=>{this.cb.onClickSfx();this.cb.onStartMatch('FREE_BATTLE',this.room.mapId);});
     }
   }
 

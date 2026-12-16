@@ -501,6 +501,9 @@ export class BattleSimulation {
   }
 
   public clearArena(): void {
+    this.onlineTargets.clear();
+    for(const m of this.onlineProps.values()){this.dynamicGroup.remove(m);m.geometry.dispose();(m.material as THREE.Material).dispose();}
+    this.onlineProps.clear();
     for (const f of this.fighters) {
       this.dynamicGroup.remove(f.root);
     }
@@ -970,6 +973,85 @@ export class BattleSimulation {
     };
     this.fighters.push(fighter);
     return fighter;
+  }
+
+  public addOnlineFighter(id: string, name: string, anomalyId: string, awakened: boolean, slot: number, human = true, support: SupportId = 'NONE'): Fighter {
+    const existing = this.fighters.find(f => f.id === id);
+    return existing ?? this.spawnFighter(id, name, human, anomalyId, slot, {isAwakened: awakened, support});
+  }
+  public removeOnlineFighter(id: string): void {
+    const f = this.fighters.find(f => f.id === id);
+    if (!f) return;
+    this.dynamicGroup.remove(f.root);
+    this.fighters = this.fighters.filter(other => other.id !== id);
+  }
+  public onlineSnapshot() {
+    return {
+      fighters: this.fighters.map(f => ({
+        id:f.id,name:f.name,anomalyId:f.anomalyId,isAwakened:f.isAwakened,isClone:f.isClone,isBoss:f.isBoss,
+        x:f.x,y:f.y,z:f.z,yaw:f.yaw,vx:f.vx,vy:f.vy,vz:f.vz,grounded:f.grounded,
+        hp:f.hp,maxHp:f.maxHp,damageTaken:f.damageTaken,kills:f.kills,deaths:f.deaths,streakKills:f.streakKills,bountyStreak:f.bountyStreak,
+        alive:f.alive,abilityCd:f.abilityCd,qCd:f.qCd,dashCd:f.dashCd,starShotTimer:f.starShotTimer,attackAnim:f.attackAnim,walkPhase:f.walkPhase,
+        reflectTimer:f.reflectTimer,umbrellaTimer:f.umbrellaTimer,phaseOutTimer:f.phaseOutTimer,slowTimer:f.slowTimer,slowStrength:f.slowStrength,
+        lastDiceRoll:f.lastDiceRoll,lastDiceRollLabel:f.lastDiceRollLabel,lastDiceRollTime:f.lastDiceRollTime,lastDiceWasAwakened:f.lastDiceWasAwakened,
+        atkBuffTimer:f.atkBuffTimer,atkBuffMult:f.atkBuffMult,spdBuffTimer:f.spdBuffTimer,spdBuffMult:f.spdBuffMult,atkSpdBuffTimer:f.atkSpdBuffTimer,atkSpdBuffMult:f.atkSpdBuffMult,dmgReduceTimer:f.dmgReduceTimer,dmgReduceMult:f.dmgReduceMult
+      })),
+      projectiles:this.projectiles.flatMap((p,i)=>p.active?[{i,x:p.x,y:p.y,z:p.z,kind:p.kind,color:(p.mesh.material as THREE.MeshStandardMaterial).color.getHex()}]:[]),
+      platforms:this.map?.platforms.map(p=>({id:p.id,visible:p.erasedTimer<=0&&p.corruptedTimer<=0})) ?? [],
+      props:[
+        ...this.zones.map((p,i)=>({id:'zone'+i,x:p.x,y:p.y,z:p.z,r:p.radius,color:p.kind==='ice'?0x9bdcff:0x9b4dff})),
+        ...this.waterPuddles.map((p,i)=>({id:'water'+i,x:p.x,y:p.y,z:p.z,r:p.radius,color:0x4bbcff})),
+        ...this.bathtubs.map((p,i)=>({id:'bath'+i,x:p.x,y:p.y,z:p.z,r:p.radius,color:0xeff9ff})),
+        ...this.chalkPlatforms.filter(p=>p.erasedTimer<=0).map((p,i)=>({id:'chalk'+i,x:p.x,y:p.y,z:p.z,r:p.w/2,color:0xffffff,box:[p.w,p.h,p.d]})),
+        ...this.portals.flatMap((p,i)=>[{id:'portalA'+i,x:p.a.x,y:p.a.y,z:p.a.z,r:1.3,color:0x42bbff},{id:'portalB'+i,x:p.b.x,y:p.b.y,z:p.b.z,r:1.3,color:0xff8844}])
+      ],
+      activeDisaster:this.activeDisaster,disasterTimer:this.disasterTimer,activeMiniEvent:this.activeMiniEvent,simTime:this.simTime
+    };
+  }
+  private onlineTargets = new Map<string,{x:number,y:number,z:number,yaw:number}>();
+  private onlineProps = new Map<string,THREE.Mesh>();
+  public applyOnlineSnapshot(s:any, localId:string): void {
+    this.simTime=s.simTime;
+    this.activeDisaster=s.activeDisaster;this.disasterTimer=s.disasterTimer;this.activeMiniEvent=s.activeMiniEvent;
+    const ids=new Set<string>(s.fighters.map((f:any)=>f.id));
+    for(const f of [...this.fighters]) if(!ids.has(f.id)) this.removeOnlineFighter(f.id);
+    for(const row of s.fighters){
+      let f=this.fighters.find(f=>f.id===row.id);
+      const fresh=!f;
+      if(!f) f=this.spawnFighter(row.id,row.name,row.id===localId,row.anomalyId,0,{isClone:row.isClone,isBoss:row.isBoss,isAwakened:row.isAwakened});
+      const wasAlive=f.alive, changed=f.anomalyId!==row.anomalyId||f.isAwakened!==row.isAwakened;
+      const old={x:f.x,y:f.y,z:f.z,yaw:f.yaw};
+      Object.assign(f,row,{isPlayer:row.id===localId});
+      if(changed)this.updateAwakenedVisuals(f);
+      this.onlineTargets.set(f.id,{x:row.x,y:row.y,z:row.z,yaw:row.yaw});
+      if(!fresh&&wasAlive&&row.alive&&Math.hypot(old.x-row.x,old.y-row.y,old.z-row.z)<8)Object.assign(f,old);
+      f.root.visible=f.alive;
+      f.shieldMesh.visible=f.reflectTimer>0;
+      f.umbrellaMesh.visible=f.umbrellaTimer>0;
+    }
+    for(const id of this.onlineTargets.keys())if(!ids.has(id))this.onlineTargets.delete(id);
+    for(const p of this.projectiles){p.active=false;p.mesh.visible=false;p.diceModelNormal.visible=false;p.diceModelAwk.visible=false;}
+    for(const row of s.projectiles){const p=this.projectiles[row.i];if(!p)continue;p.active=true;p.x=row.x;p.y=row.y;p.z=row.z;p.kind=row.kind;
+      const mesh=row.kind==='dice_normal'?p.diceModelNormal:row.kind==='dice_awk'?p.diceModelAwk:p.mesh;
+      mesh.visible=true;mesh.position.set(row.x,row.y,row.z);(p.mesh.material as THREE.MeshStandardMaterial).color.setHex(row.color);
+    }
+    for(const row of s.platforms){const p=this.map?.platforms.find(p=>p.id===row.id);if(p?.mesh)p.mesh.visible=row.visible;}
+    const propIds=new Set<string>();
+    for(const row of s.props??[]){propIds.add(row.id);let m=this.onlineProps.get(row.id);
+      if(!m){m=new THREE.Mesh(row.box?new THREE.BoxGeometry(...row.box):new THREE.RingGeometry(.7,1,32),new THREE.MeshBasicMaterial({color:row.color,side:THREE.DoubleSide,transparent:true,opacity:.65}));if(!row.box)m.rotation.x=-Math.PI/2;this.dynamicGroup.add(m);this.onlineProps.set(row.id,m);}
+      m.position.set(row.x,row.y+(row.box?0:.1),row.z);m.scale.setScalar(row.box?1:row.r);}
+    for(const [id,m] of this.onlineProps)if(!propIds.has(id)){this.dynamicGroup.remove(m);m.geometry.dispose();(m.material as THREE.Material).dispose();this.onlineProps.delete(id);}
+  }
+  public interpolateOnline(dt:number):void{
+    const a=1-Math.exp(-dt*22);
+    for(const f of this.fighters){const t=this.onlineTargets.get(f.id);if(!t)continue;
+      f.x+=(t.x-f.x)*a;f.y+=(t.y-f.y)*a;f.z+=(t.z-f.z)*a;
+      f.yaw+=Math.atan2(Math.sin(t.yaw-f.yaw),Math.cos(t.yaw-f.yaw))*a;
+      f.root.position.set(f.x,f.y,f.z);f.root.rotation.y=f.yaw;
+      const swing=Math.sin(f.walkPhase)*.55;
+      if(f.leftLeg)f.leftLeg.rotation.x=swing;if(f.rightLeg)f.rightLeg.rotation.x=-swing;
+      if(f.leftArm)f.leftArm.rotation.x=-swing*.7;if(f.rightArm)f.rightArm.rotation.x=f.attackAnim>0?-Math.sin(f.attackAnim/.22*Math.PI)*1.9:swing*.7;
+    }
   }
 
   public getPlayer(): Fighter | undefined {
@@ -1630,7 +1712,7 @@ export class BattleSimulation {
     }
   }
 
-  public step(dt: number, input: PlayerInputState): void {
+  public step(dt: number, input: PlayerInputState, onlineInputs?: Map<string, PlayerInputState>): void {
     if (!this.map) return;
 
     if (this.vfx.hitstopTimer > 0) return;
@@ -1751,7 +1833,7 @@ export class BattleSimulation {
           continue;
         }
       }
-      this.updateFighter(f, scaledDt, f.isPlayer ? input : null);
+      this.updateFighter(f, scaledDt, f.isPlayer ? (onlineInputs ? onlineInputs.get(f.id) ?? input : input) : null);
     }
   }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 function makeDiceFaceTexture(pipNumber: number): THREE.CanvasTexture {
+  if (typeof document === 'undefined') return new THREE.CanvasTexture({ width: 1, height: 1 } as HTMLCanvasElement);
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 128;

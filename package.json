@@ -7,8 +7,14 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check shogi-engine.js && node --check public/app.js && node --check loophole-engine.js && node --check loophole-server.js && node --check public/loop.js",
-    "test": "node shogi-test.js && node loophole-test.js",
-    "build": "npm run check && npm test"
+    "check": "node --check server.js && node --check shogi-engine.js && node --check public/app.js && node --check loophole-engine.js && node --check loophole-server.js && node --check public/loop.js && node --check anomaly-online.cjs",
+    "test": "node shogi-test.js && node loophole-test.js && node anomaly-online-test.js",
+    "build": "npm ci --no-audit --no-fund && npm run build:anomaly && npm run check && npm test",
+    "build:anomaly": "esbuild public/anomaly/src/main.ts --bundle --format=esm --external:three --external:three/* --outfile=public/anomaly/dist/bundle.js && esbuild public/anomaly/src/online-server.ts --bundle --platform=node --format=cjs --external:three --external:ws --outfile=anomaly-online.cjs"
+  },
+  "dependencies": {
+    "esbuild": "0.25.12",
+    "three": "0.186.1",
+    "ws": "8.18.3"
   }
 }

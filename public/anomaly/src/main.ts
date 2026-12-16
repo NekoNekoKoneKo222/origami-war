@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { OnlineBattle } from './online';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { AudioEngine } from './audio';
 import { BattleSimulation, type PlayerInputState } from './combat';
@@ -47,6 +48,43 @@ class AnomalyBattleApp {
   private readonly lobby = new LobbyWorld();
   private readonly sim: BattleSimulation;
   private ui!: TerminalUI;
+  private online: OnlineBattle | null = null;
+  private onlineCode = '';
+  private onlineHumans = 0;
+  private onlineBath: any = null;
+  private startOnline(action: 'create'|'join', code: string) {
+    this.online?.close();
+    this.online = new OnlineBattle(
+      m => {
+        if(this.onlineCode!==m.code || this.inLobby){
+          this.audio.unlock();this.inLobby=false;this.activeLobbyTerminal=null;this.room.mode='FREE_BATTLE';this.room.mapId=m.map;
+          this.loadMap(m.map);this.sim.startMatch(this.currentMap!,'FREE_BATTLE',this.save.equippedAnomaly,false,1,false);
+          this.cameraYaw=Math.PI;this.cameraPitch=.28;this.ui.setLobbyMode(false);
+        }
+        this.onlineCode=m.code;this.room.roomCode=m.code;
+        this.sim.applyOnlineSnapshot(m.state,m.id);this.onlineLocalId=m.id;
+        this.ui.showToast('ONLINE // '+m.code,4);
+      },
+      m => {
+        this.onlineHumans=m.humans;this.onlineBath=m.bath;
+        this.sim.applyOnlineSnapshot(m.state,this.onlineLocalId);
+        for(const ev of m.events??[]){
+          const a=ev.args;
+          if(ev.kind==='kill')this.ui.addKillfeed(a[0]+' ['+a[2]+'] -> '+a[1]);
+          else if(ev.kind==='toast')this.ui.showToast(String(a[0]),2.5);
+          else if(ev.kind==='ring') (this.vfx.spawnRing as any)(...a);
+          else if(ev.kind==='burst') (this.vfx.spawnBurst as any)(...a);
+          else if(ev.kind==='text') (this.vfx.spawnFloatingText as any)(...a);
+        }
+      },
+      text => this.ui.showToast(text,4),
+      () => {if(!this.inLobby)this.enterLobby();}
+    );
+    this.online.start({type:action,code,map:this.room.mapId,max:this.save.settings.maxPlayers,cpu:this.save.settings.cpuFill,anomalyId:this.save.equippedAnomaly,awakened:this.isAwakenedActive(this.save.equippedAnomaly),support:this.save.equippedSupport});
+  }
+  private onlineLocalId='';
+  private stopOnline(){this.online?.close();this.online=null;this.onlineCode='';this.onlineHumans=0;this.onlineLocalId='';this.onlineBath=null;}
+
 
   private save: SaveData = JSON.parse(JSON.stringify(DEFAULT_SAVE));
   private room: RoomConfig = {
@@ -314,9 +352,11 @@ class AnomalyBattleApp {
 
     this.ui = new TerminalUI(document.getElementById('ui-root')!, this.save, this.room, {
       onStartMatch: (mode, mapId) => this.startMatch(mode, mapId),
+      onOnline: (action, code) => this.startOnline(action,code),
       onReturnToLobby: () => this.enterLobby(),
       onLobbyInteract: () => this.interactLobbyTerminal(),
       onSelectAnomaly: (id) => {
+        if(this.online?.active){this.ui.showToast('装備変更はロビーで行ってください');return;}
         this.save.equippedAnomaly = id;
         const isAwk = this.isAwakenedActive(id);
         this.sim.setPlayerAnomaly(id, isAwk);
@@ -326,6 +366,7 @@ class AnomalyBattleApp {
         this.ui.showToast(`異常物品装備: ${ANOMALY_MAP[id]?.name ?? id}${isAwk ? ' [覚醒]' : ''}`, 2.0);
       },
       onSelectSupport: (id: SupportId) => {
+        if(this.online?.active){this.ui.showToast('装備変更はロビーで行ってください');return;}
         this.save.equippedSupport = id;
         this.sim.setPlayerSupport(id);
         persistSaveData(this.save);
@@ -350,6 +391,7 @@ class AnomalyBattleApp {
         this.ui.showToast(`レンタル開始: ${def.name} (戦場時間5分間)`, 2.8);
       },
       onToggleAwakenedForm: (id, enabled) => {
+        if(this.online?.active){this.ui.showToast('覚醒切替はロビーで行ってください');return;}
         this.toggleAwakenedForm(id, enabled);
       },
       onUpdateSettings: () => {
@@ -360,7 +402,7 @@ class AnomalyBattleApp {
         this.sim.triggerDisaster(id);
       },
       onChooseBathTemp: (idx) => {
-        this.sim.chooseBathTemp(idx);
+        if(this.online?.active)this.online.bath(idx);else this.sim.chooseBathTemp(idx);
       },
       onSpawnWaterPuddle: () => {
         this.sim.spawnWaterPuddleAhead();
@@ -535,6 +577,7 @@ class AnomalyBattleApp {
   }
 
   public enterLobby(): void {
+    this.stopOnline();
     if (document.pointerLockElement) document.exitPointerLock?.();
     this.inLobby = true;
     this.activeLobbyTerminal = null;
@@ -625,6 +668,7 @@ class AnomalyBattleApp {
   }
 
   public startMatch(mode: GameMode, mapId: MapId): void {
+    this.stopOnline();
     if (mode === 'LOBBY') {
       this.enterLobby();
       return;
@@ -1055,6 +1099,7 @@ class AnomalyBattleApp {
 
   private stepFixed(dt: number): void {
     const input = this.sampleInput();
+    if(this.online?.active){this.online.input(input);this.sim.interpolateOnline(dt);this.vfx.update(dt);return;}
     this.sim.step(dt, input);
     this.vfx.update(dt);
 
@@ -1337,7 +1382,7 @@ class AnomalyBattleApp {
       disasterTimer: this.sim.disasterTimer,
       activeMiniEvent: this.sim.activeMiniEvent,
       diceHud: this.sim.getDiceHudStatus(),
-      bathChoice: this.sim.getBathChoiceState(),
+      bathChoice: this.online?.active?this.onlineBath:this.sim.getBathChoiceState(),
       boss: this.sim.voidWarden.active
         ? {
             active: true,
@@ -1348,6 +1393,7 @@ class AnomalyBattleApp {
         : null,
       board: this.sim.getScoreboard(),
     });
+    if(this.online?.active){const el=document.getElementById("hud-mode");if(el)el.textContent="ONLINE "+this.onlineCode+" / "+this.onlineHumans+"人";}
   };
 }
 

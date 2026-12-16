@@ -3,9 +3,11 @@
 添付されたブラウザ版を `public/anomaly/` に収録。トップ `/` は `/anomaly/` へ移動します。
 既存の将棋は `/shogi/`、LOOPHOLE は `/loophole/` からそのまま利用できます。
 
-ANOMALY BATTLE は添付版のローカルCPU対戦専用です。オンライン対戦サーバーには接続しません。保存はブラウザの localStorage（利用可能な場合）です。
+ANOMALY BATTLE はローカルCPU対戦と WebSocket オンライン対戦に対応。ロビーの「オンライン対戦」でルームを作成し、画面に出る8桁のコードを別端末から入力してください。最大16人、CPU補充は設定を使用。サーバーは入力のみから戦闘を計算し、毎秒約15回状態を配信します。切断後25秒以内の再接続に対応します。
+オンラインはルーム内戦績のみ（ローカルの解放・覚醒・アカウント進捗へは保存しません）。装備・覚醒選択は既存のローカル保存を使用するため対戦用の解放認証はありません。特殊な演出・ボス入場・一部の融合解放はローカル専用です。
+保存はブラウザの localStorage（利用可能な場合）です。
 Three.js は元の import map に従って jsDelivr から読み込みます。WebGL 対応ブラウザと CDN への接続が必要です。
-Node.js 20+、`npm run build`、`npm start`、ヘルスチェック `/healthz`。
+Node.js 20+、`npm run build`（依存関係インストール、バンドル、テスト）、`npm start`、ヘルスチェック `/healthz`。WebSocket は同一ホストの `/anomaly/socket`。
 
 ---
 
