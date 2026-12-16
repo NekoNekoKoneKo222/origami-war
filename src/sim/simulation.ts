@@ -12017,7 +12017,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
               hitStopTier: 'normal',
             });
             if (landed) {
-              target.clickSelectedTimer = hasSoul(owner,'cliselect')?7:5;
+              target.clickSelectedTimer = owner && hasSoul(owner,'cliselect') ? 7 : 5;
             }
           }
           this.zones.splice(i, 1);

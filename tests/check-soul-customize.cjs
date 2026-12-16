@@ -91,3 +91,17 @@ console.log('PASS sandbox and team modes excluded');
  assert.equal(f.escapePenalties,1);assert.equal(s.getRankings()[0],e);
  console.log('PASS full simulation 25s stalling, movement slowdown and healing suspension');
 }
+
+{
+ // CLICK's delayed selection can outlast the presence of its owner.
+ // No equipped ability when the owner no longer exists; keep the base effect.
+ for(const [slots,missing,expected] of [[[2],false,7],[[],false,5],[[2],true,5]]){
+  const [s,f,e]=setup('click',slots);e.x=5;e.z=0;
+  f.x=-8;
+  s.zones.push({id:'click_selection_test',ownerId:f.id,kind:'click_select',x:e.x,z:e.z,dirX:1,dirZ:0,radius:4.2,width:6,depth:6,life:0.02,maxLife:0.22,tickTimer:22,phase:1,color:0x22d3ee});
+  if(missing)s.fighters=s.fighters.filter(t=>t!==f);
+  s.updateZones(0.01);
+  assert.equal(e.clickSelectedTimer,expected);
+ }
+ console.log('PASS CLICK equipped selection (7s), baseline and missing owner (5s)');
+}

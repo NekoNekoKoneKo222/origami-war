@@ -1,0 +1,6 @@
+PHANTOM VESSEL v1.15.1 — SOUL IDENTITY HOTFIX
+Renderビルドエラー TS2345 修正。
+CLICKの選択領域に攻撃者が存在しない場合を考慮し、SOUL CUSTOMIZEの判定をnullチェックで保護。
+選択保持を装備したCLICKは7秒、それ以外（攻撃者が不在の場合も含む）は5秒。
+他の136種の専用効果、方向マーカー、逃走対策、iPad拡大防止は変更なし。
+npm install --include=dev / npm run build（TypeScript型チェック・本番バンドル）成功。

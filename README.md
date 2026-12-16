@@ -1,6 +1,6 @@
-# 最新版 v1.15.0 — SOUL IDENTITY
+# 最新版 v1.15.1 — SOUL IDENTITY HOTFIX
 
-既存GitHub/Render Node Web Service向けのオンライン対応版です。ZIPを展開して `UPDATE_GITHUB.bat` で既存リポジトリを更新できます。ローカル起動は `npm run prepare:host` → `npm start`。今回の変更と制約は `UPDATE_v1.15.0_JP.txt` を参照してください。以下の旧Static Site向け説明は参考情報です。
+既存GitHub/Render Node Web Service向けのオンライン対応版です。ZIPを展開して `UPDATE_GITHUB.bat` で既存リポジトリを更新できます。ローカル起動は `npm run prepare:host` → `npm start`。今回の修正は `UPDATE_v1.15.1_JP.txt`、専用能力の一覧は `UPDATE_v1.15.0_JP.txt` を参照してください。以下の旧Static Site向け説明は参考情報です。
 
 # PHANTOM VESSEL — 空想の器
 
