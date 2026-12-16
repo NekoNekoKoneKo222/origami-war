@@ -1,36 +1,113 @@
-# ANOMALY BATTLE — GAMEPLAY EVOLUTION UPDATE
+# 最新版 v1.14.0 — SOUL CUSTOMIZE
 
-添付されたブラウザ版を `public/anomaly/` に収録。トップ `/` は `/anomaly/` へ移動します。
-既存の将棋は `/shogi/`、LOOPHOLE は `/loophole/` からそのまま利用できます。
+既存GitHub/Render Node Web Service向けのオンライン対応版です。ZIPを展開して `UPDATE_GITHUB.bat` で既存リポジトリを更新できます。ローカル起動は `npm run prepare:host` → `npm start`。今回の変更と制約は `UPDATE_v1.14.0_JP.txt` を参照してください。以下の旧Static Site向け説明は参考情報です。
 
-ANOMALY BATTLE はローカルCPU対戦と WebSocket オンライン対戦に対応。ロビーの「オンライン対戦」でルームを作成し、画面に出る8桁のコードを別端末から入力してください。最大16人、CPU補充は設定を使用。サーバーは入力のみから戦闘を計算し、毎秒約15回状態を配信します。切断後25秒以内の再接続に対応します。
-オンラインはルーム内戦績のみ（ローカルの解放・覚醒・アカウント進捗へは保存しません）。装備・覚醒選択は既存のローカル保存を使用するため対戦用の解放認証はありません。特殊な演出・ボス入場・一部の融合解放はローカル専用です。
-保存はブラウザの localStorage（利用可能な場合）です。
-Three.js は元の import map に従って jsDelivr から読み込みます。WebGL 対応ブラウザと CDN への接続が必要です。
-Node.js 20+、`npm run build`（依存関係インストール、バンドル、テスト）、`npm start`、ヘルスチェック `/healthz`。WebSocket は同一ホストの `/anomaly/socket`。
+# PHANTOM VESSEL — 空想の器
+
+Three.js + TypeScript で作られた 3D アクションバトルゲームです。  
+ZIP でダウンロードしたプロジェクトを GitHub にアップロードし、**Render (Static Site)** でそのまま公開できます。
 
 ---
 
-# LOOPHOLE v1.0 — 抜け穴対戦
+## 1. ZIP を GitHub にアップロードする手順
 
-Node.js 20+、追加依存なし。 `npm run build` で構文・ゲームロジックのテスト、`npm start` で起動。
-Render: Build Command `npm run build` / Start Command `npm start` / Health Check `/healthz`。
-LOOPHOLE は `/loophole/`。旧インフレ将棋は `/shogi/`。
+1. ダウンロードした ZIP ファイルを解凍します。
+2. [GitHub](https://github.com/) にログインし、右上の **「+」→「New repository」** から新しいリポジトリを作成します（例: `phantom-vessel`）。
+3. 以下のいずれかの方法で、解凍したフォルダの中身をリポジトリにアップロードします。
 
-2〜8人、CPU対戦、オンラインルームコード、ホストによる開始とCPU補充。
-5分間でコインを自分の拠点へ納品（1枚10点）。違反は-10点、同一ルール・手段の初発見は+15点。1分ごとに法改正、2分で対策法候補、3分で廃止、5分で集計。
-PC: WASD/矢印、数字で道具選択。iPad: 道具と方向ボタン。10道具（歩く、拾う、磁石、台車、納品、橋、開扉、破壊、ベルト、転送）。
-判定とCPUはサーバー側、ルームはメモリ上に保存。再起動で消失。裁判ログは決定的ルールエンジンであり、生成AIによる告発・反論システムではない。
+### 方法 A: GitHub の画面からアップロード（コマンド不要）
+1. 作成したリポジトリ画面で **「uploading an existing file」** をクリックします。
+2. 解凍したフォルダの中身（`index.html`, `package.json`, `render.yaml`, `src/`, `assets/`, `scripts/`, `styles.css`, `tsconfig.json` など）をすべてドラッグ＆ドロップします。
+3. **「Commit changes」** をクリックして保存します。
 
-## 既存ゲーム
-# INFLATION SHOGI v1.1.0
+### 方法 B: Git コマンドでプッシュ
+解凍したフォルダ内で以下を実行します。
 
-Node.js 20+ / 依存ライブラリ不要。`npm run build` でチェックとテスト、`npm start` で起動。Render Web Service の Start Command は `npm start`、Build Command は `npm run build`、PORT 自動設定、Health Check `/healthz`。将棋ページ `/shogi/`。
+```bash
+git init
+git add .
+git commit -m "Initial commit"
+git branch -M main
+git remote add origin https://github.com/<あなたのユーザー名>/<リポジトリ名>.git
+git push -u origin main
+```
 
-CPU、同端末2人、オンラインコード対戦。自分の5手ごとに3択。各強化選択で1/3の確率で弱体化が1枠に出現（未取得の候補がある場合）。王を取ると1点、3点先取。王は次の自分のターンに復活し、次の相手ターン終了まで保護。連続行動は最大5。通常の二歩・行き所制限あり、王手・詰みなし。30強化・8弱体化・12コンビネーション。ルームはメモリ保持、再起動で消える。旧ゲームのコードは履歴に残る。
+---
 
-## v1.0.1 操作最適化
-CPU・同端末対戦はブラウザー内で動作。オンライン戦はサーバー判定を維持し、移動を先行表示して確定時に同期。変更なしのポーリングは軽量応答。駒の選択は盤面の既存DOMのみ変更。CPUの王への危険評価を上位18候補に限定。
+## 2. Render で公開する手順
 
-## v1.1.0 AWAKENING
-着手・捕獲・成り・復活・強化・弱体化・コンビネーション・王捕獲・勝利の演出と6段階インフレ表示を追加。演出切替と reduced-motion 対応。演出は表示のみで、対戦ルールや通信は変更しない。
+[Render](https://render.com/) にログイン（GitHub アカウントでサインイン可能）します。
+
+### 方法 1: Blueprint (`render.yaml`) を使う方法（おすすめ）
+リポジトリ直下に `render.yaml` が含まれているため、設定を自動で読み込めます。
+
+1. Render ダッシュボード右上の **「New +」→「Blueprint」** を選択します。
+2. 先ほどアップロードした GitHub リポジトリを選択します。
+3. Blueprint 名を入力し、**「Apply」** をクリックします。
+4. ビルド完了後、発行された `https://xxxx.onrender.com` の URL からゲームをプレイできます。
+
+### 方法 2: 手動で Static Site を作成する方法
+1. Render ダッシュボード右上の **「New +」→「Static Site」** を選択します。
+2. 先ほどアップロードした GitHub リポジトリを選択します。
+3. 以下のように設定します。
+   - **Build Command**: `npm install && npm run build`
+   - **Publish Directory**: `dist`
+4. **「Create Static Site」** をクリックします。
+5. ビルド完了後、発行された URL からゲームにアクセスできます。
+
+---
+
+## 3. ローカルでビルド・動作確認する手順（任意）
+
+Node.js 18 以上がインストールされた環境で以下を実行します。
+
+```bash
+npm install
+npm run build
+npm run preview
+```
+
+ブラウザで `http://localhost:4173` を開くと動作確認できます。
+
+## v1.9.1 GitHub / online host
+
+30 characters, 10 maps, LIGHTBEARER with the yellow bulb and Sol. The host-selected map is synchronized to online clients. The server validates GUIDING LIGHT paths and ultimate choices. The previous online transport, delta snapshots and reconnect support are integrated into this version.
+
+On Windows, extract the ZIP and run `UPDATE_GITHUB.bat` to update the configured repository (requires Git, Node.js 22+, and your own GitHub write access). A backup branch is pushed first; no force push. See `GITHUB_UPDATE_JP.txt` for details.
+
+Local or Render Node Web Service: `npm run prepare:host` then `npm start`. This uses the checked-in bundles, so no npm install is required for deployment. `npm run test:maps` and `npm run test:online` (Node 22+) run the included tests. To rebuild source, use `npm install` and `npm run build` or the included offline compiler with TypeScript available.
+
+## v1.10.0 — VOLT
+31 characters, 10 maps. VOLT uses the original power bank GLB, electric melee, energy management, tap/hold Q, power connection E, OVERCHARGE and INFINITE POWER. Run `npm run test:volt`.
+
+## v1.10.1 — VOLT AIM FIX
+VOLTの攻撃予測線（通常・チャージ・突進・給電・必殺技）とPC/タッチのオートエイムを修正。攻撃の種類に応じた範囲を利用し、遮蔽物の向こうの敵は捕捉しない。
+`npm run test:volt-aim` は同梱のオフラインビルドに対する入力・描画呼び出しのテスト（WebGL実描画なし）。
+
+## v1.10.2 — iPad TOUCH FIX
+戦闘タッチ操作のネイティブ拡大ジェスチャーを抑制し、メニューのタップ・スクロールと入力欄を維持。`npm run test:touch` でHTMLのガードを検証。iPad実機は未確認。
+
+## v1.10.3 — LIGHTBEARER SOLAR GUARD
+
+PHANTOM VESSEL v1.10.3 — LIGHTBEARER SOLAR GUARD
+光の守護: 近接被弾時、電球保持中のみ光量10%を消費し半径3.5mの守護波（基礎10ダメージ、吹き飛ばし、CD5秒）。致死ダメージや電球破壊、設置、回収中、光量不足、無敵、味方攻撃では発動しない。吹き飛ばし距離は既存の耐性・衝突に依存する。
+LIGHT SWEEP: 照準方向3m以内に敵がいる場合、基礎18ダメージ、120度、基本0.6秒間隔、小ノックバック。光量・疲労・空想解放等の既存補正を維持。電球保持時のみ。その他の状況は既存の光弾。予測線・CPU・HUD対応。
+31キャラ・10マップ・既存スキル・iPad拡大防止・オンライン・GitHub更新手順を維持。
+テスト: npm run test:lightbearer, test:maps, test:volt, test:volt-aim, test:touch, test:online。
+
+
+## v1.10.4 — SLIME BALANCE
+
+SLIMEの攻撃ダメージを弱体化。粘着・拘束・引き寄せは維持。詳細は `UPDATE_v1.10.4_JP.txt`。
+
+- GitHub更新: `UPDATE_GITHUB.bat`
+- テスト: `npm run test:slime`
+- 公開: `npm run prepare:host` → `npm start`（Render Node Web Service）
+
+## v1.11.0 — INTENDED BUG
+
+32体・10マップ。BUGのゲージ、GLITCH SHOT、HITBOX ERROR、CLIPPING、DUPLICATION、FATAL ERROR、GLITCH WORLDと位置復帰を追加。VOLTの会話増加、HUDの重複表示・電力ストリップ修正、下部GUIのタップ拡大防止。静的障害物のみ壁抜け可能。詳細は `UPDATE_v1.11.0_JP.txt`。
+
+## v1.12.0 — MASTER OF TRICKS
+
+34キャラ・10マップ。PATCH（状態解除・弱体化・分析）、BROOM（地面効果の掃除・ゴミゲージ・竜巻）、MOUSETRAP（全8種の罠、移動おとり、すり替え、手動起爆）を追加・強化。詳細と未確認事項は `UPDATE_v1.12.0_JP.txt`。`npm run test:patch-broom-traps` で専用テストを実行できます。

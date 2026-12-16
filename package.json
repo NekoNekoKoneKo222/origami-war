@@ -1,20 +1,36 @@
 {
-  "name": "loophole-arena",
-  "version": "1.0.0",
+  "name": "phantom-vessel",
+  "version": "1.14.0",
   "private": true,
-  "engines": {
-    "node": ">=20"
-  },
+  "description": "PHANTOM VESSEL \u2014 3D action battle web game",
   "scripts": {
-    "start": "node server.js",
-    "check": "node --check server.js && node --check shogi-engine.js && node --check public/app.js && node --check loophole-engine.js && node --check loophole-server.js && node --check public/loop.js && node --check anomaly-online.cjs",
-    "test": "node shogi-test.js && node loophole-test.js && node anomaly-online-test.js",
-    "build": "npm ci --no-audit --no-fund && npm run build:anomaly && npm run check && npm test",
-    "build:anomaly": "esbuild public/anomaly/src/main.ts --bundle --format=esm --external:three --external:three/* --outfile=public/anomaly/dist/bundle.js && esbuild public/anomaly/src/online-server.ts --bundle --platform=node --format=cjs --external:three --external:ws --outfile=anomaly-online.cjs"
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "preview": "node scripts/preview.mjs",
+    "start": "node scripts/preview.mjs",
+    "prepare:host": "node scripts/prepare-host.cjs",
+    "test:online": "node server/test-online.cjs",
+    "test:maps": "node tests/check-maps-and-guiding-light.cjs",
+    "test:volt": "node tests/check-volt.cjs",
+    "test:volt-aim": "node tests/check-volt-aim.cjs",
+    "test:touch": "node tests/check-touch-zoom.cjs",
+    "test:lightbearer": "node tests/check-lightbearer-guard.cjs",
+    "test:slime": "node tests/check-slime-balance.cjs",
+    "test:bug": "node tests/check-bug.cjs",
+    "test:patch-broom-traps": "node tests/check-patch-broom-traps.cjs",
+    "test:four": "node tests/check-four-imaginations.cjs",
+    "test:soul-customize": "node tests/check-soul-customize.cjs"
   },
   "dependencies": {
-    "esbuild": "0.25.12",
+    "eventemitter3": "^5.0.4"
+  },
+  "devDependencies": {
+    "@types/three": "0.186.0",
+    "esbuild": "^0.28.2",
     "three": "0.186.1",
-    "ws": "8.18.3"
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
