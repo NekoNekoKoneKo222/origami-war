@@ -1,8 +1,19 @@
+# ANOMALY BATTLE — GAMEPLAY EVOLUTION UPDATE
+
+添付されたブラウザ版を `public/anomaly/` に収録。トップ `/` は `/anomaly/` へ移動します。
+既存の将棋は `/shogi/`、LOOPHOLE は `/loophole/` からそのまま利用できます。
+
+ANOMALY BATTLE は添付版のローカルCPU対戦専用です。オンライン対戦サーバーには接続しません。保存はブラウザの localStorage（利用可能な場合）です。
+Three.js は元の import map に従って jsDelivr から読み込みます。WebGL 対応ブラウザと CDN への接続が必要です。
+Node.js 20+、`npm run build`、`npm start`、ヘルスチェック `/healthz`。
+
+---
+
 # LOOPHOLE v1.0 — 抜け穴対戦
 
 Node.js 20+、追加依存なし。 `npm run build` で構文・ゲームロジックのテスト、`npm start` で起動。
 Render: Build Command `npm run build` / Start Command `npm start` / Health Check `/healthz`。
-トップ `/` または `/loophole/`。旧インフレ将棋は `/shogi/`。
+LOOPHOLE は `/loophole/`。旧インフレ将棋は `/shogi/`。
 
 2〜8人、CPU対戦、オンラインルームコード、ホストによる開始とCPU補充。
 5分間でコインを自分の拠点へ納品（1枚10点）。違反は-10点、同一ルール・手段の初発見は+15点。1分ごとに法改正、2分で対策法候補、3分で廃止、5分で集計。
