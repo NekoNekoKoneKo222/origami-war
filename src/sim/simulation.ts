@@ -1842,7 +1842,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private addUltGauge(f: FighterState, amount: number): void {
     // UNKNOWN cannot recharge ult gauge while POSSESSED (BODY HIJACK) is active
     if (f.characterId === 'unknown' && f.unknownPossessedTimer > 0) return;
-    f.ultGauge = Math.min(100, f.ultGauge + amount * (hasSoul(f,'ult')?1.12:1));
+    f.ultGauge = Math.min(100, f.ultGauge + amount);
   }
 
   private updateFighter(f: FighterState, rawInp: FighterInput, dt: number): void {
@@ -2017,12 +2017,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         : 1.0;
     f.dashCooldown = Math.max(0, f.dashCooldown - dt * cdAccel);
     if (!f.skill1PendingCd) {
-      f.skill1Cooldown = Math.max(0, f.skill1Cooldown - dt * cdAccel * drinkerS1S2Accel * (hasSoul(f,'q')||hasSoul(f,'trapfast')?1.18:1));
+      f.skill1Cooldown = Math.max(0, f.skill1Cooldown - dt * cdAccel * drinkerS1S2Accel);
     }
     if (!f.skill2PendingCd && !(f.characterId === 'unknown' && f.unknownSeparatedTimer > 0)) {
       // OPTIMIZE itself is explicitly excluded from self cooldown acceleration
       const s2Accel = f.characterId === 'programmer' ? studioAccel : cdAccel * drinkerS1S2Accel;
-      f.skill2Cooldown = Math.max(0, f.skill2Cooldown - dt * s2Accel * (hasSoul(f,'e')||hasSoul(f,'chalkregen')||hasSoul(f,'patchcd')?1.18:1));
+      f.skill2Cooldown = Math.max(0, f.skill2Cooldown - dt * s2Accel);
     }
     if (!f.ultPendingCd) {
       f.ultCooldown = Math.max(0, f.ultCooldown - dt);
@@ -2191,7 +2191,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       // Out of combat decay (does NOT alter render FPS or simulation speed)
       if (f.combatLockTimer <= 0) {
-        f.animFrameGauge = Math.max(0, f.animFrameGauge - dt * 8.0);
+        f.animFrameGauge = Math.max(0, f.animFrameGauge - dt * (hasSoul(f,'animmemory')?5:8));
       }
       f.passiveReady = getAnimFrameTier(f.animFrameGauge) === 60 || f.animOverdriveTimer > 0;
     }
@@ -2436,10 +2436,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         const gainRate = f.striderInOverdriveRoad ? 38.0 : 24.0;
         f.striderSpeedMeter = Math.min(100, f.striderSpeedMeter + gainRate * dt);
       } else {
-        const decayRate = f.striderUltCharging ? 8.0 : 18.0;
+        const decayRate = f.striderUltCharging ? 8 : (hasSoul(f,'strdecay')?10:18);
         f.striderSpeedMeter = Math.max(0, f.striderSpeedMeter - decayRate * dt);
       }
-      f.striderWallKickReady = this.isNearWallForWallKick(f, 2.5);
+      f.striderWallKickReady = this.isNearWallForWallKick(f, hasSoul(f,'strwall')?3.2:2.5);
       f.passiveReady = f.striderSpeedMeter >= 50 || f.striderWallKickReady;
 
       // FULL THROTTLE hold-to-charge state machine (PC KeyR & iPad Ult button hold + release)
@@ -2472,7 +2472,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.drinkerInFactory = f.imaginationReleased;
       f.drinkerMaxStock = f.drinkerInFactory ? 5 : 3;
       if (f.drinkerStock > f.drinkerMaxStock) f.drinkerStock = f.drinkerMaxStock;
-      const refillInterval = f.drinkerInFactory ? 4.0 : 8.0;
+      const refillInterval = f.drinkerInFactory ? 4 : (hasSoul(f,'drrefill')?6.5:8);
       if (f.drinkerRefillTimer > refillInterval) f.drinkerRefillTimer = refillInterval;
 
       // Passive DRINK STOCK refill (independent of Grape CD buff!)
@@ -2632,7 +2632,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             f.chalkS1LongTriggered = true;
             if (f.chalkDrawMode === 'line') {
               f.chalkDrawMode = 'none';
-            } else if (f.skill1Cooldown <= 0 && (f.chalkInBlackboardWorld || f.chalkAmount >= 15)) {
+            } else if (f.skill1Cooldown <= 0 && (f.chalkInBlackboardWorld || f.chalkAmount >= (hasSoul(f,'chalkregen')?10:15))) {
               f.chalkDrawMode = 'line';
               f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.8);
               f.chalkBoardTargetX = this.clampArena(f.x + f.facingX * 3.0);
@@ -2817,7 +2817,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         }
       }
 
-      f.passiveReady = f.chalkAmount >= 15 || f.chalkInBlackboardWorld;
+      f.passiveReady = f.chalkAmount >= (hasSoul(f,'chalkregen')?10:15) || f.chalkInBlackboardWorld;
     }
 
     if (f.characterId === 'volt') this.updateVolt(f, rawInp, dt);
@@ -2917,7 +2917,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       if (f.renConnectionTimer > 0 && f.renConnectionTargetId) {
         f.renConnectionTimer = Math.max(0, f.renConnectionTimer - dt);
         const connTarget = this.fighters.find((ft) => ft.id === f.renConnectionTargetId);
-        const maxConnRange = f.renInConnectedWorld ? 24.0 : 18.0;
+        const maxConnRange = (f.renInConnectedWorld ? 24 : 18)+(hasSoul(f,'renconn')?4:0);
         if (!connTarget || !connTarget.alive || Math.hypot(connTarget.x - f.x, connTarget.z - f.z) > maxConnRange) {
           f.renConnectionTimer = 0;
           f.renConnectionTargetId = null;
@@ -2998,7 +2998,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         f.cardPackTimer -= dt;
         if (f.cardPackTimer <= 0) {
           const card = f.cardPackQueue.shift()!;
-          f.cardPackTimer = 0.34;
+          f.cardPackTimer = hasSoul(f,'carddelay')?.25:.34;
           this.castCraftedCard(f, card, `pack_${this.nextAttackId++}`, true);
         }
       }
@@ -3291,7 +3291,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     f.attackRecoveryTimer = Math.max(0, f.attackRecoveryTimer - dt);
     f.skillGlowTimer = Math.max(0, f.skillGlowTimer - dt);
     f.stunTimer = Math.max(0, f.stunTimer - dt);
-    f.slowTimer = Math.max(0, f.slowTimer - dt);
+    f.slowTimer = Math.max(0, f.slowTimer - dt*(f.slimeInPool&&hasSoul(f,'slresist')?1.5:1));
     f.paintMarkTimer = Math.max(0, f.paintMarkTimer - dt);
     if (f.slowTimer <= 0) f.slowFactor = 0.55;
     f.speedBuffTimer = Math.max(0, f.speedBuffTimer - dt);
@@ -4118,7 +4118,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         (inGameWorld ? 1.5 : 1.0) *
         (inIrohaAtelier ? 1.55 : 1.0) *
         reiComboRegenMult;
-      f.imagination = Math.min(f.maxImagination, f.imagination + imagRegen * dt * (hasSoul(f,'focus') ? 1.12 : 1));
+      f.imagination = Math.min(f.maxImagination, f.imagination + imagRegen * dt);
     }
 
     // HP natural regen (paused during & right after attacking or taking damage)
@@ -4190,7 +4190,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.vz = hitWall ? 0 : f.editorHyperDirZ * hyperSpeed * 0.35;
       if (hitWall || f.editorHyperTimer <= 0) {
         f.editorHyperTimer = 0;
-        f.attackRecoveryTimer = 0.6; // 0.6s end-lag per spec
+        f.attackRecoveryTimer = hasSoul(f,'edlag')?.35:.6;
         const distinctHit = Object.keys(f.editorHyperHits).length;
         if (distinctHit >= 2) {
           this.awardEditorEngagement(f, 0, 3);
@@ -4832,7 +4832,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       case 'railway': {
         const onTrack = this.isPointOnTrack(f.x, f.z);
         const railBoosted = f.characterId === 'rail' && (onTrack || f.passiveReady);
-        const speed = (onTrack ? 28 : 20) * (railBoosted && !onTrack ? 1.2 : 1.0) * rangedSpdMult;
+        const speed = (onTrack ? (hasSoul(f,'railshot')?34:28) : 20) * (railBoosted && !onTrack ? 1.2 : 1.0) * rangedSpdMult;
         const dmg = Math.max(
           3,
           Math.round((onTrack ? w.combat.normalDamage + 6 : w.combat.normalDamage) * (railBoosted && !onTrack ? 1.25 : 1.0) * totalDmgMult)
@@ -4923,7 +4923,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'handmirror': {
         // MIRROR: Straight reflective beam 「反射光」 (weakened ranged normal + independent clone cooldown)
-        const bounces = rel ? 3 : 2;
+        const bounces = (rel ? 3 : 2)+(hasSoul(f,'mirbounce')?1:0);
         const dmg = Math.max(3, Math.round(w.combat.normalDamage * totalDmgMult));
         this.spawnProjectile(
           f, 'prism_beam', f.facingX, f.facingZ, 28 * rangedSpdMult, 0.36, dmg, 5.5, 0.85 * rangedRangeMult,
@@ -4932,7 +4932,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         );
         // Queue delayed mimic attack ONLY when clone's independent attackCooldown is ready (max 1 queued, no infinite replication!)
         const mimicDmg = Math.max(3, Math.round(dmg * 0.4));
-        const mimicDelay = rel ? 0.18 : 0.34;
+        const mimicDelay = hasSoul(f,'mirmimic')?(rel?.10:.18):(rel?.18:.34);
         for (const s of this.summons) {
           if (s.ownerId === f.id && s.kind === 'mirror_clone' && !s.isUltClone) {
             if (!s.mimicQueue) s.mimicQueue = [];
@@ -5157,7 +5157,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         // SECOND CAT (空想解放) or NINE LIVES (必殺技): cat-claw wave gated by cattiaWaveCd (0.9s) to prevent infinite follow-up combos!
         const ultActive = this.isUltActive(f);
         if ((inDomain || ultActive) && f.cattiaWaveCd <= 0) {
-          f.cattiaWaveCd = 0.9;
+          f.cattiaWaveCd = hasSoul(f,'catwave')?.7:.9;
           const waveDmg = Math.max(3, Math.round(((ultActive ? 10 : 7) + (inDomain && ultActive ? 4 : 0)) * fatigueMult));
           this.spawnProjectile(
             f,
@@ -5393,7 +5393,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           const speed = (isTurkey ? 15.0 : 13.5) * (inLane ? 1.3 : 1.0);
           const radius = isTurkey ? 1.15 : 0.62;
           const kb = isTurkey ? 15.5 : 9.0;
-          const bounces = inLane ? 2 : f.resonanceKind === 'custom_alley' && f.resonanceBuffTimer > 0 ? 2 : 0;
+          const bounces = (inLane ? 2 : f.resonanceKind === 'custom_alley' && f.resonanceBuffTimer > 0 ? 2 : 0)+(hasSoul(f,'bowlbounce')?1:0);
           const col = isTurkey ? 0xfacc15 : isStrike ? 0xf97316 : 0xef4444;
           this.spawnProjectile(
             f,
@@ -6305,7 +6305,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         break;
       }
       case 'handmirror': {
-        const bounces = rel ? 3 : 2;
+        const bounces = (rel ? 3 : 2)+(hasSoul(f,'mirbounce')?1:0);
         this.spawnProjectile(
           f, 'prism_beam', f.facingX, f.facingZ, 30, 0.48, w.combat.chargeDamage, 9.0, 0.92, true, true, 0x38bdf8, attackId, false, 0,
           { bouncesLeft: bounces, reflectedCloneIds: new Set<string>(), isMimic: false }
@@ -6455,7 +6455,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         const hasPins = this.getBowlerPinCount(f.id) > 0;
         if (hasPins) this.registerBowlerFrameThrow(f);
         const speed = 15.0 * (inLane ? 1.3 : 1.0);
-        const bounces = inLane ? 2 : f.resonanceKind === 'custom_alley' && f.resonanceBuffTimer > 0 ? 2 : 0;
+        const bounces = (inLane ? 2 : f.resonanceKind === 'custom_alley' && f.resonanceBuffTimer > 0 ? 2 : 0)+(hasSoul(f,'bowlbounce')?1:0);
         this.spawnProjectile(
           f,
           isTurkey ? 'bowling_giant' : 'bowling_ball',
@@ -6546,7 +6546,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       // CHALK Skill 1 「ここから先は通行禁止」: toggles freehand line drawing mode (CD & chalk 15 consumed only on valid commit!)
       if (f.chalkDrawMode === 'line') {
         f.chalkDrawMode = 'none';
-      } else if (f.chalkInBlackboardWorld || f.chalkAmount >= 15) {
+      } else if (f.chalkInBlackboardWorld || f.chalkAmount >= (hasSoul(f,'chalkregen')?10:15)) {
         f.chalkDrawMode = 'line';
       }
       return;
@@ -6600,7 +6600,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'umbrella': {
         // Open Umbrella Guard/Reflect Shield — longer-duration guard (distinct from Universal Parry)
-        f.parryTimer = 1.55;
+        f.parryTimer = hasSoul(f,'shiguard')?2:1.55;
         if (rel) {
           // Released UMBRELLA emits an opening water-pressure shockwave ring!
           this.performMeleeArc(f, 4.6, Math.PI * 2, 14, 15.0, 0x38bdf8, true, attackId, 'normal');
@@ -6612,7 +6612,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         const stopDist = this.resolveCastDist(f, 4.5, 1.2, 6.5);
         const zx = this.clampArena(f.x + f.facingX * stopDist);
         const zz = this.clampArena(f.z + f.facingZ * stopDist);
-        const rad = rel ? 5.4 : 4.4;
+        const rad = (rel ? 5.4 : 4.4)+(hasSoul(f,'sigstop')?.8:0);
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
@@ -6670,7 +6670,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             });
             other.slowTimer = Math.max(other.slowTimer, rel ? 3.2 : 2.5);
             other.slowFactor = Math.min(other.slowFactor, 0.55);
-            other.paintMarkTimer = Math.max(other.paintMarkTimer, rel ? 6.0 : 5.0);
+            other.paintMarkTimer = Math.max(other.paintMarkTimer, (rel ? 6.0 : 5.0)+(hasSoul(f,'iromark')?2:0));
           }
         }
         // Leave a vibrant paint puddle at the blast site for Atelier passive & slow/DoT synergy
@@ -6683,8 +6683,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           dirX: f.facingX,
           dirZ: f.facingZ,
           radius: rel ? 4.0 : 3.2,
-          life: rel ? 5.0 : 4.0,
-          maxLife: rel ? 5.0 : 4.0,
+          life: (rel ? 5 : 4)+(hasSoul(f,'iropool')?2:0),
+          maxLife: (rel ? 5 : 4)+(hasSoul(f,'iropool')?2:0),
           tickTimer: 0.35,
           phase: 0,
           color: rel ? 0xf472b6 : 0xc084fc,
@@ -6703,7 +6703,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'railway': {
         // Place railway track segment forward (longer glowing track when released)
-        const len = rel ? 16.0 : 11.0;
+        const len = (rel ? 16 : 11)+(hasSoul(f,'raillen')?3:0);
         const tx = this.clampArena(f.x + f.facingX * (len * 0.45));
         const tz = this.clampArena(f.z + f.facingZ * (len * 0.45));
         this.tracks.push({
@@ -6723,7 +6723,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'enigma': {
         // UNKNOWN Skill 1: 「空想上書き」 — Blue mini-cannon eroded by crimson-black soul -> piercing slow beam
-        f.unknownCannonTimer = 0.28;
+        f.unknownCannonTimer = hasSoul(f,'unkcannon')?.16:.28;
         f.unknownCannonDirX = f.facingX;
         f.unknownCannonDirZ = f.facingZ;
         f.unknownCannonEnhanced = f.unknownPossessedTimer > 0;
@@ -6739,12 +6739,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       case 'eraser': {
         // NULL Skill 1: 「空想盾」 — Frontal white shield (distinct from universal parry); timely guard emits shockwave
         const mult = this.consumeNullFatigue(f, 'shield');
-        f.nullShieldMaxTimer = 1.6;
-        f.nullShieldTimer = 1.6;
-        f.nullShieldMaxHp = Math.max(14, Math.round(70 * mult));
+        f.nullShieldMaxTimer = hasSoul(f,'nullguard')?2:1.6;
+        f.nullShieldTimer = f.nullShieldMaxTimer;
+        f.nullShieldMaxHp = Math.max(14, Math.round((hasSoul(f,'nullshield')?85:70) * mult));
         f.nullShieldHp = f.nullShieldMaxHp;
         f.nullManifestKind = 'shield';
-        f.nullManifestTimer = 1.6;
+        f.nullManifestTimer = f.nullShieldMaxTimer;
         break;
       }
       case 'handmirror': {
@@ -6767,8 +6767,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           radius: 0.72,
           hp: 60,
           maxHp: 60,
-          life: 8.0,
-          maxLife: 8.0,
+          life: hasSoul(f,'mirclone')?11:8,
+          maxLife: hasSoul(f,'mirclone')?11:8,
           color: 0xe2e8f0,
           attackCooldown: 0,
           telegraphTimer: 0,
@@ -6779,7 +6779,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'laptop': {
         // NORMAL PROGRAMMER Skill 1: 「バグ実装 — BUG IMPLEMENT」 (4m radius, 6s, 1.5s interval, CHAOS+20)
-        f.progChaos = Math.min(100, f.progChaos + 20);
+        f.progChaos = Math.min(100, f.progChaos + (hasSoul(f,'progchaos')?30:20));
         const mode = getProgBalanceMode(f.progChaos);
         const bugDist = this.resolveCastDist(f, 6.0, 1.5, 10.0);
         const bx = this.clampArena(f.x + f.facingX * bugDist);
@@ -6798,7 +6798,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           z: bz,
           dirX: f.facingX,
           dirZ: f.facingZ,
-          radius: 4.0,
+          radius: hasSoul(f,'progzone')?5:4,
           life: 6.0,
           maxLife: 6.0,
           tickTimer: 0.25,
@@ -6854,8 +6854,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           radius: 2.6,
           width: cutW,
           depth: cutD,
-          life: 6.0,
-          maxLife: 6.0,
+          life: hasSoul(f,'edcut')?8:6,
+          maxLife: hasSoul(f,'edcut')?8:6,
           tickTimer: 0,
           phase: overlapsStatic || overlapsEnemyWall ? 1 : 0,
           color: 0xa855f7,
@@ -6924,11 +6924,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           attackId,
           false,
           0,
-          { maxPierceHits: 2, maxTravelDist: 12.0 }
+          { maxPierceHits: 2, maxTravelDist: hasSoul(f,'catfeint')?15:12 }
         );
         const spawnedFeint = this.projectiles[this.projectiles.length - 1];
         f.cattiaFeintProjId = spawnedFeint ? spawnedFeint.id : null;
-        f.cattiaFeintRecastTimer = spawnedFeint ? 2.0 : 0;
+        f.cattiaFeintRecastTimer = spawnedFeint ? (hasSoul(f,'catfeint')?2.5:2) : 0;
         f.cattiaSoulWord = 'こっちだよ♪';
         f.cattiaSoulWordTimer = 1.8;
         this.emit('cattia_sfx', { kind: 'meow', pitch: 1.25, isPlayer: f.isPlayer });
@@ -6938,7 +6938,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         // ANIMATION Skill 1: 「中割り省略」 — instant blink up to 7m along aim direction with wall/stage collision, damaging enemies along path
         const startX = f.x;
         const startZ = f.z;
-        const maxDist = 7.0;
+        const maxDist = hasSoul(f,'animdash')?8.5:7;
         const steps = 20;
         let curX = startX;
         let curZ = startZ;
@@ -6998,7 +6998,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       case 'headphones': {
         // MUSICIAN Skill 1: 「BASS BOOST」 — forward fan bass shockwave, damage + knockback + destroys small projectiles
         if(f.imaginationReleased)f.skill1Cooldown=5.25;
-        const range = f.fourHold1>=.4?5:10;
+        const range = (f.fourHold1>=.4?5:10)+(hasSoul(f,'musicbass')?1.5:0);
         const arc = f.fourHold1>=.4?Math.PI*2:1.75;
         this.performMeleeArc(f, range, arc, f.fourHold1>=.4?24:30, 13.5, 0x22d3ee, true, attackId, 'normal', 0, false, false);
         // Destroy small enemy projectiles inside the forward fan cone
@@ -7071,7 +7071,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         const dmg = Math.round(28 * (inLane ? 1.15 : 1.0));
         const hasPins = this.getBowlerPinCount(f.id) > 0;
         if (hasPins) this.registerBowlerFrameThrow(f);
-        const bounces = inLane ? 2 : f.resonanceKind === 'custom_alley' && f.resonanceBuffTimer > 0 ? 2 : 0;
+        const bounces = (inLane ? 2 : f.resonanceKind === 'custom_alley' && f.resonanceBuffTimer > 0 ? 2 : 0)+(hasSoul(f,'bowlbounce')?1:0);
         // Start slightly angled opposite the curve so it arcs cleanly into the aimed corridor
         const baseAng = Math.atan2(f.facingZ, f.facingX) - spin * 0.42;
         this.spawnProjectile(
@@ -7091,7 +7091,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           false,
           0,
           {
-            curveAccel: spin * 1.35, // angular velocity in rad/s!
+            curveAccel: spin * (hasSoul(f,'bowlcurve')?2:1.35), // angular velocity in rad/s!
             maxPierceHits: 3,
             pierceDmgDecay: 0.85,
             bouncesLeft: bounces,
@@ -7390,7 +7390,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             const landed = this.applyDamage(other, f, dmg, (dx / len) * 7.5, (dz / len) * 7.5, 0xfacc15, true, {
               attackId,
               hitStopTier: 'heavy',
-              titanPartDmgMult: 2.2,
+              titanPartDmgMult: hasSoul(f,'crtitan')?2.8:2.2,
             });
             if (landed) {
               if (isTitan) {
@@ -7398,7 +7398,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
                 this.damageTitanPart(other, f, Math.round(38 * facMult));
               } else {
                 // Non-robot enemies receive 防御力低下 (+25% damage taken for 5s)
-                other.crusherDefDownTimer = Math.max(other.crusherDefDownTimer, 5.0);
+                other.crusherDefDownTimer = Math.max(other.crusherDefDownTimer, hasSoul(f,'crweak')?6.5:5);
               }
             }
           }
@@ -7435,7 +7435,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         const kind=kinds[sel]??'mousetrap_snare';const dummy=sel==='dummy';const cap=dummy?3:(f.imaginationReleased?10:6)+(hasSoul(f,'trapcap')?2:0);
         const own=this.zones.filter(z=>z.ownerId===f.id&&this.isMouseTrap(z)&&((z.kind==='mousetrap_dummy')===dummy));if(own.length>=cap)this.zones.splice(this.zones.indexOf(own[0]),1);
         
-        this.zones.push({id:`zone_${this.nextEntityId++}`,ownerId:f.id,kind,x:tx,z:tz,dirX:f.facingX,dirZ:f.facingZ,radius:(sel==='suction'?4:sel==='wire'?3:sel==='bomb_box'?2.1:1.75)*(hasSoul(f,'traprange')&&!dummy?1.15:1),life:40,maxLife:40,tickTimer:0,phase:0,color:sel==='suction'?0xa855f7:sel==='wire'?0xfb7185:sel==='fake_heal'?0x22c55e:0xf59e0b,trapArmedTimer:.4,trapLinked:!dummy&&f.mousetrapChainActiveTimer>0});
+        this.zones.push({id:`zone_${this.nextEntityId++}`,ownerId:f.id,kind,x:tx,z:tz,dirX:f.facingX,dirZ:f.facingZ,radius:(sel==='suction'?4:sel==='wire'?3:sel==='bomb_box'?2.1:1.75)*(hasSoul(f,'traprange')&&!dummy?1.15:1),life:40,maxLife:40,tickTimer:0,phase:0,color:sel==='suction'?0xa855f7:sel==='wire'?0xfb7185:sel==='fake_heal'?0x22c55e:0xf59e0b,trapArmedTimer:hasSoul(f,'trapdamage')&&!dummy?.2:.4,trapLinked:!dummy&&f.mousetrapChainActiveTimer>0});
         f.skill1Cooldown=f.imaginationReleased?2.5:5;break;
       }
       case 'redbutton': {
@@ -7472,9 +7472,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           z: tz,
           dirX: f.facingX,
           dirZ: f.facingZ,
-          radius: kind === 'sensor' ? 3.4 : kind === 'bomb' ? 3.2 : kind === 'button' ? 1.8 : 2.6,
-          life: 28.0,
-          maxLife: 28.0,
+          radius: kind === 'sensor' ? (hasSoul(f,'swsensor')?4.3:3.4) : kind === 'bomb' ? 3.2 : kind === 'button' ? 1.8 : 2.6,
+          life: hasSoul(f,'swlife')?35:28,
+          maxLife: hasSoul(f,'swlife')?35:28,
           tickTimer: 0,
           phase: 0,
           color: devCol,
@@ -7483,7 +7483,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         // Passive 「からくり回路網」: automatically link newly placed device to nearby devices!
         this.autoLinkSwitchDevice(f, newZone);
         // Brief deployment agility boost so SWITCH isn't vulnerable while placing traps
-        f.speedBuffTimer = Math.max(f.speedBuffTimer, 1.2);
+        f.speedBuffTimer = Math.max(f.speedBuffTimer, hasSoul(f,'swstep')?1.8:1.2);
         break;
       }
       case 'slimejar': {
@@ -7518,14 +7518,14 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       case 'deckcase': {
         // DUELIST Skill 1: 「ドロー」 (CD 10s, Imag 14) — draws 1 card from 16-card deck (cannot exceed 5-card hand limit)
         if (f.duelistHand.length < 5) {
-          this.drawDuelistCard(f, 1);
+          this.drawDuelistCard(f, hasSoul(f,'dudraw')?2:1);
           f.duelistMana = Math.min(10, f.duelistMana + 1.5);
         }
         break;
       }
       case 'kineticsneaker': {
         // STRIDER Skill 1: 「OVERBOOST」 (CD 11s, Imag 20) — straight-line 2.65x rush (0.65s / 0.90s in OVERDRIVE ROAD)
-        f.striderOverboostTimer = f.striderInOverdriveRoad ? 0.90 : 0.65;
+        f.striderOverboostTimer = (f.striderInOverdriveRoad ? .90 : .65)+(hasSoul(f,'strover')?.12:0);
         f.striderOverboostDirX = f.facingX;
         f.striderOverboostDirZ = f.facingZ;
         f.striderOverboostHitIds.clear();
@@ -7625,7 +7625,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     // STRIDER Skill 2 「WALL KICK」: requires a wall/obstacle/arena edge within 2.5m (never consumes CD/imagination without a wall)
-    if (f.weaponId === 'kineticsneaker' && !this.isNearWallForWallKick(f, 2.5)) {
+    if (f.weaponId === 'kineticsneaker' && !this.isNearWallForWallKick(f, hasSoul(f,'strwall')?3.2:2.5)) {
       return;
     }
 
@@ -7701,7 +7701,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         // Water-jet high-speed dash + splash hit
         f.dashDirX = f.facingX;
         f.dashDirZ = f.facingZ;
-        f.dashTimer = 0.32;
+        f.dashTimer = hasSoul(f,'shidash')?.38:.32;
         f.invulnTimer = Math.max(f.invulnTimer, 0.32);
         this.performMeleeArc(f, 4.2, 1.8, 22, 13.0, 0x60a5fa, true, attackId, 'heavy');
         if (rel) {
@@ -7728,7 +7728,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           phase: 0,
           color: 0xf43f5e,
         });
-        this.spawnProjectile(f, 'car', f.facingX, f.facingZ, 30, 1.25, 34, 18.0, 1.4, true, false, 0xf43f5e, attackId, true);
+        this.spawnProjectile(f, 'car', f.facingX, f.facingZ, 30, hasSoul(f,'sigcar')?1.55:1.25, 34, 18.0, 1.4, true, false, 0xf43f5e, attackId, true);
         break;
       }
       case 'paintbrush': {
@@ -7756,14 +7756,14 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             color: i === 0 ? 0xe879f9 : 0x38bdf8,
             attackCooldown: 0,
             telegraphTimer: 0,
-            paintAttacksLeft: 3,
+            paintAttacksLeft: hasSoul(f,'irocreature')?4:3,
           });
         }
         break;
       }
       case 'railway': {
         // Ride train for high-speed dash!
-        f.rideTimer = rel ? 0.8 : 0.65;
+        f.rideTimer = (rel ? .8 : .65)+(hasSoul(f,'railride')?.15:0);
         f.rideDirX = f.facingX;
         f.rideDirZ = f.facingZ;
         f.invulnTimer = Math.max(f.invulnTimer, 0.4);
@@ -7772,7 +7772,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       case 'enigma': {
         if (f.unknownPossessedTimer > 0) {
           // POSSESSED Skill 2: 「破壊衝動突進」 — high-speed destructive crimson rush (starts 16.5s CD after rush ends)
-          f.unknownRushTimer = 0.42;
+          f.unknownRushTimer = hasSoul(f,'unkrush')?.50:.42;
           f.unknownRushDirX = f.facingX;
           f.unknownRushDirZ = f.facingZ;
           f.invulnTimer = Math.max(f.invulnTimer, 0.28);
@@ -7784,7 +7784,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             this.deactivateRelease(f, false);
           }
           f.skill2Cooldown = 0;
-          f.unknownSeparatedTimer = 10.0;
+          f.unknownSeparatedTimer = hasSoul(f,'unksoul')?12:10;
           f.unknownState = 'SEPARATED';
           const sx = this.clampArena(f.x + f.facingX * 2.2);
           const sz = this.clampArena(f.z + f.facingZ * 2.2);
@@ -7803,8 +7803,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             radius: 0.78,
             hp: 500,
             maxHp: 500,
-            life: 10.0,
-            maxLife: 10.0,
+            life: hasSoul(f,'unksoul')?12:10,
+            maxLife: hasSoul(f,'unksoul')?12:10,
             color: 0xdc2626,
             attackCooldown: 0.25,
             telegraphTimer: 0,
@@ -7818,7 +7818,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       case 'eraser': {
         // NULL Skill 2: 「空想翼」 — Manifest white wings & fly in aimed direction (+15% distance buff; jumps low obstacles)
         const mult = this.consumeNullFatigue(f, 'wing');
-        const dist = Math.max(2.5, 10.5 * 1.15 * mult);
+        const dist = Math.max(2.5, (10.5 * 1.15+(hasSoul(f,'nullwing')?1.5:0)) * mult);
         f.nullWingTimer = 0.36;
         f.nullWingDirX = f.facingX;
         f.nullWingDirZ = f.facingZ;
@@ -7843,6 +7843,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           clone.x = safeClone.x;
           clone.z = safeClone.z;
           f.invulnTimer = Math.max(f.invulnTimer, 0.2);
+          if(hasSoul(f,'mirswap'))this.performMeleeArc(f,2.8,Math.PI*2,8,4,0x38bdf8,false,attackId);
           // Shattering glass burst at both positions
           this.emit('slash', { x: oldX, z: oldZ, angle: 0, radius: 2.2, arc: Math.PI * 2, color: 0xe2e8f0, weaponId: 'handmirror', isHeavy: false });
           this.emit('slash', { x: f.x, z: f.z, angle: 0, radius: 2.2, arc: Math.PI * 2, color: 0x38bdf8, weaponId: 'handmirror', isHeavy: false });
@@ -7856,7 +7857,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'laptop': {
         // NORMAL PROGRAMMER Skill 2: 「最適化 — OPTIMIZE」 (8s buff, slow cleanse, remove own bug zone for +15 imag, QUALITY+20)
-        f.progChaos = Math.max(0, f.progChaos - 20);
+        f.progChaos = Math.max(0, f.progChaos - (hasSoul(f,'progquality')?30:20));
         f.progOptimizeTimer = 8.0;
         // Cleanse partial slow effects
         f.slowTimer = 0;
@@ -7865,7 +7866,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         const hadBugZone = this.zones.some((z) => z.ownerId === f.id && z.kind === 'bug_space');
         if (hadBugZone) {
           this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === 'bug_space'));
-          f.imagination = Math.min(f.maxImagination, f.imagination + 15);
+          f.imagination = Math.min(f.maxImagination, f.imagination + (hasSoul(f,'progrecycle')?25:15));
         }
         // During VERSION UPDATE: grant half-strength OPTIMIZE to nearby allies (within 8m)
         if (rel) {
@@ -7911,7 +7912,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           z: f.z,
           dirX: 0,
           dirZ: 1,
-          radius: 3.5,
+          radius: hasSoul(f,'catpurr')?4.5:3.5,
           life: 5.0,
           maxLife: 5.0,
           tickTimer: 0,
@@ -7946,12 +7947,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           radius: 0.72,
           hp: 50,
           maxHp: 50,
-          life: 2.2,
-          maxLife: 2.2,
+          life: hasSoul(f,'animreplay')?2.8:2.2,
+          maxLife: hasSoul(f,'animreplay')?2.8:2.2,
           color: 0xfacc15,
           attackCooldown: 0.25,
           telegraphTimer: 0,
-          replayCountLeft: 3,
+          replayCountLeft: hasSoul(f,'animreplay')?4:3,
           replayDmg: recDmg,
           replayRange: recRange,
           replayStep: f.animLastAttackStep,
@@ -7963,7 +7964,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         if(f.fourHold2>=.4){f.musicGenre=(f.musicGenre+1)%4;f.musicBpm=([180,150,90,120] as MusicBpm[])[f.musicGenre];f.musicBpmTimer=0;f.skill2Cooldown=0;f.imagination=Math.min(f.maxImagination,f.imagination+s2Cost);this.emit('creative_sfx',{kind:'bpm_switch',bpm:f.musicBpm,isPlayer:f.isPlayer});break;}
         const a=Math.atan2(f.facingZ,f.facingX);
         if(f.musicGenre===0)this.performMeleeArc(f,10,1.9,30,8,0xef4444,true,attackId);
-        else if(f.musicGenre===1){const d=this.resolveCastDist(f,7,1,12);const pt=this.findSafePoint(f.x+f.facingX*d,f.z+f.facingZ*d,.4);for(let i=0;i<3;i++){this.zones.push({id:`zone_${this.nextEntityId++}`,ownerId:f.id,kind:'music_climax_ring',x:pt.x,z:pt.z,dirX:0,dirZ:1,radius:2.8,life:.45+i*.45,maxLife:.45+i*.45,tickTimer:0,phase:0,color:0xa855f7,fourMusicDamage:12});}}
+        else if(f.musicGenre===1){const d=this.resolveCastDist(f,7,1,12);const pt=this.findSafePoint(f.x+f.facingX*d,f.z+f.facingZ*d,.4);for(let i=0;i<(hasSoul(f,'musictempo')?4:3);i++){this.zones.push({id:`zone_${this.nextEntityId++}`,ownerId:f.id,kind:'music_climax_ring',x:pt.x,z:pt.z,dirX:0,dirZ:1,radius:2.8,life:.45+i*.45,maxLife:.45+i*.45,tickTimer:0,phase:0,color:0xa855f7,fourMusicDamage:12});}}
         else if(f.musicGenre===2){for(let i=0;i<5;i++){const q=a+(i-2)*.16;this.spawnProjectile(f,'music_note',Math.cos(q),Math.sin(q),19,.5,7,2,1,false,true,0xfacc15,attackId+'_'+i,false,0,{homing:true});}}
         else this.performMeleeArc(f,4.5,Math.PI*2,32,7,0x14b8a6,true,attackId);
         f.skill2Cooldown=f.imaginationReleased?6:8;break;
@@ -7971,7 +7972,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       case 'blocks': {
         // BLOCK TITAN Skill 2: deploy 3s Block Shield + repair 1 broken part (or heal damaged parts) so breaks are never permanent!
         if (f.constTitanTimer > 0) {
-          f.constTitanShieldTimer = 3.0;
+          f.constTitanShieldTimer = hasSoul(f,'conshield')?4:3;
           const brokenKeys = (['core', 'armor', 'legs', 'rightArm', 'leftArm'] as TitanPartKey[]).filter(
             (k) => f.constTitanParts[k].broken
           );
@@ -8154,6 +8155,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           if (oi >= 0) this.zones.splice(oi, 1);
         }
         const enhanced = f.slimeInPool || f.imaginationReleased;
+        if(f.slimeInPool&&hasSoul(f,'slrefund'))f.imagination=Math.min(f.maxImagination,f.imagination+4);
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
@@ -8164,12 +8166,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           dirX: f.facingX,
           dirZ: f.facingZ,
           radius: enhanced ? 2.35 : 1.8,
-          life: 18.0,
-          maxLife: 18.0,
+          life: hasSoul(f,'sllife')?24:18,
+          maxLife: hasSoul(f,'sllife')?24:18,
           tickTimer: 0,
           phase: 0,
           color: enhanced ? 0x10b981 : 0x34d399,
-          trapArmedTimer: 0.35,
+          trapArmedTimer: hasSoul(f,'slarm')?.20:.35,
         });
         break;
       }
@@ -8193,7 +8195,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         f.striderWallKickTimer = 0.6;
         f.striderWallKickDirX = f.facingX;
         f.striderWallKickDirZ = f.facingZ;
-        f.striderSpeedMeter = Math.min(100, f.striderSpeedMeter + 35);
+        f.striderSpeedMeter = Math.min(100, f.striderSpeedMeter + (hasSoul(f,'strkick')?45:35));
         f.vy = Math.max(f.vy, 3.2);
         this.emit('dash', { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 0xf97316 });
         break;
@@ -8204,7 +8206,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         const dB = f.drinkerActiveMix ? f.drinkerActiveMix[1] : null;
         const stockCost = dB ? 2 : 1;
         f.drinkerStock = Math.max(0, f.drinkerStock - stockCost);
-        f.drinkerDrinkMotionTimer = 0.6;
+        f.drinkerDrinkMotionTimer = hasSoul(f,'drdrink')?.4:.6;
         f.drinkerDrinkPending = { drinkA: dA, drinkB: dB };
         f.isCharging = false;
         f.chargeTimer = 0;
@@ -8221,7 +8223,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         }
         const enhanced = f.lbInLastSun || f.imaginationReleased;
         const maxLen = enhanced ? 22.0 : 15.0;
-        const pathWidth = enhanced ? 1.7 * 1.5 : 1.7;
+        const pathWidth = (enhanced ? 1.7*1.5 : 1.7)+(hasSoul(f,'lbpath')?.4:0);
         const built = this.buildValidatedGuidingLightPath(f, lbGuidingLightPath, maxLen);
         const pts = built.points;
         const totalLen = built.totalLen;
@@ -8345,7 +8347,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     this.emitBanter(f, 'ult', true);
 
     switch (f.weaponId) {
-      case 'usbdrive': {for(const t of this.fighters){if(t.alive&&t.team===f.team&&Math.hypot(t.x-f.x,t.z-f.z)<=8){this.patchClean(t,true);t.patchGuard=Math.max(t.patchGuard,5);this.newSpecialZone(f,'patch_scan',t.x,t.z,1.4,.7,0x38bdf8);}}this.newSpecialZone(f,'patch_scan',f.x,f.z,8,.8,0x38bdf8);break;}
+      case 'usbdrive': {for(const t of this.fighters){if(t.alive&&t.team===f.team&&Math.hypot(t.x-f.x,t.z-f.z)<=(hasSoul(f,'patchcd')?10:8)){this.patchClean(t,true);t.patchGuard=Math.max(t.patchGuard,5);this.newSpecialZone(f,'patch_scan',t.x,t.z,1.4,.7,0x38bdf8);}}this.newSpecialZone(f,'patch_scan',f.x,f.z,hasSoul(f,'patchcd')?10:8,.8,0x38bdf8);break;}
       case 'broomstick': {const power=f.dustGauge;f.dustGauge=0;this.newSpecialZone(f,'broom_tornado',f.x,f.z,hasSoul(f,'broomtornado')?7:6,5,0xeab308,power);break;}
       case 'phone': {
         this.executeReiGameWorld2(f);
@@ -8353,7 +8355,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'umbrella': {
         // Localized Downpour AoE (局地的な豪雨)
-        const rainDist = this.resolveCastDist(f, 4.0, 1.0, 8.0);
+        const rainDist = this.resolveCastDist(f, 4.0, 1.0, hasSoul(f,'shirain')?11:8);
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
@@ -8392,7 +8394,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           if (!other.alive || other.id === f.id || other.team === f.team) continue;
           if (Math.hypot(other.x - f.x, other.z - f.z) <= 12.0) {
             if (other.stunImmunityTimer <= 0) {
-              other.stunTimer = Math.max(other.stunTimer, 1.1);
+              other.stunTimer = Math.max(other.stunTimer, hasSoul(f,'sigult')?1.5:1.1);
               other.stunImmunityTimer = 2.9;
             }
             this.triggerSignalPassive(f);
@@ -8428,8 +8430,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             angle: a + Math.PI / 2,
             width: 4.2,
             depth: 0.9,
-            hp: 65,
-            maxHp: 65,
+            hp: hasSoul(f,'irowall')?85:65,
+            maxHp: hasSoul(f,'irowall')?85:65,
             life: 10.0,
             maxLife: 10.0,
             color: i === 0 ? 0xc084fc : i === 1 ? 0x38bdf8 : 0xf472b6,
@@ -8452,7 +8454,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             color: i === 0 ? 0xe879f9 : i === 1 ? 0x38bdf8 : 0xfbbf24,
             attackCooldown: 0,
             telegraphTimer: 0,
-            paintAttacksLeft: 3,
+            paintAttacksLeft: hasSoul(f,'irocreature')?4:3,
           });
         }
         break;
@@ -8484,7 +8486,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           z: startZ,
           vx: f.facingX * 36,
           vz: f.facingZ * 36,
-          radius: 2.8,
+          radius: hasSoul(f,'railult')?3.3:2.8,
           damage: 55,
           knockback: 24.0,
           life: 2.2,
@@ -8644,7 +8646,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'flipbook': {
         // ANIMATION Ult: 「作画解放 — ANIMATION OVERDRIVE」 (20s buff, does NOT reset attack/skill cooldowns!)
-        f.animOverdriveTimer = 20.0;
+        f.animOverdriveTimer = hasSoul(f,'animult')?23:20;
         f.animFrameGauge = Math.min(100, f.animFrameGauge + 35);
         this.emit('slash', {
           x: f.x,
@@ -8799,7 +8801,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           const db = enemies.length > 0 ? Math.min(...enemies.map((e) => Math.hypot(e.x - b.x, e.z - b.z))) : 99;
           return da - db;
         });
-        f.chemChainQueue = sortedTraces.slice(0, 6).map((z) => ({
+        f.chemChainQueue = sortedTraces.slice(0, hasSoul(f,'chemchain')?8:6).map((z) => ({
           x: z.x,
           z: z.z,
           kind: z.chemKind ?? 'red',
@@ -8829,7 +8831,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'toymousetrap': {
         // MOUSETRAP Ultimate: 「連鎖トラップ — CHAIN TRAP」 (CD 35s) — links all active traps/decoys so 1 trigger cascades with escalating dmg!
-        f.mousetrapChainActiveTimer = 12.0;
+        f.mousetrapChainActiveTimer = hasSoul(f,'trapfast')?15:12;
         f.mousetrapChainHits = {};
         const ownTrapZones = this.zones.filter(
           (z) =>
@@ -8978,6 +8980,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           const base = this.buildCraftedCardObject(f, promoMethods[idx], promoElems[idx], promoEffects[idx], 'instant');
           pack.push({ ...base, power: Math.max(10, Math.round(base.power * (comboMults[idx] ?? 0.9))) });
         }
+        if(hasSoul(f,'cardpack')&&pack.length)pack.push({...pack[0],power:Math.max(5,Math.round(pack[0].power*.55))});
         f.cardPackQueue = pack;
         f.cardPackTimer = 0.05;
         break;
@@ -8987,7 +8990,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         const dist = this.resolveCastDist(f, 4.5, 1.5, 6.5);
         const tx = this.clampArena(f.x + f.facingX * dist);
         const tz = this.clampArena(f.z + f.facingZ * dist);
-        f.duelistMana = Math.min(10, f.duelistMana + 3.0);
+        f.duelistMana = Math.min(10, f.duelistMana + (hasSoul(f,'dumanna')?4:3));
         const legKind = f.duelistLegendKind ?? 'omega_dragon';
         const legMeta = DUELIST_LEGEND_META[legKind];
         this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.kind === 'duel_legend'));
@@ -9007,8 +9010,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           radius: legKind === 'aegis_titan' ? 1.35 : 1.25,
           hp: legMeta.hp,
           maxHp: legMeta.hp,
-          life: 16.0,
-          maxLife: 16.0,
+          life: hasSoul(f,'dulegend')?20:16,
+          maxLife: hasSoul(f,'dulegend')?20:16,
           color: legMeta.color,
           attackCooldown: 0.4,
           telegraphTimer: 0,
@@ -9017,7 +9020,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
       case 'drinkbottle': {
         // DRINKER Ultimate: 「SODA ROCKET」 — mount giant soda bottle for up to 6.0s at 2.5x speed (NO invincibility!)
-        f.drinkerRocketTimer = 6.0;
+        f.drinkerRocketTimer = hasSoul(f,'drrocket')?7:6;
         f.drinkerRocketDirX = f.facingX;
         f.drinkerRocketDirZ = f.facingZ;
         f.drinkerRocketContactCds = {};
@@ -11938,7 +11941,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
               if (owner && owner.characterId === 'click' && z.phase === 0) {
                 const prevTs = owner.clickDoubleClickHits[f.id];
                 const onCd = (owner.clickDoubleClickCd[f.id] ?? 0) > 0;
-                if (prevTs !== undefined && this.elapsed - prevTs <= 0.8 && !onCd) {
+                if (prevTs !== undefined && this.elapsed - prevTs <= (hasSoul(owner,'clidouble')?1.1:.8) && !onCd) {
                   finalStrikeDmg += 6;
                   doubleClickProcced = true;
                   owner.clickDoubleClickCd[f.id] = 3.0;
@@ -12014,7 +12017,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
               hitStopTier: 'normal',
             });
             if (landed) {
-              target.clickSelectedTimer = 5.0;
+              target.clickSelectedTimer = hasSoul(owner,'cliselect')?7:5;
             }
           }
           this.zones.splice(i, 1);
@@ -13495,7 +13498,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     const effectiveDr = 1.0 - (1.0 - drMult) * (1.0 - totalArmorPierce);
 
     let vulnMult = 1.0;
-    if (target.characterId === 'unknown' && target.unknownPossessedTimer > 0) vulnMult *= 1.15;
+    if (target.characterId === 'unknown' && target.unknownPossessedTimer > 0) vulnMult *= hasSoul(target,'unkpossess')?1.05:1.15;
     if (target.inDreamLeakZone) vulnMult *= 1.2;
     if (attacker && attacker.characterId === 'iroha' && target.paintMarkTimer > 0) {
       vulnMult *= attacker.imaginationReleased ? 1.35 : 1.25;
@@ -13526,28 +13529,14 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       attacker && attacker.characterId === 'card_maker'
         ? Math.round((Math.max(0, Math.min(100, attacker.cardCraftPoints)) / 100) * 8)
         : 0;
-    let customDamage = 1;
-    const hostile = attacker && attacker.id !== target.id && attacker.team !== target.team;
-    if (hostile && attacker) {
-      if (attackId.startsWith('chg_') && hasSoul(attacker,'charge')) customDamage *= 1.12;
-      if (attackId.startsWith('atk_')) {
-        if (hasSoul(attacker,'normal') || hasSoul(attacker,'bugerror')) customDamage *= 1.08;
-        if (hasSoul(attacker,'musicbass')) customDamage *= 1.12;
-      }
-      if (attackId.startsWith('mtrap_') && hasSoul(attacker,'trapdamage')) customDamage *= 1.10;
-      if (attacker.imaginationReleased && hasSoul(attacker,'releasepower')) customDamage *= 1.08;
-    }
-    if (target.hp <= target.maxHp*.4 && hasSoul(target,'guard')) customDamage *= .9;
-    if (hasSoul(target,isMelee?'counter':'rangedguard')) customDamage *= .92;
-    if (target.imaginationReleased && hasSoul(target,'releaseguard')) customDamage *= .92;
-    const finalDamage = Math.max(1, Math.round((damage + craftPowerBonus) * drinkerAtkMult * effectiveDr * vulnMult * crusherBonusMult * customDamage));
+    const finalDamage = Math.max(1, Math.round((damage + craftPowerBonus) * drinkerAtkMult * effectiveDr * vulnMult * crusherBonusMult));
 
     target.recentHitAttackIds.set(attackId, this.elapsed);
 
     // CARD MAKER Passive 「制作力」: taking damage reduces Craft Pt!
     if(attacker?.characterId==='patch'&&opts?.attackId&&!opts.noUltCharge)attacker.patchPoints=Math.min(100,attacker.patchPoints+3);
     if (target.characterId === 'card_maker' && finalDamage > 0) {
-      target.cardCraftPoints = Math.max(0, target.cardCraftPoints - Math.min(18, Math.round(finalDamage * 0.45)));
+      target.cardCraftPoints = Math.max(0, target.cardCraftPoints - Math.min(hasSoul(target,'cardprotect')?12:18, Math.round(finalDamage * (hasSoul(target,'cardprotect')?.30:.45))));
     }
 
     // BLOCK TITAN independent robot durability absorbs damage before pilot HP (no full heal on transform!)
@@ -13623,7 +13612,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       const kbxN = kbX / (kbMag || 1);
       const kbzN = kbZ / (kbMag || 1);
       const dropPt = this.findSafePoint(target.x + kbxN * 3.2, target.z + kbzN * 3.2, 0.7);
-      target.editorGlassesLostTimer = 5.0;
+      target.editorGlassesLostTimer = hasSoul(target,'edglass')?3:5;
       target.editorGlassesDropCd = 20.0;
       target.editorGlassesX = dropPt.x;
       target.editorGlassesZ = dropPt.z;
@@ -13665,12 +13654,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         // Only landed hostile damage refreshes engagement. Empty input and decoy hits do not count.
         attacker.escapeDamage += finalDamage;
         if (attacker.escapeDamage >= 10) { attacker.escapeDamage = 0; attacker.escapeTimer = 0; }
-        if ((attacker.soulProcTimer ?? 0) <= 0) {
-          if (hasSoul(attacker,'healhit')||hasSoul(attacker,'bugrepair')) { attacker.hp=Math.min(attacker.maxHp,attacker.hp+3); attacker.soulProcTimer=3; }
-          if (hasSoul(attacker,'refill')) { attacker.imagination=Math.min(attacker.maxImagination,attacker.imagination+6); attacker.soulProcTimer=Math.max(attacker.soulProcTimer,3); }
-          if (hasSoul(attacker,'chase')) { attacker.speedBuffTimer=Math.max(attacker.speedBuffTimer,1.4); attacker.soulProcTimer=Math.max(attacker.soulProcTimer,6); }
-          if (hasSoul(attacker,'control')) { target.slowFactor=target.slowTimer>0?Math.min(target.slowFactor,.88):.88; target.slowTimer=Math.max(target.slowTimer,1); attacker.soulProcTimer=Math.max(attacker.soulProcTimer,4); }
-        }
+
       }
       if (!opts?.noUltCharge && !attackId.startsWith('ult_')) {
         this.addUltGauge(attacker, finalDamage * 0.75);
@@ -14003,7 +13987,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (resolvedKiller && resolvedKiller.id !== victim.id) {
       resolvedKiller.kos++;
       resolvedKiller.escapeTimer=0;resolvedKiller.escapeDamage=0;
-      if(resolvedKiller.characterId==='bug')resolvedKiller.bugGauge=Math.min(this.bugCap(resolvedKiller),resolvedKiller.bugGauge+20);
+      if(resolvedKiller.characterId==='bug')resolvedKiller.bugGauge=Math.min(this.bugCap(resolvedKiller),resolvedKiller.bugGauge+(hasSoul(resolvedKiller,'bugrepair')?30:20));
       this.addUltGauge(resolvedKiller, 18);
       if (resolvedKiller.characterId === 'editor') {
         const lowHpComeback = resolvedKiller.hp / resolvedKiller.maxHp < 0.4 ? 5 : 0;
@@ -14299,7 +14283,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private consumeNullFatigue(f: FighterState, key: NullFatigueKey): number {
     const mult = getNullFatigueMultiplier(f.nullFatigue[key]);
     f.nullFatigue[key] = Math.min(5, f.nullFatigue[key] + 1);
-    f.nullFatigueDelay[key] = 1.8;
+    f.nullFatigueDelay[key] = hasSoul(f,'nullfatigue')?1.2:1.8;
     return mult;
   }
 
@@ -14536,7 +14520,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           color: src.color,
           sourceWeaponId: src.weaponId,
           sourceCharId: src.charId,
-          attackDamage: Math.max(4, Math.round(src.damage * 0.6)),
+          attackDamage: Math.max(4, Math.round(src.damage * (hasSoul(f,'clipower')?.72:.6))),
           attackSpeed: src.speed || 24,
           attackRange: src.range || 14,
           attackKind: src.kind,
@@ -14712,8 +14696,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         depth: item.depth ?? 0.9,
         hp: item.hp ?? 65,
         maxHp: item.hp ?? 65,
-        life: 8.0,
-        maxLife: 8.0,
+        life: hasSoul(f,'cliwall')?11:8,
+        maxLife: hasSoul(f,'cliwall')?11:8,
         color: item.color,
         isDesktopWindow: item.kind === 'window',
         isPastedObject: true,
@@ -14985,7 +14969,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     f.reiComboLastAttackId = baseAttackKey;
     f.reiComboGainCd = 0.18;
     f.reiComboCount++;
-    f.reiComboTimer = 5.0;
+    f.reiComboTimer = hasSoul(f,'reicombo')?7:5;
     f.passiveBuffTimer = Math.max(f.passiveBuffTimer, 5.0);
 
     // 15 COMBO (once per streak): -2s Skill 1 remaining CD
@@ -14995,7 +14979,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.35);
     }
     // 20 COMBO (once per streak): +25% next charge attack damage
-    if (f.reiComboCount >= 20 && (f.reiComboMilestones & 2) === 0) {
+    if (f.reiComboCount >= (hasSoul(f,'reimile')?16:20) && (f.reiComboMilestones & 2) === 0) {
       f.reiComboMilestones |= 2;
       f.reiChargeBonusReady = true;
       f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.4);
@@ -15020,8 +15004,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   private switchReiApp(f: FighterState, app: ReiGameApp): boolean {
     if (f.reiActiveApp === app || f.reiAppSwitchCd > 0) return false;
-    if (f.reiBattery < REI_BATTERY_COST_APP_SWITCH) return false;
-    f.reiBattery = Math.max(0, f.reiBattery - REI_BATTERY_COST_APP_SWITCH);
+    const switchCost=REI_BATTERY_COST_APP_SWITCH*(hasSoul(f,'reiapp')?.5:1);
+    if (f.reiBattery < switchCost) return false;
+    f.reiBattery = Math.max(0, f.reiBattery - switchCost);
     f.reiActiveApp = app;
     f.reiAppSwitchCd = 2.0; // 2s shared switch limit; never resets attack/skill/ult CDs or combo!
     f.reiMorphAnimTimer = 0.45;
@@ -15098,7 +15083,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     // Periodic 15s item box generation (never accelerated by items; capped at 3 slots)
     f.reiItemBoxTimer -= dt;
     if (f.reiItemBoxTimer <= 0) {
-      f.reiItemBoxTimer = 15.0;
+      f.reiItemBoxTimer = hasSoul(f,'reiitem')?12:15;
       this.grantReiRandomItem(f);
     }
 
@@ -16314,7 +16299,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.characterId !== 'shigure' || f.passiveProcCooldown > 0) return;
     f.passiveProcCooldown = 0.5;
     f.passiveBuffTimer = 2.0;
-    f.hp = Math.min(f.maxHp, f.hp + 14);
+    f.hp = Math.min(f.maxHp, f.hp + (hasSoul(f,'shiheal')?18:14));
     const rippleId = `shigure_pass_${this.nextAttackId++}`;
     this.emit('slash', {
       x: f.x,
@@ -16345,7 +16330,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private triggerSignalPassive(f: FighterState): void {
     if (f.characterId !== 'signal' || f.passiveProcCooldown > 0) return;
     f.passiveProcCooldown = 1.2;
-    f.passiveBuffTimer = Math.max(f.passiveBuffTimer, 3.5);
+    f.passiveBuffTimer = Math.max(f.passiveBuffTimer, hasSoul(f,'sigpass')?5:3.5);
     f.skill1Cooldown = Math.max(0, f.skill1Cooldown - 0.8);
     f.skill2Cooldown = Math.max(0, f.skill2Cooldown - 0.8);
   }
@@ -16544,7 +16529,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.editorLikes = Math.min(30, Math.round((f.editorLikes + likes * mult) * 10) / 10);
     }
     if (comments > 0) {
-      f.editorComments = Math.min(20, Math.round((f.editorComments + comments * mult) * 10) / 10);
+      f.editorComments = Math.min(20, Math.round((f.editorComments + comments * mult * (hasSoul(f,'edcomment')?1.5:1)) * 10) / 10);
     }
   }
 
@@ -16691,7 +16676,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
           adjCount++;
         }
       }
-      const structBonusPct = Math.min(30, adjCount * 10);
+      const structBonusPct = Math.min(hasSoul(f,'conadj')?40:30, adjCount * (hasSoul(f,'conadj')?14:10));
       const blockHp = Math.round(55 * (1 + structBonusPct / 100) * creativeMult * sandboxMult);
       this.walls.push({
         id: `wall_${this.nextEntityId++}`,
@@ -16718,7 +16703,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private executeConstBuildChoice(f: FighterState, choice: ConstBuildOption): void {
     f.constMenuTimer = 0;
     if (f.skill2Cooldown > 0 || f.constTitanTimer > 0) return;
-    const needed = choice === 'jumppad' ? 2 : 3;
+    const needed = choice === 'jumppad' || hasSoul(f,'conbuild') ? 2 : 3;
     const owned = this.walls
       .filter((w) => w.ownerId === f.id && w.isConstBlock)
       .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
@@ -16765,8 +16750,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         radius: 0.9,
         hp,
         maxHp: hp,
-        life: 14.0,
-        maxLife: 14.0,
+        life: hasSoul(f,'conturret')?18:14,
+        maxLife: hasSoul(f,'conturret')?18:14,
         color: 0xf97316,
         attackCooldown: 0.5,
         telegraphTimer: 0,
@@ -16993,8 +16978,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     const rightZ = fwdX;
 
     // 10 pins in standard 1-2-3-4 bowling triangle; gently nudged away from characters so nobody gets trapped!
-    const rowSpacing = 0.92;
-    const colSpacing = 0.88;
+    const rowSpacing = hasSoul(f,'bowlpins')?.78:.92;
+    const colSpacing = hasSoul(f,'bowlpins')?.74:.88;
     let idx = 0;
     for (let row = 0; row < 4; row++) {
       for (let col = 0; col <= row; col++) {
@@ -17047,7 +17032,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       const cur = queue.shift()!;
       hitPins.push(cur.pin);
       if (cur.depth >= 3) continue; // cap chain depth to 3
-      const chainRadius = ball.kind === 'bowling_giant' ? 2.6 : 1.95;
+      const chainRadius = ball.kind === 'bowling_giant' ? 2.6 : (this.fighters.some(f=>f.id===ball.ownerId&&hasSoul(f,'bowlchain'))?2.3:1.95);
       for (const s of this.summons) {
         if (s.kind !== 'bowling_pin' || s.ownerId !== owner.id || s.hp <= 0 || visited.has(s.id)) continue;
         if (Math.hypot(s.x - cur.pin.x, s.z - cur.pin.z) <= chainRadius) {
@@ -17218,7 +17203,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private addCattiaBond(f: FighterState, amount: number, customWord?: string): void {
     if (f.characterId !== 'cattia' || !f.alive || amount <= 0) return;
     const prev = f.cattiaBondGauge;
-    f.cattiaBondGauge = Math.min(100, prev + amount);
+    f.cattiaBondGauge = Math.min(100, prev + amount*(hasSoul(f,'catbond')?1.2:1));
     if (prev < 100 && f.cattiaBondGauge >= 100) {
       f.cattiaMood = 'fierce';
       f.cattiaSoulWord = 'きずなMAX！いっしょにいこう♪';
@@ -17369,7 +17354,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       if (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20) return false;
     }
     if (f.characterId === 'rei' && f.reiBattery < REI_BATTERY_COST_SKILL1) return false;
-    if (f.characterId === 'chalk' && !f.chalkInBlackboardWorld && f.chalkAmount < 15) return false;
+    if (f.characterId === 'chalk' && !f.chalkInBlackboardWorld && f.chalkAmount < (hasSoul(f,'chalkregen')?10:15)) return false;
     if (f.characterId === 'unknown' && f.unknownSeparatedTimer > 0) return false;
     if (f.characterId === 'duelist' && f.duelistHand.length >= 5) return false;
     if (f.characterId === 'editor' && f.editorGlassesLostTimer > 0) return false;
@@ -17386,7 +17371,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.characterId === 'lightbearer' && (f.lbLanternBroken || (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20))) return false;
     if(f.characterId==='patch'&&f.patchPoints<20)return false;
     if(f.characterId==='bug'&&(f.bugGauge<20||f.bugDup>0))return false;
-    if (f.characterId === 'volt' && (f.voltEnergy < 8 || f.voltLinks.length > 0)) return false;
+    if (f.characterId === 'volt' && (f.voltEnergy < (hasSoul(f,'voltlink')?6:8) || f.voltLinks.length > 0)) return false;
     if (f.characterId === 'rei' && (f.reiInventory.length === 0 || f.reiBattery < REI_BATTERY_COST_ITEM)) return false;
     if (f.characterId === 'chalk' && !f.chalkInBlackboardWorld && f.chalkAmount < 12) return false;
     if (f.characterId === 'ren' && f.renAddressBook.length === 0) return false;
@@ -17394,7 +17379,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.characterId === 'editor' && f.editorGlassesLostTimer > 0) return false;
     if (f.characterId === 'construction' && f.constTitanTimer > 0 && f.crusherMachineStopTimer > 0) return false;
     if (f.characterId === 'mirror' && this.findBestMirrorClone(f) === null) return false;
-    if (f.characterId === 'strider' && !this.isNearWallForWallKick(f, 2.5)) return false;
+    if (f.characterId === 'strider' && !this.isNearWallForWallKick(f, hasSoul(f,'strwall')?3.2:2.5)) return false;
     if (f.characterId === 'drinker') {
       const stockCost = f.drinkerActiveMix ? 2 : 1;
       if (f.drinkerStock < stockCost || f.drinkerDrinkMotionTimer > 0) return false;
@@ -17451,14 +17436,14 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       crusher.crusherAnalysisStacks = Math.min(4, crusher.crusherAnalysisStacks + 1);
     } else {
       crusher.crusherAnalysisTargetId = targetId;
-      crusher.crusherAnalysisStacks = 1;
+      crusher.crusherAnalysisStacks = hasSoul(crusher,'cranalysis')?2:1;
     }
     return crusher.crusherAnalysisStacks * 0.125; // max 4 * 0.125 = 0.50 (50% armor/DR ignore)
   }
 
   private onCrusherPartDestroyed(crusher: FighterState, healHp: number, healImag: number): void {
     if (crusher.characterId !== 'crusher' || !crusher.alive) return;
-    if (!crusher.imaginationReleased) return;
+    if (!crusher.imaginationReleased) {if(hasSoul(crusher,'crsalvage'))crusher.imagination=Math.min(crusher.maxImagination,crusher.imagination+5);return;}
     // 「巨大解体工場」: absorb destroyed parts to heal HP & Imagination
     crusher.hp = Math.min(crusher.maxHp, crusher.hp + healHp);
     crusher.imagination = Math.min(crusher.maxImagination, crusher.imagination + healImag);
@@ -17612,7 +17597,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       (zn) => (zn.chemKind ?? 'red') === kind && Math.hypot(zn.x - cx, zn.z - cz) <= zn.radius + 1.15
     );
     if (existing) {
-      const nextLv = Math.min(3, (existing.chemLevel ?? 1) + 1);
+      const nextLv = Math.min(3, (existing.chemLevel ?? 1) + (hasSoul(owner,'chemlevel')?2:1));
       existing.chemLevel = nextLv;
       existing.life = 20.0;
       existing.maxLife = 20.0;
@@ -17620,7 +17605,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       existing.radius = Math.min(3.8, (baseRad + (nextLv - 1) * 0.4) * labMult);
       return;
     }
-    if (ownTraces.length >= 6) {
+    if (ownTraces.length >= (hasSoul(owner,'chemcap')?8:6)) {
       const oldest = ownTraces[0];
       const idx = this.zones.indexOf(oldest);
       if (idx >= 0) this.zones.splice(idx, 1);
@@ -17682,7 +17667,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     const dist = this.resolveCastDist(f, 6.2, 1.5, 9.5);
     const tx = this.clampArena(f.x + f.facingX * dist);
     const tz = this.clampArena(f.z + f.facingZ * dist);
-    const rad = isTriple ? 5.0 : 4.1;
+    const rad = (isTriple ? 5 : 4.1)+(hasSoul(f,'chemrad')?.6:0);
 
     const col =
       countR > 0 && countB > 0 && countG > 0
@@ -18164,7 +18149,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     const ownDevs = this.zones.filter(
       (z) => z.ownerId === owner.id && z.kind === 'switch_device' && z.id !== newDev.id
     );
-    const linkRange = owner.imaginationReleased ? 14.0 : 11.5;
+    const linkRange = (owner.imaginationReleased ? 14 : 11.5)+(hasSoul(owner,'swlink')?2.5:0);
     for (const other of ownDevs) {
       const dist = Math.hypot(other.x - newDev.x, other.z - newDev.z);
       if (dist > linkRange) continue;
@@ -18587,7 +18572,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     // Hybrid crafting: in-match crafting writes to the 1 temporary instant slot (never overwrites saved pre-made cards!)
     f.cardTempSlot = card;
     f.cardActiveIdx = -1;
-    f.cardCraftPoints = Math.max(0, f.cardCraftPoints - Math.min(f.cardCraftPoints, Math.round(bal.craftPoints * 0.45)));
+    f.cardCraftPoints = Math.max(0, f.cardCraftPoints - Math.min(f.cardCraftPoints, Math.round(bal.craftPoints * (hasSoul(f,'cardcraft')?.30:.45))));
     this.emit('card_crafted', { fighterId: f.id, isPlayer: f.isPlayer, card });
   }
 
@@ -18811,10 +18796,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   private tryDuelistEvolutionSummon(f: FighterState): boolean {
     if (!f.imaginationReleased && !f.duelistInField) return false;
-    if (f.duelistMana < 2) return false;
+    if (f.duelistMana < (hasSoul(f,'duevolve')?1:2)) return false;
     const target = this.summons.find((s) => s.ownerId === f.id && s.kind === 'duel_monster' && !s.duelEvolved && !s.duelFusionKind);
     if (!target) return false;
-    f.duelistMana = Math.max(0, f.duelistMana - 2);
+    f.duelistMana = Math.max(0, f.duelistMana - (hasSoul(f,'duevolve')?1:2));
     target.duelEvolved = true;
     target.maxHp = Math.round(target.maxHp * 1.45);
     target.hp = Math.min(target.maxHp, target.hp + Math.round(target.maxHp * 0.45));
@@ -19397,7 +19382,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     // Duration buff — only 1 duration buff active at a time (new duration buff replaces old one)
     if (prof.buffDuration > 0) {
       f.drinkerBuffTimer = prof.buffDuration;
-      f.drinkerBuffMaxTimer = prof.buffDuration;
+      f.drinkerBuffMaxTimer = prof.buffDuration+(prof.isMix&&hasSoul(f,'drmix')?2:0);
+      if(prof.isMix&&hasSoul(f,'drmix'))f.drinkerBuffTimer=f.drinkerBuffMaxTimer;
       f.drinkerBuffLabel = prof.isMix ? prof.name : prof.jpName;
       f.drinkerBuffIcon = prof.icon;
       f.drinkerBuffColor = prof.color;
@@ -19663,7 +19649,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   /** Skill 1 Short Press: Instantly draw a frontal No-Entry Line and push back approaching enemies! */
   private executeChalkInstantLine(f:FighterState):boolean{
-    if(!this.canChalkAct(f)||f.skill1Cooldown>0)return false;const cost=f.chalkInBlackboardWorld?0:15;if(f.chalkAmount<cost)return false;
+    if(!this.canChalkAct(f)||f.skill1Cooldown>0)return false;const cost=f.chalkInBlackboardWorld?0:hasSoul(f,'chalkregen')?10:15;if(f.chalkAmount<cost)return false;
     f.chalkAmount-=cost;f.skill1Cooldown=f.chalkInBlackboardWorld?2.8:4;f.chalkDrawMode='none';f.attackAnimTimer=.25;f.skillGlowTimer=.55;
     const id=`chalk_qline_${this.nextAttackId++}`,fx=f.facingX,fz=f.facingZ;
     // Shared attack ID means overlapping segments cannot multiply damage.
@@ -19711,7 +19697,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (!bypassModeCheck && f.chalkDrawMode !== 'line') {
       return false;
     }
-    const chalkCost = f.chalkInBlackboardWorld ? 0 : 15;
+    const chalkCost = f.chalkInBlackboardWorld ? 0 : hasSoul(f,'chalkregen')?10:15;
     if (f.chalkAmount < chalkCost) {
       f.chalkDrawMode = 'none';
       return false;
@@ -20353,7 +20339,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     ) {
       return false;
     }
-    const maxRange = f.renInConnectedWorld ? 24.0 : 18.0;
+    const maxRange = (f.renInConnectedWorld ? 24 : 18)+(hasSoul(f,'rensend')?3:0);
     const candId = targetId ?? f.renSelectedTargetId ?? f.renAddressBook[0] ?? null;
     if (!candId || !f.renAddressBook.includes(candId)) return false;
     const target = this.fighters.find((ft) => ft.id === candId && ft.alive);
@@ -20367,7 +20353,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     f.attackAnimTimer = 0.28;
 
     const isAlly = target.team === f.team;
-    const power = isAlly ? (f.renInConnectedWorld ? 28 : 20) : f.renInConnectedWorld ? 25 : 22;
+    const power = isAlly ? ((f.renInConnectedWorld ? 28 : 20)+(hasSoul(f,'renheal')?6:0)) : f.renInConnectedWorld ? 25 : 22;
     const dx = target.x - f.x;
     const dz = target.z - f.z;
     const dl = Math.hypot(dx, dz) || 1;
@@ -20414,7 +20400,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       return false;
     }
     const maxRange = f.renInConnectedWorld ? 24.0 : 18.0;
-    const maxTargets = f.renInConnectedWorld ? 3 : 1; // CONNECTED WORLD upgrades to 大混線 (up to 3 enemies!)
+    const maxTargets = f.renInConnectedWorld ? 3 : hasSoul(f,'rencross')?2:1; // CONNECTED WORLD upgrades to 大混線 (up to 3 enemies!)
 
     const candidateIds = requestedIds.length > 0 ? requestedIds : f.renSelectedTargetId ? [f.renSelectedTargetId] : [];
     const targets: FighterState[] = [];
@@ -20498,7 +20484,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     return end;
   }
   private bugClip(f:FighterState):void {if(f.renCrosstalkRootTimer>0)return;const sx=f.x,sz=f.z,end=this.bugClipPreview(f,f.facingX,f.facingZ);const dx=end.x-sx,dz=end.z-sz,d=Math.hypot(dx,dz);if(d<.12)return;f.bugGauge-=15;f.skill1Cooldown=7;const id='bugclip_'+this.nextAttackId++;for(const t of this.fighters){if(!t.alive||t.team===f.team)continue;const u=Math.max(0,Math.min(1,((t.x-sx)*dx+(t.z-sz)*dz)/(d*d)));if(Math.hypot(t.x-sx-u*dx,t.z-sz-u*dz)<=.8+t.radius)this.applyDamage(t,f,14,0,0,0xa855f7,false,{attackId:id,hitStopTier:'light'});}f.x=end.x;f.z=end.z;f.vx=0;f.vz=0;this.emit('dash',{fighterId:f.id,x:sx,z:sz,dirX:f.facingX,dirZ:f.facingZ,color:0xa855f7});if(f.isPlayer)this.emitBanter(f,'skill',false,0);}
-  private bugShot(f:FighterState,charged:boolean,id:string,fatigue:number):void {const ratio=charged?Math.max(.2,Math.min(1,f.chargeTimer/1.4)):1;const radius=charged?.36*(1+ratio*(f.imaginationReleased?2:1.5)):.36*(f.bugGauge>=50?1.2:1);const dmg=Math.max(1,Math.round((charged?12+16*ratio:12)*fatigue));const count=Math.max(1,Math.min((f.imaginationReleased?7:5)+(hasSoul(f,'bugcopy')?1:0),f.bugDup));f.bugDup=0;const angle=Math.atan2(f.facingZ,f.facingX);for(let i=0;i<count;i++){const offset=i===0?0:Math.ceil(i/2)*(i%2?1:-1)*.13;const a=angle+offset;this.spawnProjectile(f,charged?'digital_burst':'digital',Math.cos(a),Math.sin(a),24,radius,i===0?dmg:Math.max(1,Math.round(dmg*.45)),4,(charged?16:14)/24,false,true,i===0?0xa855f7:0xa3e635,i===0?id:id+'_copy',false,0,{bugPrimary:i===0,bugCharged:charged,bugEcho:!charged&&(f.bugGauge>=25||f.imaginationReleased),deflectable:true});}}
+  private bugShot(f:FighterState,charged:boolean,id:string,fatigue:number):void {const ratio=charged?Math.max(.2,Math.min(1,f.chargeTimer/1.4)):1;const radius=charged?.36*(1+ratio*(f.imaginationReleased?2:1.5)):.36*(f.bugGauge>=50?1.2:1);const dmg=Math.max(1,Math.round((charged?12+16*ratio:12)*fatigue));const count=Math.max(1,Math.min((f.imaginationReleased?7:5)+(hasSoul(f,'bugcopy')?1:0),f.bugDup));f.bugDup=0;const angle=Math.atan2(f.facingZ,f.facingX);for(let i=0;i<count;i++){const offset=i===0?0:Math.ceil(i/2)*(i%2?1:-1)*.13;const a=angle+offset;this.spawnProjectile(f,charged?'digital_burst':'digital',Math.cos(a),Math.sin(a),24,radius,i===0?dmg:Math.max(1,Math.round(dmg*.45)),4,(charged?16:14)/24,false,true,i===0?0xa855f7:0xa3e635,i===0?id:id+'_copy',false,0,{bugPrimary:i===0,bugCharged:charged,bugEcho:!charged&&(f.bugGauge>=(hasSoul(f,'bugerror')?15:25)||f.imaginationReleased),deflectable:true});}}
   private bugZone(f:FighterState,kind:'bug_warning'|'bug_echo'|'bug_anchor',x:number,z:number,radius:number,life:number,phase:number):void{this.zones.push({id:'bugz_'+this.nextEntityId++,ownerId:f.id,kind,x,z,radius,life,maxLife:life,dirX:1,dirZ:0,tickTimer:0,phase,color:kind==='bug_warning'?0xe879f9:kind==='bug_anchor'?0x67e8f9:0xa3e635});}
   private updateBug(f:FighterState,dt:number):void{f.bugGauge=Math.min(this.bugCap(f),f.bugGauge+(f.imaginationReleased?5*dt:0));f.passiveReady=f.bugGauge>=100;f.bugAnchorTimer=f.imaginationReleased?Math.max(0,f.bugAnchorTimer-dt):0;if(f.bugAnchorTimer<=0&&this.zones.some(z=>z.ownerId===f.id&&z.kind==='bug_anchor'))this.zones=this.zones.filter(z=>z.ownerId!==f.id||z.kind!=='bug_anchor');if(f.bugUltTimer<=0)return;f.bugUltTimer=Math.max(0,f.bugUltTimer-dt);f.bugUltTick-=dt;if(f.bugUltTick<=0&&f.bugUltTimer>.49){f.bugUltTick+=1;const wave=Math.floor(6-f.bugUltTimer);const n=Math.min(9,f.bugUltCount);for(let i=0;i<n;i++){const a=(i*2.399963+wave*1.37+f.bugUltSerial*.71),r=i===0?0:Math.sqrt(i/n)*10.4;const x=this.clampArena(f.bugUltX+Math.cos(a)*r),z=this.clampArena(f.bugUltZ+Math.sin(a)*r);if(Math.hypot(x-f.bugUltX,z-f.bugUltZ)<=10.4&&!this.pointHitsStaticObstacle(x,z,.3))this.bugZone(f,'bug_warning',x,z,1.6,.5,f.bugUltSerial);}}}
   private voltCap(f:FighterState):number {return f.imaginationReleased||f.voltOverdrive>0?200:100;}
@@ -20518,22 +20504,22 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     f.voltLinks=targets.slice(0,f.imaginationReleased?3:1).map(v=>v.t.id); f.voltLinkTime=4;f.voltLinkTick=0;f.skill2Cooldown=9;if(f.isPlayer){const t=targets[0].t;if(t.team===f.team&&t.characterId==='rei')this.emitCustomBanter(f,'「REI、バッテリーは俺に任せろ。好きなゲームを続けていいぞ！」','「ピコにも伝えとけ！ ただし充電しながら無茶なデバッグはするなよ！」','#facc15',false);else this.emitBanter(f,'skill',false,t.team===f.team?0:3);}
   }
   private updateVolt(f:FighterState,inp:FighterInput,dt:number):void {
-    if(f.voltOverdrive>0){f.voltOverdrive=Math.max(0,f.voltOverdrive-dt);if(f.voltOverdrive===0){const dmg=Math.round(12+f.voltEnergy*.12);this.performMeleeArc(f,5,Math.PI*2,dmg,10,0xfacc15,true);f.voltEnergy=0;f.voltLock=3;}}
+    if(f.voltOverdrive>0){f.voltOverdrive=Math.max(0,f.voltOverdrive-dt);if(f.voltOverdrive===0){const dmg=Math.round(12+f.voltEnergy*.12);this.performMeleeArc(f,5,Math.PI*2,dmg,10,0xfacc15,true);f.voltEnergy=0;f.voltLock=hasSoul(f,'voltlock')?2:3;}}
     f.voltLock=Math.max(0,f.voltLock-dt); const cap=this.voltCap(f);f.voltEnergy=Math.min(cap,f.voltEnergy);
     const blocked=f.stunTimer>0||f.chronosTimeStopTimer>0||f.sealSkillTimer>0||f.universalParryTimer>0||f.universalParryRecoveryTimer>0;
     if(f.voltLock<=0){f.voltEnergy=Math.min(cap,f.voltEnergy+(Math.hypot(inp.moveX,inp.moveZ)>.1&&!blocked?2:0)*dt+(f.imaginationReleased?5*dt:0));}
     if(blocked&&f.voltHold>0){f.voltHold=0;f.skill1Cooldown=Math.max(f.skill1Cooldown,7);}
     if(!blocked&&f.voltHold===0&&(inp.skill1Pressed||inp.skill1Held)&&this.canUseSkill1(f)&&f.voltLock<=0){f.voltHold=.001;f.isCharging=false;f.chargeTimer=0;}
     if(f.voltHold>0&&!blocked){
-      if(inp.skill1Held){f.voltHold+=dt;if(f.voltHold>=.28&&f.voltHold-dt<.28&&f.isPlayer)this.emitBanter(f,'skill',false,1);if(f.voltHold>=.28&&f.voltLock<=0)f.voltEnergy=Math.min(cap,f.voltEnergy+25*dt);if(f.voltHold>=3){f.voltHold=0;f.skill1Cooldown=7;}}
-      else {if(f.voltHold<.28&&f.voltEnergy>=15&&f.voltLock<=0){f.voltEnergy-=15;const aim=Math.hypot(inp.aimX,inp.aimZ);if(aim>.1){f.facingX=inp.aimX/aim;f.facingZ=inp.aimZ/aim;}const sx=f.x,sz=f.z;const path=this.clipLightbearerPathPreview(sx,sz,[{x:sx+f.facingX*6,z:sz+f.facingZ*6}],6,f.id);const end=path.points[path.points.length-1];
+      if(inp.skill1Held){f.voltHold+=dt;if(f.voltHold>=.28&&f.voltHold-dt<.28&&f.isPlayer)this.emitBanter(f,'skill',false,1);if(f.voltHold>=.28&&f.voltLock<=0)f.voltEnergy=Math.min(cap,f.voltEnergy+(hasSoul(f,'voltcharge')?32:25)*dt);if(f.voltHold>=3){f.voltHold=0;f.skill1Cooldown=7;}}
+      else {if(f.voltHold<.28&&f.voltEnergy>=(hasSoul(f,'voltdash')?10:15)&&f.voltLock<=0){f.voltEnergy-=hasSoul(f,'voltdash')?10:15;const aim=Math.hypot(inp.aimX,inp.aimZ);if(aim>.1){f.facingX=inp.aimX/aim;f.facingZ=inp.aimZ/aim;}const sx=f.x,sz=f.z;const path=this.clipLightbearerPathPreview(sx,sz,[{x:sx+f.facingX*6,z:sz+f.facingZ*6}],6,f.id);const end=path.points[path.points.length-1];
           for(const t of this.fighters){if(!t.alive||t.team===f.team||!this.voltVisible(f,t))continue;const dx=end.x-sx,dz=end.z-sz;const u=Math.max(0,Math.min(1,((t.x-sx)*dx+(t.z-sz)*dz)/Math.max(.001,dx*dx+dz*dz)));if(Math.hypot(t.x-sx-u*dx,t.z-sz-u*dz)<1.4+t.radius)this.voltShock(f,t,f.voltOverdrive>0?23:20,'dash');}
           f.x=end.x;f.z=end.z;this.resolveFighterCollisions(f);if(f.isPlayer)this.emitBanter(f,'skill',false,2);this.emit('dash',{fighterId:f.id,x:sx,z:sz,dirX:f.facingX,dirZ:f.facingZ,color:0xfacc15});}
         f.voltHold=0;f.skill1Cooldown=7;}
     }
     if(blocked){f.voltLinks=[];f.voltLinkTime=0;}
     if(f.voltLinkTime>0){f.voltLinkTime=Math.max(0,f.voltLinkTime-dt);f.voltLinks=f.voltLinks.slice(0,f.imaginationReleased?3:1).filter(id=>{const t=this.fighters.find(v=>v.id===id);return !!t&&t.alive&&Math.hypot(t.x-f.x,t.z-f.z)<=12&&this.voltVisible(f,t);});f.voltLinkTick-=dt;
-      if(f.voltLinkTick<=0){f.voltLinkTick+=1;for(const id of f.voltLinks.slice()){if(f.voltEnergy<8){f.voltLinks=[];break;}const t=this.fighters.find(v=>v.id===id)!;f.voltEnergy-=8;
+      if(f.voltLinkTick<=0){f.voltLinkTick+=1;for(const id of f.voltLinks.slice()){if(f.voltEnergy<(hasSoul(f,'voltlink')?6:8)){f.voltLinks=[];break;}const t=this.fighters.find(v=>v.id===id)!;f.voltEnergy-=hasSoul(f,'voltlink')?6:8;
         if(t.team!==f.team)this.voltShock(f,t,f.voltOverdrive>0?9:7,'link');
         else if(t.characterId==='rei')t.reiBattery=Math.min(100,t.reiBattery+12);
         else if(t.characterId==='lightbearer')t.lbLuminance=Math.min(100,t.lbLuminance+12);
@@ -20581,7 +20567,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     // 1. Passive Luminance regen: +3%/s normally, +6%/s during THE LAST SUN
-    const lumRegen = f.lbInLastSun ? 6.0 : 3.0;
+    const lumRegen = f.lbInLastSun ? (hasSoul(f,'lblum')?8:6) : 3;
     if (!f.lbLanternBroken) {
       f.lbLuminance = Math.min(100, f.lbLuminance + lumRegen * dt);
     } else {
@@ -20811,10 +20797,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   }
 
   private triggerLightbearerGuard(f: FighterState): void {
-    if (!f.alive || f.lbLanternBroken || f.lbLanternDeployed || f.lbLanternRecalling || f.lbGuardCooldown > 0 || f.lbLuminance < 10) return;
+    if (!f.alive || f.lbLanternBroken || f.lbLanternDeployed || f.lbLanternRecalling || f.lbGuardCooldown > 0 || f.lbLuminance < (hasSoul(f,'lbguard')?7:10)) return;
     // Commit cost and cooldown before counter damage, so simultaneous hits cannot duplicate the pulse.
     f.lbGuardCooldown = 5;
-    f.lbLuminance = Math.max(0, f.lbLuminance - 10);
+    f.lbLuminance = Math.max(0, f.lbLuminance - (hasSoul(f,'lbguard')?7:10));
     const attackId = `lb_guard_${this.nextAttackId++}`;
     this.emit('slash', { x: f.x, z: f.z, angle: 0, radius: 3.5, arc: Math.PI * 2, color: 0xffd84d, weaponId: f.weaponId, isHeavy: false });
     for (const t of this.fighters) {
@@ -20842,7 +20828,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     });
     if (f.lbLanternHp <= 0) {
       f.lbLanternBroken = true;
-      f.lbLanternRestoreTimer = 10.0;
+      f.lbLanternRestoreTimer = hasSoul(f,'lbrestore')?8:10;
       f.lbShardsCollected = 0;
       f.lbLanternDeployed = false;
       f.lbLanternRecalling = false;

@@ -29,10 +29,13 @@ __export(engine_entry_exports, {
   FIXED_DT: () => import_simulation.FIXED_DT,
   MAP_DEFINITIONS: () => import_mapCityCrossing.MAP_DEFINITIONS,
   SOUL_CUSTOMIZE: () => import_soulCustomize.SOUL_CUSTOMIZE,
+  SOUL_EFFECTS: () => import_soulCustomize2.SOUL_EFFECTS,
   WEAPONS: () => import_weapons.WEAPONS,
   battleScore: () => import_soulCustomize.battleScore,
   createDefaultDuelistDeck: () => import_cardAndDeckSystem.createDefaultDuelistDeck,
+  enemyDirectionMarker: () => import_enemyDirection.enemyDirectionMarker,
   getMapSpawns: () => import_mapCityCrossing.getMapSpawns,
+  hasSoul: () => import_soulCustomize2.hasSoul,
   sanitizeChalkNotebook: () => import_chalkShapes.sanitizeChalkNotebook,
   sanitizeDuelistDeck: () => import_cardAndDeckSystem.sanitizeDuelistDeck,
   sanitizeSoulSelection: () => import_soulCustomize.sanitizeSoulSelection,
@@ -47,6 +50,8 @@ var import_cardAndDeckSystem = require("src/data/cardAndDeckSystem.ts");
 var import_chalkShapes = require("src/sim/chalkShapes.ts");
 var import_weapons = require("src/data/weapons.ts");
 var import_soulCustomize = require("src/data/soulCustomize.ts");
+var import_enemyDirection = require("src/render/enemyDirection.ts");
+var import_soulCustomize2 = require("src/data/soulCustomize.ts");
 
 },
 "src/sim/simulation.ts":function(module,exports,require){
@@ -1643,7 +1648,7 @@ class BattleSimulation extends import_eventemitter3.default {
   }
   addUltGauge(f, amount) {
     if (f.characterId === "unknown" && f.unknownPossessedTimer > 0) return;
-    f.ultGauge = Math.min(100, f.ultGauge + amount * ((0, import_soulCustomize.hasSoul)(f, "ult") ? 1.12 : 1));
+    f.ultGauge = Math.min(100, f.ultGauge + amount);
   }
   updateFighter(f, rawInp, dt) {
     if (!f.alive) {
@@ -1802,11 +1807,11 @@ class BattleSimulation extends import_eventemitter3.default {
     const drinkerS1S2Accel = f.characterId === "drinker" && f.drinkerBuffTimer > 0 && f.drinkerBuffCdRateMult > 1 ? f.drinkerBuffCdRateMult : 1;
     f.dashCooldown = Math.max(0, f.dashCooldown - dt * cdAccel);
     if (!f.skill1PendingCd) {
-      f.skill1Cooldown = Math.max(0, f.skill1Cooldown - dt * cdAccel * drinkerS1S2Accel * ((0, import_soulCustomize.hasSoul)(f, "q") || (0, import_soulCustomize.hasSoul)(f, "trapfast") ? 1.18 : 1));
+      f.skill1Cooldown = Math.max(0, f.skill1Cooldown - dt * cdAccel * drinkerS1S2Accel);
     }
     if (!f.skill2PendingCd && !(f.characterId === "unknown" && f.unknownSeparatedTimer > 0)) {
       const s2Accel = f.characterId === "programmer" ? studioAccel : cdAccel * drinkerS1S2Accel;
-      f.skill2Cooldown = Math.max(0, f.skill2Cooldown - dt * s2Accel * ((0, import_soulCustomize.hasSoul)(f, "e") || (0, import_soulCustomize.hasSoul)(f, "chalkregen") || (0, import_soulCustomize.hasSoul)(f, "patchcd") ? 1.18 : 1));
+      f.skill2Cooldown = Math.max(0, f.skill2Cooldown - dt * s2Accel);
     }
     if (!f.ultPendingCd) {
       f.ultCooldown = Math.max(0, f.ultCooldown - dt);
@@ -1961,7 +1966,7 @@ class BattleSimulation extends import_eventemitter3.default {
         f.animOverdriveTimer = Math.max(0, f.animOverdriveTimer - dt);
       }
       if (f.combatLockTimer <= 0) {
-        f.animFrameGauge = Math.max(0, f.animFrameGauge - dt * 8);
+        f.animFrameGauge = Math.max(0, f.animFrameGauge - dt * ((0, import_soulCustomize.hasSoul)(f, "animmemory") ? 5 : 8));
       }
       f.passiveReady = getAnimFrameTier(f.animFrameGauge) === 60 || f.animOverdriveTimer > 0;
     }
@@ -2195,10 +2200,10 @@ class BattleSimulation extends import_eventemitter3.default {
         const gainRate = f.striderInOverdriveRoad ? 38 : 24;
         f.striderSpeedMeter = Math.min(100, f.striderSpeedMeter + gainRate * dt);
       } else {
-        const decayRate = f.striderUltCharging ? 8 : 18;
+        const decayRate = f.striderUltCharging ? 8 : (0, import_soulCustomize.hasSoul)(f, "strdecay") ? 10 : 18;
         f.striderSpeedMeter = Math.max(0, f.striderSpeedMeter - decayRate * dt);
       }
-      f.striderWallKickReady = this.isNearWallForWallKick(f, 2.5);
+      f.striderWallKickReady = this.isNearWallForWallKick(f, (0, import_soulCustomize.hasSoul)(f, "strwall") ? 3.2 : 2.5);
       f.passiveReady = f.striderSpeedMeter >= 50 || f.striderWallKickReady;
       if (f.striderFullThrottleTimer <= 0) {
         if (f.striderUltCharging) {
@@ -2225,7 +2230,7 @@ class BattleSimulation extends import_eventemitter3.default {
       f.drinkerInFactory = f.imaginationReleased;
       f.drinkerMaxStock = f.drinkerInFactory ? 5 : 3;
       if (f.drinkerStock > f.drinkerMaxStock) f.drinkerStock = f.drinkerMaxStock;
-      const refillInterval = f.drinkerInFactory ? 4 : 8;
+      const refillInterval = f.drinkerInFactory ? 4 : (0, import_soulCustomize.hasSoul)(f, "drrefill") ? 6.5 : 8;
       if (f.drinkerRefillTimer > refillInterval) f.drinkerRefillTimer = refillInterval;
       if (f.drinkerStock < f.drinkerMaxStock) {
         f.drinkerRefillTimer -= dt;
@@ -2352,7 +2357,7 @@ class BattleSimulation extends import_eventemitter3.default {
             f.chalkS1LongTriggered = true;
             if (f.chalkDrawMode === "line") {
               f.chalkDrawMode = "none";
-            } else if (f.skill1Cooldown <= 0 && (f.chalkInBlackboardWorld || f.chalkAmount >= 15)) {
+            } else if (f.skill1Cooldown <= 0 && (f.chalkInBlackboardWorld || f.chalkAmount >= ((0, import_soulCustomize.hasSoul)(f, "chalkregen") ? 10 : 15))) {
               f.chalkDrawMode = "line";
               f.chalkBoardDrawTimer = Math.max(f.chalkBoardDrawTimer, 0.8);
               f.chalkBoardTargetX = this.clampArena(f.x + f.facingX * 3);
@@ -2529,7 +2534,7 @@ class BattleSimulation extends import_eventemitter3.default {
           );
         }
       }
-      f.passiveReady = f.chalkAmount >= 15 || f.chalkInBlackboardWorld;
+      f.passiveReady = f.chalkAmount >= ((0, import_soulCustomize.hasSoul)(f, "chalkregen") ? 10 : 15) || f.chalkInBlackboardWorld;
     }
     if (f.characterId === "volt") this.updateVolt(f, rawInp, dt);
     if (f.characterId === "bug") this.updateBug(f, dt);
@@ -2605,7 +2610,7 @@ class BattleSimulation extends import_eventemitter3.default {
       if (f.renConnectionTimer > 0 && f.renConnectionTargetId) {
         f.renConnectionTimer = Math.max(0, f.renConnectionTimer - dt);
         const connTarget = this.fighters.find((ft) => ft.id === f.renConnectionTargetId);
-        const maxConnRange = f.renInConnectedWorld ? 24 : 18;
+        const maxConnRange = (f.renInConnectedWorld ? 24 : 18) + ((0, import_soulCustomize.hasSoul)(f, "renconn") ? 4 : 0);
         if (!connTarget || !connTarget.alive || Math.hypot(connTarget.x - f.x, connTarget.z - f.z) > maxConnRange) {
           f.renConnectionTimer = 0;
           f.renConnectionTargetId = null;
@@ -2677,7 +2682,7 @@ class BattleSimulation extends import_eventemitter3.default {
         f.cardPackTimer -= dt;
         if (f.cardPackTimer <= 0) {
           const card = f.cardPackQueue.shift();
-          f.cardPackTimer = 0.34;
+          f.cardPackTimer = (0, import_soulCustomize.hasSoul)(f, "carddelay") ? 0.25 : 0.34;
           this.castCraftedCard(f, card, `pack_${this.nextAttackId++}`, true);
         }
       }
@@ -2951,7 +2956,7 @@ class BattleSimulation extends import_eventemitter3.default {
     f.attackRecoveryTimer = Math.max(0, f.attackRecoveryTimer - dt);
     f.skillGlowTimer = Math.max(0, f.skillGlowTimer - dt);
     f.stunTimer = Math.max(0, f.stunTimer - dt);
-    f.slowTimer = Math.max(0, f.slowTimer - dt);
+    f.slowTimer = Math.max(0, f.slowTimer - dt * (f.slimeInPool && (0, import_soulCustomize.hasSoul)(f, "slresist") ? 1.5 : 1));
     f.paintMarkTimer = Math.max(0, f.paintMarkTimer - dt);
     if (f.slowTimer <= 0) f.slowFactor = 0.55;
     f.speedBuffTimer = Math.max(0, f.speedBuffTimer - dt);
@@ -3701,7 +3706,7 @@ class BattleSimulation extends import_eventemitter3.default {
     } else {
       const reiComboRegenMult = f.characterId === "rei" && f.reiComboCount >= 10 ? 1.2 : 1;
       const imagRegen = (f.attackingFlag || f.isCharging ? 6.5 : 15.5) * (inGameWorld ? 1.5 : 1) * (inIrohaAtelier ? 1.55 : 1) * reiComboRegenMult;
-      f.imagination = Math.min(f.maxImagination, f.imagination + imagRegen * dt * ((0, import_soulCustomize.hasSoul)(f, "focus") ? 1.12 : 1));
+      f.imagination = Math.min(f.maxImagination, f.imagination + imagRegen * dt);
     }
     if (f.combatLockTimer <= 0 && f.hp < f.maxHp && f.escapeTimer < import_soulCustomize.ESCAPE_WARNING) {
       f.hp = Math.min(f.maxHp, f.hp + 7.5 * dt);
@@ -3763,7 +3768,7 @@ class BattleSimulation extends import_eventemitter3.default {
       f.vz = hitWall ? 0 : f.editorHyperDirZ * hyperSpeed * 0.35;
       if (hitWall || f.editorHyperTimer <= 0) {
         f.editorHyperTimer = 0;
-        f.attackRecoveryTimer = 0.6;
+        f.attackRecoveryTimer = (0, import_soulCustomize.hasSoul)(f, "edlag") ? 0.35 : 0.6;
         const distinctHit = Object.keys(f.editorHyperHits).length;
         if (distinctHit >= 2) {
           this.awardEditorEngagement(f, 0, 3);
@@ -4356,7 +4361,7 @@ class BattleSimulation extends import_eventemitter3.default {
       case "railway": {
         const onTrack = this.isPointOnTrack(f.x, f.z);
         const railBoosted = f.characterId === "rail" && (onTrack || f.passiveReady);
-        const speed = (onTrack ? 28 : 20) * (railBoosted && !onTrack ? 1.2 : 1) * rangedSpdMult;
+        const speed = (onTrack ? (0, import_soulCustomize.hasSoul)(f, "railshot") ? 34 : 28 : 20) * (railBoosted && !onTrack ? 1.2 : 1) * rangedSpdMult;
         const dmg = Math.max(
           3,
           Math.round((onTrack ? w.combat.normalDamage + 6 : w.combat.normalDamage) * (railBoosted && !onTrack ? 1.25 : 1) * totalDmgMult)
@@ -4478,7 +4483,7 @@ class BattleSimulation extends import_eventemitter3.default {
         break;
       }
       case "handmirror": {
-        const bounces = rel ? 3 : 2;
+        const bounces = (rel ? 3 : 2) + ((0, import_soulCustomize.hasSoul)(f, "mirbounce") ? 1 : 0);
         const dmg = Math.max(3, Math.round(w.combat.normalDamage * totalDmgMult));
         this.spawnProjectile(
           f,
@@ -4499,7 +4504,7 @@ class BattleSimulation extends import_eventemitter3.default {
           { bouncesLeft: bounces, reflectedCloneIds: /* @__PURE__ */ new Set(), isMimic: false, deflectable: true, applyOptimalRange: true }
         );
         const mimicDmg = Math.max(3, Math.round(dmg * 0.4));
-        const mimicDelay = rel ? 0.18 : 0.34;
+        const mimicDelay = (0, import_soulCustomize.hasSoul)(f, "mirmimic") ? rel ? 0.1 : 0.18 : rel ? 0.18 : 0.34;
         for (const s of this.summons) {
           if (s.ownerId === f.id && s.kind === "mirror_clone" && !s.isUltClone) {
             if (!s.mimicQueue) s.mimicQueue = [];
@@ -4715,7 +4720,7 @@ class BattleSimulation extends import_eventemitter3.default {
         }
         const ultActive = this.isUltActive(f);
         if ((inDomain || ultActive) && f.cattiaWaveCd <= 0) {
-          f.cattiaWaveCd = 0.9;
+          f.cattiaWaveCd = (0, import_soulCustomize.hasSoul)(f, "catwave") ? 0.7 : 0.9;
           const waveDmg = Math.max(3, Math.round(((ultActive ? 10 : 7) + (inDomain && ultActive ? 4 : 0)) * fatigueMult));
           this.spawnProjectile(
             f,
@@ -4929,7 +4934,7 @@ class BattleSimulation extends import_eventemitter3.default {
           const speed = (isTurkey ? 15 : 13.5) * (inLane ? 1.3 : 1);
           const radius = isTurkey ? 1.15 : 0.62;
           const kb = isTurkey ? 15.5 : 9;
-          const bounces = inLane ? 2 : f.resonanceKind === "custom_alley" && f.resonanceBuffTimer > 0 ? 2 : 0;
+          const bounces = (inLane ? 2 : f.resonanceKind === "custom_alley" && f.resonanceBuffTimer > 0 ? 2 : 0) + ((0, import_soulCustomize.hasSoul)(f, "bowlbounce") ? 1 : 0);
           const col = isTurkey ? 16436245 : isStrike ? 16347926 : 15680580;
           this.spawnProjectile(
             f,
@@ -5856,7 +5861,7 @@ class BattleSimulation extends import_eventemitter3.default {
         break;
       }
       case "handmirror": {
-        const bounces = rel ? 3 : 2;
+        const bounces = (rel ? 3 : 2) + ((0, import_soulCustomize.hasSoul)(f, "mirbounce") ? 1 : 0);
         this.spawnProjectile(
           f,
           "prism_beam",
@@ -6036,7 +6041,7 @@ class BattleSimulation extends import_eventemitter3.default {
         const hasPins = this.getBowlerPinCount(f.id) > 0;
         if (hasPins) this.registerBowlerFrameThrow(f);
         const speed = 15 * (inLane ? 1.3 : 1);
-        const bounces = inLane ? 2 : f.resonanceKind === "custom_alley" && f.resonanceBuffTimer > 0 ? 2 : 0;
+        const bounces = (inLane ? 2 : f.resonanceKind === "custom_alley" && f.resonanceBuffTimer > 0 ? 2 : 0) + ((0, import_soulCustomize.hasSoul)(f, "bowlbounce") ? 1 : 0);
         this.spawnProjectile(
           f,
           isTurkey ? "bowling_giant" : "bowling_ball",
@@ -6127,7 +6132,7 @@ class BattleSimulation extends import_eventemitter3.default {
     if (f.weaponId === "chalk") {
       if (f.chalkDrawMode === "line") {
         f.chalkDrawMode = "none";
-      } else if (f.chalkInBlackboardWorld || f.chalkAmount >= 15) {
+      } else if (f.chalkInBlackboardWorld || f.chalkAmount >= ((0, import_soulCustomize.hasSoul)(f, "chalkregen") ? 10 : 15)) {
         f.chalkDrawMode = "line";
       }
       return;
@@ -6204,7 +6209,7 @@ class BattleSimulation extends import_eventemitter3.default {
         break;
       }
       case "umbrella": {
-        f.parryTimer = 1.55;
+        f.parryTimer = (0, import_soulCustomize.hasSoul)(f, "shiguard") ? 2 : 1.55;
         if (rel) {
           this.performMeleeArc(f, 4.6, Math.PI * 2, 14, 15, 3718648, true, attackId, "normal");
         }
@@ -6214,7 +6219,7 @@ class BattleSimulation extends import_eventemitter3.default {
         const stopDist = this.resolveCastDist(f, 4.5, 1.2, 6.5);
         const zx = this.clampArena(f.x + f.facingX * stopDist);
         const zz = this.clampArena(f.z + f.facingZ * stopDist);
-        const rad = rel ? 5.4 : 4.4;
+        const rad = (rel ? 5.4 : 4.4) + ((0, import_soulCustomize.hasSoul)(f, "sigstop") ? 0.8 : 0);
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
@@ -6268,7 +6273,7 @@ class BattleSimulation extends import_eventemitter3.default {
             });
             other.slowTimer = Math.max(other.slowTimer, rel ? 3.2 : 2.5);
             other.slowFactor = Math.min(other.slowFactor, 0.55);
-            other.paintMarkTimer = Math.max(other.paintMarkTimer, rel ? 6 : 5);
+            other.paintMarkTimer = Math.max(other.paintMarkTimer, (rel ? 6 : 5) + ((0, import_soulCustomize.hasSoul)(f, "iromark") ? 2 : 0));
           }
         }
         this.zones.push({
@@ -6280,8 +6285,8 @@ class BattleSimulation extends import_eventemitter3.default {
           dirX: f.facingX,
           dirZ: f.facingZ,
           radius: rel ? 4 : 3.2,
-          life: rel ? 5 : 4,
-          maxLife: rel ? 5 : 4,
+          life: (rel ? 5 : 4) + ((0, import_soulCustomize.hasSoul)(f, "iropool") ? 2 : 0),
+          maxLife: (rel ? 5 : 4) + ((0, import_soulCustomize.hasSoul)(f, "iropool") ? 2 : 0),
           tickTimer: 0.35,
           phase: 0,
           color: rel ? 16020150 : 12616956
@@ -6299,7 +6304,7 @@ class BattleSimulation extends import_eventemitter3.default {
         break;
       }
       case "railway": {
-        const len = rel ? 16 : 11;
+        const len = (rel ? 16 : 11) + ((0, import_soulCustomize.hasSoul)(f, "raillen") ? 3 : 0);
         const tx = this.clampArena(f.x + f.facingX * (len * 0.45));
         const tz = this.clampArena(f.z + f.facingZ * (len * 0.45));
         this.tracks.push({
@@ -6318,7 +6323,7 @@ class BattleSimulation extends import_eventemitter3.default {
         break;
       }
       case "enigma": {
-        f.unknownCannonTimer = 0.28;
+        f.unknownCannonTimer = (0, import_soulCustomize.hasSoul)(f, "unkcannon") ? 0.16 : 0.28;
         f.unknownCannonDirX = f.facingX;
         f.unknownCannonDirZ = f.facingZ;
         f.unknownCannonEnhanced = f.unknownPossessedTimer > 0;
@@ -6333,12 +6338,12 @@ class BattleSimulation extends import_eventemitter3.default {
       }
       case "eraser": {
         const mult = this.consumeNullFatigue(f, "shield");
-        f.nullShieldMaxTimer = 1.6;
-        f.nullShieldTimer = 1.6;
-        f.nullShieldMaxHp = Math.max(14, Math.round(70 * mult));
+        f.nullShieldMaxTimer = (0, import_soulCustomize.hasSoul)(f, "nullguard") ? 2 : 1.6;
+        f.nullShieldTimer = f.nullShieldMaxTimer;
+        f.nullShieldMaxHp = Math.max(14, Math.round(((0, import_soulCustomize.hasSoul)(f, "nullshield") ? 85 : 70) * mult));
         f.nullShieldHp = f.nullShieldMaxHp;
         f.nullManifestKind = "shield";
-        f.nullManifestTimer = 1.6;
+        f.nullManifestTimer = f.nullShieldMaxTimer;
         break;
       }
       case "handmirror": {
@@ -6359,8 +6364,8 @@ class BattleSimulation extends import_eventemitter3.default {
           radius: 0.72,
           hp: 60,
           maxHp: 60,
-          life: 8,
-          maxLife: 8,
+          life: (0, import_soulCustomize.hasSoul)(f, "mirclone") ? 11 : 8,
+          maxLife: (0, import_soulCustomize.hasSoul)(f, "mirclone") ? 11 : 8,
           color: 14870768,
           attackCooldown: 0,
           telegraphTimer: 0,
@@ -6370,7 +6375,7 @@ class BattleSimulation extends import_eventemitter3.default {
         break;
       }
       case "laptop": {
-        f.progChaos = Math.min(100, f.progChaos + 20);
+        f.progChaos = Math.min(100, f.progChaos + ((0, import_soulCustomize.hasSoul)(f, "progchaos") ? 30 : 20));
         const mode = getProgBalanceMode(f.progChaos);
         const bugDist = this.resolveCastDist(f, 6, 1.5, 10);
         const bx = this.clampArena(f.x + f.facingX * bugDist);
@@ -6388,7 +6393,7 @@ class BattleSimulation extends import_eventemitter3.default {
           z: bz,
           dirX: f.facingX,
           dirZ: f.facingZ,
-          radius: 4,
+          radius: (0, import_soulCustomize.hasSoul)(f, "progzone") ? 5 : 4,
           life: 6,
           maxLife: 6,
           tickTimer: 0.25,
@@ -6437,8 +6442,8 @@ class BattleSimulation extends import_eventemitter3.default {
           radius: 2.6,
           width: cutW,
           depth: cutD,
-          life: 6,
-          maxLife: 6,
+          life: (0, import_soulCustomize.hasSoul)(f, "edcut") ? 8 : 6,
+          maxLife: (0, import_soulCustomize.hasSoul)(f, "edcut") ? 8 : 6,
           tickTimer: 0,
           phase: overlapsStatic || overlapsEnemyWall ? 1 : 0,
           color: 11032055
@@ -6504,11 +6509,11 @@ class BattleSimulation extends import_eventemitter3.default {
           attackId,
           false,
           0,
-          { maxPierceHits: 2, maxTravelDist: 12 }
+          { maxPierceHits: 2, maxTravelDist: (0, import_soulCustomize.hasSoul)(f, "catfeint") ? 15 : 12 }
         );
         const spawnedFeint = this.projectiles[this.projectiles.length - 1];
         f.cattiaFeintProjId = spawnedFeint ? spawnedFeint.id : null;
-        f.cattiaFeintRecastTimer = spawnedFeint ? 2 : 0;
+        f.cattiaFeintRecastTimer = spawnedFeint ? (0, import_soulCustomize.hasSoul)(f, "catfeint") ? 2.5 : 2 : 0;
         f.cattiaSoulWord = "\u3053\u3063\u3061\u3060\u3088\u266A";
         f.cattiaSoulWordTimer = 1.8;
         this.emit("cattia_sfx", { kind: "meow", pitch: 1.25, isPlayer: f.isPlayer });
@@ -6517,7 +6522,7 @@ class BattleSimulation extends import_eventemitter3.default {
       case "flipbook": {
         const startX = f.x;
         const startZ = f.z;
-        const maxDist = 7;
+        const maxDist = (0, import_soulCustomize.hasSoul)(f, "animdash") ? 8.5 : 7;
         const steps = 20;
         let curX = startX;
         let curZ = startZ;
@@ -6571,7 +6576,7 @@ class BattleSimulation extends import_eventemitter3.default {
       }
       case "headphones": {
         if (f.imaginationReleased) f.skill1Cooldown = 5.25;
-        const range = f.fourHold1 >= 0.4 ? 5 : 10;
+        const range = (f.fourHold1 >= 0.4 ? 5 : 10) + ((0, import_soulCustomize.hasSoul)(f, "musicbass") ? 1.5 : 0);
         const arc = f.fourHold1 >= 0.4 ? Math.PI * 2 : 1.75;
         this.performMeleeArc(f, range, arc, f.fourHold1 >= 0.4 ? 24 : 30, 13.5, 2282478, true, attackId, "normal", 0, false, false);
         const halfArc = arc * 0.52;
@@ -6639,7 +6644,7 @@ class BattleSimulation extends import_eventemitter3.default {
         const dmg = Math.round(28 * (inLane ? 1.15 : 1));
         const hasPins = this.getBowlerPinCount(f.id) > 0;
         if (hasPins) this.registerBowlerFrameThrow(f);
-        const bounces = inLane ? 2 : f.resonanceKind === "custom_alley" && f.resonanceBuffTimer > 0 ? 2 : 0;
+        const bounces = (inLane ? 2 : f.resonanceKind === "custom_alley" && f.resonanceBuffTimer > 0 ? 2 : 0) + ((0, import_soulCustomize.hasSoul)(f, "bowlbounce") ? 1 : 0);
         const baseAng = Math.atan2(f.facingZ, f.facingX) - spin * 0.42;
         this.spawnProjectile(
           f,
@@ -6658,7 +6663,7 @@ class BattleSimulation extends import_eventemitter3.default {
           false,
           0,
           {
-            curveAccel: spin * 1.35,
+            curveAccel: spin * ((0, import_soulCustomize.hasSoul)(f, "bowlcurve") ? 2 : 1.35),
             // angular velocity in rad/s!
             maxPierceHits: 3,
             pierceDmgDecay: 0.85,
@@ -6963,13 +6968,13 @@ class BattleSimulation extends import_eventemitter3.default {
             const landed = this.applyDamage(other, f, dmg, dx / len * 7.5, dz / len * 7.5, 16436245, true, {
               attackId,
               hitStopTier: "heavy",
-              titanPartDmgMult: 2.2
+              titanPartDmgMult: (0, import_soulCustomize.hasSoul)(f, "crtitan") ? 2.8 : 2.2
             });
             if (landed) {
               if (isTitan) {
                 this.damageTitanPart(other, f, Math.round(38 * facMult));
               } else {
-                other.crusherDefDownTimer = Math.max(other.crusherDefDownTimer, 5);
+                other.crusherDefDownTimer = Math.max(other.crusherDefDownTimer, (0, import_soulCustomize.hasSoul)(f, "crweak") ? 6.5 : 5);
               }
             }
           }
@@ -7011,7 +7016,7 @@ class BattleSimulation extends import_eventemitter3.default {
         const cap = dummy ? 3 : (f.imaginationReleased ? 10 : 6) + ((0, import_soulCustomize.hasSoul)(f, "trapcap") ? 2 : 0);
         const own = this.zones.filter((z) => z.ownerId === f.id && this.isMouseTrap(z) && z.kind === "mousetrap_dummy" === dummy);
         if (own.length >= cap) this.zones.splice(this.zones.indexOf(own[0]), 1);
-        this.zones.push({ id: `zone_${this.nextEntityId++}`, ownerId: f.id, kind, x: tx, z: tz, dirX: f.facingX, dirZ: f.facingZ, radius: (sel === "suction" ? 4 : sel === "wire" ? 3 : sel === "bomb_box" ? 2.1 : 1.75) * ((0, import_soulCustomize.hasSoul)(f, "traprange") && !dummy ? 1.15 : 1), life: 40, maxLife: 40, tickTimer: 0, phase: 0, color: sel === "suction" ? 11032055 : sel === "wire" ? 16478597 : sel === "fake_heal" ? 2278750 : 16096779, trapArmedTimer: 0.4, trapLinked: !dummy && f.mousetrapChainActiveTimer > 0 });
+        this.zones.push({ id: `zone_${this.nextEntityId++}`, ownerId: f.id, kind, x: tx, z: tz, dirX: f.facingX, dirZ: f.facingZ, radius: (sel === "suction" ? 4 : sel === "wire" ? 3 : sel === "bomb_box" ? 2.1 : 1.75) * ((0, import_soulCustomize.hasSoul)(f, "traprange") && !dummy ? 1.15 : 1), life: 40, maxLife: 40, tickTimer: 0, phase: 0, color: sel === "suction" ? 11032055 : sel === "wire" ? 16478597 : sel === "fake_heal" ? 2278750 : 16096779, trapArmedTimer: (0, import_soulCustomize.hasSoul)(f, "trapdamage") && !dummy ? 0.2 : 0.4, trapLinked: !dummy && f.mousetrapChainActiveTimer > 0 });
         f.skill1Cooldown = f.imaginationReleased ? 2.5 : 5;
         break;
       }
@@ -7048,16 +7053,16 @@ class BattleSimulation extends import_eventemitter3.default {
           z: tz,
           dirX: f.facingX,
           dirZ: f.facingZ,
-          radius: kind === "sensor" ? 3.4 : kind === "bomb" ? 3.2 : kind === "button" ? 1.8 : 2.6,
-          life: 28,
-          maxLife: 28,
+          radius: kind === "sensor" ? (0, import_soulCustomize.hasSoul)(f, "swsensor") ? 4.3 : 3.4 : kind === "bomb" ? 3.2 : kind === "button" ? 1.8 : 2.6,
+          life: (0, import_soulCustomize.hasSoul)(f, "swlife") ? 35 : 28,
+          maxLife: (0, import_soulCustomize.hasSoul)(f, "swlife") ? 35 : 28,
           tickTimer: 0,
           phase: 0,
           color: devCol
         };
         this.zones.push(newZone);
         this.autoLinkSwitchDevice(f, newZone);
-        f.speedBuffTimer = Math.max(f.speedBuffTimer, 1.2);
+        f.speedBuffTimer = Math.max(f.speedBuffTimer, (0, import_soulCustomize.hasSoul)(f, "swstep") ? 1.8 : 1.2);
         break;
       }
       case "slimejar": {
@@ -7089,13 +7094,13 @@ class BattleSimulation extends import_eventemitter3.default {
       }
       case "deckcase": {
         if (f.duelistHand.length < 5) {
-          this.drawDuelistCard(f, 1);
+          this.drawDuelistCard(f, (0, import_soulCustomize.hasSoul)(f, "dudraw") ? 2 : 1);
           f.duelistMana = Math.min(10, f.duelistMana + 1.5);
         }
         break;
       }
       case "kineticsneaker": {
-        f.striderOverboostTimer = f.striderInOverdriveRoad ? 0.9 : 0.65;
+        f.striderOverboostTimer = (f.striderInOverdriveRoad ? 0.9 : 0.65) + ((0, import_soulCustomize.hasSoul)(f, "strover") ? 0.12 : 0);
         f.striderOverboostDirX = f.facingX;
         f.striderOverboostDirZ = f.facingZ;
         f.striderOverboostHitIds.clear();
@@ -7207,7 +7212,7 @@ class BattleSimulation extends import_eventemitter3.default {
       }
       return;
     }
-    if (f.weaponId === "kineticsneaker" && !this.isNearWallForWallKick(f, 2.5)) {
+    if (f.weaponId === "kineticsneaker" && !this.isNearWallForWallKick(f, (0, import_soulCustomize.hasSoul)(f, "strwall") ? 3.2 : 2.5)) {
       return;
     }
     if (f.weaponId === "drinkbottle") {
@@ -7303,7 +7308,7 @@ class BattleSimulation extends import_eventemitter3.default {
       case "umbrella": {
         f.dashDirX = f.facingX;
         f.dashDirZ = f.facingZ;
-        f.dashTimer = 0.32;
+        f.dashTimer = (0, import_soulCustomize.hasSoul)(f, "shidash") ? 0.38 : 0.32;
         f.invulnTimer = Math.max(f.invulnTimer, 0.32);
         this.performMeleeArc(f, 4.2, 1.8, 22, 13, 6333946, true, attackId, "heavy");
         if (rel) {
@@ -7329,7 +7334,7 @@ class BattleSimulation extends import_eventemitter3.default {
           phase: 0,
           color: 16007006
         });
-        this.spawnProjectile(f, "car", f.facingX, f.facingZ, 30, 1.25, 34, 18, 1.4, true, false, 16007006, attackId, true);
+        this.spawnProjectile(f, "car", f.facingX, f.facingZ, 30, (0, import_soulCustomize.hasSoul)(f, "sigcar") ? 1.55 : 1.25, 34, 18, 1.4, true, false, 16007006, attackId, true);
         break;
       }
       case "paintbrush": {
@@ -7356,13 +7361,13 @@ class BattleSimulation extends import_eventemitter3.default {
             color: i === 0 ? 15235577 : 3718648,
             attackCooldown: 0,
             telegraphTimer: 0,
-            paintAttacksLeft: 3
+            paintAttacksLeft: (0, import_soulCustomize.hasSoul)(f, "irocreature") ? 4 : 3
           });
         }
         break;
       }
       case "railway": {
-        f.rideTimer = rel ? 0.8 : 0.65;
+        f.rideTimer = (rel ? 0.8 : 0.65) + ((0, import_soulCustomize.hasSoul)(f, "railride") ? 0.15 : 0);
         f.rideDirX = f.facingX;
         f.rideDirZ = f.facingZ;
         f.invulnTimer = Math.max(f.invulnTimer, 0.4);
@@ -7370,7 +7375,7 @@ class BattleSimulation extends import_eventemitter3.default {
       }
       case "enigma": {
         if (f.unknownPossessedTimer > 0) {
-          f.unknownRushTimer = 0.42;
+          f.unknownRushTimer = (0, import_soulCustomize.hasSoul)(f, "unkrush") ? 0.5 : 0.42;
           f.unknownRushDirX = f.facingX;
           f.unknownRushDirZ = f.facingZ;
           f.invulnTimer = Math.max(f.invulnTimer, 0.28);
@@ -7380,7 +7385,7 @@ class BattleSimulation extends import_eventemitter3.default {
             this.deactivateRelease(f, false);
           }
           f.skill2Cooldown = 0;
-          f.unknownSeparatedTimer = 10;
+          f.unknownSeparatedTimer = (0, import_soulCustomize.hasSoul)(f, "unksoul") ? 12 : 10;
           f.unknownState = "SEPARATED";
           const sx = this.clampArena(f.x + f.facingX * 2.2);
           const sz = this.clampArena(f.z + f.facingZ * 2.2);
@@ -7398,8 +7403,8 @@ class BattleSimulation extends import_eventemitter3.default {
             radius: 0.78,
             hp: 500,
             maxHp: 500,
-            life: 10,
-            maxLife: 10,
+            life: (0, import_soulCustomize.hasSoul)(f, "unksoul") ? 12 : 10,
+            maxLife: (0, import_soulCustomize.hasSoul)(f, "unksoul") ? 12 : 10,
             color: 14427686,
             attackCooldown: 0.25,
             telegraphTimer: 0
@@ -7412,7 +7417,7 @@ class BattleSimulation extends import_eventemitter3.default {
       }
       case "eraser": {
         const mult = this.consumeNullFatigue(f, "wing");
-        const dist = Math.max(2.5, 10.5 * 1.15 * mult);
+        const dist = Math.max(2.5, (10.5 * 1.15 + ((0, import_soulCustomize.hasSoul)(f, "nullwing") ? 1.5 : 0)) * mult);
         f.nullWingTimer = 0.36;
         f.nullWingDirX = f.facingX;
         f.nullWingDirZ = f.facingZ;
@@ -7436,6 +7441,7 @@ class BattleSimulation extends import_eventemitter3.default {
           clone.x = safeClone.x;
           clone.z = safeClone.z;
           f.invulnTimer = Math.max(f.invulnTimer, 0.2);
+          if ((0, import_soulCustomize.hasSoul)(f, "mirswap")) this.performMeleeArc(f, 2.8, Math.PI * 2, 8, 4, 3718648, false, attackId);
           this.emit("slash", { x: oldX, z: oldZ, angle: 0, radius: 2.2, arc: Math.PI * 2, color: 14870768, weaponId: "handmirror", isHeavy: false });
           this.emit("slash", { x: f.x, z: f.z, angle: 0, radius: 2.2, arc: Math.PI * 2, color: 3718648, weaponId: "handmirror", isHeavy: false });
         }
@@ -7446,14 +7452,14 @@ class BattleSimulation extends import_eventemitter3.default {
         break;
       }
       case "laptop": {
-        f.progChaos = Math.max(0, f.progChaos - 20);
+        f.progChaos = Math.max(0, f.progChaos - ((0, import_soulCustomize.hasSoul)(f, "progquality") ? 30 : 20));
         f.progOptimizeTimer = 8;
         f.slowTimer = 0;
         f.slowFactor = 0.55;
         const hadBugZone = this.zones.some((z) => z.ownerId === f.id && z.kind === "bug_space");
         if (hadBugZone) {
           this.zones = this.zones.filter((z) => !(z.ownerId === f.id && z.kind === "bug_space"));
-          f.imagination = Math.min(f.maxImagination, f.imagination + 15);
+          f.imagination = Math.min(f.maxImagination, f.imagination + ((0, import_soulCustomize.hasSoul)(f, "progrecycle") ? 25 : 15));
         }
         if (rel) {
           for (const other of this.fighters) {
@@ -7496,7 +7502,7 @@ class BattleSimulation extends import_eventemitter3.default {
           z: f.z,
           dirX: 0,
           dirZ: 1,
-          radius: 3.5,
+          radius: (0, import_soulCustomize.hasSoul)(f, "catpurr") ? 4.5 : 3.5,
           life: 5,
           maxLife: 5,
           tickTimer: 0,
@@ -7528,12 +7534,12 @@ class BattleSimulation extends import_eventemitter3.default {
           radius: 0.72,
           hp: 50,
           maxHp: 50,
-          life: 2.2,
-          maxLife: 2.2,
+          life: (0, import_soulCustomize.hasSoul)(f, "animreplay") ? 2.8 : 2.2,
+          maxLife: (0, import_soulCustomize.hasSoul)(f, "animreplay") ? 2.8 : 2.2,
           color: 16436245,
           attackCooldown: 0.25,
           telegraphTimer: 0,
-          replayCountLeft: 3,
+          replayCountLeft: (0, import_soulCustomize.hasSoul)(f, "animreplay") ? 4 : 3,
           replayDmg: recDmg,
           replayRange: recRange,
           replayStep: f.animLastAttackStep
@@ -7556,7 +7562,7 @@ class BattleSimulation extends import_eventemitter3.default {
         else if (f.musicGenre === 1) {
           const d = this.resolveCastDist(f, 7, 1, 12);
           const pt = this.findSafePoint(f.x + f.facingX * d, f.z + f.facingZ * d, 0.4);
-          for (let i = 0; i < 3; i++) {
+          for (let i = 0; i < ((0, import_soulCustomize.hasSoul)(f, "musictempo") ? 4 : 3); i++) {
             this.zones.push({ id: `zone_${this.nextEntityId++}`, ownerId: f.id, kind: "music_climax_ring", x: pt.x, z: pt.z, dirX: 0, dirZ: 1, radius: 2.8, life: 0.45 + i * 0.45, maxLife: 0.45 + i * 0.45, tickTimer: 0, phase: 0, color: 11032055, fourMusicDamage: 12 });
           }
         } else if (f.musicGenre === 2) {
@@ -7570,7 +7576,7 @@ class BattleSimulation extends import_eventemitter3.default {
       }
       case "blocks": {
         if (f.constTitanTimer > 0) {
-          f.constTitanShieldTimer = 3;
+          f.constTitanShieldTimer = (0, import_soulCustomize.hasSoul)(f, "conshield") ? 4 : 3;
           const brokenKeys = ["core", "armor", "legs", "rightArm", "leftArm"].filter(
             (k) => f.constTitanParts[k].broken
           );
@@ -7770,6 +7776,7 @@ class BattleSimulation extends import_eventemitter3.default {
           if (oi >= 0) this.zones.splice(oi, 1);
         }
         const enhanced = f.slimeInPool || f.imaginationReleased;
+        if (f.slimeInPool && (0, import_soulCustomize.hasSoul)(f, "slrefund")) f.imagination = Math.min(f.maxImagination, f.imagination + 4);
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
@@ -7780,12 +7787,12 @@ class BattleSimulation extends import_eventemitter3.default {
           dirX: f.facingX,
           dirZ: f.facingZ,
           radius: enhanced ? 2.35 : 1.8,
-          life: 18,
-          maxLife: 18,
+          life: (0, import_soulCustomize.hasSoul)(f, "sllife") ? 24 : 18,
+          maxLife: (0, import_soulCustomize.hasSoul)(f, "sllife") ? 24 : 18,
           tickTimer: 0,
           phase: 0,
           color: enhanced ? 1096065 : 3462041,
-          trapArmedTimer: 0.35
+          trapArmedTimer: (0, import_soulCustomize.hasSoul)(f, "slarm") ? 0.2 : 0.35
         });
         break;
       }
@@ -7802,7 +7809,7 @@ class BattleSimulation extends import_eventemitter3.default {
         f.striderWallKickTimer = 0.6;
         f.striderWallKickDirX = f.facingX;
         f.striderWallKickDirZ = f.facingZ;
-        f.striderSpeedMeter = Math.min(100, f.striderSpeedMeter + 35);
+        f.striderSpeedMeter = Math.min(100, f.striderSpeedMeter + ((0, import_soulCustomize.hasSoul)(f, "strkick") ? 45 : 35));
         f.vy = Math.max(f.vy, 3.2);
         this.emit("dash", { fighterId: f.id, x: f.x, z: f.z, dirX: f.facingX, dirZ: f.facingZ, color: 16347926 });
         break;
@@ -7812,7 +7819,7 @@ class BattleSimulation extends import_eventemitter3.default {
         const dB = f.drinkerActiveMix ? f.drinkerActiveMix[1] : null;
         const stockCost = dB ? 2 : 1;
         f.drinkerStock = Math.max(0, f.drinkerStock - stockCost);
-        f.drinkerDrinkMotionTimer = 0.6;
+        f.drinkerDrinkMotionTimer = (0, import_soulCustomize.hasSoul)(f, "drdrink") ? 0.4 : 0.6;
         f.drinkerDrinkPending = { drinkA: dA, drinkB: dB };
         f.isCharging = false;
         f.chargeTimer = 0;
@@ -7825,7 +7832,7 @@ class BattleSimulation extends import_eventemitter3.default {
         }
         const enhanced = f.lbInLastSun || f.imaginationReleased;
         const maxLen = enhanced ? 22 : 15;
-        const pathWidth = enhanced ? 1.7 * 1.5 : 1.7;
+        const pathWidth = (enhanced ? 1.7 * 1.5 : 1.7) + ((0, import_soulCustomize.hasSoul)(f, "lbpath") ? 0.4 : 0);
         const built = this.buildValidatedGuidingLightPath(f, lbGuidingLightPath, maxLen);
         const pts = built.points;
         const totalLen = built.totalLen;
@@ -7950,13 +7957,13 @@ class BattleSimulation extends import_eventemitter3.default {
     switch (f.weaponId) {
       case "usbdrive": {
         for (const t of this.fighters) {
-          if (t.alive && t.team === f.team && Math.hypot(t.x - f.x, t.z - f.z) <= 8) {
+          if (t.alive && t.team === f.team && Math.hypot(t.x - f.x, t.z - f.z) <= ((0, import_soulCustomize.hasSoul)(f, "patchcd") ? 10 : 8)) {
             this.patchClean(t, true);
             t.patchGuard = Math.max(t.patchGuard, 5);
             this.newSpecialZone(f, "patch_scan", t.x, t.z, 1.4, 0.7, 3718648);
           }
         }
-        this.newSpecialZone(f, "patch_scan", f.x, f.z, 8, 0.8, 3718648);
+        this.newSpecialZone(f, "patch_scan", f.x, f.z, (0, import_soulCustomize.hasSoul)(f, "patchcd") ? 10 : 8, 0.8, 3718648);
         break;
       }
       case "broomstick": {
@@ -7970,7 +7977,7 @@ class BattleSimulation extends import_eventemitter3.default {
         break;
       }
       case "umbrella": {
-        const rainDist = this.resolveCastDist(f, 4, 1, 8);
+        const rainDist = this.resolveCastDist(f, 4, 1, (0, import_soulCustomize.hasSoul)(f, "shirain") ? 11 : 8);
         this.zones.push({
           id: `zone_${this.nextEntityId++}`,
           ownerId: f.id,
@@ -8008,7 +8015,7 @@ class BattleSimulation extends import_eventemitter3.default {
           if (!other.alive || other.id === f.id || other.team === f.team) continue;
           if (Math.hypot(other.x - f.x, other.z - f.z) <= 12) {
             if (other.stunImmunityTimer <= 0) {
-              other.stunTimer = Math.max(other.stunTimer, 1.1);
+              other.stunTimer = Math.max(other.stunTimer, (0, import_soulCustomize.hasSoul)(f, "sigult") ? 1.5 : 1.1);
               other.stunImmunityTimer = 2.9;
             }
             this.triggerSignalPassive(f);
@@ -8043,8 +8050,8 @@ class BattleSimulation extends import_eventemitter3.default {
             angle: a + Math.PI / 2,
             width: 4.2,
             depth: 0.9,
-            hp: 65,
-            maxHp: 65,
+            hp: (0, import_soulCustomize.hasSoul)(f, "irowall") ? 85 : 65,
+            maxHp: (0, import_soulCustomize.hasSoul)(f, "irowall") ? 85 : 65,
             life: 10,
             maxLife: 10,
             color: i === 0 ? 12616956 : i === 1 ? 3718648 : 16020150
@@ -8067,7 +8074,7 @@ class BattleSimulation extends import_eventemitter3.default {
             color: i === 0 ? 15235577 : i === 1 ? 3718648 : 16498468,
             attackCooldown: 0,
             telegraphTimer: 0,
-            paintAttacksLeft: 3
+            paintAttacksLeft: (0, import_soulCustomize.hasSoul)(f, "irocreature") ? 4 : 3
           });
         }
         break;
@@ -8098,7 +8105,7 @@ class BattleSimulation extends import_eventemitter3.default {
           z: startZ,
           vx: f.facingX * 36,
           vz: f.facingZ * 36,
-          radius: 2.8,
+          radius: (0, import_soulCustomize.hasSoul)(f, "railult") ? 3.3 : 2.8,
           damage: 55,
           knockback: 24,
           life: 2.2,
@@ -8250,7 +8257,7 @@ class BattleSimulation extends import_eventemitter3.default {
         break;
       }
       case "flipbook": {
-        f.animOverdriveTimer = 20;
+        f.animOverdriveTimer = (0, import_soulCustomize.hasSoul)(f, "animult") ? 23 : 20;
         f.animFrameGauge = Math.min(100, f.animFrameGauge + 35);
         this.emit("slash", {
           x: f.x,
@@ -8398,7 +8405,7 @@ class BattleSimulation extends import_eventemitter3.default {
           const db = enemies.length > 0 ? Math.min(...enemies.map((e) => Math.hypot(e.x - b.x, e.z - b.z))) : 99;
           return da - db;
         });
-        f.chemChainQueue = sortedTraces.slice(0, 6).map((z) => ({
+        f.chemChainQueue = sortedTraces.slice(0, (0, import_soulCustomize.hasSoul)(f, "chemchain") ? 8 : 6).map((z) => ({
           x: z.x,
           z: z.z,
           kind: z.chemKind ?? "red",
@@ -8424,7 +8431,7 @@ class BattleSimulation extends import_eventemitter3.default {
         break;
       }
       case "toymousetrap": {
-        f.mousetrapChainActiveTimer = 12;
+        f.mousetrapChainActiveTimer = (0, import_soulCustomize.hasSoul)(f, "trapfast") ? 15 : 12;
         f.mousetrapChainHits = {};
         const ownTrapZones = this.zones.filter(
           (z) => z.ownerId === f.id && (this.isMouseTrap(z) && z.kind !== "mousetrap_dummy")
@@ -8576,6 +8583,7 @@ class BattleSimulation extends import_eventemitter3.default {
           const base = this.buildCraftedCardObject(f, promoMethods[idx], promoElems[idx], promoEffects[idx], "instant");
           pack.push({ ...base, power: Math.max(10, Math.round(base.power * (comboMults[idx] ?? 0.9))) });
         }
+        if ((0, import_soulCustomize.hasSoul)(f, "cardpack") && pack.length) pack.push({ ...pack[0], power: Math.max(5, Math.round(pack[0].power * 0.55)) });
         f.cardPackQueue = pack;
         f.cardPackTimer = 0.05;
         break;
@@ -8584,7 +8592,7 @@ class BattleSimulation extends import_eventemitter3.default {
         const dist = this.resolveCastDist(f, 4.5, 1.5, 6.5);
         const tx = this.clampArena(f.x + f.facingX * dist);
         const tz = this.clampArena(f.z + f.facingZ * dist);
-        f.duelistMana = Math.min(10, f.duelistMana + 3);
+        f.duelistMana = Math.min(10, f.duelistMana + ((0, import_soulCustomize.hasSoul)(f, "dumanna") ? 4 : 3));
         const legKind = f.duelistLegendKind ?? "omega_dragon";
         const legMeta = import_cardAndDeckSystem.DUELIST_LEGEND_META[legKind];
         this.summons = this.summons.filter((s) => !(s.ownerId === f.id && s.kind === "duel_legend"));
@@ -8604,8 +8612,8 @@ class BattleSimulation extends import_eventemitter3.default {
           radius: legKind === "aegis_titan" ? 1.35 : 1.25,
           hp: legMeta.hp,
           maxHp: legMeta.hp,
-          life: 16,
-          maxLife: 16,
+          life: (0, import_soulCustomize.hasSoul)(f, "dulegend") ? 20 : 16,
+          maxLife: (0, import_soulCustomize.hasSoul)(f, "dulegend") ? 20 : 16,
           color: legMeta.color,
           attackCooldown: 0.4,
           telegraphTimer: 0
@@ -8613,7 +8621,7 @@ class BattleSimulation extends import_eventemitter3.default {
         break;
       }
       case "drinkbottle": {
-        f.drinkerRocketTimer = 6;
+        f.drinkerRocketTimer = (0, import_soulCustomize.hasSoul)(f, "drrocket") ? 7 : 6;
         f.drinkerRocketDirX = f.facingX;
         f.drinkerRocketDirZ = f.facingZ;
         f.drinkerRocketContactCds = {};
@@ -11311,7 +11319,7 @@ class BattleSimulation extends import_eventemitter3.default {
               if (owner && owner.characterId === "click" && z.phase === 0) {
                 const prevTs = owner.clickDoubleClickHits[f.id];
                 const onCd = (owner.clickDoubleClickCd[f.id] ?? 0) > 0;
-                if (prevTs !== void 0 && this.elapsed - prevTs <= 0.8 && !onCd) {
+                if (prevTs !== void 0 && this.elapsed - prevTs <= ((0, import_soulCustomize.hasSoul)(owner, "clidouble") ? 1.1 : 0.8) && !onCd) {
                   finalStrikeDmg += 6;
                   doubleClickProcced = true;
                   owner.clickDoubleClickCd[f.id] = 3;
@@ -11385,7 +11393,7 @@ class BattleSimulation extends import_eventemitter3.default {
               hitStopTier: "normal"
             });
             if (landed) {
-              target.clickSelectedTimer = 5;
+              target.clickSelectedTimer = (0, import_soulCustomize.hasSoul)(owner, "cliselect") ? 7 : 5;
             }
           }
           this.zones.splice(i, 1);
@@ -12723,7 +12731,7 @@ class BattleSimulation extends import_eventemitter3.default {
     const totalArmorPierce = Math.min(0.85, analysisPierce + (opts?.armorPiercePct ?? 0));
     const effectiveDr = 1 - (1 - drMult) * (1 - totalArmorPierce);
     let vulnMult = 1;
-    if (target.characterId === "unknown" && target.unknownPossessedTimer > 0) vulnMult *= 1.15;
+    if (target.characterId === "unknown" && target.unknownPossessedTimer > 0) vulnMult *= (0, import_soulCustomize.hasSoul)(target, "unkpossess") ? 1.05 : 1.15;
     if (target.inDreamLeakZone) vulnMult *= 1.2;
     if (attacker && attacker.characterId === "iroha" && target.paintMarkTimer > 0) {
       vulnMult *= attacker.imaginationReleased ? 1.35 : 1.25;
@@ -12748,25 +12756,11 @@ class BattleSimulation extends import_eventemitter3.default {
       }
     }
     const craftPowerBonus = attacker && attacker.characterId === "card_maker" ? Math.round(Math.max(0, Math.min(100, attacker.cardCraftPoints)) / 100 * 8) : 0;
-    let customDamage = 1;
-    const hostile = attacker && attacker.id !== target.id && attacker.team !== target.team;
-    if (hostile && attacker) {
-      if (attackId.startsWith("chg_") && (0, import_soulCustomize.hasSoul)(attacker, "charge")) customDamage *= 1.12;
-      if (attackId.startsWith("atk_")) {
-        if ((0, import_soulCustomize.hasSoul)(attacker, "normal") || (0, import_soulCustomize.hasSoul)(attacker, "bugerror")) customDamage *= 1.08;
-        if ((0, import_soulCustomize.hasSoul)(attacker, "musicbass")) customDamage *= 1.12;
-      }
-      if (attackId.startsWith("mtrap_") && (0, import_soulCustomize.hasSoul)(attacker, "trapdamage")) customDamage *= 1.1;
-      if (attacker.imaginationReleased && (0, import_soulCustomize.hasSoul)(attacker, "releasepower")) customDamage *= 1.08;
-    }
-    if (target.hp <= target.maxHp * 0.4 && (0, import_soulCustomize.hasSoul)(target, "guard")) customDamage *= 0.9;
-    if ((0, import_soulCustomize.hasSoul)(target, isMelee ? "counter" : "rangedguard")) customDamage *= 0.92;
-    if (target.imaginationReleased && (0, import_soulCustomize.hasSoul)(target, "releaseguard")) customDamage *= 0.92;
-    const finalDamage = Math.max(1, Math.round((damage + craftPowerBonus) * drinkerAtkMult * effectiveDr * vulnMult * crusherBonusMult * customDamage));
+    const finalDamage = Math.max(1, Math.round((damage + craftPowerBonus) * drinkerAtkMult * effectiveDr * vulnMult * crusherBonusMult));
     target.recentHitAttackIds.set(attackId, this.elapsed);
     if (attacker?.characterId === "patch" && opts?.attackId && !opts.noUltCharge) attacker.patchPoints = Math.min(100, attacker.patchPoints + 3);
     if (target.characterId === "card_maker" && finalDamage > 0) {
-      target.cardCraftPoints = Math.max(0, target.cardCraftPoints - Math.min(18, Math.round(finalDamage * 0.45)));
+      target.cardCraftPoints = Math.max(0, target.cardCraftPoints - Math.min((0, import_soulCustomize.hasSoul)(target, "cardprotect") ? 12 : 18, Math.round(finalDamage * ((0, import_soulCustomize.hasSoul)(target, "cardprotect") ? 0.3 : 0.45))));
     }
     if (targetIsTitan) {
       target.constTitanHp = Math.max(0, target.constTitanHp - finalDamage);
@@ -12825,7 +12819,7 @@ class BattleSimulation extends import_eventemitter3.default {
       const kbxN = kbX / (kbMag || 1);
       const kbzN = kbZ / (kbMag || 1);
       const dropPt = this.findSafePoint(target.x + kbxN * 3.2, target.z + kbzN * 3.2, 0.7);
-      target.editorGlassesLostTimer = 5;
+      target.editorGlassesLostTimer = (0, import_soulCustomize.hasSoul)(target, "edglass") ? 3 : 5;
       target.editorGlassesDropCd = 20;
       target.editorGlassesX = dropPt.x;
       target.editorGlassesZ = dropPt.z;
@@ -12861,25 +12855,6 @@ class BattleSimulation extends import_eventemitter3.default {
         if (attacker.escapeDamage >= 10) {
           attacker.escapeDamage = 0;
           attacker.escapeTimer = 0;
-        }
-        if ((attacker.soulProcTimer ?? 0) <= 0) {
-          if ((0, import_soulCustomize.hasSoul)(attacker, "healhit") || (0, import_soulCustomize.hasSoul)(attacker, "bugrepair")) {
-            attacker.hp = Math.min(attacker.maxHp, attacker.hp + 3);
-            attacker.soulProcTimer = 3;
-          }
-          if ((0, import_soulCustomize.hasSoul)(attacker, "refill")) {
-            attacker.imagination = Math.min(attacker.maxImagination, attacker.imagination + 6);
-            attacker.soulProcTimer = Math.max(attacker.soulProcTimer, 3);
-          }
-          if ((0, import_soulCustomize.hasSoul)(attacker, "chase")) {
-            attacker.speedBuffTimer = Math.max(attacker.speedBuffTimer, 1.4);
-            attacker.soulProcTimer = Math.max(attacker.soulProcTimer, 6);
-          }
-          if ((0, import_soulCustomize.hasSoul)(attacker, "control")) {
-            target.slowFactor = target.slowTimer > 0 ? Math.min(target.slowFactor, 0.88) : 0.88;
-            target.slowTimer = Math.max(target.slowTimer, 1);
-            attacker.soulProcTimer = Math.max(attacker.soulProcTimer, 4);
-          }
         }
       }
       if (!opts?.noUltCharge && !attackId.startsWith("ult_")) {
@@ -13194,7 +13169,7 @@ class BattleSimulation extends import_eventemitter3.default {
       resolvedKiller.kos++;
       resolvedKiller.escapeTimer = 0;
       resolvedKiller.escapeDamage = 0;
-      if (resolvedKiller.characterId === "bug") resolvedKiller.bugGauge = Math.min(this.bugCap(resolvedKiller), resolvedKiller.bugGauge + 20);
+      if (resolvedKiller.characterId === "bug") resolvedKiller.bugGauge = Math.min(this.bugCap(resolvedKiller), resolvedKiller.bugGauge + ((0, import_soulCustomize.hasSoul)(resolvedKiller, "bugrepair") ? 30 : 20));
       this.addUltGauge(resolvedKiller, 18);
       if (resolvedKiller.characterId === "editor") {
         const lowHpComeback = resolvedKiller.hp / resolvedKiller.maxHp < 0.4 ? 5 : 0;
@@ -13453,7 +13428,7 @@ class BattleSimulation extends import_eventemitter3.default {
   consumeNullFatigue(f, key) {
     const mult = getNullFatigueMultiplier(f.nullFatigue[key]);
     f.nullFatigue[key] = Math.min(5, f.nullFatigue[key] + 1);
-    f.nullFatigueDelay[key] = 1.8;
+    f.nullFatigueDelay[key] = (0, import_soulCustomize.hasSoul)(f, "nullfatigue") ? 1.2 : 1.8;
     return mult;
   }
   updateNullUltCombo(f, dt) {
@@ -13669,7 +13644,7 @@ class BattleSimulation extends import_eventemitter3.default {
           color: src.color,
           sourceWeaponId: src.weaponId,
           sourceCharId: src.charId,
-          attackDamage: Math.max(4, Math.round(src.damage * 0.6)),
+          attackDamage: Math.max(4, Math.round(src.damage * ((0, import_soulCustomize.hasSoul)(f, "clipower") ? 0.72 : 0.6))),
           attackSpeed: src.speed || 24,
           attackRange: src.range || 14,
           attackKind: src.kind
@@ -13832,8 +13807,8 @@ class BattleSimulation extends import_eventemitter3.default {
         depth: item.depth ?? 0.9,
         hp: item.hp ?? 65,
         maxHp: item.hp ?? 65,
-        life: 8,
-        maxLife: 8,
+        life: (0, import_soulCustomize.hasSoul)(f, "cliwall") ? 11 : 8,
+        maxLife: (0, import_soulCustomize.hasSoul)(f, "cliwall") ? 11 : 8,
         color: item.color,
         isDesktopWindow: item.kind === "window",
         isPastedObject: true,
@@ -14080,14 +14055,14 @@ class BattleSimulation extends import_eventemitter3.default {
     f.reiComboLastAttackId = baseAttackKey;
     f.reiComboGainCd = 0.18;
     f.reiComboCount++;
-    f.reiComboTimer = 5;
+    f.reiComboTimer = (0, import_soulCustomize.hasSoul)(f, "reicombo") ? 7 : 5;
     f.passiveBuffTimer = Math.max(f.passiveBuffTimer, 5);
     if (f.reiComboCount >= 15 && (f.reiComboMilestones & 1) === 0) {
       f.reiComboMilestones |= 1;
       f.skill1Cooldown = Math.max(0, f.skill1Cooldown - 2);
       f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.35);
     }
-    if (f.reiComboCount >= 20 && (f.reiComboMilestones & 2) === 0) {
+    if (f.reiComboCount >= ((0, import_soulCustomize.hasSoul)(f, "reimile") ? 16 : 20) && (f.reiComboMilestones & 2) === 0) {
       f.reiComboMilestones |= 2;
       f.reiChargeBonusReady = true;
       f.skillGlowTimer = Math.max(f.skillGlowTimer, 0.4);
@@ -14109,8 +14084,9 @@ class BattleSimulation extends import_eventemitter3.default {
   }
   switchReiApp(f, app) {
     if (f.reiActiveApp === app || f.reiAppSwitchCd > 0) return false;
-    if (f.reiBattery < import_reiGames.REI_BATTERY_COST_APP_SWITCH) return false;
-    f.reiBattery = Math.max(0, f.reiBattery - import_reiGames.REI_BATTERY_COST_APP_SWITCH);
+    const switchCost = import_reiGames.REI_BATTERY_COST_APP_SWITCH * ((0, import_soulCustomize.hasSoul)(f, "reiapp") ? 0.5 : 1);
+    if (f.reiBattery < switchCost) return false;
+    f.reiBattery = Math.max(0, f.reiBattery - switchCost);
     f.reiActiveApp = app;
     f.reiAppSwitchCd = 2;
     f.reiMorphAnimTimer = 0.45;
@@ -14172,7 +14148,7 @@ class BattleSimulation extends import_eventemitter3.default {
     }
     f.reiItemBoxTimer -= dt;
     if (f.reiItemBoxTimer <= 0) {
-      f.reiItemBoxTimer = 15;
+      f.reiItemBoxTimer = (0, import_soulCustomize.hasSoul)(f, "reiitem") ? 12 : 15;
       this.grantReiRandomItem(f);
     }
     if (rawInp.reiCloseMenus) {
@@ -15245,7 +15221,7 @@ class BattleSimulation extends import_eventemitter3.default {
     if (f.characterId !== "shigure" || f.passiveProcCooldown > 0) return;
     f.passiveProcCooldown = 0.5;
     f.passiveBuffTimer = 2;
-    f.hp = Math.min(f.maxHp, f.hp + 14);
+    f.hp = Math.min(f.maxHp, f.hp + ((0, import_soulCustomize.hasSoul)(f, "shiheal") ? 18 : 14));
     const rippleId = `shigure_pass_${this.nextAttackId++}`;
     this.emit("slash", {
       x: f.x,
@@ -15275,7 +15251,7 @@ class BattleSimulation extends import_eventemitter3.default {
   triggerSignalPassive(f) {
     if (f.characterId !== "signal" || f.passiveProcCooldown > 0) return;
     f.passiveProcCooldown = 1.2;
-    f.passiveBuffTimer = Math.max(f.passiveBuffTimer, 3.5);
+    f.passiveBuffTimer = Math.max(f.passiveBuffTimer, (0, import_soulCustomize.hasSoul)(f, "sigpass") ? 5 : 3.5);
     f.skill1Cooldown = Math.max(0, f.skill1Cooldown - 0.8);
     f.skill2Cooldown = Math.max(0, f.skill2Cooldown - 0.8);
   }
@@ -15450,7 +15426,7 @@ class BattleSimulation extends import_eventemitter3.default {
       f.editorLikes = Math.min(30, Math.round((f.editorLikes + likes * mult) * 10) / 10);
     }
     if (comments > 0) {
-      f.editorComments = Math.min(20, Math.round((f.editorComments + comments * mult) * 10) / 10);
+      f.editorComments = Math.min(20, Math.round((f.editorComments + comments * mult * ((0, import_soulCustomize.hasSoul)(f, "edcomment") ? 1.5 : 1)) * 10) / 10);
     }
   }
   isPointInEditorCut(x, z) {
@@ -15571,7 +15547,7 @@ class BattleSimulation extends import_eventemitter3.default {
           adjCount++;
         }
       }
-      const structBonusPct = Math.min(30, adjCount * 10);
+      const structBonusPct = Math.min((0, import_soulCustomize.hasSoul)(f, "conadj") ? 40 : 30, adjCount * ((0, import_soulCustomize.hasSoul)(f, "conadj") ? 14 : 10));
       const blockHp = Math.round(55 * (1 + structBonusPct / 100) * creativeMult * sandboxMult);
       this.walls.push({
         id: `wall_${this.nextEntityId++}`,
@@ -15597,7 +15573,7 @@ class BattleSimulation extends import_eventemitter3.default {
   executeConstBuildChoice(f, choice) {
     f.constMenuTimer = 0;
     if (f.skill2Cooldown > 0 || f.constTitanTimer > 0) return;
-    const needed = choice === "jumppad" ? 2 : 3;
+    const needed = choice === "jumppad" || (0, import_soulCustomize.hasSoul)(f, "conbuild") ? 2 : 3;
     const owned = this.walls.filter((w) => w.ownerId === f.id && w.isConstBlock).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
     const cost = getEffectiveImagCost(f, import_weapons.WEAPONS.blocks.combat.skill2Imagination);
     if (owned.length < needed || f.imagination < cost) return;
@@ -15637,8 +15613,8 @@ class BattleSimulation extends import_eventemitter3.default {
         radius: 0.9,
         hp,
         maxHp: hp,
-        life: 14,
-        maxLife: 14,
+        life: (0, import_soulCustomize.hasSoul)(f, "conturret") ? 18 : 14,
+        maxLife: (0, import_soulCustomize.hasSoul)(f, "conturret") ? 18 : 14,
         color: 16347926,
         attackCooldown: 0.5,
         telegraphTimer: 0
@@ -15837,8 +15813,8 @@ class BattleSimulation extends import_eventemitter3.default {
     const fwdZ = f.facingZ;
     const rightX = -fwdZ;
     const rightZ = fwdX;
-    const rowSpacing = 0.92;
-    const colSpacing = 0.88;
+    const rowSpacing = (0, import_soulCustomize.hasSoul)(f, "bowlpins") ? 0.78 : 0.92;
+    const colSpacing = (0, import_soulCustomize.hasSoul)(f, "bowlpins") ? 0.74 : 0.88;
     let idx = 0;
     for (let row = 0; row < 4; row++) {
       for (let col = 0; col <= row; col++) {
@@ -15887,7 +15863,7 @@ class BattleSimulation extends import_eventemitter3.default {
       const cur = queue.shift();
       hitPins.push(cur.pin);
       if (cur.depth >= 3) continue;
-      const chainRadius = ball.kind === "bowling_giant" ? 2.6 : 1.95;
+      const chainRadius = ball.kind === "bowling_giant" ? 2.6 : this.fighters.some((f) => f.id === ball.ownerId && (0, import_soulCustomize.hasSoul)(f, "bowlchain")) ? 2.3 : 1.95;
       for (const s of this.summons) {
         if (s.kind !== "bowling_pin" || s.ownerId !== owner.id || s.hp <= 0 || visited.has(s.id)) continue;
         if (Math.hypot(s.x - cur.pin.x, s.z - cur.pin.z) <= chainRadius) {
@@ -16045,7 +16021,7 @@ class BattleSimulation extends import_eventemitter3.default {
   addCattiaBond(f, amount, customWord) {
     if (f.characterId !== "cattia" || !f.alive || amount <= 0) return;
     const prev = f.cattiaBondGauge;
-    f.cattiaBondGauge = Math.min(100, prev + amount);
+    f.cattiaBondGauge = Math.min(100, prev + amount * ((0, import_soulCustomize.hasSoul)(f, "catbond") ? 1.2 : 1));
     if (prev < 100 && f.cattiaBondGauge >= 100) {
       f.cattiaMood = "fierce";
       f.cattiaSoulWord = "\u304D\u305A\u306AMAX\uFF01\u3044\u3063\u3057\u3087\u306B\u3044\u3053\u3046\u266A";
@@ -16177,7 +16153,7 @@ class BattleSimulation extends import_eventemitter3.default {
       if (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20) return false;
     }
     if (f.characterId === "rei" && f.reiBattery < import_reiGames.REI_BATTERY_COST_SKILL1) return false;
-    if (f.characterId === "chalk" && !f.chalkInBlackboardWorld && f.chalkAmount < 15) return false;
+    if (f.characterId === "chalk" && !f.chalkInBlackboardWorld && f.chalkAmount < ((0, import_soulCustomize.hasSoul)(f, "chalkregen") ? 10 : 15)) return false;
     if (f.characterId === "unknown" && f.unknownSeparatedTimer > 0) return false;
     if (f.characterId === "duelist" && f.duelistHand.length >= 5) return false;
     if (f.characterId === "editor" && f.editorGlassesLostTimer > 0) return false;
@@ -16193,7 +16169,7 @@ class BattleSimulation extends import_eventemitter3.default {
     if (f.characterId === "lightbearer" && (f.lbLanternBroken || !(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20)) return false;
     if (f.characterId === "patch" && f.patchPoints < 20) return false;
     if (f.characterId === "bug" && (f.bugGauge < 20 || f.bugDup > 0)) return false;
-    if (f.characterId === "volt" && (f.voltEnergy < 8 || f.voltLinks.length > 0)) return false;
+    if (f.characterId === "volt" && (f.voltEnergy < ((0, import_soulCustomize.hasSoul)(f, "voltlink") ? 6 : 8) || f.voltLinks.length > 0)) return false;
     if (f.characterId === "rei" && (f.reiInventory.length === 0 || f.reiBattery < import_reiGames.REI_BATTERY_COST_ITEM)) return false;
     if (f.characterId === "chalk" && !f.chalkInBlackboardWorld && f.chalkAmount < 12) return false;
     if (f.characterId === "ren" && f.renAddressBook.length === 0) return false;
@@ -16201,7 +16177,7 @@ class BattleSimulation extends import_eventemitter3.default {
     if (f.characterId === "editor" && f.editorGlassesLostTimer > 0) return false;
     if (f.characterId === "construction" && f.constTitanTimer > 0 && f.crusherMachineStopTimer > 0) return false;
     if (f.characterId === "mirror" && this.findBestMirrorClone(f) === null) return false;
-    if (f.characterId === "strider" && !this.isNearWallForWallKick(f, 2.5)) return false;
+    if (f.characterId === "strider" && !this.isNearWallForWallKick(f, (0, import_soulCustomize.hasSoul)(f, "strwall") ? 3.2 : 2.5)) return false;
     if (f.characterId === "drinker") {
       const stockCost = f.drinkerActiveMix ? 2 : 1;
       if (f.drinkerStock < stockCost || f.drinkerDrinkMotionTimer > 0) return false;
@@ -16253,13 +16229,16 @@ class BattleSimulation extends import_eventemitter3.default {
       crusher.crusherAnalysisStacks = Math.min(4, crusher.crusherAnalysisStacks + 1);
     } else {
       crusher.crusherAnalysisTargetId = targetId;
-      crusher.crusherAnalysisStacks = 1;
+      crusher.crusherAnalysisStacks = (0, import_soulCustomize.hasSoul)(crusher, "cranalysis") ? 2 : 1;
     }
     return crusher.crusherAnalysisStacks * 0.125;
   }
   onCrusherPartDestroyed(crusher, healHp, healImag) {
     if (crusher.characterId !== "crusher" || !crusher.alive) return;
-    if (!crusher.imaginationReleased) return;
+    if (!crusher.imaginationReleased) {
+      if ((0, import_soulCustomize.hasSoul)(crusher, "crsalvage")) crusher.imagination = Math.min(crusher.maxImagination, crusher.imagination + 5);
+      return;
+    }
     crusher.hp = Math.min(crusher.maxHp, crusher.hp + healHp);
     crusher.imagination = Math.min(crusher.maxImagination, crusher.imagination + healImag);
     this.emit("pickup", { x: crusher.x, z: crusher.z, effect: "heal" });
@@ -16402,7 +16381,7 @@ class BattleSimulation extends import_eventemitter3.default {
       (zn) => (zn.chemKind ?? "red") === kind && Math.hypot(zn.x - cx, zn.z - cz) <= zn.radius + 1.15
     );
     if (existing) {
-      const nextLv = Math.min(3, (existing.chemLevel ?? 1) + 1);
+      const nextLv = Math.min(3, (existing.chemLevel ?? 1) + ((0, import_soulCustomize.hasSoul)(owner, "chemlevel") ? 2 : 1));
       existing.chemLevel = nextLv;
       existing.life = 20;
       existing.maxLife = 20;
@@ -16410,7 +16389,7 @@ class BattleSimulation extends import_eventemitter3.default {
       existing.radius = Math.min(3.8, (baseRad + (nextLv - 1) * 0.4) * labMult);
       return;
     }
-    if (ownTraces.length >= 6) {
+    if (ownTraces.length >= ((0, import_soulCustomize.hasSoul)(owner, "chemcap") ? 8 : 6)) {
       const oldest = ownTraces[0];
       const idx = this.zones.indexOf(oldest);
       if (idx >= 0) this.zones.splice(idx, 1);
@@ -16468,7 +16447,7 @@ class BattleSimulation extends import_eventemitter3.default {
     const dist = this.resolveCastDist(f, 6.2, 1.5, 9.5);
     const tx = this.clampArena(f.x + f.facingX * dist);
     const tz = this.clampArena(f.z + f.facingZ * dist);
-    const rad = isTriple ? 5 : 4.1;
+    const rad = (isTriple ? 5 : 4.1) + ((0, import_soulCustomize.hasSoul)(f, "chemrad") ? 0.6 : 0);
     const col = countR > 0 && countB > 0 && countG > 0 ? 15485081 : countR > 0 && countB > 0 ? 12616956 : countR >= countB && countR >= countG ? 15680580 : countB >= countG ? 2282478 : 8702998;
     this.zones.push({
       id: `zone_${this.nextEntityId++}`,
@@ -16910,7 +16889,7 @@ class BattleSimulation extends import_eventemitter3.default {
     const ownDevs = this.zones.filter(
       (z) => z.ownerId === owner.id && z.kind === "switch_device" && z.id !== newDev.id
     );
-    const linkRange = owner.imaginationReleased ? 14 : 11.5;
+    const linkRange = (owner.imaginationReleased ? 14 : 11.5) + ((0, import_soulCustomize.hasSoul)(owner, "swlink") ? 2.5 : 0);
     for (const other of ownDevs) {
       const dist = Math.hypot(other.x - newDev.x, other.z - newDev.z);
       if (dist > linkRange) continue;
@@ -17254,7 +17233,7 @@ class BattleSimulation extends import_eventemitter3.default {
     );
     f.cardTempSlot = card;
     f.cardActiveIdx = -1;
-    f.cardCraftPoints = Math.max(0, f.cardCraftPoints - Math.min(f.cardCraftPoints, Math.round(bal.craftPoints * 0.45)));
+    f.cardCraftPoints = Math.max(0, f.cardCraftPoints - Math.min(f.cardCraftPoints, Math.round(bal.craftPoints * ((0, import_soulCustomize.hasSoul)(f, "cardcraft") ? 0.3 : 0.45))));
     this.emit("card_crafted", { fighterId: f.id, isPlayer: f.isPlayer, card });
   }
   castCraftedCard(f, card, attackId, isUltPack) {
@@ -17461,10 +17440,10 @@ class BattleSimulation extends import_eventemitter3.default {
   }
   tryDuelistEvolutionSummon(f) {
     if (!f.imaginationReleased && !f.duelistInField) return false;
-    if (f.duelistMana < 2) return false;
+    if (f.duelistMana < ((0, import_soulCustomize.hasSoul)(f, "duevolve") ? 1 : 2)) return false;
     const target = this.summons.find((s) => s.ownerId === f.id && s.kind === "duel_monster" && !s.duelEvolved && !s.duelFusionKind);
     if (!target) return false;
-    f.duelistMana = Math.max(0, f.duelistMana - 2);
+    f.duelistMana = Math.max(0, f.duelistMana - ((0, import_soulCustomize.hasSoul)(f, "duevolve") ? 1 : 2));
     target.duelEvolved = true;
     target.maxHp = Math.round(target.maxHp * 1.45);
     target.hp = Math.min(target.maxHp, target.hp + Math.round(target.maxHp * 0.45));
@@ -17976,7 +17955,8 @@ class BattleSimulation extends import_eventemitter3.default {
     }
     if (prof.buffDuration > 0) {
       f.drinkerBuffTimer = prof.buffDuration;
-      f.drinkerBuffMaxTimer = prof.buffDuration;
+      f.drinkerBuffMaxTimer = prof.buffDuration + (prof.isMix && (0, import_soulCustomize.hasSoul)(f, "drmix") ? 2 : 0);
+      if (prof.isMix && (0, import_soulCustomize.hasSoul)(f, "drmix")) f.drinkerBuffTimer = f.drinkerBuffMaxTimer;
       f.drinkerBuffLabel = prof.isMix ? prof.name : prof.jpName;
       f.drinkerBuffIcon = prof.icon;
       f.drinkerBuffColor = prof.color;
@@ -18197,7 +18177,7 @@ class BattleSimulation extends import_eventemitter3.default {
   /** Skill 1 Short Press: Instantly draw a frontal No-Entry Line and push back approaching enemies! */
   executeChalkInstantLine(f) {
     if (!this.canChalkAct(f) || f.skill1Cooldown > 0) return false;
-    const cost = f.chalkInBlackboardWorld ? 0 : 15;
+    const cost = f.chalkInBlackboardWorld ? 0 : (0, import_soulCustomize.hasSoul)(f, "chalkregen") ? 10 : 15;
     if (f.chalkAmount < cost) return false;
     f.chalkAmount -= cost;
     f.skill1Cooldown = f.chalkInBlackboardWorld ? 2.8 : 4;
@@ -18251,7 +18231,7 @@ class BattleSimulation extends import_eventemitter3.default {
     if (!bypassModeCheck && f.chalkDrawMode !== "line") {
       return false;
     }
-    const chalkCost = f.chalkInBlackboardWorld ? 0 : 15;
+    const chalkCost = f.chalkInBlackboardWorld ? 0 : (0, import_soulCustomize.hasSoul)(f, "chalkregen") ? 10 : 15;
     if (f.chalkAmount < chalkCost) {
       f.chalkDrawMode = "none";
       return false;
@@ -18815,7 +18795,7 @@ class BattleSimulation extends import_eventemitter3.default {
     if (!f.alive || f.stunTimer > 0 || f.chronosTimeStopTimer > 0 || f.sealSkillTimer > 0 || f.universalParryTimer > 0 || f.universalParryRecoveryTimer > 0 || f.skill2Cooldown > 0) {
       return false;
     }
-    const maxRange = f.renInConnectedWorld ? 24 : 18;
+    const maxRange = (f.renInConnectedWorld ? 24 : 18) + ((0, import_soulCustomize.hasSoul)(f, "rensend") ? 3 : 0);
     const candId = targetId ?? f.renSelectedTargetId ?? f.renAddressBook[0] ?? null;
     if (!candId || !f.renAddressBook.includes(candId)) return false;
     const target = this.fighters.find((ft) => ft.id === candId && ft.alive);
@@ -18827,7 +18807,7 @@ class BattleSimulation extends import_eventemitter3.default {
     f.skillGlowTimer = 0.7;
     f.attackAnimTimer = 0.28;
     const isAlly = target.team === f.team;
-    const power = isAlly ? f.renInConnectedWorld ? 28 : 20 : f.renInConnectedWorld ? 25 : 22;
+    const power = isAlly ? (f.renInConnectedWorld ? 28 : 20) + ((0, import_soulCustomize.hasSoul)(f, "renheal") ? 6 : 0) : f.renInConnectedWorld ? 25 : 22;
     const dx = target.x - f.x;
     const dz = target.z - f.z;
     const dl = Math.hypot(dx, dz) || 1;
@@ -18864,7 +18844,7 @@ class BattleSimulation extends import_eventemitter3.default {
       return false;
     }
     const maxRange = f.renInConnectedWorld ? 24 : 18;
-    const maxTargets = f.renInConnectedWorld ? 3 : 1;
+    const maxTargets = f.renInConnectedWorld ? 3 : (0, import_soulCustomize.hasSoul)(f, "rencross") ? 2 : 1;
     const candidateIds = requestedIds.length > 0 ? requestedIds : f.renSelectedTargetId ? [f.renSelectedTargetId] : [];
     const targets = [];
     for (const cid of candidateIds) {
@@ -19077,7 +19057,7 @@ class BattleSimulation extends import_eventemitter3.default {
     for (let i = 0; i < count; i++) {
       const offset = i === 0 ? 0 : Math.ceil(i / 2) * (i % 2 ? 1 : -1) * 0.13;
       const a = angle + offset;
-      this.spawnProjectile(f, charged ? "digital_burst" : "digital", Math.cos(a), Math.sin(a), 24, radius, i === 0 ? dmg : Math.max(1, Math.round(dmg * 0.45)), 4, (charged ? 16 : 14) / 24, false, true, i === 0 ? 11032055 : 10741301, i === 0 ? id : id + "_copy", false, 0, { bugPrimary: i === 0, bugCharged: charged, bugEcho: !charged && (f.bugGauge >= 25 || f.imaginationReleased), deflectable: true });
+      this.spawnProjectile(f, charged ? "digital_burst" : "digital", Math.cos(a), Math.sin(a), 24, radius, i === 0 ? dmg : Math.max(1, Math.round(dmg * 0.45)), 4, (charged ? 16 : 14) / 24, false, true, i === 0 ? 11032055 : 10741301, i === 0 ? id : id + "_copy", false, 0, { bugPrimary: i === 0, bugCharged: charged, bugEcho: !charged && (f.bugGauge >= ((0, import_soulCustomize.hasSoul)(f, "bugerror") ? 15 : 25) || f.imaginationReleased), deflectable: true });
     }
   }
   bugZone(f, kind, x, z, radius, life, phase) {
@@ -19137,7 +19117,7 @@ class BattleSimulation extends import_eventemitter3.default {
         const dmg = Math.round(12 + f.voltEnergy * 0.12);
         this.performMeleeArc(f, 5, Math.PI * 2, dmg, 10, 16436245, true);
         f.voltEnergy = 0;
-        f.voltLock = 3;
+        f.voltLock = (0, import_soulCustomize.hasSoul)(f, "voltlock") ? 2 : 3;
       }
     }
     f.voltLock = Math.max(0, f.voltLock - dt);
@@ -19160,14 +19140,14 @@ class BattleSimulation extends import_eventemitter3.default {
       if (inp.skill1Held) {
         f.voltHold += dt;
         if (f.voltHold >= 0.28 && f.voltHold - dt < 0.28 && f.isPlayer) this.emitBanter(f, "skill", false, 1);
-        if (f.voltHold >= 0.28 && f.voltLock <= 0) f.voltEnergy = Math.min(cap, f.voltEnergy + 25 * dt);
+        if (f.voltHold >= 0.28 && f.voltLock <= 0) f.voltEnergy = Math.min(cap, f.voltEnergy + ((0, import_soulCustomize.hasSoul)(f, "voltcharge") ? 32 : 25) * dt);
         if (f.voltHold >= 3) {
           f.voltHold = 0;
           f.skill1Cooldown = 7;
         }
       } else {
-        if (f.voltHold < 0.28 && f.voltEnergy >= 15 && f.voltLock <= 0) {
-          f.voltEnergy -= 15;
+        if (f.voltHold < 0.28 && f.voltEnergy >= ((0, import_soulCustomize.hasSoul)(f, "voltdash") ? 10 : 15) && f.voltLock <= 0) {
+          f.voltEnergy -= (0, import_soulCustomize.hasSoul)(f, "voltdash") ? 10 : 15;
           const aim = Math.hypot(inp.aimX, inp.aimZ);
           if (aim > 0.1) {
             f.facingX = inp.aimX / aim;
@@ -19206,12 +19186,12 @@ class BattleSimulation extends import_eventemitter3.default {
       if (f.voltLinkTick <= 0) {
         f.voltLinkTick += 1;
         for (const id of f.voltLinks.slice()) {
-          if (f.voltEnergy < 8) {
+          if (f.voltEnergy < ((0, import_soulCustomize.hasSoul)(f, "voltlink") ? 6 : 8)) {
             f.voltLinks = [];
             break;
           }
           const t = this.fighters.find((v) => v.id === id);
-          f.voltEnergy -= 8;
+          f.voltEnergy -= (0, import_soulCustomize.hasSoul)(f, "voltlink") ? 6 : 8;
           if (t.team !== f.team) this.voltShock(f, t, f.voltOverdrive > 0 ? 9 : 7, "link");
           else if (t.characterId === "rei") t.reiBattery = Math.min(100, t.reiBattery + 12);
           else if (t.characterId === "lightbearer") t.lbLuminance = Math.min(100, t.lbLuminance + 12);
@@ -19264,7 +19244,7 @@ class BattleSimulation extends import_eventemitter3.default {
         z.lbRevealedTimer = Math.max(0, z.lbRevealedTimer - dt);
       }
     }
-    const lumRegen = f.lbInLastSun ? 6 : 3;
+    const lumRegen = f.lbInLastSun ? (0, import_soulCustomize.hasSoul)(f, "lblum") ? 8 : 6 : 3;
     if (!f.lbLanternBroken) {
       f.lbLuminance = Math.min(100, f.lbLuminance + lumRegen * dt);
     } else {
@@ -19471,9 +19451,9 @@ class BattleSimulation extends import_eventemitter3.default {
     f.passiveReady = !f.lbLanternBroken && f.lbLuminance >= 20;
   }
   triggerLightbearerGuard(f) {
-    if (!f.alive || f.lbLanternBroken || f.lbLanternDeployed || f.lbLanternRecalling || f.lbGuardCooldown > 0 || f.lbLuminance < 10) return;
+    if (!f.alive || f.lbLanternBroken || f.lbLanternDeployed || f.lbLanternRecalling || f.lbGuardCooldown > 0 || f.lbLuminance < ((0, import_soulCustomize.hasSoul)(f, "lbguard") ? 7 : 10)) return;
     f.lbGuardCooldown = 5;
-    f.lbLuminance = Math.max(0, f.lbLuminance - 10);
+    f.lbLuminance = Math.max(0, f.lbLuminance - ((0, import_soulCustomize.hasSoul)(f, "lbguard") ? 7 : 10));
     const attackId = `lb_guard_${this.nextAttackId++}`;
     this.emit("slash", { x: f.x, z: f.z, angle: 0, radius: 3.5, arc: Math.PI * 2, color: 16767053, weaponId: f.weaponId, isHeavy: false });
     for (const t of this.fighters) {
@@ -19499,7 +19479,7 @@ class BattleSimulation extends import_eventemitter3.default {
     });
     if (f.lbLanternHp <= 0) {
       f.lbLanternBroken = true;
-      f.lbLanternRestoreTimer = 10;
+      f.lbLanternRestoreTimer = (0, import_soulCustomize.hasSoul)(f, "lbrestore") ? 8 : 10;
       f.lbShardsCollected = 0;
       f.lbLanternDeployed = false;
       f.lbLanternRecalling = false;
@@ -19931,30 +19911,70 @@ __export(soulCustomize_exports, {
 });
 module.exports = __toCommonJS(soulCustomize_exports);
 const SOUL_EFFECTS = {
-  charge: "\u30C1\u30E3\u30FC\u30B8\u653B\u6483\u306E\u547D\u4E2D\u30C0\u30E1\u30FC\u30B8 +12%\u3002",
-  normal: "\u901A\u5E38\u653B\u6483\u306E\u547D\u4E2D\u30C0\u30E1\u30FC\u30B8 +8%\u3002",
-  q: "Q\u30B9\u30AD\u30EB\u306E\u30AF\u30FC\u30EB\u30C0\u30A6\u30F3\u56DE\u5FA9\u901F\u5EA6 +18%\u3002",
-  e: "E\u30B9\u30AD\u30EB\u306E\u30AF\u30FC\u30EB\u30C0\u30A6\u30F3\u56DE\u5FA9\u901F\u5EA6 +18%\u3002",
-  ult: "\u5FC5\u6BBA\u6280\u30B2\u30FC\u30B8\u7372\u5F97\u91CF +12%\u3002",
-  guard: "\u6700\u5927HP\u306E40%\u4EE5\u4E0B\u306E\u6642\u3001\u88AB\u30C0\u30E1\u30FC\u30B8 -10%\u3002",
-  focus: "\u7A7A\u60F3\u89E3\u653E\u4E2D\u4EE5\u5916\u306E\u7A7A\u60F3\u529B\u81EA\u7136\u56DE\u5FA9 +12%\u3002",
-  healhit: "\u6575\u306B\u547D\u4E2D\u3059\u308B\u3068HP\u30923\u56DE\u5FA9\uFF083\u79D2\u306B1\u56DE\uFF09\u3002",
-  refill: "\u6575\u306B\u547D\u4E2D\u3059\u308B\u3068\u7A7A\u60F3\u529B\u30926\u56DE\u5FA9\uFF083\u79D2\u306B1\u56DE\uFF09\u3002",
-  counter: "\u8FD1\u63A5\u653B\u6483\u306E\u88AB\u30C0\u30E1\u30FC\u30B8 -8%\u3002",
-  rangedguard: "\u975E\u8FD1\u63A5\u653B\u6483\u306E\u88AB\u30C0\u30E1\u30FC\u30B8 -8%\u3002",
-  releasepower: "\u7A7A\u60F3\u89E3\u653E\u4E2D\u306E\u547D\u4E2D\u30C0\u30E1\u30FC\u30B8 +8%\u3002",
-  releaseguard: "\u7A7A\u60F3\u89E3\u653E\u4E2D\u306E\u88AB\u30C0\u30E1\u30FC\u30B8 -8%\u3002",
-  chase: "\u6575\u306B\u547D\u4E2D\u3059\u308B\u3068\u79FB\u52D5\u901F\u5EA6\u30D0\u30D5\u30921.4\u79D2\u7372\u5F97\uFF086\u79D2\u306B1\u56DE\uFF09\u3002",
-  normalrate: "\u901A\u5E38\u30FB\u30C1\u30E3\u30FC\u30B8\u653B\u6483\u9593\u9694 -8%\u3002",
-  control: "\u6575\u306B\u547D\u4E2D\u3059\u308B\u3068\u79FB\u52D5\u901F\u5EA6 -12%\u30921\u79D2\u4ED8\u4E0E\uFF084\u79D2\u306B1\u56DE\uFF09\u3002",
-  chalksize: "\u751F\u6210\u3059\u308B\u56F3\u5F62\u306E\u534A\u5F84 +18%\u3002",
-  chalkaim: "E\u306E\u81EA\u52D5\u4E88\u6E2C\u7167\u6E96\u306E\u7D22\u6575\u8DDD\u96E2\u309212m\u304B\u308914m\u3078\u62E1\u5927\u3002",
-  chalkult: "\u81EA\u52D5\u5FC5\u6BBA\u6280\u306E\u56F3\u5F62\u30925\u500B\u304B\u30896\u500B\u306B\u5897\u3084\u3059\uFF08\u5BFE\u6575\u30C0\u30E1\u30FC\u30B8\u4E0A\u9650\u306F\u7DAD\u6301\uFF09\u3002",
-  chalkregen: "E\u30B9\u30AD\u30EB\u306E\u30AF\u30FC\u30EB\u30C0\u30A6\u30F3\u56DE\u5FA9\u901F\u5EA6 +18%\u3002",
-  musicbass: "\u901A\u5E38\u653B\u6483\u306E\u547D\u4E2D\u30C0\u30E1\u30FC\u30B8 +12%\u3002",
+  reicombo: "\u30B3\u30F3\u30DC\u7DAD\u6301\u6642\u9593\u30925\u79D2\u304B\u30897\u79D2\u306B\u5EF6\u9577\u3002",
+  reimile: "20\u30B3\u30F3\u30DC\u306E\u5831\u916C\u304C16\u30B3\u30F3\u30DC\u3067\u767A\u52D5\u3002",
+  reiitem: "\u30A2\u30A4\u30C6\u30E0\u30DC\u30C3\u30AF\u30B9\u88DC\u5145\u9593\u969415\u79D2\u219212\u79D2\u3002",
+  reiapp: "\u30A2\u30D7\u30EA\u5207\u66FF\u306E\u30D0\u30C3\u30C6\u30EA\u30FC\u6D88\u8CBB\u3092\u534A\u6E1B\u3002",
+  shiguard: "\u5098\u30AC\u30FC\u30C9\u306E\u6301\u7D9A1.55\u79D2\u21922\u79D2\u3002",
+  shidash: "E\u306E\u7A81\u9032\u6642\u95930.32\u79D2\u21920.38\u79D2\u3002",
+  shiheal: "\u56FA\u6709\u30D1\u30C3\u30B7\u30D6\u306E\u56DE\u5FA914\u219218HP\u3002",
+  shirain: "\u8C6A\u96E8\u306E\u6307\u5B9A\u8DDD\u96E2\u4E0A\u96508m\u219211m\u3002",
+  sigstop: "\u505C\u6B62\u533A\u57DF\u306E\u534A\u5F84+0.8m\u3002",
+  sigcar: "E\u306E\u8ECA\u4E21\u5F53\u305F\u308A\u5224\u5B9A\u534A\u5F841.25\u21921.55m\u3002",
+  sigpass: "\u56FA\u6709\u30D1\u30C3\u30B7\u30D6\u306E\u6301\u7D9A3.5\u79D2\u21925\u79D2\u3002",
+  sigult: "\u4EA4\u5DEE\u70B9\u306E\u521D\u56DE\u30B9\u30BF\u30F31.1\u79D2\u21921.5\u79D2\u3002",
+  iromark: "Q\u306E\u30DA\u30A4\u30F3\u30C8\u30DE\u30FC\u30AF\u304C2\u79D2\u9577\u304F\u6B8B\u308B\u3002",
+  iropool: "Q\u306E\u7D75\u5177\u3060\u307E\u308A\u306E\u5BFF\u547D+2\u79D2\u3002",
+  irocreature: "\u7D75\u5177\u306E\u751F\u7269\u304C3\u56DE\u3067\u306A\u304F4\u56DE\u653B\u6483\u3057\u3066\u304B\u3089\u6D88\u6EC5\u3002",
+  irowall: "PAINT WORLD\u306E\u58C1HP65\u219285\u3002",
+  raillen: "\u7DDA\u8DEF\u306E\u9577\u3055+3m\u3002",
+  railride: "E\u306E\u5217\u8ECA\u4E57\u8ECA\u6642\u9593+0.15\u79D2\u3002",
+  railshot: "\u81EA\u5206\u306E\u7DDA\u8DEF\u5185\u306E\u901A\u5E38\u5F3E\u901F\u5EA628\u219234\u3002",
+  railult: "\u5DE8\u5927\u5217\u8ECA\u306E\u5F53\u305F\u308A\u5224\u5B9A\u534A\u5F842.8\u21923.3m\u3002",
+  unkcannon: "Q\u306E\u7832\u6483\u767A\u751F0.28\u79D2\u21920.16\u79D2\u3002",
+  unksoul: "\u5206\u96E2\u3057\u305F\u9B42\u306E\u6D3B\u52D5\u6642\u959310\u79D2\u219212\u79D2\u3002",
+  unkpossess: "\u6191\u4F9D\u4E2D\u306E\u88AB\u30C0\u30E1\u30FC\u30B8\u5897\u52A015%\u21925%\u3002",
+  unkrush: "\u6191\u4F9D\u4E2D\u306EE\u7A81\u9032\u6642\u95930.42\u79D2\u21920.50\u79D2\u3002",
+  nullfatigue: "\u4F7F\u7528\u3057\u305F\u7A7A\u60F3\u5F62\u72B6\u306E\u75B2\u52B4\u56DE\u5FA9\u958B\u59CB1.8\u79D2\u21921.2\u79D2\u3002",
+  nullshield: "\u7A7A\u60F3\u76FE\u306E\u57FA\u790EHP70\u219285\u3002",
+  nullwing: "\u75B2\u52B4\u304C\u306A\u3044\u6642\u306E\u7A7A\u60F3\u7FFC\u306E\u79FB\u52D5\u8DDD\u96E2+1.5m\u3002",
+  nullguard: "\u7A7A\u60F3\u76FE\u306E\u5C55\u958B\u6642\u95931.6\u79D2\u21922\u79D2\uFF08\u8010\u4E45\u5024\u306F\u305D\u306E\u307E\u307E\uFF09\u3002",
+  mirclone: "Q\u306E\u93E1\u50CF\u5BFF\u547D8\u79D2\u219211\u79D2\u3002",
+  mirbounce: "\u93E1\u306E\u901A\u5E38\u5F3E\u30FB\u30C1\u30E3\u30FC\u30B8\u5F3E\u306E\u53CD\u5C04\u56DE\u6570+1\u3002",
+  mirmimic: "\u93E1\u50CF\u306E\u901A\u5E38\u653B\u6483\u306E\u6A21\u5023\u9045\u5EF6\u3092\u77ED\u7E2E\u3002",
+  mirswap: "E\u3067\u93E1\u50CF\u3068\u5165\u308C\u66FF\u308F\u308B\u3068\u5230\u7740\u70B92.8m\u5185\u306B8\u30C0\u30E1\u30FC\u30B8\u3002",
+  clipower: "\u30B3\u30D4\u30FC\u3057\u305F\u98DB\u3073\u9053\u5177\u306E\u5A01\u529B\u500D\u738760%\u219272%\u3002",
+  clidouble: "\u30C0\u30D6\u30EB\u30AF\u30EA\u30C3\u30AF\u53D7\u4ED80.8\u79D2\u21921.1\u79D2\u3002",
+  cliselect: "\u6575\u306E\u9078\u629E\u72B6\u614B5\u79D2\u21927\u79D2\u3002",
+  cliwall: "\u8CBC\u308A\u4ED8\u3051\u305F\u58C1\u306E\u5BFF\u547D8\u79D2\u219211\u79D2\u3002",
+  progchaos: "Q\u306ECHAOS\u4E0A\u660720\u219230\u3002",
+  progquality: "E\u306ECHAOS\u4F4E\u4E0B20\u219230\u3002",
+  progzone: "BUG IMPLEMENT\u306E\u7BC4\u56F24m\u21925m\u3002",
+  progrecycle: "\u6700\u9069\u5316\u3067\u30D0\u30B0\u9818\u57DF\u3092\u6D88\u3057\u305F\u5834\u5408\u306E\u7A7A\u60F3\u529B\u56DE\u5FA915\u219225\u3002",
+  edcut: "\u5207\u308A\u629C\u304D\u9818\u57DF\u306E\u5BFF\u547D6\u79D2\u21928\u79D2\u3002",
+  edlag: "\u7DE8\u96C6\u653B\u6483\u306E\u5F8C\u96990.6\u79D2\u21920.35\u79D2\u3002",
+  edglass: "\u30E1\u30AC\u30CD\u3092\u843D\u3068\u3057\u305F\u969B\u306E\u5FA9\u65E7\u6642\u95935\u79D2\u21923\u79D2\u3002",
+  edcomment: "\u56FA\u6709\u30B3\u30E1\u30F3\u30C8\u7372\u5F97\u91CF+50%\uFF08\u4E0A\u965020\uFF09\u3002",
+  catfeint: "\u5E7B\u5F71\u732B\u306E\u6700\u5927\u79FB\u52D5\u8DDD\u96E212m\u219215m\u3001\u518D\u5165\u529B\u7336\u4E882\u79D2\u21922.5\u79D2\u3002",
+  catpurr: "\u3054\u308D\u3054\u308D\u30BF\u30A4\u30E0\u306E\u7BC4\u56F2\u534A\u5F843.5\u21924.5m\u3002",
+  catbond: "\u7D46\u30B2\u30FC\u30B8\u7372\u5F97\u91CF+20%\u3002",
+  catwave: "NINE LIVES\u306E\u6CE2\u52D5\u767A\u751F\u9593\u96940.9\u79D2\u21920.7\u79D2\u3002",
+  animdash: "Q\u306E\u79FB\u52D5\u4E0A\u96507m\u21928.5m\u3002",
+  animreplay: "\u30EB\u30FC\u30D7\u518D\u751F\u304C3\u56DE\u21924\u56DE\u306B\uFF08\u5BFF\u547D\u30822.8\u79D2\u3078\uFF09\u3002",
+  animmemory: "\u30D5\u30EC\u30FC\u30E0\u30B2\u30FC\u30B8\u306E\u81EA\u7136\u6E1B\u5C118\u21925/\u79D2\u3002",
+  animult: "\u30AA\u30FC\u30D0\u30FC\u30C9\u30E9\u30A4\u30D620\u79D2\u219223\u79D2\u3002",
+  musicbass: "BASS BOOST\u306E\u5C04\u7A0B+1.5m\u3002",
   musicencore: "FEVER\u306E\u6301\u7D9A\u30926\u79D2\u304B\u30898\u79D2\u3078\u5EF6\u9577\u3002",
-  musictempo: "\u901A\u5E38\u30FB\u30C1\u30E3\u30FC\u30B8\u653B\u6483\u9593\u9694 -10%\u3002",
+  musictempo: "EDM\u30E2\u30FC\u30C9\u306EE\u306E\u30D3\u30FC\u30C8\u885D\u6483\u6CE2\u304C3\u56DE\u21924\u56DE\u3002",
   musicrhythm: "\u30EA\u30BA\u30E0\u5224\u5B9AGOOD/PERFECT\u306E\u5FC5\u8981\u56DE\u6570\u309220\u304B\u308916\u3078\u77ED\u7E2E\u3002",
+  conadj: "\u96A3\u63A5\u30D6\u30ED\u30C3\u30AF\u306E\u8010\u4E45\u30DC\u30FC\u30CA\u30B91\u500B10%\u219214%\uFF08\u4E0A\u965040%\uFF09\u3002",
+  conbuild: "\u30B8\u30E3\u30F3\u30D7\u53F0\u4EE5\u5916\u306E\u5EFA\u7BC9\u306B\u5FC5\u8981\u306A\u30D6\u30ED\u30C3\u30AF3\u21922\u3002",
+  conshield: "\u30BF\u30A4\u30BF\u30F3\u30B7\u30FC\u30EB\u30C93\u79D2\u21924\u79D2\u3002",
+  conturret: "\u7832\u53F0\u306E\u5BFF\u547D14\u79D2\u219218\u79D2\u3002",
+  bowlpins: "\u30D4\u30F3\u3092\u5BC6\u96C6\u914D\u7F6E\u3057\u9023\u9396\u30CE\u30C3\u30AF\u30C0\u30A6\u30F3\u3057\u3084\u3059\u304F\u3059\u308B\u3002",
+  bowlcurve: "\u30AB\u30FC\u30D6\u7403\u306E\u66F2\u304C\u308B\u529B1.35\u21922.0\u3002",
+  bowlbounce: "\u30DC\u30FC\u30EB\u304C\u58C1\u3067\u53CD\u5C04\u3067\u304D\u308B\u56DE\u6570+1\u3002",
+  bowlchain: "\u901A\u5E38\u7403\u306E\u30D4\u30F3\u9023\u9396\u534A\u5F841.95m\u21922.3m\u3002",
   rewindheal: "\u5DFB\u304D\u623B\u3057\u56DE\u5FA9\u91CF +25%\uFF08\u901A\u5E38\u6700\u592750\u3001\u9577\u62BC\u3057\u6700\u592775\uFF09\u3002",
   rewindslow: "\u5DFB\u304D\u623B\u3057\u5F8C\u3001\u5468\u56F24m\u306E\u6575\u30922\u79D2\u959320%\u6E1B\u901F\u3002",
   fastclock: "MIDNIGHT BELL\u306E\u5FC5\u8981\u6642\u8A08\u6BB5\u968E\u30924\u304B\u30893\u3078\u77ED\u7E2E\u3002",
@@ -19963,57 +19983,105 @@ const SOUL_EFFECTS = {
   waterwide: "E\u306E\u6C34\u6D41\u5E45\u30925m\u304B\u30896.5m\u3078\u62E1\u5927\u3002",
   fishbreed: "\u901A\u5E38\u6642\u306E\u9B5A\u306E\u81EA\u7136\u88DC\u5145\u9593\u9694\u30924\u79D2\u304B\u30893\u79D2\u3078\u77ED\u7E2E\u3002",
   current: "\u81EA\u5206\u306E\u6C34\u6D41\u5185\u3067\u5473\u65B9\u3078\u306E\u65E2\u5B58\u52A0\u901F\u306B\u52A0\u3048\u3001\u81EA\u8EAB\u306E\u52A0\u901F\u3092\u5F37\u5316\uFF08\u4E0A\u9650\u3042\u308A\uFF09\u3002",
+  cranalysis: "\u65B0\u3057\u3044\u5BFE\u8C61\u3078\u306E\u6700\u521D\u306E\u5206\u6790\u30B9\u30BF\u30C3\u30AF\u304C2\u306B\u306A\u308B\u3002",
+  crweak: "\u9632\u5FA1\u4F4E\u4E0B\u306E\u6301\u7D9A5\u79D2\u21926.5\u79D2\u3002",
+  crsalvage: "\u89E3\u653E\u5916\u3067\u3082\u6575\u306E\u69CB\u9020\u7269\u7834\u58CA\u3067\u7A7A\u60F3\u529B5\u56DE\u5FA9\u3002",
+  crtitan: "\u30BF\u30A4\u30BF\u30F3\u30D1\u30FC\u30C4\u306B\u5BFE\u3059\u308B\u500D\u73872.2\u21922.8\u3002",
+  chemcap: "\u8A66\u85AC\u75D5\u306E\u8A2D\u7F6E\u4E0A\u96506\u21928\u3002",
+  chemlevel: "\u540C\u7A2E\u8A66\u85AC\u3092\u91CD\u306D\u308B\u3068\u30EC\u30D9\u30EB\u304C2\u4E0A\u6607\uFF08\u6700\u59273\uFF09\u3002",
+  chemrad: "\u5316\u5B66\u53CD\u5FDC\u306E\u7BC4\u56F2\u534A\u5F84+0.6m\u3002",
+  chemchain: "\u5FC5\u6BBA\u6280\u306E\u53CD\u5FDC\u5BFE\u8C61\u8A66\u85AC\u75D5\u304C\u6700\u59276\u21928\uFF08\u8A2D\u7F6E\u6570\u304C\u5FC5\u8981\uFF09\u3002",
   trapcap: "\u5B9F\u969B\u306E\u7F60\u306E\u8A2D\u7F6E\u4E0A\u9650 +2\u500B\uFF08\u30C0\u30DF\u30FC\u306F\u5BFE\u8C61\u5916\uFF09\u3002",
   traprange: "\u7F60\u306E\u8D77\u52D5\u5224\u5B9A\u534A\u5F84 +15%\u3002",
-  trapdamage: "\u7F60\u547D\u4E2D\u30C0\u30E1\u30FC\u30B8 +10%\u3002",
-  trapfast: "Q\u30B9\u30AD\u30EB\u306E\u30AF\u30FC\u30EB\u30C0\u30A6\u30F3\u56DE\u5FA9\u901F\u5EA6 +18%\u3002",
+  trapdamage: "\u7F60\u306E\u8D77\u52D5\u6E96\u50990.4\u79D2\u21920.2\u79D2\uFF08\u30C0\u30DF\u30FC\u4EE5\u5916\uFF09\u3002",
+  trapfast: "\u9023\u9396\u30E2\u30FC\u30C9\u306E\u6301\u7D9A12\u79D2\u219215\u79D2\u3002",
+  swlink: "\u81EA\u52D5\u914D\u7DDA\u8DDD\u96E2+2.5m\u3002",
+  swsensor: "\u30BB\u30F3\u30B5\u30FC\u691C\u77E5\u534A\u5F843.4\u21924.3m\u3002",
+  swlife: "Q\u3067\u8A2D\u7F6E\u3059\u308B\u88C5\u7F6E\u306E\u5BFF\u547D28\u79D2\u219235\u79D2\u3002",
+  swstep: "\u88C5\u7F6E\u8A2D\u7F6E\u5F8C\u306E\u56FA\u6709\u52A0\u901F1.2\u79D2\u21921.8\u79D2\u3002",
+  sllife: "\u7C98\u6DB2\u7F60\u306E\u5BFF\u547D18\u79D2\u219224\u79D2\uFF08\u30C0\u30E1\u30FC\u30B8\u4E0D\u5909\uFF09\u3002",
+  slarm: "\u7C98\u6DB2\u7F60\u306E\u8D77\u52D5\u6E96\u50990.35\u79D2\u21920.20\u79D2\u3002",
+  slresist: "\u81EA\u5206\u306E\u7C98\u6DB2\u30D7\u30FC\u30EB\u5185\u3067\u6E1B\u901F\u52B9\u679C\u306E\u6B8B\u308A\u6642\u9593\u304C1.5\u500D\u901F\u3067\u6E1B\u5C11\u3002",
+  slrefund: "\u81EA\u5206\u306E\u30D7\u30FC\u30EB\u5185\u3067E\u306E\u7F60\u3092\u8A2D\u7F6E\u3059\u308B\u3068\u7A7A\u60F3\u529B4\u56DE\u5FA9\u3002",
+  cardprotect: "\u88AB\u5F3E\u6642\u306E\u5236\u4F5C\u529B\u640D\u593145%\u219230%\u3001\u4E0A\u965018\u219212\u3002",
+  cardcraft: "\u4E00\u6642\u30AB\u30FC\u30C9\u5236\u4F5C\u6642\u306E\u5236\u4F5C\u529B\u6D88\u8CBB\u500D\u738745%\u219230%\u3002",
+  cardpack: "BOOSTER PACK\u306B\u4F4E\u5A01\u529B\u306E\u30DC\u30FC\u30CA\u30B9\u30AB\u30FC\u30C91\u679A\u3092\u8FFD\u52A0\u3002",
+  carddelay: "BOOSTER PACK\u306E\u30AB\u30FC\u30C9\u767A\u5C04\u9593\u96940.34\u79D2\u21920.25\u79D2\u3002",
+  dudraw: "Q\u30672\u679A\u5F15\u304F\uFF08\u624B\u672D\u4E0A\u96505\u679A\u306F\u7DAD\u6301\uFF09\u3002",
+  dumanna: "\u5207\u308A\u672D\u53EC\u559A\u306E\u30DE\u30CA\u56DE\u5FA93\u21924\u3002",
+  duevolve: "\u9032\u5316\u53EC\u559A\u306E\u5FC5\u8981\u30DE\u30CA2\u21921\u3002",
+  dulegend: "\u4F1D\u8AAC\u30E2\u30F3\u30B9\u30BF\u30FC\u306E\u5BFF\u547D16\u79D2\u219220\u79D2\u3002",
+  strdecay: "\u505C\u6B62\u6642\u306E\u901F\u5EA6\u30B2\u30FC\u30B8\u6E1B\u5C1118\u219210/\u79D2\u3002",
+  strkick: "WALL KICK\u306E\u901F\u5EA6\u30B2\u30FC\u30B8\u7372\u5F9735\u219245\u3002",
+  strover: "OVERBOOST\u306E\u7A81\u9032\u6642\u9593+0.12\u79D2\u3002",
+  strwall: "WALL KICK\u304C\u4F7F\u3048\u308B\u58C1\u307E\u3067\u306E\u8DDD\u96E22.5\u21923.2m\u3002",
+  drdrink: "\u30C9\u30EA\u30F3\u30AF\u3092\u98F2\u3080\u6642\u95930.6\u79D2\u21920.4\u79D2\u3002",
+  drrefill: "\u5DE5\u5834\u5916\u3067\u306E\u30DC\u30C8\u30EB\u88DC\u5145\u9593\u96948\u79D2\u21926.5\u79D2\u3002",
+  drrocket: "SODA ROCKET\u306E\u6301\u7D9A6\u79D2\u21927\u79D2\u3002",
+  drmix: "\u30DF\u30C3\u30AF\u30B9\u30C9\u30EA\u30F3\u30AF\u306E\u30D0\u30D5\u6642\u9593+2\u79D2\u3002",
+  chalksize: "\u751F\u6210\u3059\u308B\u56F3\u5F62\u306E\u534A\u5F84 +18%\u3002",
+  chalkaim: "E\u306E\u81EA\u52D5\u4E88\u6E2C\u7167\u6E96\u306E\u7D22\u6575\u8DDD\u96E2\u309212m\u304B\u308914m\u3078\u62E1\u5927\u3002",
+  chalkult: "\u81EA\u52D5\u5FC5\u6BBA\u6280\u306E\u56F3\u5F62\u30925\u500B\u304B\u30896\u500B\u306B\u5897\u3084\u3059\uFF08\u5BFE\u6575\u30C0\u30E1\u30FC\u30B8\u4E0A\u9650\u306F\u7DAD\u6301\uFF09\u3002",
+  chalkregen: "Q\u306E\u7DDA\u63CF\u753B\u5FC5\u8981\u30C1\u30E7\u30FC\u30AF15\u219210\u3002",
+  renconn: "\u30B3\u30CD\u30AF\u30B7\u30E7\u30F3\u306E\u5207\u65AD\u8DDD\u96E2+4m\u3002",
+  rensend: "SEND\u306E\u9001\u4FE1\u53EF\u80FD\u8DDD\u96E2+3m\u3002",
+  rencross: "CROSSTALK\u3067\u901A\u5E38\u6642\u3082\u65752\u4EBA\u307E\u3067\u9078\u629E\u53EF\u80FD\u3002",
+  renheal: "\u5473\u65B9\u3078\u306ESEND\u306E\u56DE\u5FA9\u91CF+6\u3002",
+  lbguard: "\u30AC\u30FC\u30C9\u306E\u5149\u91CF\u6D88\u8CBB10\u21927\u3002",
+  lbrestore: "\u58CA\u308C\u305F\u30E9\u30F3\u30BF\u30F3\u306E\u5FA9\u65E710\u79D2\u21928\u79D2\u3002",
+  lbpath: "GUIDING LIGHT\u306E\u9053\u5E45+0.4m\u3002",
+  lblum: "THE LAST SUN\u4E2D\u306E\u5149\u91CF\u56DE\u5FA96\u21928/\u79D2\u3002",
+  voltcharge: "Q\u9577\u62BC\u3057\u306E\u84C4\u96FB\u901F\u5EA625\u219232/\u79D2\u3002",
+  voltdash: "Q\u77ED\u62BC\u3057\u653E\u96FB\u7A81\u9032\u306E\u96FB\u529B\u6D88\u8CBB15\u219210\u3002",
+  voltlink: "\u9001\u96FB\u30EA\u30F3\u30AF1\u56DE\u306E\u5FC5\u8981\u96FB\u529B8\u21926\u3002",
+  voltlock: "OVERDRIVE\u7D42\u4E86\u6642\u306E\u96FB\u529B\u30ED\u30C3\u30AF3\u79D2\u21922\u79D2\u3002",
   bugcopy: "DUPLICATION\u306E\u8907\u88FD\u5F3E\u6570 +1\uFF08\u901A\u5E38\u6700\u59276\u30FB\u89E3\u653E\u6700\u59278\uFF09\u3002",
   bugclip: "CLIPPING\u306E\u79FB\u52D5\u8DDD\u96E2 +2m\uFF08\u58C1\u539A\u5236\u9650\u306F\u7DAD\u6301\uFF09\u3002",
-  bugerror: "\u901A\u5E38\u653B\u6483\u306E\u547D\u4E2D\u30C0\u30E1\u30FC\u30B8 +8%\u3002",
-  bugrepair: "\u6575\u306B\u547D\u4E2D\u3059\u308B\u3068HP\u30923\u56DE\u5FA9\uFF083\u79D2\u306B1\u56DE\uFF09\u3002",
+  bugerror: "\u901A\u5E38\u5F3E\u306E\u30A8\u30B3\u30FC\u767A\u52D5\u306B\u5FC5\u8981\u306A\u30D0\u30B0\u30B2\u30FC\u30B825\u219215\u3002",
+  bugrepair: "KO\u6642\u306E\u30D0\u30B0\u30B2\u30FC\u30B8\u56DE\u53CE20\u219230\u3002",
   patchheal: "HOTFIX\u3067\u72B6\u614B\u7570\u5E38\u89E3\u9664\u306B\u6210\u529F\u3057\u305F\u5BFE\u8C61\u306EHP\u30928\u56DE\u5FA9\u3002",
   patchdebuff: "PATCH NOTE\u306E\u653B\u6483\u529B\u4F4E\u4E0B\u30FB\u6E1B\u901F\u6642\u9593\u30923\u79D2\u304B\u30894\u79D2\u3078\u5EF6\u9577\u3002",
   patchscan: "\u30A8\u30E9\u30FC\u691C\u51FA\u306B\u3088\u308B\u4FEE\u6B63\u30DD\u30A4\u30F3\u30C8\u7372\u5F97\u30928\u304B\u308910\u3078\u5897\u52A0\u3002",
-  patchcd: "E\u30B9\u30AD\u30EB\u306E\u30AF\u30FC\u30EB\u30C0\u30A6\u30F3\u56DE\u5FA9\u901F\u5EA6 +18%\u3002",
+  patchcd: "SYSTEM RESTORE\u306E\u7BC4\u56F28m\u219210m\u3002",
   broomtornado: "DUST TORNADO\u306E\u7BC4\u56F2\u534A\u5F84\u30926m\u304B\u30897m\u3078\u62E1\u5927\u3002",
   broomdust: "\u6383\u96641\u56DE\u306E\u30B4\u30DF\u7372\u5F97\u91CF\u309215\u304B\u308920\u3078\u5897\u52A0\u3002",
   broomclean: "CLEAN UP\u306E\u7BC4\u56F2 +1m\u3002",
   broomenergy: "\u5730\u9762\u52B9\u679C\u3092\u6D88\u3059\u3068\u7A7A\u60F3\u529B\u3092\u8FFD\u52A0\u30674\u56DE\u5FA9\u3002"
 };
 const SOUL_CUSTOMIZE = {
-  rei: [["POWER CARTRIDGE", "charge"], ["QUICK LOAD", "q"], ["EXTRA LIFE", "healhit"], ["HIGH SCORE", "ult"]],
-  shigure: [["COUNTER EDGE", "charge"], ["RAIN GUARD", "q"], ["\u9759\u96E8", "counter"], ["\u96E8\u4E0A\u304C\u308A", "refill"]],
-  signal: [["RED SIGNAL", "control"], ["GREEN SIGNAL", "e"], ["SAFE CROSSING", "guard"], ["\u512A\u5148\u4FE1\u53F7", "ult"]],
-  iroha: [["\u6FC3\u5F69", "charge"], ["\u9AD8\u901F\u7740\u5F69", "q"], ["\u8272\u5F69\u5FAA\u74B0", "refill"], ["\u7D75\u5177\u306E\u5B88\u8B77", "releaseguard"]],
-  rail: [["\u7279\u6025\u904B\u884C", "e"], ["\u6025\u884C\u7A81\u7834", "charge"], ["\u9023\u7D50\u904B\u8EE2", "chase"], ["\u99C5\u54E1\u306E\u5FC3\u5F97", "guard"]],
-  unknown: [["\u7570\u5E38\u885D\u6483", "charge"], ["\u4E0D\u9069\u5408\u62E1\u5F35", "e"], ["\u6B8B\u5B58\u3059\u308B\u9B42", "healhit"], ["\u7570\u8CEA\u8010\u6027", "releaseguard"]],
-  null: [["\u865A\u7121\u885D\u6483", "charge"], ["\u7A7A\u60F3\u8EE2\u63DB\u88DC\u52A9", "q"], ["\u7D14\u7C8B\u7A7A\u60F3", "focus"], ["\u7121\u306E\u93A7", "counter"]],
-  mirror: [["\u53CD\u5C04\u5897\u5E45", "normal"], ["\u93E1\u9762\u518D\u69CB\u7BC9", "q"], ["\u6B8B\u50CF\u306E\u5B88\u308A", "rangedguard"], ["\u93E1\u50CF\u5FAA\u74B0", "refill"]],
-  click: [["DOUBLE CLICK+", "normal"], ["SHORTCUT KEY", "e"], ["CACHE RESTORE", "refill"], ["READ ONLY", "guard"]],
-  programmer: [["OVERCLOCK", "normalrate"], ["FAST COMPILE", "q"], ["MEMORY OPTIMIZE", "focus"], ["EXCEPTION HANDLER", "rangedguard"]],
-  editor: [["HIGH PITCH", "normalrate"], ["QUICK CUT", "e"], ["\u3044\u3044\u306D\uFF01", "ult"], ["\u4E88\u5099\u30E1\u30AC\u30CD", "guard"]],
-  cattia: [["CAT CLAW", "normal"], ["\u306D\u3053\u30C0\u30C3\u30B7\u30E5", "e"], ["\u3054\u308D\u3054\u308D", "healhit"], ["\u8FFD\u3044\u304B\u3051\u3063\u3053", "chase"]],
-  animation: [["KEYFRAME", "charge"], ["QUICK RENDER", "q"], ["LOOP PLAY", "focus"], ["FRAME GUARD", "releaseguard"]],
-  musician: [["\u91CD\u4F4E\u97F3", "musicbass"], ["\u30A2\u30F3\u30B3\u30FC\u30EB", "musicencore"], ["\u30C6\u30F3\u30DD\u30A2\u30C3\u30D7", "musictempo"], ["\u5171\u9CF4", "musicrhythm"]],
-  construction: [["\u5F37\u5316\u30CF\u30F3\u30DE\u30FC", "charge"], ["\u5373\u5E2D\u5EFA\u7BC9", "q"], ["\u88DC\u5F37\u6750", "counter"], ["\u518D\u5229\u7528", "refill"]],
-  bowler: [["POWER BALL", "charge"], ["QUICK FRAME", "q"], ["STRIKE BONUS", "ult"], ["LANE CONTROL", "control"]],
+  rei: [["COMBO MEMORY", "reicombo"], ["MILESTONE HACK", "reimile"], ["ITEM DROP+", "reiitem"], ["LOW POWER MODE", "reiapp"]],
+  shigure: [["\u96E8\u5098\u306E\u69CB\u3048", "shiguard"], ["\u96E8\u8D70\u308A", "shidash"], ["\u96E8\u306E\u6075\u307F", "shiheal"], ["\u9060\u96F7", "shirain"]],
+  signal: [["\u5E83\u57DF\u898F\u5236", "sigstop"], ["\u5927\u578B\u8ECA\u4E21", "sigcar"], ["\u9752\u4FE1\u53F7\u5EF6\u9577", "sigpass"], ["\u5168\u8ECA\u505C\u6B62", "sigult"]],
+  iroha: [["\u5B9A\u7740\u30A4\u30F3\u30AF", "iromark"], ["\u4E7E\u304B\u306A\u3044\u7D75\u5177", "iropool"], ["\u7B46\u306E\u751F\u547D", "irocreature"], ["\u539A\u5857\u308A\u306E\u58C1", "irowall"]],
+  rail: [["\u5EF6\u4F38\u5DE5\u4E8B", "raillen"], ["\u9577\u8DDD\u96E2\u901A\u52E4", "railride"], ["\u7279\u6025\u5F3E", "railshot"], ["\u8D85\u5927\u578B\u5217\u8ECA", "railult"]],
+  unknown: [["\u5373\u6642\u4E0A\u66F8\u304D", "unkcannon"], ["\u9577\u3044\u81EA\u7531", "unksoul"], ["\u9B42\u306E\u652F\u914D", "unkpossess"], ["\u7834\u58CA\u885D\u52D5", "unkrush"]],
+  null: [["\u5F62\u72B6\u8A18\u61B6", "nullfatigue"], ["\u7D14\u767D\u306E\u76FE", "nullshield"], ["\u9577\u7FFC", "nullwing"], ["\u76FE\u306E\u6B8B\u97FF", "nullguard"]],
+  mirror: [["\u9577\u5BFF\u93E1\u50CF", "mirclone"], ["\u591A\u91CD\u53CD\u5C04", "mirbounce"], ["\u5373\u6642\u6A21\u5023", "mirmimic"], ["\u93E1\u9762\u53CD\u8EE2\u6483", "mirswap"]],
+  click: [["\u9AD8\u89E3\u50CF\u5EA6\u30B3\u30D4\u30FC", "clipower"], ["DOUBLE CLICK WINDOW", "clidouble"], ["\u9078\u629E\u4FDD\u6301", "cliselect"], ["\u6C38\u4E45\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9", "cliwall"]],
+  programmer: [["CHAOS BUILD", "progchaos"], ["QUALITY BUILD", "progquality"], ["\u5E83\u57DF\u30D0\u30B0", "progzone"], ["GARBAGE COLLECTOR", "progrecycle"]],
+  editor: [["\u30ED\u30F3\u30B0\u30AB\u30C3\u30C8", "edcut"], ["\u9AD8\u901F\u66F8\u304D\u51FA\u3057", "edlag"], ["\u4E88\u5099\u30E1\u30AC\u30CD", "edglass"], ["\u30B3\u30E1\u30F3\u30C8\u6B04", "edcomment"]],
+  cattia: [["\u306D\u3053\u3058\u3083\u3089\u3057", "catfeint"], ["\u3072\u306A\u305F\u307C\u3063\u3053", "catpurr"], ["\u7D46\u306E\u9234", "catbond"], ["\u4E5D\u3064\u306E\u6CE2", "catwave"]],
+  animation: [["\u9577\u3044\u30AD\u30FC\u30D5\u30EC\u30FC\u30E0", "animdash"], ["\u8FFD\u52A0\u30B3\u30DE", "animreplay"], ["\u30D5\u30EC\u30FC\u30E0\u4FDD\u5B58", "animmemory"], ["\u9577\u7DE8\u30A2\u30CB\u30E1", "animult"]],
+  musician: [["\u91CD\u4F4E\u97F3", "musicbass"], ["\u30A2\u30F3\u30B3\u30FC\u30EB", "musicencore"], ["\u8FFD\u52A0\u30D3\u30FC\u30C8", "musictempo"], ["\u5171\u9CF4", "musicrhythm"]],
+  construction: [["\u9023\u7D50\u88DC\u5F37", "conadj"], ["\u7701\u8CC7\u6750\u8A2D\u8A08", "conbuild"], ["\u30BF\u30A4\u30BF\u30F3\u9632\u58C1", "conshield"], ["\u8010\u4E45\u7832\u53F0", "conturret"]],
+  bowler: [["\u5BC6\u96C6\u30D4\u30F3", "bowlpins"], ["\u8D85\u56DE\u8EE2", "bowlcurve"], ["\u30D0\u30F3\u30D1\u30FC", "bowlbounce"], ["\u30D4\u30F3\u30A2\u30AF\u30B7\u30E7\u30F3", "bowlchain"]],
   chronos: [["SECOND CHANCE", "rewindheal"], ["TIME SHIFT", "rewindslow"], ["FAST CLOCK", "fastclock"], ["TIME ACCELERATION", "timeaccel"]],
   aquarium: [["\u30B5\u30E1\u53EC\u559A\u5F37\u5316", "shark"], ["\u9AD8\u5727\u6C34\u6D41", "waterwide"], ["\u9B5A\u7FA4\u7E41\u6B96", "fishbreed"], ["\u6D77\u6D41\u52A0\u901F", "current"]],
-  crusher: [["HEAVY IMPACT", "charge"], ["QUICK ANALYSIS", "e"], ["\u89E3\u4F53\u4F5C\u696D\u54E1", "counter"], ["\u90E8\u54C1\u56DE\u53CE", "refill"]],
-  chemist: [["\u9AD8\u6FC3\u5EA6\u8A66\u85AC", "charge"], ["\u9AD8\u901F\u53CD\u5FDC", "e"], ["\u5B89\u5168\u30B4\u30FC\u30B0\u30EB", "rangedguard"], ["\u89E6\u5A92\u56DE\u53CE", "focus"]],
-  mousetrap: [["\u4E88\u5099\u30C8\u30E9\u30C3\u30D7", "trapcap"], ["\u5E83\u57DF\u30BB\u30F3\u30B5\u30FC", "traprange"], ["\u7F60\u5A01\u529B\u5F37\u5316", "trapdamage"], ["\u9AD8\u901F\u8A2D\u7F6E", "trapfast"]],
-  switch: [["\u9AD8\u901F\u914D\u7DDA", "q"], ["\u9023\u9396\u56DE\u8DEF", "e"], ["\u7D76\u7E01\u51E6\u7406", "guard"], ["\u7701\u96FB\u529B", "focus"]],
-  slime: [["\u7C98\u7740\u88DC\u52A9", "control"], ["\u7C98\u6DB2\u5FAA\u74B0", "q"], ["\u67D4\u3089\u304B\u3044\u4F53", "counter"], ["\u7C98\u6DB2\u518D\u751F", "healhit"]],
-  card_maker: [["\u5F37\u5316\u30AB\u30FC\u30C9", "charge"], ["QUICK CRAFT", "q"], ["\u7D20\u6750\u56DE\u53CE", "refill"], ["\u5275\u4F5C\u610F\u6B32", "focus"]],
-  duelist: [["POWER DRAW", "q"], ["QUICK PLAY", "e"], ["\u9006\u8EE2\u306E\u4E00\u679A", "guard"], ["\u30C7\u30C3\u30AD\u5FAA\u74B0", "refill"]],
-  strider: [["POWER KICK", "charge"], ["BOOST ENGINE", "e"], ["\u8FFD\u6483\u8D70\u884C", "chase"], ["\u8010\u885D\u6483\u30B7\u30E5\u30FC\u30BA", "counter"]],
-  drinker: [["\u6FC3\u7E2E\u30C9\u30EA\u30F3\u30AF", "charge"], ["QUICK MIX", "e"], ["\u6C34\u5206\u88DC\u7D66", "healhit"], ["\u6B8B\u91CF\u7BA1\u7406", "focus"]],
-  chalk: [["\u5DE8\u5927\u56F3\u5F62", "chalksize"], ["\u4E88\u6E2C\u30C1\u30E7\u30FC\u30AF", "chalkaim"], ["\u9023\u7D9A\u63CF\u753B", "chalkult"], ["\u9AD8\u901F\u63CF\u753B", "chalkregen"]],
-  ren: [["\u4FE1\u53F7\u5897\u5E45", "normal"], ["\u9AD8\u901F\u9001\u4FE1", "e"], ["\u901A\u8A71\u63A5\u7D9A", "ult"], ["\u4E88\u5099\u96FB\u529B", "focus"]],
-  lightbearer: [["\u96C6\u4E2D\u5149", "charge"], ["\u5C0E\u304D\u306E\u5149+", "e"], ["\u5149\u306E\u5B88\u8B77", "guard"], ["\u5149\u306E\u5FAA\u74B0", "refill"]],
-  volt: [["HIGH VOLTAGE", "charge"], ["QUICK CHARGE", "q"], ["\u7D76\u7E01\u30B7\u30FC\u30EB\u30C9", "rangedguard"], ["\u653E\u96FB\u56DE\u53CE", "refill"]],
-  bug: [["\u591A\u91CD\u8907\u88FD", "bugcopy"], ["\u58C1\u629C\u3051\u5F37\u5316", "bugclip"], ["\u30A8\u30E9\u30FC\u5897\u5E45", "bugerror"], ["\u81EA\u52D5\u4FEE\u5FA9", "bugrepair"]],
-  patch: [["\u7DCA\u6025\u4FEE\u6B63", "patchheal"], ["\u6575\u80FD\u529B\u59A8\u5BB3", "patchdebuff"], ["\u81EA\u52D5\u30C7\u30D0\u30C3\u30B0", "patchscan"], ["\u4FEE\u6B63\u52B9\u7387\u5316", "patchcd"]],
+  crusher: [["\u7CBE\u5BC6\u5206\u6790", "cranalysis"], ["\u5F31\u70B9\u9732\u51FA", "crweak"], ["\u90E8\u54C1\u30EA\u30B5\u30A4\u30AF\u30EB", "crsalvage"], ["\u89E3\u4F53\u5C02\u7528\u5203", "crtitan"]],
+  chemist: [["\u8A66\u85AC\u30E9\u30C3\u30AF", "chemcap"], ["\u4E8C\u91CD\u6FC3\u7E2E", "chemlevel"], ["\u62E1\u6563\u53CD\u5FDC", "chemrad"], ["\u9023\u9396\u89E6\u5A92", "chemchain"]],
+  mousetrap: [["\u4E88\u5099\u30C8\u30E9\u30C3\u30D7", "trapcap"], ["\u5E83\u57DF\u30BB\u30F3\u30B5\u30FC", "traprange"], ["\u77AC\u9593\u8D77\u52D5", "trapdamage"], ["\u9577\u3044\u9023\u9396", "trapfast"]],
+  switch: [["\u9577\u8DDD\u96E2\u914D\u7DDA", "swlink"], ["\u9AD8\u611F\u5EA6\u30BB\u30F3\u30B5\u30FC", "swsensor"], ["\u9577\u5BFF\u547D\u56DE\u8DEF", "swlife"], ["\u914D\u7F6E\u30B9\u30C6\u30C3\u30D7", "swstep"]],
+  slime: [["\u9577\u6301\u3061\u7C98\u6DB2", "sllife"], ["\u77AC\u9593\u51DD\u56FA", "slarm"], ["\u7C98\u6027\u8010\u6027", "slresist"], ["\u7C98\u6DB2\u30EA\u30B5\u30A4\u30AF\u30EB", "slrefund"]],
+  card_maker: [["\u8010\u4E45\u30AB\u30FC\u30C9\u30B1\u30FC\u30B9", "cardprotect"], ["\u7701\u7D20\u6750\u5370\u5237", "cardcraft"], ["\u9650\u5B9A\u30D7\u30ED\u30E2", "cardpack"], ["\u9AD8\u901F\u9023\u7D9A\u5370\u5237", "carddelay"]],
+  duelist: [["DOUBLE DRAW", "dudraw"], ["\u30DE\u30CA\u53EC\u559A\u9663", "dumanna"], ["\u9032\u5316\u306E\u4EE3\u511F", "duevolve"], ["\u4F1D\u8AAC\u5EF6\u9577", "dulegend"]],
+  strider: [["\u6163\u6027\u4FDD\u5B58", "strdecay"], ["\u58C1\u8E74\u308A\u52A0\u901F", "strkick"], ["\u9577\u8DDD\u96E2\u30D6\u30FC\u30B9\u30C8", "strover"], ["\u58C1\u611F\u77E5", "strwall"]],
+  drinker: [["\u65E9\u98F2\u307F", "drdrink"], ["\u81EA\u52D5\u88DC\u5145", "drrefill"], ["\u5927\u5BB9\u91CF\u30ED\u30B1\u30C3\u30C8", "drrocket"], ["\u30DF\u30C3\u30AF\u30B9\u6FC3\u7E2E", "drmix"]],
+  chalk: [["\u5DE8\u5927\u56F3\u5F62", "chalksize"], ["\u4E88\u6E2C\u30C1\u30E7\u30FC\u30AF", "chalkaim"], ["\u9023\u7D9A\u63CF\u753B", "chalkult"], ["\u7BC0\u7D04\u30C1\u30E7\u30FC\u30AF", "chalkregen"]],
+  ren: [["\u9577\u8DDD\u96E2\u30A2\u30F3\u30C6\u30CA", "renconn"], ["\u96FB\u6CE2\u62E1\u5F35", "rensend"], ["\u4E00\u6589\u6DF7\u7DDA", "rencross"], ["\u5FDC\u63F4\u30E1\u30FC\u30EB", "renheal"]],
+  lightbearer: [["\u7701\u5149\u30AC\u30FC\u30C9", "lbguard"], ["\u518D\u70B9\u706F", "lbrestore"], ["\u5149\u306E\u9053\u6A19", "lbpath"], ["\u592A\u967D\u306E\u82AF", "lblum"]],
+  volt: [["\u9AD8\u901F\u84C4\u96FB", "voltcharge"], ["\u7701\u96FB\u529B\u30C0\u30C3\u30B7\u30E5", "voltdash"], ["\u4F4E\u96FB\u5727\u30EA\u30F3\u30AF", "voltlink"], ["\u7DCA\u6025\u5FA9\u96FB", "voltlock"]],
+  bug: [["\u591A\u91CD\u8907\u88FD", "bugcopy"], ["\u58C1\u629C\u3051\u5F37\u5316", "bugclip"], ["\u4F4E\u95BE\u5024\u30A8\u30B3\u30FC", "bugerror"], ["\u30A8\u30E9\u30FC\u30ED\u30B0\u56DE\u53CE", "bugrepair"]],
+  patch: [["\u7DCA\u6025\u4FEE\u6B63", "patchheal"], ["\u6575\u80FD\u529B\u59A8\u5BB3", "patchdebuff"], ["\u81EA\u52D5\u30C7\u30D0\u30C3\u30B0", "patchscan"], ["\u5E83\u57DF\u5FA9\u5143", "patchcd"]],
   broom: [["\u5DE8\u5927\u7ADC\u5DFB", "broomtornado"], ["\u30B4\u30DF\u5727\u7E2E", "broomdust"], ["\u5E83\u57DF\u6383\u9664", "broomclean"], ["\u30A8\u30CD\u30EB\u30AE\u30FC\u518D\u5229\u7528", "broomenergy"]]
 };
 const DEFAULT_SOUL_SELECTION = [0, 2];
@@ -20043,7 +20111,7 @@ function battleScore(f) {
   return Math.max(0, f.kos - (f.escapePenalties ?? 0));
 }
 function soulAttackRate(f) {
-  return hasSoul(f, "timeaccel") && f.chronosFast > 0 ? 0.8 : hasSoul(f, "musictempo") ? 0.9 : hasSoul(f, "normalrate") ? 0.92 : 1;
+  return hasSoul(f, "timeaccel") && f.chronosFast > 0 ? 0.8 : 1;
 }
 function bellRequirement(f) {
   return hasSoul(f, "fastclock") ? 3 : 4;
@@ -27116,6 +27184,7 @@ __export(cpuController_exports, {
   CpuController: () => CpuController
 });
 module.exports = __toCommonJS(cpuController_exports);
+var import_soulCustomize = require("src/data/soulCustomize.ts");
 var import_weapons = require("src/data/weapons.ts");
 var import_reiGames = require("src/data/reiGames.ts");
 const DIFF_CONFIG = {
@@ -27633,7 +27702,7 @@ class CpuController {
       } else if (f.characterId === "construction") {
         if (f.constMenuTimer > 0) {
           const blocks = sim.getConstBlockCount(f.id);
-          if (blocks >= 3) out.constBuildChoice = lowHp ? "shelter" : "turret";
+          if (blocks >= ((0, import_soulCustomize.hasSoul)(f, "conbuild") ? 2 : 3)) out.constBuildChoice = lowHp ? "shelter" : "turret";
           else if (blocks >= 2) out.constBuildChoice = "jumppad";
           return out;
         }
@@ -28064,7 +28133,7 @@ class CpuController {
           }
           return out;
         }
-        if (f.skill1Cooldown <= 0 && (freeChalk || f.chalkAmount >= 15) && dist <= 10 && Math.random() < cfg.skillRate * 0.55) {
+        if (f.skill1Cooldown <= 0 && (freeChalk || f.chalkAmount >= ((0, import_soulCustomize.hasSoul)(f, "chalkregen") ? 10 : 15)) && dist <= 10 && Math.random() < cfg.skillRate * 0.55) {
           out.skill1Pressed = true;
           return out;
         }
@@ -28098,7 +28167,7 @@ class CpuController {
           }
         }
       } else if (f.characterId === "ren") {
-        const maxRange = f.renInConnectedWorld ? 24 : 18;
+        const maxRange = (f.renInConnectedWorld ? 24 : 18) + ((0, import_soulCustomize.hasSoul)(f, "rensend") ? 3 : 0);
         if (sim.canUseSkill1(f) && dist <= 14.5 && (!f.renConnectionTargetId || f.renConnectionTimer < 1.5) && Math.random() < cfg.skillRate * 0.65) {
           out.skill1Pressed = true;
           return out;
@@ -28405,6 +28474,47 @@ class CpuController {
     }
     return out;
   }
+}
+
+},
+"src/render/enemyDirection.ts":function(module,exports,require){
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+var enemyDirection_exports = {};
+__export(enemyDirection_exports, {
+  enemyDirectionMarker: () => enemyDirectionMarker
+});
+module.exports = __toCommonJS(enemyDirection_exports);
+function enemyDirectionMarker(px, py, behind, width, height, playerX = 0, playerY = 0) {
+  if (![px, py, width, height, playerX, playerY].every(Number.isFinite) || width <= 0 || height <= 0) return null;
+  if (!behind && Math.abs(px) <= 0.96 && Math.abs(py) <= 0.96) return null;
+  let dx = (px - playerX) * width / 2, dy = -(py - playerY) * height / 2;
+  if (behind) {
+    dx = -px * width / 2;
+    dy = py * height / 2;
+  }
+  if (Math.hypot(dx, dy) < 1e-3) dy = 1;
+  const xPad = Math.min(74, width * 0.18), yTop = Math.min(115, height * 0.23), yBottom = Math.min(135, height * 0.25);
+  const cx = width / 2, cy = (height + yTop - yBottom) / 2;
+  const tx = dx > 0 ? (width - xPad - cx) / dx : dx < 0 ? (xPad - cx) / dx : Infinity;
+  const ty = dy > 0 ? (height - yBottom - cy) / dy : dy < 0 ? (yTop - cy) / dy : Infinity;
+  const t = Math.min(tx, ty);
+  return { x: cx + dx * t, y: cy + dy * t, angle: Math.atan2(dy, dx) * 180 / Math.PI };
 }
 
 },

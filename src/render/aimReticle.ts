@@ -1,3 +1,4 @@
+import { hasSoul } from '../data/soulCustomize';
 import * as THREE from 'three';
 import { BattleSimulation } from '../sim/simulation';
 import { AimActionKind, AimPreviewState, FighterState, WallEntity, WeaponId } from '../types';
@@ -422,9 +423,9 @@ export class PredictiveAimReticle {
         } else if (action === 'skill1') {
           const tx = this.clampArena(p.x + dirX * 4.5);
           const tz = this.clampArena(p.z + dirZ * 4.5);
-          this.showCircle(tx, tz, rel ? 5.4 : 4.4, colorHex, opacity, elapsed, false);
+          this.showCircle(tx, tz, (rel ? 5.4 : 4.4)+(hasSoul(p,'sigstop')?.8:0), colorHex, opacity, elapsed, false);
         } else if (action === 'skill2') {
-          this.showLane(0, sim, p, dirX, dirZ, 26.0, 2.6, 1.25, true, true, colorHex, opacity, elapsed);
+          this.showLane(0, sim, p, dirX, dirZ, 26.0, hasSoul(p,'sigcar')?3.1:2.6, hasSoul(p,'sigcar')?1.55:1.25, true, true, colorHex, opacity, elapsed);
         } else {
           this.showCircle(p.x, p.z, 13.0, colorHex, opacity * 0.85, elapsed, true);
         }
@@ -460,7 +461,7 @@ export class PredictiveAimReticle {
         } else if (action === 'charge') {
           this.showLane(0, sim, p, dirX, dirZ, 30.0, 1.85, 0.85, false, true, colorHex, opacity, elapsed);
         } else if (action === 'skill1') {
-          const len = rel ? 16.0 : 11.0;
+          const len = (rel ? 16 : 11)+(hasSoul(p,'raillen')?3:0);
           const tx = this.clampArena(p.x + dirX * (len * 0.45));
           const tz = this.clampArena(p.z + dirZ * (len * 0.45));
           this.showRect(tx, tz, aimYaw, rel ? 2.6 : 2.3, len, colorHex, opacity);
@@ -1111,10 +1112,10 @@ export class PredictiveAimReticle {
 
       case 'usbdrive': {
         if(action==='normal'||action==='charge')this.showLane(0,sim,p,dirX,dirZ,action==='charge'?16:14,action==='charge'?1.3:.72,action==='charge'?.65:.36,false,false,colorHex,opacity,elapsed);
-        else if(action==='skill2')this.showLane(0,sim,p,dirX,dirZ,12,1.4,.5,false,false,colorHex,opacity,elapsed);else this.showCircle(p.x,p.z,8,colorHex,opacity,elapsed,false);break;
+        else if(action==='skill2')this.showLane(0,sim,p,dirX,dirZ,12,1.4,.5,false,false,colorHex,opacity,elapsed);else this.showCircle(p.x,p.z,hasSoul(p,'patchcd')?10:8,colorHex,opacity,elapsed,false);break;
       }
       case 'broomstick': {
-        if(action==='normal')this.showArc(p.x,p.z,aimYaw,3.8,2.2,colorHex,opacity);else if(action==='charge'||action==='skill2')this.showLane(0,sim,p,dirX,dirZ,action==='charge'?13:7,action==='charge'?1.6:1.6,.5,action==='skill2',false,colorHex,opacity,elapsed);else this.showCircle(p.x,p.z,action==='ult'?6:p.imaginationReleased?7:5,colorHex,opacity,elapsed,false);break;
+        if(action==='normal')this.showArc(p.x,p.z,aimYaw,3.8,2.2,colorHex,opacity);else if(action==='charge'||action==='skill2')this.showLane(0,sim,p,dirX,dirZ,action==='charge'?13:7,action==='charge'?1.6:1.6,.5,action==='skill2',false,colorHex,opacity,elapsed);else this.showCircle(p.x,p.z,action==='ult'?(hasSoul(p,'broomtornado')?7:6):(p.imaginationReleased?7:5)+(hasSoul(p,'broomclean')?1:0),colorHex,opacity,elapsed,false);break;
       }
       case 'glitchcart': {
         if(action==='skill1'){const end=sim.bugClipPreview(p,dirX,dirZ);this.showLane(0,sim,p,dirX,dirZ,Math.hypot(end.x-p.x,end.z-p.z),1.6,.36,true,true,colorHex,opacity,elapsed,0);this.showCircle(end.x,end.z,.8,colorHex,opacity,elapsed,false);}

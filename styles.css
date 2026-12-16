@@ -3041,3 +3041,11 @@ html, body {
 @media(max-width:480px){.soul-custom-grid{grid-template-columns:1fr}.hud-escape-pressure{max-width:190px}}
 .title-escape-rule{font-size:11px;line-height:1.4;color:#fcd34d;margin:2px 0;text-align:center}
 .title-escape-rule[hidden]{display:none}
+
+/* Enemy direction indicator: offscreen only; doesn't intercept touch or taps. */
+#hud-enemy-markers { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:4; }
+.enemy-direction-marker { position:absolute; left:0; top:0; width:42px; height:45px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; color:#fff; pointer-events:none; user-select:none; -webkit-user-select:none; }
+.enemy-direction-marker[hidden] { display:none !important; }
+.enemy-direction-arrow { display:block; width:28px; height:28px; background:#fb526d; clip-path:polygon(100% 50%, 0 0, 23% 50%, 0 100%); filter:drop-shadow(0 0 3px #ff274c); }
+.enemy-direction-distance { font:700 11px/1.1 system-ui,sans-serif; background:#321520e8; border:1px solid #ff7891; border-radius:6px; padding:2px 4px; white-space:nowrap; text-shadow:0 1px 2px #000; }
+.enemy-direction-marker[data-extra]:not([data-extra=""])::after { content:attr(data-extra); position:absolute; right:-10px; top:0; font:bold 10px system-ui; background:#401725; border:1px solid #fb526d; border-radius:5px; padding:2px 3px; }

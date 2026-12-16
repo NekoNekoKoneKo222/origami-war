@@ -1,4 +1,4 @@
-import { SOUL_CUSTOMIZE, SOUL_EFFECTS, sanitizeSoulSelection, battleScore, bellRequirement, ESCAPE_WARNING, ESCAPE_LIMIT } from '../data/soulCustomize';
+import { hasSoul, SOUL_CUSTOMIZE, SOUL_EFFECTS, sanitizeSoulSelection, battleScore, bellRequirement, ESCAPE_WARNING, ESCAPE_LIMIT } from '../data/soulCustomize';
 import {
   AquariumCreatureKind,
   CardEffectKind,
@@ -787,7 +787,7 @@ export class UIManager {
         this.hudPassiveBadge.style.color = '#fde68a';
       } else {
         const depTag = p.lbLanternDeployed ? ' [設置中]' : '';
-        this.hudPassiveBadge.textContent = `✦ 小さな太陽 | 耐久:${Math.ceil(p.lbLanternHp)}/${p.lbLanternMaxHp} | 光量:${Math.round(p.lbLuminance)}%${depTag}${sunTag} | 守護:${p.lbLanternDeployed || p.lbLanternRecalling ? "停止" : p.lbGuardCooldown > 0 ? p.lbGuardCooldown.toFixed(1)+"s" : p.lbLuminance >= 10 ? "OK" : "光量不足"}`;
+        this.hudPassiveBadge.textContent = `✦ 小さな太陽 | 耐久:${Math.ceil(p.lbLanternHp)}/${p.lbLanternMaxHp} | 光量:${Math.round(p.lbLuminance)}%${depTag}${sunTag} | 守護:${p.lbLanternDeployed || p.lbLanternRecalling ? "停止" : p.lbGuardCooldown > 0 ? p.lbGuardCooldown.toFixed(1)+"s" : p.lbLuminance >= (hasSoul(p,'lbguard')?7:10) ? "OK" : "光量不足"}`;
         this.hudPassiveBadge.classList.toggle('active', p.lbLuminance >= 20 || p.lbInLastSun);
         this.hudPassiveBadge.style.borderColor = '#ffd84d';
         this.hudPassiveBadge.style.color = '#fef08a';
@@ -1628,7 +1628,7 @@ export class UIManager {
     } else if (p.characterId === 'ren') {
       this.hudCreativeStripEl.style.display = 'flex';
       this.syncChalkDrawOverlay(p);
-      const maxRange = p.renInConnectedWorld ? 24.0 : 18.0;
+      const maxRange = (p.renInConnectedWorld ? 24 : 18)+(hasSoul(p,'rensend')?3:0);
       const holdPct = Math.min(100, Math.round((p.renS2HoldTimer / 0.5) * 100));
       const contactsSig = p.renAddressBook
         .map((id) => {
@@ -1760,7 +1760,7 @@ export class UIManager {
         p.reiComboCount < 5 ? '次5:移動+10%' :
         p.reiComboCount < 10 ? '次10:空想+20%' :
         p.reiComboCount < 15 ? '次15:S1-2s' :
-        p.reiComboCount < 20 ? '次20:溜+25%' :
+        p.reiComboCount < (hasSoul(p,'reimile')?16:20) ? `次${hasSoul(p,'reimile')?16:20}:溜+25%` :
         p.reiComboCount < 30 ? '次30:BOX獲得' : 'MAX BONUS';
       const showRhythmBar = p.reiActiveApp === 'rhythm' || (p.imaginationReleased && p.reiSubApp === 'rhythm');
       const rhythmPhasePct = showRhythmBar ? Math.round((getReiRhythmPhase(sim.elapsed) / REI_RHYTHM_BEAT_PERIOD) * 100) : 0;
@@ -1776,7 +1776,7 @@ export class UIManager {
 
         const comboPct = Math.max(0, Math.min(100, Math.round((p.reiComboTimer / 5.0) * 100)));
         const batColor = batteryPct <= 15 ? '#f43f5e' : batteryPct <= 35 ? '#facc15' : '#4ade80';
-        const batBadge = `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:${batColor}" title="BATTERY: 通常0% / 溜め5% / アプリ切替15% / S1 10% / 道具5% / 必殺25% / DEBUG 4%/s (非攻撃時+5%/s)">🔋${batteryPct}%<span style="display:inline-block;width:44px;height:7px;background:rgba(15,23,42,0.9);border:1px solid ${batColor};border-radius:3px;overflow:hidden"><span style="display:block;width:${batteryPct}%;height:100%;background:${batColor}"></span></span></span>`;
+        const batBadge = `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:${batColor}" title="BATTERY: 通常0% / 溜め5% / アプリ切替${hasSoul(p,'reiapp')?7.5:15}% / S1 10% / 道具5% / 必殺25% / DEBUG 4%/s (非攻撃時+5%/s)">🔋${batteryPct}%<span style="display:inline-block;width:44px;height:7px;background:rgba(15,23,42,0.9);border:1px solid ${batColor};border-radius:3px;overflow:hidden"><span style="display:block;width:${batteryPct}%;height:100%;background:${batColor}"></span></span></span>`;
         const worldBadge = p.reiGameWorldTimer > 0 && p.reiGameWorldApp
           ? `<span style="color:#fde047;font-weight:800;font-size:11px">🌐 ${REI_GAME_APP_DEFS[p.reiGameWorldApp].ultName} ${p.reiGameWorldTimer.toFixed(1)}s</span>`
           : '';
@@ -1809,10 +1809,11 @@ export class UIManager {
         }).join('');
 
         // Smartphone 6-App Home Launcher (non-blocking)
-        const canSwitchBat = p.reiBattery >= 15;
+        const switchCost=hasSoul(p,'reiapp')?7.5:15;
+        const canSwitchBat = p.reiBattery >= switchCost;
         const appLauncherHtml = p.reiAppMenuOpen
           ? `<div class="click-taskbar-row" style="gap:4px;flex-wrap:wrap;padding-top:4px;border-top:1px solid rgba(56,189,248,0.28)">
-              <span style="font-size:10.5px;color:#7dd3fc;font-weight:700;width:100%">📱 GAME SELECT (切替🔋15%${!canSwitchBat ? ' 残量不足!' : ''}) ${p.reiAppSwitchCd > 0 ? `CD ${p.reiAppSwitchCd.toFixed(1)}s` : ''}</span>
+              <span style="font-size:10.5px;color:#7dd3fc;font-weight:700;width:100%">📱 GAME SELECT (切替🔋${switchCost}%${!canSwitchBat ? ' 残量不足!' : ''}) ${p.reiAppSwitchCd > 0 ? `CD ${p.reiAppSwitchCd.toFixed(1)}s` : ''}</span>
               ${REI_GAME_APPS.map((aid, idx) => {
                 const ad = REI_GAME_APP_DEFS[aid];
                 const isAct = p.reiActiveApp === aid;
@@ -2005,7 +2006,8 @@ export class UIManager {
       this.hudConstMenuEl.style.display = 'block';
       this.hudConstMenuTimer.textContent = `ブロック:${blocks} / ${p.constMenuTimer.toFixed(1)}s`;
       this.hudConstMenuEl.querySelectorAll<HTMLButtonElement>('.const-menu-btn').forEach((btn) => {
-        const need = btn.dataset.build === 'jumppad' ? 2 : 3;
+        const need = btn.dataset.build === 'jumppad' || hasSoul(p,'conbuild') ? 2 : 3;
+        const label=btn.querySelector('span');if(label)label.textContent=(label.textContent??'').replace(/[23]個/,need+'個');
         btn.disabled = blocks < need || p.imagination < cost;
       });
     } else {
@@ -2361,6 +2363,7 @@ export class UIManager {
 
       <!-- BATTLE HUD -->
       <section id="screen-hud" class="screen-hud">
+        <div id="hud-enemy-markers" aria-hidden="true"></div>
         <div class="hud-top">
           <div class="hud-top-left">
             <div id="hud-feed" class="hud-feed"></div>

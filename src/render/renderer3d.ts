@@ -17,6 +17,7 @@ import { CHARACTERS } from '../data/characters';
 import { ARENA_HALF_SIZE, CITY_CROSSING_OBSTACLES, GLOWING_VALLEY_OBSTACLES, MAP_DEFINITIONS, EXTRA_MAP_THEMES } from '../data/mapCityCrossing';
 import { AssetTextureBank, SoulMood } from './assetTextures';
 import { PredictiveAimReticle } from './aimReticle';
+import { enemyDirectionMarker } from './enemyDirection';
 
 interface FighterRig {
   pelvis: THREE.Object3D | null;
@@ -1421,6 +1422,58 @@ export class BattleRenderer3D {
     }
 
     this.renderer.render(this.scene, this.camera);
+    this.updateEnemyDirectionMarkers(sim, dt, isTitleMode);
+  }
+
+  private enemyMarkerClock = 0;
+  private enemyMarkerNodes = new Map<string, HTMLElement>();
+  private markerWorld = new THREE.Vector3();
+  private markerCamera = new THREE.Vector3();
+  private markerPlayer = new THREE.Vector3();
+  private updateEnemyDirectionMarkers(sim: BattleSimulation, dt: number, title: boolean): void {
+    const layer=document.getElementById('hud-enemy-markers');
+    if(!layer)return;
+    const player=sim.getPlayer();
+    if(title||!player?.alive){
+      for(const el of this.enemyMarkerNodes.values())el.hidden=true;
+      return;
+    }
+    this.enemyMarkerClock-=dt;
+    if(this.enemyMarkerClock>0)return;
+    this.enemyMarkerClock=.065; // 15 Hz; reuse DOM nodes for iPad.
+    const width=layer.clientWidth,height=layer.clientHeight;
+    if(!width||!height)return;
+    this.camera.updateMatrixWorld();
+    const pp=this.markerPlayer.set(player.x,player.y+1.3,player.z).project(this.camera);
+    const alive=new Set<string>();
+    const placed:{x:number;y:number;el:HTMLElement;count:number}[]=[];
+    const enemies=sim.fighters.filter(f=>f.alive&&f.team!==player.team&&f.id!==player.id)
+      .sort((a,b)=>Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z));
+    for(const foe of enemies){
+      alive.add(foe.id);
+      const world=this.markerWorld.set(foe.x,foe.y+1.4,foe.z);
+      const behind=this.markerCamera.copy(world).applyMatrix4(this.camera.matrixWorldInverse).z>=0;
+      world.project(this.camera);
+      const pos=enemyDirectionMarker(world.x,world.y,behind,width,height,pp.x,pp.y);
+      let el=this.enemyMarkerNodes.get(foe.id);
+      if(!pos){if(el)el.hidden=true;continue;}
+      if(!el){
+        el=document.createElement('div');el.className='enemy-direction-marker';
+        const arrow=document.createElement('span');arrow.className='enemy-direction-arrow';
+        const label=document.createElement('span');label.className='enemy-direction-distance';
+        el.append(arrow,label);layer.append(el);this.enemyMarkerNodes.set(foe.id,el);
+      }
+      const overlap=placed.find(p=>Math.hypot(p.x-pos.x,p.y-pos.y)<46);
+      if(overlap){el.hidden=true;overlap.count++;overlap.el.dataset.extra='+'+overlap.count;continue;}
+      const distance=Math.round(Math.hypot(foe.x-player.x,foe.z-player.z));
+      el.hidden=false;el.dataset.extra='';
+      el.style.transform=`translate(${Math.round(pos.x)}px,${Math.round(pos.y)}px) translate(-50%,-50%)`;
+      (el.firstElementChild as HTMLElement).style.transform=`rotate(${pos.angle}deg)`;
+      el.lastElementChild!.textContent=distance+'m';
+      el.title=CHARACTERS[foe.characterId].name+' / '+distance+'m';
+      placed.push({x:pos.x,y:pos.y,el,count:0});
+    }
+    for(const [id,el] of this.enemyMarkerNodes){if(!alive.has(id)){el.remove();this.enemyMarkerNodes.delete(id);}}
   }
 
   private buildCityCrossing(): void {

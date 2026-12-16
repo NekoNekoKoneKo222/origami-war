@@ -10,3 +10,6 @@ export { sanitizeChalkNotebook } from '../src/sim/chalkShapes';
 export { WEAPONS } from "../src/data/weapons";
 
 export { sanitizeSoulSelection, SOUL_CUSTOMIZE, battleScore } from '../src/data/soulCustomize';
+
+export { enemyDirectionMarker } from '../src/render/enemyDirection';
+export { SOUL_EFFECTS, hasSoul } from '../src/data/soulCustomize';

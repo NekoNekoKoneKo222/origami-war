@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {BattleSimulation,CHARACTERS,SOUL_CUSTOMIZE,sanitizeSoulSelection,battleScore}=require('../server/engine.cjs');
+const {BattleSimulation,CHARACTERS,SOUL_CUSTOMIZE,SOUL_EFFECTS,hasSoul,sanitizeSoulSelection,battleScore}=require('../server/engine.cjs');
 function setup(c,slots=[],mode='duel'){
  const s=new BattleSimulation();s.reset(mode,c,'training_grid');const f=s.getPlayer(),e=s.fighters[1];
  s.getStaticObstacles=()=>[]; Object.assign(f,{soulSelection:slots.slice(),x:0,z:0,facingX:1,facingZ:0,invulnTimer:0,imagination:100,ultGauge:100});
@@ -9,6 +9,9 @@ function attack(s,f,e,dmg,id='atk_test',more={}){
  e.invulnTimer=0;e.universalParryTimer=0;return s.applyDamage(e,f,dmg,0,0,0xffffff,false,{attackId:id,...more});
 }
 assert.equal(Object.keys(SOUL_CUSTOMIZE).length,34);
+const ids=Object.values(SOUL_CUSTOMIZE).flatMap(opts=>opts.map(x=>x[1]));
+assert.equal(ids.length,136);assert.equal(new Set(ids).size,136);assert.equal(Object.keys(SOUL_EFFECTS).length,136);
+
 for(const c of Object.keys(CHARACTERS)){
  assert.equal(SOUL_CUSTOMIZE[c].length,4);
  assert.equal(new Set(SOUL_CUSTOMIZE[c].map(x=>x[0])).size,4);
@@ -22,8 +25,9 @@ assert.deepEqual(sanitizeSoulSelection([3,3,-1,7,'0',1,2]),[3,1]);
 assert.deepEqual(sanitizeSoulSelection(null),[0,2]);assert.deepEqual(sanitizeSoulSelection([2]),[2,0]);
 console.log('PASS 34 characters × all six loadout combinations; malformed input validation');
 {
- const [s,f,e]=setup('rei',[0,2]);f.hp=50;const before=e.hp;attack(s,f,e,25,'chg_a');assert.equal(before-e.hp,28);assert.equal(f.hp,53);attack(s,f,e,25,'chg_b');assert.equal(f.hp,53);
- console.log('PASS charge bonus and life restoration internal cooldown');
+ const [s,f,e]=setup('rei',[0,1]);f.reiComboCount=15;f.reiComboMilestones=1;s.registerReiComboHit(f,'new_hit');assert.equal(f.reiComboTimer,7);assert.equal(f.reiComboMilestones&2,2);
+ const [t,g,h]=setup('rei',[]);g.reiComboCount=15;g.reiComboMilestones=1;t.registerReiComboHit(g,'new_hit');assert.equal(g.reiComboTimer,5);assert.equal(g.reiComboMilestones&2,0);
+ console.log('PASS REI combo memory and milestone are exclusive to equipped options');
 }
 {
  const [s,f,e]=setup('chronos',[0,1]);f.hp=40;f.chronosHistory=[{t:6,x:8,z:0,hp:100,slowTimer:0,stunTimer:0}];s.executeSkill2(f);assert.equal(f.hp,85);assert(e.slowTimer>=2);assert.equal(e.slowFactor,.8);

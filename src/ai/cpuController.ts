@@ -1,3 +1,4 @@
+import { hasSoul } from '../data/soulCustomize';
 import { ChalkShapeKind, ChalkUltQueuedShape, CpuDifficulty, FighterInput, FighterState, ReiGameApp } from '../types';
 import { BattleSimulation } from '../sim/simulation';
 import { WEAPONS } from '../data/weapons';
@@ -570,7 +571,7 @@ export class CpuController {
         // CONSTRUCTION AI: pick build option when menu open, place blocks, assemble turret/shelter, use TITAN skills
         if (f.constMenuTimer > 0) {
           const blocks = sim.getConstBlockCount(f.id);
-          if (blocks >= 3) out.constBuildChoice = lowHp ? 'shelter' : 'turret';
+          if (blocks >= (hasSoul(f,'conbuild')?2:3)) out.constBuildChoice = lowHp ? 'shelter' : 'turret';
           else if (blocks >= 2) out.constBuildChoice = 'jumppad';
           return out;
         }
@@ -1034,7 +1035,7 @@ export class CpuController {
         }
 
         // 2. Short-press Skill 1 instant frontal No-Entry Line when enemy approaches closely!
-        if (f.skill1Cooldown <= 0 && (freeChalk || f.chalkAmount >= 15) && dist <= 10 && Math.random() < cfg.skillRate * 0.55) {
+        if (f.skill1Cooldown <= 0 && (freeChalk || f.chalkAmount >= (hasSoul(f,'chalkregen')?10:15)) && dist <= 10 && Math.random() < cfg.skillRate * 0.55) {
           out.skill1Pressed = true;
           return out;
         }
@@ -1072,7 +1073,7 @@ export class CpuController {
         }
       } else if (f.characterId === 'ren') {
         // REN AI: registers contacts, connects with Skill 1, heals injured allies with SEND, roots threats with CROSSTALK, chains GROUP CALL!
-        const maxRange = f.renInConnectedWorld ? 24.0 : 18.0;
+        const maxRange = (f.renInConnectedWorld ? 24 : 18)+(hasSoul(f,'rensend')?3:0);
         // 1. Skill 1 CONNECTION arrow to lock homing & register contact
         if (sim.canUseSkill1(f) && dist <= 14.5 && (!f.renConnectionTargetId || f.renConnectionTimer < 1.5) && Math.random() < cfg.skillRate * 0.65) {
           out.skill1Pressed = true;
