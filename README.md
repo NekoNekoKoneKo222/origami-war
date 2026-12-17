@@ -1,3 +1,15 @@
+# 最新版 v1.17.0 — ASTER / WISH MASTERY
+
+新キャラASTER（36人目）・専用マスタリー4種。他キャラのマスタリーは進行と効果を一時停止し、保存された進捗は維持します。詳細は `UPDATE_v1.17.0_JP.txt`。
+
+# 最新版 v1.16.1 — PERFORMANCE & BALANCE
+
+全35キャラのCPU検証、通信v2、描画メモリ軽量化、逃走ゲージ改修。詳細は `UPDATE_v1.16.1_JP.txt`。オンラインのマスタリー引き継ぎには以前と同じ固定の `PV_MASTERY_SECRET` を維持してください。
+
+# 最新版 v1.16.0 — SOUL RESONANCE & MASTERY
+
+35キャラ・各4個のマスタリー・18組の共鳴・新キャラCOLLECTOR。詳細は `UPDATE_v1.16.0_JP.txt`。オンライン進捗をデプロイ後も維持するには Render に固定の `PV_MASTERY_SECRET`（32文字以上）を設定してください。
+
 # 最新版 v1.15.1 — SOUL IDENTITY HOTFIX
 
 既存GitHub/Render Node Web Service向けのオンライン対応版です。ZIPを展開して `UPDATE_GITHUB.bat` で既存リポジトリを更新できます。ローカル起動は `npm run prepare:host` → `npm start`。今回の修正は `UPDATE_v1.15.1_JP.txt`、専用能力の一覧は `UPDATE_v1.15.0_JP.txt` を参照してください。以下の旧Static Site向け説明は参考情報です。

@@ -1,6 +1,6 @@
 {
   "name": "phantom-vessel",
-  "version": "1.15.1",
+  "version": "1.17.0",
   "private": true,
   "description": "PHANTOM VESSEL — 3D action battle web game",
   "scripts": {
@@ -20,7 +20,12 @@
     "test:patch-broom-traps": "node tests/check-patch-broom-traps.cjs",
     "test:four": "node tests/check-four-imaginations.cjs",
     "test:soul-customize": "node tests/check-soul-customize.cjs",
-    "test:enemy-direction": "node tests/check-enemy-direction.cjs"
+    "test:enemy-direction": "node tests/check-enemy-direction.cjs",
+    "test:aster": "node tests/check-aster.cjs",
+    "test:mastery": "node tests/check-mastery-resonance-collector.cjs",
+    "test:mastery-online": "node tests/check-online-mastery-finish.cjs",
+    "test:performance": "node tests/check-performance-balance.cjs",
+    "benchmark:balance": "node tests/benchmark-balance.cjs"
   },
   "dependencies": {
     "eventemitter3": "^5.0.4"

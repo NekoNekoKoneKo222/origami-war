@@ -1,5 +1,5 @@
-export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit' | 'toymousetrap' | 'redbutton' | 'slimejar' | 'blankcards' | 'deckcase' | 'kineticsneaker' | 'drinkbottle' | 'chalk' | 'flipphone' | 'stellarlantern' | 'powerbank' | 'glitchcart' | 'usbdrive' | 'broomstick';
-export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist' | 'mousetrap' | 'switch' | 'slime' | 'card_maker' | 'duelist' | 'strider' | 'drinker' | 'chalk' | 'ren' | 'lightbearer' | 'volt' | 'bug' | 'patch' | 'broom';
+export type WeaponId = 'phone' | 'umbrella' | 'stopsign' | 'paintbrush' | 'railway' | 'enigma' | 'eraser' | 'handmirror' | 'mouse' | 'laptop' | 'glasses' | 'catheadband' | 'flipbook' | 'headphones' | 'blocks' | 'bowling' | 'pocketwatch' | 'fishbowl' | 'toolbox' | 'chemkit' | 'toymousetrap' | 'redbutton' | 'slimejar' | 'blankcards' | 'deckcase' | 'kineticsneaker' | 'drinkbottle' | 'chalk' | 'flipphone' | 'stellarlantern' | 'powerbank' | 'glitchcart' | 'usbdrive' | 'broomstick' | 'capcase' | 'starchart';
+export type CharacterId = 'rei' | 'shigure' | 'signal' | 'iroha' | 'rail' | 'unknown' | 'null' | 'mirror' | 'click' | 'programmer' | 'editor' | 'cattia' | 'animation' | 'musician' | 'construction' | 'bowler' | 'chronos' | 'aquarium' | 'crusher' | 'chemist' | 'mousetrap' | 'switch' | 'slime' | 'card_maker' | 'duelist' | 'strider' | 'drinker' | 'chalk' | 'ren' | 'lightbearer' | 'volt' | 'bug' | 'patch' | 'broom' | 'collector' | 'aster';
 export type MapId = 'city_crossing' | 'training_grid' | 'school_courtyard' | 'toy_factory' | 'frozen_lake' | 'desert_ruins' | 'neon_rooftop' | 'library_hall' | 'clockwork_station' | 'glowing_valley';
 export type LightbearerUltChoice = 'save_world' | 'return_home' | 'cancel';
 export interface LittleLightEventProgress {
@@ -140,7 +140,7 @@ export interface CharacterAppearance {
   scaleX: number;
   scaleY: number;
   scaleZ: number;
-  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat' | 'prankster_hoodie' | 'gadget_vest' | 'slime_parka' | 'designer_apron' | 'duelist_coat' | 'aero_runner' | 'pop_soda' | 'school_chalk' | 'retro_flip' | 'celestial_cloak' | 'volt_hoodie' | 'bug_hoodie' | 'patch_coat' | 'broom_apron';
+  outfitStyle: 'tech_hoodie' | 'rain_coat' | 'traffic_vest' | 'painter_smock' | 'conductor_jacket' | 'boy_hoodie' | 'void_coat' | 'prism_cape' | 'cursor_jacket' | 'coder_hoodie' | 'creator_casual' | 'cat_casual' | 'animator_casual' | 'musician_street' | 'builder_workwear' | 'bowling_shirt' | 'clockwork_coat' | 'aquarium_dress' | 'demolition_gear' | 'lab_coat' | 'prankster_hoodie' | 'gadget_vest' | 'slime_parka' | 'designer_apron' | 'duelist_coat' | 'aero_runner' | 'pop_soda' | 'school_chalk' | 'retro_flip' | 'celestial_cloak' | 'volt_hoodie' | 'bug_hoodie' | 'patch_coat' | 'broom_apron' | 'collector_jacket' | 'aster_coat';
 }
 
 export interface CharacterDef {
@@ -390,6 +390,13 @@ export interface FighterState {
   id: string;
   name: string;
   characterId: CharacterId;
+  masteryMask:number;
+  masteryMatch:{skills:number;otherSkills:number;damage:number;ults:number;links?:number;charges?:number;clutch?:number;ultKOs?:number};
+  asterWish:number; asterStarCount:number; asterGuardTimer:number; asterGuardHp:number;
+  masteryProcTimer:number;
+  collectorCaps:number;
+  collectorCoin:number;
+  collectorCapTimer:number;
   isPlayer: boolean;
   cpuBehavior: CpuBehavior;
   sandboxHomeX?: number;
@@ -990,6 +997,10 @@ export interface FighterState {
   escapeTimer: number;
   escapePenalties: number;
   escapeDamage: number;
+  escapeDamageTimer: number;
+  escapeContactTimer:number;
+  escapeLastX:number;
+  escapeLastZ:number;
   deaths: number;
   damageDealt: number;
   lastHitBy: string | null;
@@ -1007,7 +1018,7 @@ export interface ProjectileEntity {
   attackId: string;
   ownerId: string;
   weaponId: WeaponId;
-  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly' | 'aqua_shot' | 'aqua_burst' | 'aqua_shark' | 'aqua_whale' | 'crusher_drill' | 'crusher_stop_plug' | 'crusher_demo_arm' | 'chem_flask' | 'chem_heavy' | 'mousetrap_snap' | 'mousetrap_heavy' | 'switch_bolt' | 'switch_pulse' | 'switch_laser' | 'slime_grab' | 'card_blank' | 'card_proto' | 'card_custom' | 'duel_bolt' | 'duel_sacrifice' | 'duel_monster_shot' | 'drink_shot' | 'drink_blast' | 'soda_rocket_giant' | 'chalk_slash' | 'ren_signal' | 'ren_arrow' | 'ren_send_mail' | 'rei_slash_wave' | 'rei_laser' | 'rei_magic_bolt' | 'rei_block_shot' | 'rei_plat_shot' | 'rei_note_shot' | 'rei_turret_shot' | 'rei_bomb' | 'light_shot' | 'light_astra_shot';
+  kind: 'digital' | 'digital_burst' | 'ink' | 'water_wave' | 'train_mini' | 'train_express' | 'car' | 'giant_train' | 'unknown_beam' | 'null_shot' | 'prism_beam' | 'click_dart' | 'click_heavy' | 'code_shot' | 'code_pierce' | 'code_mini' | 'cut_ground' | 'cut_rock' | 'like_homing' | 'comment_pierce' | 'cat_feint' | 'cat_claw_wave' | 'music_note' | 'const_turret_shot' | 'bowling_ball' | 'bowling_curve' | 'bowling_giant' | 'bowling_pin_fly' | 'aqua_shot' | 'aqua_burst' | 'aqua_shark' | 'aqua_whale' | 'crusher_drill' | 'crusher_stop_plug' | 'crusher_demo_arm' | 'chem_flask' | 'chem_heavy' | 'mousetrap_snap' | 'mousetrap_heavy' | 'switch_bolt' | 'switch_pulse' | 'switch_laser' | 'slime_grab' | 'card_blank' | 'card_proto' | 'card_custom' | 'duel_bolt' | 'duel_sacrifice' | 'duel_monster_shot' | 'drink_shot' | 'drink_blast' | 'soda_rocket_giant' | 'chalk_slash' | 'ren_signal' | 'ren_arrow' | 'ren_send_mail' | 'rei_slash_wave' | 'rei_laser' | 'rei_magic_bolt' | 'rei_block_shot' | 'rei_plat_shot' | 'rei_note_shot' | 'rei_turret_shot' | 'rei_bomb' | 'light_shot' | 'light_astra_shot' | 'collector_cap' | 'collector_coin' | 'aster_star' | 'aster_charge' | 'aster_orbit';
   x: number;
   y: number;
   z: number;
@@ -1203,7 +1214,8 @@ export interface ZoneEntity {
   fourMusicDamage?:number; fourMusicUlt?:boolean;
   id: string;
   ownerId: string;
-  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph' | 'crusher_factory' | 'crusher_disassemble' | 'crusher_ult_telegraph' | 'chem_trace' | 'chem_reaction' | 'chem_lab' | 'mousetrap_snare' | 'mousetrap_house' | 'mousetrap_pitfall' | 'mousetrap_spring' | 'mousetrap_bomb_box' | 'mousetrap_fake_heal' | 'switch_device' | 'switch_big_button' | 'switch_lab' | 'slime_trap' | 'slime_predation' | 'slime_pool' | 'card_trap' | 'card_delay_aoe' | 'card_studio' | 'duel_field' | 'strider_road' | 'drink_factory' | 'chalk_line' | 'chalk_circle' | 'chalk_triangle' | 'chalk_arrow' | 'chalk_star' | 'chalk_cross' | 'chalk_blackboard_world' | 'chalk_dust_cloud' | 'chalk_spike_prison' | 'chalk_blast_guide' | 'chalk_siege_blast' | 'chalk_destroy_wall_aura' | 'ren_connected_world' | 'rei_puzzle_block' | 'rei_area_magic' | 'rei_block_drop' | 'rei_rhythm_wave' | 'rei_rpg_heal' | 'rei_speed_pad' | 'lb_light_aura' | 'lb_guiding_trail' | 'lb_guiding_star' | 'lb_light_shard' | 'lb_save_world_telegraph' | 'lb_home_door' | 'lb_last_sun' | 'bug_warning' | 'bug_echo' | 'bug_anchor' | 'mousetrap_suction' | 'mousetrap_wire' | 'mousetrap_dummy' | 'broom_tornado' | 'patch_scan' | 'mt_warning';
+  kind: 'game_world' | 'rain_storm' | 'stop_field' | 'intersection' | 'paint_world' | 'paint_puddle' | 'road_line' | 'dream_leak' | 'click_strike' | 'click_select' | 'click_error_exe' | 'click_task_telegraph' | 'desktop_world' | 'bug_space' | 'prog_game_world' | 'prog_fall_telegraph' | 'prog_minigame_aoe' | 'editor_cut_zone' | 'editor_studio' | 'editor_dropped_glasses' | 'cattia_purr_zone' | 'cattia_second_cat' | 'anim_world' | 'anim_sfx_word' | 'music_climax_ring' | 'music_stage' | 'const_shelter' | 'bowler_my_lane' | 'bowler_ult_lane' | 'chronos_time_stop' | 'chronos_clock_break' | 'chronos_time_dominion' | 'chronos_midnight_bell' | 'aquarium_stream' | 'aquarium_sky' | 'aquarium_whale_telegraph' | 'crusher_factory' | 'crusher_disassemble' | 'crusher_ult_telegraph' | 'chem_trace' | 'chem_reaction' | 'chem_lab' | 'mousetrap_snare' | 'mousetrap_house' | 'mousetrap_pitfall' | 'mousetrap_spring' | 'mousetrap_bomb_box' | 'mousetrap_fake_heal' | 'switch_device' | 'switch_big_button' | 'switch_lab' | 'slime_trap' | 'slime_predation' | 'slime_pool' | 'card_trap' | 'card_delay_aoe' | 'card_studio' | 'duel_field' | 'strider_road' | 'drink_factory' | 'chalk_line' | 'chalk_circle' | 'chalk_triangle' | 'chalk_arrow' | 'chalk_star' | 'chalk_cross' | 'chalk_blackboard_world' | 'chalk_dust_cloud' | 'chalk_spike_prison' | 'chalk_blast_guide' | 'chalk_siege_blast' | 'chalk_destroy_wall_aura' | 'ren_connected_world' | 'rei_puzzle_block' | 'rei_area_magic' | 'rei_block_drop' | 'rei_rhythm_wave' | 'rei_rpg_heal' | 'rei_speed_pad' | 'lb_light_aura' | 'lb_guiding_trail' | 'lb_guiding_star' | 'lb_light_shard' | 'lb_save_world_telegraph' | 'lb_home_door' | 'lb_last_sun' | 'bug_warning' | 'bug_echo' | 'bug_anchor' | 'mousetrap_suction' | 'mousetrap_wire' | 'mousetrap_dummy' | 'broom_tornado' | 'patch_scan' | 'mt_warning' | 'aster_seed' | 'aster_link' | 'aster_ult_line' | 'aster_final';
+  asterAttackId?:string; asterDamage?:number; asterWidth?:number;
   lbTrailPoints?: Array<{ x: number; z: number }>;
   lbPathProgress?: number;
   lbPathTotalLen?: number;
@@ -1326,6 +1338,9 @@ export interface SaveData {
   schemaVersion: number;
   selectedCharacter: CharacterId;
   soulLoadouts: Partial<Record<CharacterId, number[]>>;
+  mastery: import('./data/mastery').MasteryProfile;
+  onlineMastery: import('./data/mastery').MasteryProfile;
+  onlineMasteryToken: string;
   selectedMap: MapId;
   loadout?: [WeaponId, WeaponId, WeaponId];
   mode: GameMode;

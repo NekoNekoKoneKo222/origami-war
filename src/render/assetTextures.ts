@@ -162,7 +162,7 @@ export class AssetTextureBank {
       stellarlantern: this.vfxSpark,
       powerbank: this.vfxSpark,
       glitchcart: this.vfxDigitalNoise,
-      usbdrive: this.vfxDigitalNoise, broomstick: this.vfxSpark,
+      usbdrive: this.vfxDigitalNoise, broomstick: this.vfxSpark, capcase: this.vfxSpark, starchart: this.vfxSpark,
     };
 
     // Clone Soul emotion faces

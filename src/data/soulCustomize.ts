@@ -138,6 +138,14 @@ export const SOUL_EFFECTS = {
   broomdust: '掃除1回のゴミ獲得量を15から20へ増加。',
   broomclean: 'CLEAN UPの範囲 +1m。',
   broomenergy: '地面効果を消すと空想力を追加で4回復。',
+  asterlife: '設置した星の寿命20→25秒。',
+  asterwidth: '星座線の幅1.2→1.5m。',
+  asterspeed: '星弾速度+12%。',
+  asterwish: '有効打の願い獲得+2。',
+  collectstock: '通常のキャップ収集上限6→7、解放中8→9。',
+  collectcoin: 'COIN TOSSの弾速+20%。',
+  collectcase: '展示ケースの耐久45→55。',
+  collectult: 'WORLD COLLECTIONのコインを7→9方向へ発射（同じ敵には1回のみ）。',
 } as const;
 export type SoulEffect = keyof typeof SOUL_EFFECTS;
 type Option = readonly [string, SoulEffect];
@@ -176,6 +184,8 @@ export const SOUL_CUSTOMIZE: Record<CharacterId, Set4> = {
  volt:[['高速蓄電','voltcharge'],['省電力ダッシュ','voltdash'],['低電圧リンク','voltlink'],['緊急復電','voltlock']],
  bug:[['多重複製','bugcopy'],['壁抜け強化','bugclip'],['低閾値エコー','bugerror'],['エラーログ回収','bugrepair']],
  patch:[['緊急修正','patchheal'],['敵能力妨害','patchdebuff'],['自動デバッグ','patchscan'],['広域復元','patchcd']],
+ aster:[['長い星の旅','asterlife'],['星座の筆幅','asterwidth'],['流星加速','asterspeed'],['願いの残光','asterwish']],
+ collector:[['収納拡張','collectstock'],['コインスライダー','collectcoin'],['強化展示ケース','collectcase'],['大陸横断','collectult']],
  broom:[['巨大竜巻','broomtornado'],['ゴミ圧縮','broomdust'],['広域掃除','broomclean'],['エネルギー再利用','broomenergy']],
 };
 export const DEFAULT_SOUL_SELECTION = [0, 2] as const;
@@ -198,8 +208,8 @@ export function sanitizeSoulLoadouts(raw: unknown): Partial<Record<CharacterId, 
 export function hasSoul(f: FighterState, effect: SoulEffect): boolean {
   return (f.soulSelection ?? []).some(i => SOUL_CUSTOMIZE[f.characterId]?.[i]?.[1] === effect);
 }
-export const ESCAPE_WARNING = 12;
-export const ESCAPE_LIMIT = 25;
+export const ESCAPE_WARNING = 10;
+export const ESCAPE_LIMIT = 20;
 export const ESCAPE_DISTANCE = 8;
 export function battleScore(f: FighterState): number { return Math.max(0, f.kos - (f.escapePenalties ?? 0)); }
 export function soulAttackRate(f: FighterState): number {

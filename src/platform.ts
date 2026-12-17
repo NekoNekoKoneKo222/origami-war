@@ -1,3 +1,4 @@
+import { sanitizeMasteryProfile } from './data/mastery';
 import { sanitizeSoulLoadouts } from './data/soulCustomize';
 import { MAP_DEFINITIONS } from './data/mapCityCrossing';
 import { CharacterId, CraftedCardDef, GameSettings, MapId, SaveData, SavedDuelistDeck, WeaponId } from './types';
@@ -25,6 +26,7 @@ export const DEFAULT_SAVE: SaveData = {
   schemaVersion: 2,
   selectedCharacter: 'rei',
   soulLoadouts: {},
+  mastery:{},onlineMastery:{},onlineMasteryToken:'',
   selectedMap: 'city_crossing',
   mode: 'soul_battle',
   settings: { ...DEFAULT_SETTINGS },
@@ -107,6 +109,7 @@ function sanitizeSave(raw: unknown): SaveData {
     schemaVersion: 2,
     selectedCharacter,
     soulLoadouts: sanitizeSoulLoadouts(obj.soulLoadouts),
+    mastery:sanitizeMasteryProfile(obj.mastery),onlineMastery:sanitizeMasteryProfile(obj.onlineMastery),onlineMasteryToken:typeof obj.onlineMasteryToken==='string'?obj.onlineMasteryToken.slice(0,12000):'',
     selectedMap,
     mode: ['soul_battle', 'team_battle', 'duel', 'sandbox'].includes(String(obj.mode)) ? (obj.mode as SaveData['mode']) : 'soul_battle',
     settings,

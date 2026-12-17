@@ -1,3 +1,4 @@
+import { masteryMask, recordMasteryMatch, sanitizeMasteryProfile } from './data/mastery';
 import { sanitizeSoulSelection, battleScore } from './data/soulCustomize';
 import { PVOnline } from './online';
 import { BattleSimulation, FIXED_DT, getAnimFrameTier, getCommonFatigueMultiplier, getEditorPitchMultiplier, getProgBalanceMode } from './sim/simulation';
@@ -21,6 +22,7 @@ class PhantomVesselApp {
   private ui: UIManager;
   private online: PVOnline;
   private hudAccum = 0;
+  private masteryOnlineBattle=false;
 
   private save: SaveData = structuredClone(DEFAULT_SAVE);
   private screen: ScreenState = 'title';
@@ -28,6 +30,11 @@ class PhantomVesselApp {
   private lastFrameMs = 0;
   private accumulator = 0;
   private renderAccum = 0;
+  private renderBudget=0;
+  private touchHardware=/iPad|iPhone|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  private offlineScale=1;
+  private scaleFrames=0;
+  private scaleDuration=0;
 
   constructor() {
     const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -294,6 +301,7 @@ class PhantomVesselApp {
   }
 
   private syncSimLoadoutConfig(): void {
+    this.sim.playerMasteryMask=masteryMask(this.save.mastery,this.save.selectedCharacter);
     this.sim.playerSoulSelection = sanitizeSoulSelection(this.save.soulLoadouts?.[this.save.selectedCharacter]);
     this.sim.soulCustomizeEnabled = true;
     const activeDeck =
@@ -482,6 +490,12 @@ class PhantomVesselApp {
       else if (ev.kind === 'block_build') this.audio.playBlockBuild();
     });
 
+    this.sim.on('soul_resonance',(ev)=>{
+      if(this.screen!=='playing'||!ev.fighterIds.includes(this.sim.getPlayer()?.id??''))return;
+      this.ui.showSpecialResonanceBanner(ev.title,ev.trigger==='counter'?'能力干渉':ev.trigger==='ally'?'協力共鳴':'対戦共鳴',ev.quote.color,'SOUL RESONANCE');
+      this.ui.showQuote(ev.quote);this.audio.playResonanceStart();
+      this.renderer3d.spawnBurst(ev.x,1,ev.z,ev.color,12,7,undefined,'light');
+    });
     this.sim.on('special_resonance', (ev) => {
       if (this.screen !== 'playing') return;
       this.ui.showSpecialResonanceBanner(ev.title, ev.subtitle, ev.color);
@@ -527,6 +541,7 @@ class PhantomVesselApp {
       const player = this.sim.getPlayer();
       const playerRank = ev.rankings.findIndex((f) => f.isPlayer) + 1;
       if (player) {
+        if(!this.masteryOnlineBattle)this.save.mastery=recordMasteryMatch(this.save.mastery,player,this.sim.mode,true);
         this.save.records.matchesPlayed++;
         if (playerRank === 1) this.save.records.wins++;
         this.save.records.totalKOs += player.kos;
@@ -556,7 +571,14 @@ class PhantomVesselApp {
     });
   }
 
+  public markOnlineMasteryBattle():void{this.masteryOnlineBattle=true;}
+  public acceptOnlineMastery(profile:unknown,token:unknown):void{
+    if(typeof token!=='string'||token.length>12000)return;
+    this.save.onlineMastery=sanitizeMasteryProfile(profile);this.save.onlineMasteryToken=token;
+    this.ui.syncSave(this.save);void persistSaveData(this.save);
+  }
   public startMatch(mode: GameMode = this.save.mode, roomMap?: MapId): void {
+    this.masteryOnlineBattle=false;
     this.audio.unlock();
     this.audio.playClick();
     this.audio.startBGM();
@@ -634,6 +656,7 @@ class PhantomVesselApp {
     this.cpu.difficulty = settings.difficulty;
     this.audio.updateSettings(settings);
     this.renderer3d.applySettings(settings);
+    if(!this.online?.active){this.offlineScale=1;this.renderer3d.setOnlineScale(1);}
     this.input.setPcAutoAim(Boolean(settings.pcAutoAim));
     this.input.setTouchVisibility(this.screen === 'playing' && !this.paused, settings.touchMode);
     if (persist) void persistSaveData(this.save);
@@ -651,7 +674,6 @@ class PhantomVesselApp {
       }
     }
     this.sim.step(FIXED_DT, inputs);
-    this.updateHandleState();
   }
 
   private loop(_rafTime: number): void {
@@ -663,6 +685,18 @@ class PhantomVesselApp {
     this.lastFrameMs = now;
     // Clamp large elapsed times (e.g. background tab return) so objects never teleport
     const dt = Math.min(rawDt, 0.1);
+    // The online server advances independently; an offline tab pauses rather than
+    // burning CPU or attempting a six-step catch-up after returning.
+    if(document.hidden){this.accumulator=0;this.renderAccum=0;this.renderBudget=0;return;}
+    if(this.touchHardware&&!this.online.active&&this.screen==='playing'&&!this.paused&&!this.save.settings.fps30Mode&&this.save.settings.qualityPreset!=='low'){
+      this.scaleFrames++;this.scaleDuration+=rawDt;
+      if(this.scaleDuration>=2.5){
+        const fps=this.scaleFrames/this.scaleDuration;
+        const next=fps<44?Math.max(.55,this.offlineScale-.1):fps>57?Math.min(1,this.offlineScale+.05):this.offlineScale;
+        if(next!==this.offlineScale){this.offlineScale=next;this.renderer3d.setOnlineScale(next);}
+        this.scaleFrames=0;this.scaleDuration=0;
+      }
+    }else{this.scaleFrames=0;this.scaleDuration=0;}
 
     // 1. ALWAYS run fixed 60Hz simulation accumulator regardless of 30FPS/60FPS render cap!
     if (this.online.active) { this.online.step(); this.accumulator = 0; }
@@ -681,11 +715,12 @@ class PhantomVesselApp {
     }
 
     // 2. Render throttling for 30FPS lightweight mode / LOW preset (simulation already ran above!)
-    const cap30 = !this.online.active && (this.save.settings.fps30Mode || this.save.settings.qualityPreset === 'low') || this.online.active && !this.online.lite && this.save.settings.fps30Mode;
+    const cap30 = this.screen!=='playing' || !this.online.active && (this.save.settings.fps30Mode || this.save.settings.qualityPreset === 'low') || this.online.active && !this.online.lite && this.save.settings.fps30Mode;
     this.renderAccum += dt;
-    if (cap30 && this.renderAccum < 1 / 30 - 0.001) {
-      return;
-    }
+    const frameInterval=cap30?1/30:1/60;
+    this.renderBudget=Math.min(frameInterval*2,this.renderBudget+dt);
+    if(this.renderBudget<frameInterval-.0015)return;
+    this.renderBudget=Math.max(0,Math.min(frameInterval,this.renderBudget-frameInterval));
     const renderDt = Math.min(this.renderAccum, 0.067);
     this.renderAccum = 0;
 
@@ -695,7 +730,7 @@ class PhantomVesselApp {
 
     if (this.screen === 'playing') {
       this.hudAccum += renderDt;
-      if (!this.online.active || this.hudAccum >= 0.1) { this.hudAccum = 0; this.ui.updateHUD(this.sim, this.input.getLightbearerDrawHudState()); this.input.updateTouchHUD(player, this.sim); this.updateHandleState(); }
+      if (this.hudAccum >= (this.online.active?0.1:0.067)) { this.hudAccum = 0; this.ui.updateHUD(this.sim, this.input.getLightbearerDrawHudState()); this.input.updateTouchHUD(player, this.sim); this.updateHandleState(); }
     } else if (this.screen === 'loadout') {
       this.weaponPreview.render(renderDt);
     }

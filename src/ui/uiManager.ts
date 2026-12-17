@@ -1,3 +1,6 @@
+import {balanceDamage} from '../data/performanceBalance';
+import { masteryQuests, MASTERY_GOALS, EMPTY_MASTERY, masteryCompleted, masteryMask } from '../data/mastery';
+import { SOUL_RESONANCE } from '../data/soulResonance';
 import { hasSoul, SOUL_CUSTOMIZE, SOUL_EFFECTS, sanitizeSoulSelection, battleScore, bellRequirement, ESCAPE_WARNING, ESCAPE_LIMIT } from '../data/soulCustomize';
 import {
   AquariumCreatureKind,
@@ -197,6 +200,7 @@ export class UIManager {
   private hudModeEl!: HTMLElement;
   private hudRankEl!: HTMLElement;
   private hudFeedEl!: HTMLElement;
+  private rankMarkup="";private feedMarkup="";
   private hudQuoteEl!: HTMLElement;
   private hudHpFill!: HTMLElement;
   private hudHpText!: HTMLElement;
@@ -503,29 +507,31 @@ export class UIManager {
     const pIdx = ranks.findIndex((f) => f.isPlayer);
     const shown = ranks.slice(0, 3);
     if (pIdx >= 3) shown.push(ranks[pIdx]);
-    this.hudRankEl.innerHTML = shown
+    const rankMarkup = shown
       .map((f) => {
         const r = ranks.indexOf(f) + 1;
         return `<span class="rank-chip ${f.isPlayer ? 'rank-me' : ''}"><b>#${r}</b> ${f.name} <em>${battleScore(f)}PT</em>${f.escapeTimer>=ESCAPE_WARNING?'<small class="escape-mark">追撃対象</small>':''}</span>`;
       })
       .join('');
+    if(rankMarkup!==this.rankMarkup){this.rankMarkup=rankMarkup;this.hudRankEl.innerHTML=rankMarkup;}
 
     const pressure=this.root.querySelector<HTMLElement>('#hud-escape-pressure')!;
     const enemyPressure=sim.fighters.find(f=>f.team!==p.team&&f.escapeTimer>=ESCAPE_WARNING);
     if(p.escapeTimer>=ESCAPE_WARNING){
-      pressure.hidden=false;pressure.textContent=`逃走警告：敵と交戦！ 減点まで ${Math.max(0,Math.ceil(ESCAPE_LIMIT-p.escapeTimer))}秒`;
+      pressure.hidden=false;pressure.textContent=`逃走警告：敵と交戦！ 逃走ゲージ残り ${Math.max(0,Math.ceil(ESCAPE_LIMIT-p.escapeTimer))}秒相当`;
     }else if(enemyPressure){
-      pressure.hidden=false;pressure.textContent=`${enemyPressure.name} が追撃対象：減点まで ${Math.max(0,Math.ceil(ESCAPE_LIMIT-enemyPressure.escapeTimer))}秒`;
+      pressure.hidden=false;pressure.textContent=`${enemyPressure.name} が追撃対象：減点ゲージ残り ${Math.max(0,Math.ceil(ESCAPE_LIMIT-enemyPressure.escapeTimer))}秒相当`;
     }else{pressure.hidden=true;pressure.textContent='';}
 
     // Kill feed
-    this.hudFeedEl.innerHTML = sim.killFeed
+    const feedMarkup = sim.killFeed
       .slice(0, 3)
       .map(
         (k: KillFeedEntry) =>
           `<div class="feed-item"><b style="color:${k.color}">${k.killerName}</b> <small>[${k.weaponName}]</small> ▶ ${k.victimName}</div>`
       )
       .join('');
+    if(feedMarkup!==this.feedMarkup){this.feedMarkup=feedMarkup;this.hudFeedEl.innerHTML=feedMarkup;}
 
     const cDef = CHARACTERS[p.characterId];
     const wDef = WEAPONS[p.weaponId];
@@ -774,6 +780,10 @@ export class UIManager {
       this.hudPassiveBadge.classList.toggle('active',p.voltEnergy>=100);
       this.hudPassiveBadge.style.borderColor='#facc15';this.hudPassiveBadge.style.color='#fde047';
     } else if(p.characterId==='patch'||p.characterId==='broom'){const patch=p.characterId==='patch';const n=Math.floor(patch?p.patchPoints:p.dustGauge);this.hudPassiveBadge.textContent=`${patch?'修正':'ゴミ'} ${n}/100${p.patchGuard>0?' | 防御強化':''}`;this.hudPassiveBadge.classList.toggle('active',n>=20);this.hudPassiveBadge.style.color=patch?'#38bdf8':'#eab308';
+    } else if(p.characterId==='aster'){
+      this.hudPassiveBadge.textContent=`願い ${Math.floor(p.asterWish)}/100 | 星 ${p.asterStarCount}/${p.imaginationReleased?5:3}${p.asterGuardTimer>0?' | GUARD '+Math.ceil(p.asterGuardHp):''} | MASTERY ${masteryCompleted(p.masteryMask??0)}/4`;
+    } else if(p.characterId==='collector'){
+      const cap=(p.imaginationReleased?8:6)+(hasSoul(p,'collectstock')?1:0);this.hudPassiveBadge.textContent=`キャップ ${p.collectorCaps}/${cap} | 次：${['日本／反射','米国／貫通','欧州／減速'][p.collectorCoin%3]}`;this.hudPassiveBadge.classList.toggle('active',p.collectorCaps>=cap);this.hudPassiveBadge.style.color='#fde68a';this.hudPassiveBadge.style.borderColor='#fbbf24';
     } else if (p.characterId === 'bug') {
       this.hudPassiveBadge.textContent=`BUG ${Math.floor(p.bugGauge)}/${p.imaginationReleased?150:100}`;
       this.hudPassiveBadge.classList.toggle('active',p.bugGauge>=100);
@@ -3325,6 +3335,12 @@ export class UIManager {
         <p>4種から自由に2種装備。装備中を押して入替枠を指定し、未装備を押して交換できます。</p>
         <div class="soul-custom-grid" id="soul-custom-options"></div>
       </section>
+      ${c.id==='aster'?`<section class="soul-customize mastery-panel" aria-label="マスタリー">
+        <div class="soul-custom-head"><strong>MASTERY / 武器の修練</strong><span>CPU ${masteryCompleted(masteryMask(this.save.mastery,c.id))}/4 · ONLINE ${masteryCompleted(masteryMask(this.save.onlineMastery,c.id))}/4</span></div>
+        <p>完走した通常対戦で進行。解放済み能力は次の試合から適用。CPU対戦とオンライン対戦の進捗は別々です。</p>
+        <div class="mastery-grid">${masteryQuests(c.id).map((q,i)=>{const local=(this.save.mastery[c.id]??EMPTY_MASTERY)[i],online=(this.save.onlineMastery[c.id]??EMPTY_MASTERY)[i],goal=MASTERY_GOALS[i];return `<article class="mastery-quest"><b>${q.name}</b><span>${q.task}</span><strong>${q.reward}</strong><div>CPU <progress max="${goal}" value="${local}"></progress> ${local}/${goal}</div><div>ONLINE <progress max="${goal}" value="${online}"></progress> ${online}/${goal}</div></article>`;}).join('')}</div>
+      </section>`:''}
+      ${SOUL_RESONANCE.some(p=>p.a===c.id||p.b===c.id)?`<section class="soul-customize"><div class="soul-custom-head"><strong>SOUL RESONANCE / 魂の共鳴</strong></div><p>関連キャラとの実戦で特別な会話・演出を解放。</p><div class="resonance-partners">${SOUL_RESONANCE.filter(p=>p.a===c.id||p.b===c.id).map(p=>`<span style="border-color:${p.color}">${CHARACTERS[p.a===c.id?p.b:p.a].name} · ${p.title}</span>`).join('')}</div></section>`:''}
       <div class="insp-banter" style="border-left-color:${c.color}">
         <div class="insp-banter-head">
           <span>${isNull ? 'DREAMER セリフ' : 'DREAMER × クローン魂 掛け合い'}</span>
@@ -3348,6 +3364,7 @@ export class UIManager {
         <div class="skill-doc skill-doc-passive" style="border-left-color:${c.color}">
           <b style="color:${c.color}">[固有パッシブ] ${c.passive.name}</b>：${c.passive.desc}
         </div>
+        ${balanceDamage(c.id)!==1?`<div class="skill-doc"><b>v1.16.1 対戦調整：</b>${balanceDamage(c.id)>1?'通常・チャージ':'敵への攻撃'}ダメージ ${Math.round((balanceDamage(c.id)-1)*100)>0?'+':''}${Math.round((balanceDamage(c.id)-1)*100)}%</div>`:''}
         <div class="skill-doc"><b>[通常 / チャージ]</b> ${c.normalDesc} ／ ${c.chargeDesc}</div>
         <div class="skill-doc"><b>[スキル1 / Q] ${w.combat.skill1Name}</b>：${w.combat.skill1Desc}</div>
         <div class="skill-doc"><b>[スキル2 / E] ${w.combat.skill2Name}</b>：${w.combat.skill2Desc}</div>

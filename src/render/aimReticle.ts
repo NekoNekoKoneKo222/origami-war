@@ -1114,8 +1114,30 @@ export class PredictiveAimReticle {
         if(action==='normal'||action==='charge')this.showLane(0,sim,p,dirX,dirZ,action==='charge'?16:14,action==='charge'?1.3:.72,action==='charge'?.65:.36,false,false,colorHex,opacity,elapsed);
         else if(action==='skill2')this.showLane(0,sim,p,dirX,dirZ,12,1.4,.5,false,false,colorHex,opacity,elapsed);else this.showCircle(p.x,p.z,hasSoul(p,'patchcd')?10:8,colorHex,opacity,elapsed,false);break;
       }
+      case 'starchart': {
+        const stars=sim.zones.filter(z=>z.ownerId===p.id&&z.kind==='aster_seed'&&z.life>0);
+        if(action==='skill1'||action==='ult'){
+          const d=p.autoAimTargetDist!==null?Math.max(2,Math.min(12,p.autoAimTargetDist)):(action==='ult'?8:7);
+          const x=this.clampArena(p.x+dirX*d),z=this.clampArena(p.z+dirZ*d);
+          if(action==='skill1'&&(p.masteryMask&1)&&p.fourHold1>=.45){
+            const score=(a:typeof stars[number])=>Math.hypot(a.x-p.x,a.z-p.z)-.7*((a.x-p.x)*dirX+(a.z-p.z)*dirZ);
+            const star=stars.filter(a=>Math.hypot(a.x-p.x,a.z-p.z)<=12).sort((a,b)=>score(a)-score(b))[0];
+            if(star)this.showCircle(star.x,star.z,1,colorHex,opacity,elapsed,true);
+          }else this.showCircle(x,z,action==='ult'?5:.7,colorHex,opacity,elapsed,false);
+        }else if(action==='skill2'){
+          if((p.masteryMask&4)&&p.fourHold2>=.45)this.showCircle(p.x,p.z,1,colorHex,opacity,elapsed,false);
+          else if(stars.length>=2)for(let i=0;i<(stars.length===2?1:stars.length);i++){const a=stars[i],b=stars[(i+1)%stars.length],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);if(l>1&&l<=18)this.showLane(i,sim,{id:p.id,x:a.x,z:a.z,radius:0},dx/l,dz/l,l,hasSoul(p,'asterwidth')?1.5:1.2,.1,false,true,colorHex,opacity,elapsed,0);}
+        }else this.showLane(0,sim,p,dirX,dirZ,action==='charge'?16:14,action==='charge'?1.1:.7,action==='charge'?.52:.32,false,false,colorHex,opacity,elapsed);
+        break;
+      }
+      case 'capcase': {
+        if(action==='skill2'){this.showCircle(p.x+dirX*3.2,p.z+dirZ*3.2,1.8,colorHex,opacity,elapsed,false);}
+        else if(action==='ult'){this.showArc(p.x,p.z,aimYaw,18,hasSoul(p,'collectult')?1.36:1.02,colorHex,opacity);}
+        else {const r=action==='charge'?.54+Math.min(2,p.collectorCaps)*.06:action==='skill1'?.42:.33;this.showLane(0,sim,p,dirX,dirZ,action==='normal'?14:action==='skill1'&&p.imaginationReleased?18:16,r*2,r,false,false,colorHex,opacity,elapsed);}
+        break;
+      }
       case 'broomstick': {
-        if(action==='normal')this.showArc(p.x,p.z,aimYaw,3.8,2.2,colorHex,opacity);else if(action==='charge'||action==='skill2')this.showLane(0,sim,p,dirX,dirZ,action==='charge'?13:7,action==='charge'?1.6:1.6,.5,action==='skill2',false,colorHex,opacity,elapsed);else this.showCircle(p.x,p.z,action==='ult'?(hasSoul(p,'broomtornado')?7:6):(p.imaginationReleased?7:5)+(hasSoul(p,'broomclean')?1:0),colorHex,opacity,elapsed,false);break;
+        if(action==='normal')this.showArc(p.x,p.z,aimYaw,4.2,2.2,colorHex,opacity);else if(action==='charge'||action==='skill2')this.showLane(0,sim,p,dirX,dirZ,action==='charge'?13:7,action==='charge'?1.6:1.6,.5,action==='skill2',false,colorHex,opacity,elapsed);else this.showCircle(p.x,p.z,action==='ult'?(hasSoul(p,'broomtornado')?7:6):(p.imaginationReleased?7:5)+(hasSoul(p,'broomclean')?1:0),colorHex,opacity,elapsed,false);break;
       }
       case 'glitchcart': {
         if(action==='skill1'){const end=sim.bugClipPreview(p,dirX,dirZ);this.showLane(0,sim,p,dirX,dirZ,Math.hypot(end.x-p.x,end.z-p.z),1.6,.36,true,true,colorHex,opacity,elapsed,0);this.showCircle(end.x,end.z,.8,colorHex,opacity,elapsed,false);}
@@ -1220,7 +1242,7 @@ export class PredictiveAimReticle {
   private showLane(
     slotIndex: number,
     sim: BattleSimulation,
-    p: FighterState,
+    p: Pick<FighterState,'id'|'x'|'z'|'radius'>,
     dirX: number,
     dirZ: number,
     maxRange: number,

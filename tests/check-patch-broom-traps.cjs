@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');const {BattleSimulation,CHARACTERS,WEAPONS,CpuController}=require('../server/engine.cjs');
-assert.equal(Object.keys(CHARACTERS).length,34);assert.equal(WEAPONS.usbdrive.soul.name,'デバッグ');assert.equal(WEAPONS.broomstick.soul.name,'ダスト');
+assert.equal(Object.keys(CHARACTERS).length,36);assert.equal(WEAPONS.usbdrive.soul.name,'デバッグ');assert.equal(WEAPONS.broomstick.soul.name,'ダスト');
 function setup(c){const s=new BattleSimulation();s.reset('duel',c,'training_grid');const f=s.getPlayer(),e=s.fighters.find(t=>t!==f);s.getStaticObstacles=()=>[];Object.assign(f,{x:0,z:0,facingX:1,facingZ:0,imagination:100,invulnTimer:0});Object.assign(e,{x:5,z:0,invulnTimer:0,hp:e.maxHp});s.elapsed=10;return [s,f,e]}
 function zone(s,o,k,x=2,z=0){return {id:'test_'+k+'_'+s.zones.length,ownerId:o.id,kind:k,x,z,dirX:1,dirZ:0,radius:1.5,life:30,maxLife:30,tickTimer:0,phase:0,color:0x123456,trapArmedTimer:0}}
 let [s,f,e]=setup('patch');s.executeNormalAttack(f);assert.equal(s.projectiles[0].damage,11);for(let i=0;i<30;i++){s.elapsed+=1/60;s.updateProjectiles(1/60);}assert(e.hp<e.maxHp);assert.equal(f.patchPoints,3);console.log('PASS PATCH projectile and points');

@@ -13,3 +13,5 @@ export { sanitizeSoulSelection, SOUL_CUSTOMIZE, battleScore } from '../src/data/
 
 export { enemyDirectionMarker } from '../src/render/enemyDirection';
 export { SOUL_EFFECTS, hasSoul } from '../src/data/soulCustomize';
+export { sanitizeMasteryProfile, masteryMask, recordMasteryMatch, masteryQuests, masterySlot, MASTERY_GOALS } from '../src/data/mastery';
+export { SOUL_RESONANCE } from '../src/data/soulResonance';

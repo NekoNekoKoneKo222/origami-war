@@ -8,9 +8,9 @@ function setup(c,slots=[],mode='duel'){
 function attack(s,f,e,dmg,id='atk_test',more={}){
  e.invulnTimer=0;e.universalParryTimer=0;return s.applyDamage(e,f,dmg,0,0,0xffffff,false,{attackId:id,...more});
 }
-assert.equal(Object.keys(SOUL_CUSTOMIZE).length,34);
+assert.equal(Object.keys(SOUL_CUSTOMIZE).length,36);
 const ids=Object.values(SOUL_CUSTOMIZE).flatMap(opts=>opts.map(x=>x[1]));
-assert.equal(ids.length,136);assert.equal(new Set(ids).size,136);assert.equal(Object.keys(SOUL_EFFECTS).length,136);
+assert.equal(ids.length,144);assert.equal(new Set(ids).size,144);assert.equal(Object.keys(SOUL_EFFECTS).length,144);
 
 for(const c of Object.keys(CHARACTERS)){
  assert.equal(SOUL_CUSTOMIZE[c].length,4);
@@ -23,7 +23,7 @@ for(const c of Object.keys(CHARACTERS)){
 }
 assert.deepEqual(sanitizeSoulSelection([3,3,-1,7,'0',1,2]),[3,1]);
 assert.deepEqual(sanitizeSoulSelection(null),[0,2]);assert.deepEqual(sanitizeSoulSelection([2]),[2,0]);
-console.log('PASS 34 characters × all six loadout combinations; malformed input validation');
+console.log('PASS 36 characters × all six loadout combinations; malformed input validation');
 {
  const [s,f,e]=setup('rei',[0,1]);f.reiComboCount=15;f.reiComboMilestones=1;s.registerReiComboHit(f,'new_hit');assert.equal(f.reiComboTimer,7);assert.equal(f.reiComboMilestones&2,2);
  const [t,g,h]=setup('rei',[]);g.reiComboCount=15;g.reiComboMilestones=1;t.registerReiComboHit(g,'new_hit');assert.equal(g.reiComboTimer,5);assert.equal(g.reiComboMilestones&2,0);
@@ -59,11 +59,11 @@ console.log('PASS 34 characters × all six loadout combinations; malformed input
 }
 {
  const [s,f,e]=setup('rei');f.kos=1;
- for(let i=0;i<12*60+1;i++)s.updateEscapePressure(1/60);
- assert(f.escapeTimer>=12);assert.equal(battleScore(f),1);
+ for(let i=0;i<10*60+1;i++)s.updateEscapePressure(1/60);
+ assert(f.escapeTimer>=10);assert.equal(battleScore(f),1);
  e.x=3;for(let i=0;i<60;i++)s.updateEscapePressure(1/60);
- assert(f.escapeTimer<12.1,'close visible combat pauses');
- e.x=10;for(let i=0;i<13*60;i++)s.updateEscapePressure(1/60);
+ assert(f.escapeTimer>10.4&&f.escapeTimer<10.6,'close but idle accrues half pressure');
+ e.x=10;for(let i=0;i<10*60;i++)s.updateEscapePressure(1/60);
  assert.equal(f.kos,1);assert.equal(f.escapePenalties,1);assert.equal(battleScore(f),0);assert.equal(s.getRankings()[0],e);
  console.log('PASS 1-KO runaway warning, pause, score penalty and fair tiebreak');
 }
@@ -83,13 +83,13 @@ console.log('PASS sandbox and team modes excluded');
 {
  const [s,f,e]=setup('rei');f.kos=1;f.hp=60;f.combatLockTimer=0;e.x=20;
  const speed=s.getOnlineMoveSpeed(f);
- for(let i=0;i<12*60+1;i++)s.step(1/60,new Map());
- assert(f.escapeTimer>=12);
+ for(let i=0;i<10*60+1;i++)s.step(1/60,new Map());
+ assert(f.escapeTimer>=10);
  assert(s.getOnlineMoveSpeed(f)<speed*.81);
  f.hp=60;for(let i=0;i<60;i++)s.step(1/60,new Map());assert.equal(f.hp,60,'natural healing stopped during escape warning');
- for(let i=0;i<12*60;i++)s.step(1/60,new Map());
+ for(let i=0;i<10*60;i++)s.step(1/60,new Map());
  assert.equal(f.escapePenalties,1);assert.equal(s.getRankings()[0],e);
- console.log('PASS full simulation 25s stalling, movement slowdown and healing suspension');
+ console.log('PASS full simulation 20s stalling, movement slowdown and healing suspension');
 }
 
 {
@@ -105,3 +105,5 @@ console.log('PASS sandbox and team modes excluded');
  }
  console.log('PASS CLICK equipped selection (7s), baseline and missing owner (5s)');
 }
+
+{const [s,f,e]=setup('rei');f.kos=1;e.x=18;f.escapeLastX=f.x;f.escapeLastZ=f.z;f.escapeTimer=9;for(let i=0;i<10;i++){f.x+=.3;s.updateEscapePressure(.1);}assert.equal(f.escapeTimer,9);f.vx=9;s.updateEscapePressure(1);assert(f.escapeTimer>9);console.log('PASS actual pursuit exemption, fake velocity rejected');}

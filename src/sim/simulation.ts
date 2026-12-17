@@ -1,3 +1,6 @@
+import { balanceDamage } from '../data/performanceBalance';
+import { hasMastery, masterySlot } from '../data/mastery';
+import { findSoulResonance, ResonanceTrigger } from '../data/soulResonance';
 import EventEmitter from 'eventemitter3';
 import { hasSoul, sanitizeSoulSelection, battleScore, ESCAPE_WARNING, ESCAPE_LIMIT, ESCAPE_DISTANCE, soulAttackRate, bellRequirement } from '../data/soulCustomize';
 import {
@@ -308,7 +311,7 @@ export function isRangedNormalAttack(f: FighterState): boolean {
     f.characterId === 'drinker' ||
     f.characterId === 'chalk' ||
     f.characterId === 'ren' ||
-    f.characterId === 'lightbearer' || f.characterId === 'bug' || f.characterId === 'patch'
+    f.characterId === 'lightbearer' || f.characterId === 'bug' || f.characterId === 'patch' || (f.characterId==='collector'||f.characterId==='aster')
   );
 }
 
@@ -354,6 +357,8 @@ export function getFighterCombatArchetype(f: FighterState): CombatArchetype {
     case 'programmer':
     case 'bug':
     case 'patch':
+    case 'aster':
+    case 'collector':
       return 'ranged';
     case 'broom': return 'normal_melee';
   }
@@ -512,6 +517,7 @@ export interface SimEvents {
   release: (data: { fighterId: string; weaponId: WeaponId; active: boolean; x: number; z: number; color: number }) => void;
   pickup: (data: { x: number; z: number; effect: 'heal' | 'speed' | 'bomb' }) => void;
   quote: (data: SoulQuoteEvent) => void;
+  soul_resonance: (data:{fighterIds:string[];title:string;trigger:ResonanceTrigger;quote:SoulQuoteEvent;x:number;z:number;color:number})=>void;
   switch: (data: { fighterId: string; weaponId: WeaponId }) => void;
   prog_update_toast: (data: { fighterId: string; isPlayer: boolean }) => void;
   prog_game_banner: (data: { kind: 'start' | 'over'; isPlayer: boolean; fighterName: string }) => void;
@@ -571,6 +577,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   };
   public soulCustomizeEnabled = false;
   public playerSoulSelection: number[] = [0, 2];
+  public playerMasteryMask=0;
+  private soulResonanceSeen=new Set<string>();
+  private soulResonanceCooldown=0;
+  private soulResonancePoll=0;
   public playerDuelistDeck: SavedDuelistDeck = createDefaultDuelistDeck();
   public playerSavedCards: CraftedCardDef[] = [];
   public playerChalkNotebook: ChalkNotebookEntry[] = createDefaultChalkNotebook();
@@ -640,6 +650,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     this.zones = [];
     this.killFeed = [];
     this.quoteCooldown = 0;
+    this.soulResonanceSeen.clear();this.soulResonanceCooldown=0;this.soulResonancePoll=0;
 
     const totalFighters = mode === 'duel' ? 2 : mode === 'sandbox' ? 4 : 8;
     const isTeamMode = mode === 'team_battle';
@@ -659,6 +670,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       musician: 'animation',
       construction: 'cattia',
       cattia: 'construction',
+      collector:'drinker',drinker:'collector',bug:'patch',patch:'bug',volt:'rei',
     };
     const partnerChar: CharacterId | null =
       isTeamMode || mode === 'sandbox' ? (resonanceDefaultPartner[playerCharId] ?? null) : null;
@@ -901,11 +913,15 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   ): FighterState {
     const cDef = CHARACTERS[characterId];
     const weapons = [...cDef.weapons];
-    const baseMaxHp = isMeleeArchetype(characterId) ? Math.round(120 * MELEE_HP_MULT) : 120;
+    const masteryMask=isPlayer&&characterId==='aster'?this.playerMasteryMask&15:0;
+    const baseMaxHp = (isMeleeArchetype(characterId) ? Math.round(120 * MELEE_HP_MULT) : 120);
     return {
       id,
       name,
       characterId,
+      masteryMask,masteryMatch:{skills:0,otherSkills:0,damage:0,ults:0},masteryProcTimer:0,
+      asterWish:characterId==='aster'?20:0,asterStarCount:0,asterGuardTimer:0,asterGuardHp:0,
+      collectorCaps:characterId==='collector'?2:0,collectorCoin:0,collectorCapTimer:0,
       isPlayer,
       cpuBehavior,
       team: teamOverride !== undefined ? teamOverride : isPlayer ? 0 : this.nextEntityId++,
@@ -1401,7 +1417,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       kos: 0,
       soulSelection: this.soulCustomizeEnabled ? (isPlayer ? sanitizeSoulSelection(this.playerSoulSelection) : sanitizeSoulSelection([Math.floor(Math.random()*4), Math.floor(Math.random()*4)])) : [],
       soulProcTimer: 0,
-      escapeTimer: 0, escapePenalties: 0, escapeDamage: 0,
+      escapeTimer: 0, escapePenalties: 0, escapeDamage: 0,escapeDamageTimer:0,escapeContactTimer:0,escapeLastX:x,escapeLastZ:z,
       deaths: 0,
       damageDealt: 0,
       lastHitBy: null,
@@ -1522,12 +1538,14 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
   private getAutoAimRange(f: FighterState, action: AimActionKind): number {
     const wid = f.weaponId;
+    if(wid==='starchart')return action==='normal'?14:action==='charge'?16:12;
+    if(wid==='capcase')return action==='normal'?14:action==='charge'?16:action==='skill1'?(f.imaginationReleased?18:16):action==='skill2'?7:18;
     if(wid==='headphones')return action==='normal'?13:action==='charge'?18:action==='skill1'?10:action==='skill2'?12:12;
     if(wid==='fishbowl')return action==='skill1'?16:action==='skill2'?15:action==='ult'?25:12;
     if(wid==='chalk')return action==='skill1'?10:action==='skill2'?12:action==='ult'?15:10;
     if (wid === 'stellarlantern' && action === 'normal') return 13;
     if(wid==='usbdrive')return action==='normal'?14:action==='charge'?16:action==='skill1'?8:action==='skill2'?12:8;
-    if(wid==='broomstick')return action==='normal'?4:action==='charge'?13:action==='skill1'?5:action==='skill2'?7:6;
+    if(wid==='broomstick')return action==='normal'?4.2:action==='charge'?13:action==='skill1'?5:action==='skill2'?7:6;
     if(wid==='glitchcart')return action==='normal'?14:action==='charge'?16:action==='skill1'?(f.imaginationReleased?10:7):action==='skill2'?16:12;
     if(wid==='powerbank')return action==='normal'?5:action==='charge'?18:action==='skill1'?6:action==='skill2'?12:5;
     if (action === 'normal' || action === 'charge') {
@@ -1574,20 +1592,30 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private updateEscapePressure(dt: number): void {
     if (this.mode !== 'duel' && this.mode !== 'soul_battle') return;
     const scores = this.fighters.map(battleScore);
-    for (let i = 0; i < this.fighters.length; i++) {
-      const f = this.fighters[i];
-      const opponents = this.fighters.filter(t => t.team !== f.team);
-      if (!f.alive || scores[i] <= 0 || !opponents.length ||
-          this.fighters.some((t,j) => t.team !== f.team && scores[j] >= scores[i])) {
-        f.escapeTimer = 0; f.escapeDamage = 0; continue;
+    for(let i=0;i<this.fighters.length;i++){
+      const f=this.fighters[i];
+      f.escapeDamageTimer=Math.max(0,(f.escapeDamageTimer??0)-dt);
+      f.escapeContactTimer=Math.max(0,(f.escapeContactTimer??0)-dt);
+      const movedX=f.x-(f.escapeLastX??f.x),movedZ=f.z-(f.escapeLastZ??f.z);
+      f.escapeLastX=f.x;f.escapeLastZ=f.z;
+      if(f.escapeDamageTimer<=0)f.escapeDamage=0;
+      if(!f.alive||scores[i]<=0||this.fighters.some((t,j)=>t.team!==f.team&&scores[j]>=scores[i])){
+        f.escapeTimer=0;f.escapeDamage=0;f.escapeDamageTimer=0;continue;
       }
-      // Actual enemy contact pauses the timer. Briefly approaching without fighting does not erase it.
-      const live = opponents.filter(t => t.alive && t.invulnTimer <= 0);
-      if (!live.length || live.some(t => Math.hypot(t.x-f.x,t.z-f.z) <= ESCAPE_DISTANCE && this.voltVisible(f,t))) continue;
-      f.escapeTimer += dt;
-      if (f.escapeTimer + 1e-6 >= ESCAPE_LIMIT) {
+      let nearest:FighterState|undefined,dist=Infinity;
+      for(const t of this.fighters){if(t.team===f.team||!t.alive||t.invulnTimer>0)continue;
+        const d=Math.hypot(t.x-f.x,t.z-f.z);if(d<dist){dist=d;nearest=t;}}
+      if(!nearest)continue;
+      const close=dist<=ESCAPE_DISTANCE&&this.voltVisible(f,nearest);
+      // Active fighting pauses pressure. Merely orbiting or sitting beside an opponent does not.
+      if(close&&f.escapeContactTimer>0)continue;
+      const toward=((nearest.x-f.x)*movedX+(nearest.z-f.z)*movedZ)/Math.max(.1,dist)/Math.max(.001,dt);
+      // A leading player genuinely chasing an opponent is not treated as running away.
+      if(!close&&toward>2.0)continue;
+      f.escapeTimer+=dt*(close?.5:1);
+      if(f.escapeTimer+1e-6>=ESCAPE_LIMIT){
         f.escapePenalties++;
-        f.escapeTimer = 0; f.escapeDamage = 0;
+        f.escapeTimer=0;f.escapeDamage=0;f.escapeDamageTimer=0;
         this.killFeed.unshift({id:this.nextFeedId++,killerName:f.name,victimName:'勝敗ポイント −1',weaponName:'逃走ペナルティ',color:'#fbbf24',time:this.elapsed});
       }
     }
@@ -1598,6 +1626,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     this.cameraShake = Math.max(0, this.cameraShake - dt * 3.2);
     this.quoteCooldown = Math.max(0, this.quoteCooldown - dt);
+    this.soulResonanceCooldown=Math.max(0,this.soulResonanceCooldown-dt);
+    this.soulResonancePoll-=dt;
 
     // Match timer & world simulation always advance cleanly (hit-stop is strictly per-character!)
     this.elapsed += dt;
@@ -1633,7 +1663,21 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     // Update fighters
     for (const f of this.fighters) {
       const inp = inputs.get(f.id) ?? this.emptyInput(f);
+      const q=f.skill1Cooldown,e=f.skill2Cooldown,u=f.ultGauge, qp=f.skill1PendingCd,ep=f.skill2PendingCd;
+      f.masteryProcTimer=Math.max(0,f.masteryProcTimer-dt);
+      if(f.characterId==='aster'){f.asterGuardTimer=Math.max(0,f.asterGuardTimer-dt);if(f.asterGuardTimer<=0)f.asterGuardHp=0;}
+      if(f.characterId==='collector')f.collectorCapTimer=Math.max(0,f.collectorCapTimer-dt);
       this.updateFighter(f, inp, dt);
+      if(f.characterId==='aster')this.asterPrune(f);
+      if(f.characterId==='collector')f.collectorCaps=Math.min(this.collectorCap(f),f.collectorCaps);
+      if(f.characterId==='aster'&&f.isPlayer&&this.mode!=='sandbox'&&f.alive){
+        const qUsed=!qp&&(f.skill1PendingCd||f.skill1Cooldown>1&&f.skill1Cooldown>q+1);
+        const eUsed=!ep&&(f.skill2PendingCd||f.skill2Cooldown>1&&f.skill2Cooldown>e+1);
+        const slot=masterySlot(f.characterId);
+        if(slot===1?qUsed:eUsed)f.masteryMatch.skills++;
+        if(slot===1?eUsed:qUsed)f.masteryMatch.otherSkills++;
+        if(u>=95&&f.ultGauge<=10&&(f.ultPendingCd||f.ultCooldown>1))f.masteryMatch.ults++;
+      }
     }
 
     // In SANDBOX with autoRespawnCpu OFF, remove defeated CPUs cleanly after a short KO fade
@@ -1667,6 +1711,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     this.updateTracks(dt);
     this.updateZones(dt);
     this.updateEscapePressure(dt);
+    if(this.soulResonancePoll<=0&&this.mode!=='sandbox'){this.soulResonancePoll=.5;this.pollSoulResonance();}
 
     // Trim old kill feed entries (> 6s)
     this.killFeed = this.killFeed.filter((k) => this.elapsed - k.time < 6.5);
@@ -3250,9 +3295,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     // Four-character tap/hold controls. Authoritative server uses existing held input fields.
-    if(['musician','chronos','aquarium','chalk'].includes(f.characterId)){
-      if(rawInp.skill1Held && ['musician','chronos','aquarium'].includes(f.characterId))f.fourHold1=Math.min(2,f.fourHold1+dt);
-      if(rawInp.skill2Held && ['musician','chronos','aquarium'].includes(f.characterId))f.fourHold2=Math.min(2,f.fourHold2+dt);
+    if(['musician','chronos','aquarium','chalk','aster'].includes(f.characterId)){
+      if(rawInp.skill1Held && ['musician','chronos','aquarium','aster'].includes(f.characterId))f.fourHold1=Math.min(2,f.fourHold1+dt);
+      if(rawInp.skill2Held && ['musician','chronos','aquarium','aster'].includes(f.characterId))f.fourHold2=Math.min(2,f.fourHold2+dt);
       if(rawInp.ultHeld && f.characterId==='chalk')f.fourHoldUlt=Math.min(2,f.fourHoldUlt+dt);
     }
     // Merge buffered inputs smoothly once hit-stop ends
@@ -3266,7 +3311,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       releaseTogglePressed: rawInp.releaseTogglePressed || f.bufferedRelease,
       switchSlot: rawInp.switchSlot >= 0 ? rawInp.switchSlot : f.bufferedSwitchSlot,
     };
-    if(['musician','chronos','aquarium'].includes(f.characterId)){
+    if(['musician','chronos','aquarium','aster'].includes(f.characterId)){
       if(rawInp.skill1Held)inp.skill1Pressed=false;else if(f.fourHold1>0)inp.skill1Pressed=true;
       if(rawInp.skill2Held)inp.skill2Pressed=false;else if(f.fourHold2>0)inp.skill2Pressed=true;
     }
@@ -5771,8 +5816,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         );
         break;
       }
+      case 'starchart': {this.asterShot(f,false,attackId,totalDmgMult);break;}
+      case 'capcase': {this.collectorShot(f,false,attackId,totalDmgMult);break;}
       case 'usbdrive': { this.spawnProjectile(f,'digital',f.facingX,f.facingZ,24,.36,Math.max(1,Math.round(11*fatigueMult)),3,14/24,false,true,0x38bdf8,attackId,false); break; }
-      case 'broomstick': {const hits=this.performMeleeArc(f,3.8,2.2,Math.max(1,Math.round(13*fatigueMult)),5,0xeab308,false,attackId,'normal',0,false,true); if(hits>0)f.dustGauge=Math.min(100,f.dustGauge+5);this.broomClean(f,3,1);break;}
+      case 'broomstick': {const hits=this.performMeleeArc(f,4.2,2.2,Math.max(1,Math.round(13*fatigueMult)),5,0xeab308,false,attackId,'normal',0,false,true); if(hits>0)f.dustGauge=Math.min(100,f.dustGauge+7);this.broomClean(f,3,1);break;}
       case 'glitchcart': { this.bugShot(f,false,attackId,fatigueMult); break; }
       case 'powerbank': {
         f.voltCombo = (f.voltCombo + 1) % 3;
@@ -6125,6 +6172,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
         }
         break;
       }
+      case 'starchart': {this.asterShot(f,true,attackId,1);break;}
+      case 'capcase': {this.collectorShot(f,true,attackId,1);break;}
       case 'usbdrive': {this.spawnProjectile(f,'digital_burst',f.facingX,f.facingZ,25,.65,25,5,16/25,false,true,0x38bdf8,attackId,false);break;}
       case 'broomstick': {const spend=Math.min(25,f.dustGauge);f.dustGauge-=spend;this.spawnProjectile(f,'digital_burst',f.facingX,f.facingZ,22,.55+spend*.012,Math.round(12+16*spend/25),6,13/22,false,true,0xb99a55,attackId,false);break;}
       case 'glitchcart': { this.bugShot(f,true,attackId,1); break; }
@@ -6571,7 +6620,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       f.skill1Cooldown = 0;
     } else {
       f.skill1PendingCd = false;
-      f.skill1Cooldown = ['usbdrive','broomstick','toymousetrap','headphones','fishbowl','pocketwatch'].includes(f.weaponId) ? w.combat.skill1Cooldown : Math.max(MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
+      f.skill1Cooldown = ['starchart','capcase','usbdrive','broomstick','toymousetrap','headphones','fishbowl','pocketwatch'].includes(f.weaponId) ? w.combat.skill1Cooldown : Math.max(MIN_SKILL_COOLDOWN, w.combat.skill1Cooldown);
     }
     f.skillGlowTimer = 0.85;
     f.attackAnimTimer = 0.35;
@@ -6584,7 +6633,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     switch (f.weaponId) {
-      case 'usbdrive': {const t=this.patchAlly(f,8);if(t&&this.patchClean(t,false)){f.patchPoints-=15;if(hasSoul(f,'patchheal'))t.hp=Math.min(t.maxHp,t.hp+8);this.newSpecialZone(f,'patch_scan',t.x,t.z,1.4,.45,0x38bdf8);}else{f.skill1Cooldown=0;f.imagination=Math.min(f.maxImagination,f.imagination+getEffectiveImagCost(f,w.combat.skill1Imagination));}break;}
+      case 'starchart': {this.asterSeed(f);break;}
+      case 'capcase': {this.collectorToss(f,attackId);break;}
+      case 'usbdrive': {const t=this.patchAlly(f,8);const wasBug=!!t&&t.bugHitboxTimer>0;if(t&&this.patchClean(t,false)){f.patchPoints-=15;if(wasBug&&t.bugHitboxTimer<=0)this.resonanceBugClean(f,t);if(hasSoul(f,'patchheal'))t.hp=Math.min(t.maxHp,t.hp+8);this.newSpecialZone(f,'patch_scan',t.x,t.z,1.4,.45,0x38bdf8);}else{f.skill1Cooldown=0;f.imagination=Math.min(f.maxImagination,f.imagination+getEffectiveImagCost(f,w.combat.skill1Imagination));}break;}
       case 'broomstick': {const radius=(rel?7:5)+(hasSoul(f,'broomclean')?1:0);this.broomClean(f,radius,4);this.emit('slash',{x:f.x,z:f.z,angle:0,radius,arc:Math.PI*2,color:0x34d399,weaponId:f.weaponId,isHeavy:false});break;}
       case 'phone': {
         // Game Sword Manifestation — released materializes wider dual-blade + energy wave!
@@ -7659,7 +7710,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       } else if (f.weaponId === 'drinkbottle') {
         f.skill2Cooldown = 4.0; // DRINK TIME exact 4s cooldown
       } else {
-        f.skill2Cooldown = ['mouse','usbdrive','broomstick','toymousetrap','headphones','fishbowl','pocketwatch'].includes(f.weaponId) ? w.combat.skill2Cooldown : Math.max(MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
+        f.skill2Cooldown = ['starchart','capcase','mouse','usbdrive','broomstick','toymousetrap','headphones','fishbowl','pocketwatch'].includes(f.weaponId) ? w.combat.skill2Cooldown : Math.max(MIN_SKILL_COOLDOWN, w.combat.skill2Cooldown);
       }
     }
     f.skillGlowTimer = 0.85;
@@ -7673,7 +7724,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     switch (f.weaponId) {
-      case 'usbdrive': {const t=this.patchEnemy(f,12);if(t){f.patchPoints-=20;const debuff=hasSoul(f,'patchdebuff')?4:3;t.patchNerf=Math.max(t.patchNerf,debuff);t.slowFactor=t.slowTimer>0?Math.min(t.slowFactor,.75):.75;t.slowTimer=Math.max(t.slowTimer,debuff);this.newSpecialZone(f,'patch_scan',t.x,t.z,1.5,.7,0x38bdf8);}else{f.skill2Cooldown=0;f.imagination=Math.min(f.maxImagination,f.imagination+getEffectiveImagCost(f,w.combat.skill2Imagination));}break;}
+      case 'starchart': {this.asterConnect(f);break;}
+      case 'capcase': {this.collectorCase(f);break;}
+      case 'usbdrive': {const t=this.patchEnemy(f,12);if(t){f.patchPoints-=20;const debuff=hasSoul(f,'patchdebuff')?4:3;t.patchNerf=Math.max(t.patchNerf,debuff);if(t.characterId==='bug'&&t.bugDup>0){t.bugDup=0;this.triggerSoulResonance(f,t,'counter',['予約したコピーまで消すなんて！','複製予約を無効化。異常データは残さないよ。']);}t.slowFactor=t.slowTimer>0?Math.min(t.slowFactor,.75):.75;t.slowTimer=Math.max(t.slowTimer,debuff);this.newSpecialZone(f,'patch_scan',t.x,t.z,1.5,.7,0x38bdf8);}else{f.skill2Cooldown=0;f.imagination=Math.min(f.maxImagination,f.imagination+getEffectiveImagCost(f,w.combat.skill2Imagination));}break;}
       case 'broomstick': {const sx=f.x,sz=f.z;let ex=sx,ez=sz;for(let d=.2;d<=7.001;d+=.2){const x=this.clampArena(sx+f.facingX*d),z=this.clampArena(sz+f.facingZ*d);if(this.pointHitsStaticObstacle(x,z,f.radius))break;ex=x;ez=z;}const dx=ex-sx,dz=ez-sz,dd=dx*dx+dz*dz;for(const t of this.fighters){if(!t.alive||t.team===f.team||dd<.01)continue;const a=Math.max(0,Math.min(1,((t.x-sx)*dx+(t.z-sz)*dz)/dd));if(Math.hypot(t.x-sx-a*dx,t.z-sz-a*dz)<=.8+t.radius)this.applyDamage(t,f,14,0,0,0xeab308,false,{attackId,hitStopTier:'light'});}f.x=ex;f.z=ez;f.vx=f.vz=0;this.resolveFighterCollisions(f);this.emit('dash',{fighterId:f.id,x:sx,z:sz,dirX:f.facingX,dirZ:f.facingZ,color:0xeab308});break;}
       case 'phone': {
         // Summon Item Box (released drops 2 materialized game boxes side-by-side)
@@ -8347,7 +8400,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     this.emitBanter(f, 'ult', true);
 
     switch (f.weaponId) {
-      case 'usbdrive': {for(const t of this.fighters){if(t.alive&&t.team===f.team&&Math.hypot(t.x-f.x,t.z-f.z)<=(hasSoul(f,'patchcd')?10:8)){this.patchClean(t,true);t.patchGuard=Math.max(t.patchGuard,5);this.newSpecialZone(f,'patch_scan',t.x,t.z,1.4,.7,0x38bdf8);}}this.newSpecialZone(f,'patch_scan',f.x,f.z,hasSoul(f,'patchcd')?10:8,.8,0x38bdf8);break;}
+      case 'starchart': {this.asterUlt(f);break;}
+      case 'capcase': {this.collectorUlt(f,ultAtkId);break;}
+      case 'usbdrive': {for(const t of this.fighters){if(t.alive&&t.team===f.team&&Math.hypot(t.x-f.x,t.z-f.z)<=(hasSoul(f,'patchcd')?10:8)){const wasBug=t.bugHitboxTimer>0;this.patchClean(t,true);if(wasBug)this.resonanceBugClean(f,t);t.patchGuard=Math.max(t.patchGuard,5);this.newSpecialZone(f,'patch_scan',t.x,t.z,1.4,.7,0x38bdf8);}}this.newSpecialZone(f,'patch_scan',f.x,f.z,hasSoul(f,'patchcd')?10:8,.8,0x38bdf8);break;}
       case 'broomstick': {const power=f.dustGauge;f.dustGauge=0;this.newSpecialZone(f,'broom_tornado',f.x,f.z,hasSoul(f,'broomtornado')?7:6,5,0xeab308,power);break;}
       case 'phone': {
         this.executeReiGameWorld2(f);
@@ -9845,6 +9900,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             break;
           }
 
+          if(f.characterId==='aster'&&f.asterGuardTimer>0&&f.asterGuardHp>0&&owner&&owner.team!==f.team){
+            const absorb=Math.min(projDmg,f.asterGuardHp);f.asterGuardHp-=absorb;projDmg-=absorb;
+            this.emit('reflect',{x:f.x,z:f.z,color:0xb8a8ff});
+            if(projDmg<=0){destroyed=true;break;}
+          }
           const landed = this.applyDamage(f, owner, projDmg, (p.vx / vLen) * p.knockback, (p.vz / vLen) * p.knockback, p.color, isHeavy, {
             attackId: p.attackId,
             hitStopTier,
@@ -9855,6 +9915,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
             titanPartDmgMult: p.titanPartDmgMult,
           });
           if (landed) {
+            if(owner?.alive&&owner.characterId==='aster'&&owner.isPlayer&&p.kind==='aster_charge'&&!p.isCopiedAttack&&this.mode!=='sandbox')owner.masteryMatch.charges=(owner.masteryMatch.charges??0)+1;
+            if(owner?.alive&&owner.characterId==='collector'&&p.weaponId==='capcase'&&p.kind==='collector_cap'&&owner.collectorCapTimer<=0&&!p.isCopiedAttack){
+              owner.collectorCaps=Math.min(this.collectorCap(owner),owner.collectorCaps+1);owner.collectorCapTimer=owner.imaginationReleased?.9:1.2;
+            }
             if(owner?.alive&&owner.characterId==='bug'&&p.weaponId==='glitchcart'&&p.bugPrimary){owner.bugGauge=Math.min(this.bugCap(owner),owner.bugGauge+(p.bugCharged?12:5));if(p.bugEcho)this.bugZone(owner,'bug_echo',f.x,f.z,1.25,.28,0);}
             if (p.kind === 'chalk_slash') {
               // CHALK Normal Attack 「白いチョークの印」: +10% damage from CHALK shape attacks for 5s!
@@ -11319,6 +11383,11 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
       if(!z)continue;
+      if(z.kind.startsWith('aster_')){
+        z.life-=dt;const own=this.fighters.find(t=>t.id===z.ownerId);
+        if(!own?.alive||z.life<=0){this.zones.splice(i,1);if(own?.alive&&z.kind!=='aster_seed')this.asterResolve(own,z);}
+        continue;
+      }
       if(z.kind==='broom_tornado'){
         const own=this.fighters.find(t=>t.id===z.ownerId);if(!own?.alive){this.zones.splice(i,1);continue;}
         z.tickTimer-=dt;if(z.tickTimer<=0&&z.life>0){z.tickTimer=1.6;z.trapArmedTimer=(z.trapArmedTimer??0)+1;if(z.trapArmedTimer<=3){for(const t of this.fighters){const d=Math.hypot(t.x-z.x,t.z-z.z);if(!t.alive||t.team===own.team||d>z.radius+t.radius||!this.voltVisible(own,t))continue;const hit=this.applyDamage(t,own,Math.round(8+z.phase*.08),0,0,z.color,false,{attackId:z.id+'_'+z.trapArmedTimer,hitStopTier:'light'});if(hit)this.startSmoothPull(t,z.x,z.z,{duration:.35,afterHit:true,immunityDuration:.8});}}}
@@ -13529,9 +13598,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       attacker && attacker.characterId === 'card_maker'
         ? Math.round((Math.max(0, Math.min(100, attacker.cardCraftPoints)) / 100) * 8)
         : 0;
-    const finalDamage = Math.max(1, Math.round((damage + craftPowerBonus) * drinkerAtkMult * effectiveDr * vulnMult * crusherBonusMult));
+    const finalDamage = Math.max(1, Math.round((damage + craftPowerBonus) * drinkerAtkMult * effectiveDr * vulnMult * crusherBonusMult * (attacker&&attacker.team!==target.team?(balanceDamage(attacker.characterId)<=1||attackId.startsWith('atk_')||attackId.startsWith('chg_')?balanceDamage(attacker.characterId):1):1)));
 
     target.recentHitAttackIds.set(attackId, this.elapsed);
+    const oldHp=target.hp,oldShield=target.reiShieldHp||0,oldTitan=target.constTitanHp||0;
 
     // CARD MAKER Passive 「制作力」: taking damage reduces Craft Pt!
     if(attacker?.characterId==='patch'&&opts?.attackId&&!opts.noUltCharge)attacker.patchPoints=Math.min(100,attacker.patchPoints+3);
@@ -13578,6 +13648,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       }
     }
 
+    const actualDamage=Math.max(0,oldHp-target.hp)+Math.max(0,oldShield-(target.reiShieldHp||0))+Math.max(0,oldTitan-(target.constTitanHp||0));
     // Apply smooth velocity-based knockback (with melee/Titan resistance & rapid-hit diminishing returns)
     const isSharedDmg = Boolean(opts?.noRelay || opts?.isSharedDamage);
     this.applySmoothKnockback(target, kbX, kbZ, { applyResist: true });
@@ -13652,8 +13723,12 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       attacker.damageDealt += finalDamage;
       if (attacker.alive && attacker.team !== target.team) {
         // Only landed hostile damage refreshes engagement. Empty input and decoy hits do not count.
-        attacker.escapeDamage += finalDamage;
-        if (attacker.escapeDamage >= 10) { attacker.escapeDamage = 0; attacker.escapeTimer = 0; }
+        attacker.escapeDamage += actualDamage;attacker.escapeDamageTimer=4;
+        if(actualDamage>0){attacker.escapeContactTimer=2;target.escapeContactTimer=2;}
+        if(attacker.isPlayer&&this.mode!=='sandbox')attacker.masteryMatch.damage+=actualDamage;
+        if(actualDamage>0&&attacker.characterId==='aster'&&!opts?.noUltCharge)attacker.asterWish=Math.min(100,attacker.asterWish+6+(hasSoul(attacker,'asterwish')?2:0));
+        this.triggerSoulResonance(attacker,target,'enemy');
+        if (attacker.escapeDamage >= 10) { attacker.escapeDamage = 0; attacker.escapeTimer = 0;attacker.escapeDamageTimer=0; }
 
       }
       if (!opts?.noUltCharge && !attackId.startsWith('ult_')) {
@@ -13753,6 +13828,10 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if(target.hp<=0&&target.characterId==='chronos'&&target.imaginationReleased&&!target.chronosUsedSave&&target.chronosClockHours>=12){const sample=this.getChronosRewindSample(target,3);if(sample){target.chronosUsedSave=true;target.chronosClockHours-=12;target.hp=Math.min(target.maxHp,30);const pt=this.findSafePoint(sample.x,sample.z,target.radius);target.x=pt.x;target.z=pt.z;this.resolveFighterCollisions(target,false);target.chronosHistory=[];target.chronosPreview=null;target.chronosPreviewLong=null;target.invulnTimer=Math.max(target.invulnTimer,.35);}}
     if (target.hp <= 0) {
       if(attacker?.characterId==='chronos'&&attacker.id!==target.id)attacker.chronosClockHours=Math.min(attacker.imaginationReleased?24:12,attacker.chronosClockHours+4);
+      if(attacker?.alive&&attacker.isPlayer&&attacker.characterId==='aster'&&attacker.team!==target.team&&this.mode!=='sandbox'){
+        if(attacker.hp<=attacker.maxHp*.3)attacker.masteryMatch.clutch=(attacker.masteryMatch.clutch??0)+1;
+        if(attackId.startsWith('aster_r_'))attacker.masteryMatch.ultKOs=(attacker.masteryMatch.ultKOs??0)+1;
+      }
       this.handleKO(target, attacker);
     } else if (target.characterId === 'lightbearer' && isMelee && !isSharedDmg && finalDamage > 0 && attacker && attacker.id !== target.id && attacker.team !== target.team && Math.hypot(attacker.x - target.x, attacker.z - target.z) <= 3.5 + attacker.radius) {
       this.triggerLightbearerGuard(target);
@@ -13795,6 +13874,8 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     victim.clickActiveSlot = 0;
     victim.clickDoubleClickHits = {};
     victim.clickDoubleClickCd = {};
+    if(victim.characterId==='aster'){victim.asterWish=20;victim.asterGuardHp=0;victim.asterGuardTimer=0;victim.asterStarCount=0;for(const z of this.zones)if(z.ownerId===victim.id&&z.kind.startsWith('aster_'))z.life=0;}
+    victim.collectorCaps=victim.characterId==='collector'?2:0;victim.collectorCoin=0;victim.collectorCapTimer=0;
     victim.clickSelectedTimer = 0;
     victim.sealAttackTimer = 0;
     victim.sealSkillTimer = 0;
@@ -13955,7 +14036,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     victim.alive = false;
     victim.deaths++;
-    victim.escapeTimer=0;victim.escapeDamage=0;victim.soulProcTimer=0;
+    victim.escapeTimer=0;victim.escapeDamage=0;victim.escapeDamageTimer=0;victim.escapeContactTimer=0;victim.soulProcTimer=0;
     victim.respawnTimer = RESPAWN_TIME;
     victim.vx = 0;
     victim.vz = 0;
@@ -13986,7 +14067,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     if (resolvedKiller && resolvedKiller.id !== victim.id) {
       resolvedKiller.kos++;
-      resolvedKiller.escapeTimer=0;resolvedKiller.escapeDamage=0;
+      resolvedKiller.escapeTimer=0;resolvedKiller.escapeDamage=0;resolvedKiller.escapeDamageTimer=0;
       if(resolvedKiller.characterId==='bug')resolvedKiller.bugGauge=Math.min(this.bugCap(resolvedKiller),resolvedKiller.bugGauge+(hasSoul(resolvedKiller,'bugrepair')?30:20));
       this.addUltGauge(resolvedKiller, 18);
       if (resolvedKiller.characterId === 'editor') {
@@ -17369,6 +17450,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     if (f.weaponId === 'chalk' && f.chalkDrawMode === 'shape') return true;
     if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0) return false;
     if (f.characterId === 'lightbearer' && (f.lbLanternBroken || (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20))) return false;
+    if(f.characterId==='aster'&&f.asterStarCount<1)return false;
+    if(f.characterId==='aster'&&!hasMastery(f,2)&&(f.asterStarCount<2||f.asterWish<15))return false;
+    if(f.characterId==='collector'&&f.collectorCaps<2)return false;
     if(f.characterId==='patch'&&f.patchPoints<20)return false;
     if(f.characterId==='bug'&&(f.bugGauge<20||f.bugDup>0))return false;
     if (f.characterId === 'volt' && (f.voltEnergy < (hasSoul(f,'voltlink')?6:8) || f.voltLinks.length > 0)) return false;
@@ -20469,10 +20553,131 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private patchStatus(t:FighterState):boolean{return t.slowTimer>0||t.stunTimer>0||t.slimeStickyStacks>0||t.sealAttackTimer>0||t.sealSkillTimer>0||t.sealDashTimer>0||t.bugHitboxTimer>0||t.patchNerf>0;}
   private patchAlly(f:FighterState,r:number):FighterState|undefined{return this.fighters.filter(t=>t.alive&&t.team===f.team&&Math.hypot(t.x-f.x,t.z-f.z)<=r&&this.patchStatus(t)).sort((a,b)=>Math.hypot(a.x-f.x,a.z-f.z)-Math.hypot(b.x-f.x,b.z-f.z))[0];}
   private patchEnemy(f:FighterState,r:number):FighterState|undefined{return this.fighters.filter(t=>{const dx=t.x-f.x,dz=t.z-f.z,d=Math.hypot(dx,dz);return t.alive&&t.team!==f.team&&d<=r&&(d<.1||(dx*f.facingX+dz*f.facingZ)/d>.55)&&this.voltVisible(f,t);}).sort((a,b)=>Math.hypot(a.x-f.x,a.z-f.z)-Math.hypot(b.x-f.x,b.z-f.z))[0];}
+  private asterSeeds(f:FighterState):ZoneEntity[]{return this.zones.filter(z=>z.ownerId===f.id&&z.kind==='aster_seed'&&z.life>0);}
+  private asterPrune(f:FighterState):void{
+    const stars=this.asterSeeds(f),cap=f.imaginationReleased?5:3;
+    while(stars.length>cap){const star=stars.shift()!;star.life=0;}
+    f.asterStarCount=stars.length;
+  }
+  private asterRefund(f:FighterState,slot:1|2):void{
+    if(slot===1)f.skill1Cooldown=.35;else f.skill2Cooldown=.35;
+    f.imagination=Math.min(f.maxImagination,f.imagination+getEffectiveImagCost(f,slot===1?WEAPONS.starchart.combat.skill1Imagination:WEAPONS.starchart.combat.skill2Imagination));
+  }
+  private asterSeed(f:FighterState):void{
+    const stars=this.asterSeeds(f);
+    if(hasMastery(f,0)&&f.fourHold1>=.45){
+      const candidates=stars.filter(z=>Math.hypot(z.x-f.x,z.z-f.z)<=12&&!this.pointHitsStaticObstacle(z.x,z.z,f.radius)&&!this.pointHitsAnyEnemyWall(z.x,z.z,f.radius,f.id));
+      const d=(z:ZoneEntity)=>Math.hypot(z.x-f.x,z.z-f.z)-.7*((z.x-f.x)*f.facingX+(z.z-f.z)*f.facingZ);
+      candidates.sort((a,b)=>d(a)-d(b));const z=candidates[0];
+      if(!z||f.escapeTimer>=ESCAPE_WARNING){this.asterRefund(f,1);return;}
+      this.emit('reflect',{x:f.x,z:f.z,color:0xb8a8ff});
+      f.x=z.x;f.z=z.z;f.vx=0;f.vz=0;z.life=0;this.resolveFighterCollisions(f,false);this.asterPrune(f);
+      this.emit('reflect',{x:f.x,z:f.z,color:0xffcf66});return;
+    }
+    const dist=this.resolveCastDist(f,7,2,12);const x=this.clampArena(f.x+f.facingX*dist),z=this.clampArena(f.z+f.facingZ*dist);
+    const pt=this.findSafePoint(x,z,.5);
+    if(Math.hypot(pt.x-f.x,pt.z-f.z)<1.5||this.pointHitsStaticObstacle(pt.x,pt.z,.5)||stars.some(t=>Math.hypot(t.x-pt.x,t.z-pt.z)<1.5)){this.asterRefund(f,1);return;}
+    this.newSpecialZone(f,'aster_seed',pt.x,pt.z,.7,hasSoul(f,'asterlife')?25:20,0xffcf66);this.asterPrune(f);
+  }
+  private asterShot(f:FighterState,charged:boolean,id:string,mult:number):void{
+    const speed=(charged?22:24)*(hasSoul(f,'asterspeed')?1.12:1),orbit=charged&&hasMastery(f,1);
+    this.spawnProjectile(f,charged?'aster_charge':'aster_star',f.facingX,f.facingZ,speed,charged?.52:.32,Math.round((charged?(orbit?18:24):11)*mult),charged?6:3,(charged?16:14)/speed,false,true,0xb8a8ff,id,false,0,{deflectable:true,...charged?{curveAccel:.30}:{}});
+    if(orbit){const angle=Math.atan2(f.facingZ,f.facingX);for(const offset of [-.15,0,.15])this.spawnProjectile(f,'aster_orbit',Math.cos(angle+offset),Math.sin(angle+offset),speed*.94,.23,6,1,16/speed,false,true,0xffcf66,id+'_satellite',false,0,{deflectable:true,curveAccel:.30});}
+  }
+  private asterLine(f:FighterState,kind:'aster_link'|'aster_ult_line',ax:number,az:number,bx:number,bz:number,life:number,id:string,damage:number,width:number):boolean{
+    const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);if(len<1||len>18)return false;
+    // Stars must be connected by an unobstructed line.
+    if(kind==='aster_link')for(let t=0;t<=len;t+=.45)if(this.pointHitsStaticObstacle(ax+dx*t/len,az+dz*t/len,.1))return false;
+    this.zones.push({id:'zone_'+this.nextEntityId++,ownerId:f.id,kind,x:(ax+bx)/2,z:(az+bz)/2,dirX:dx/len,dirZ:dz/len,radius:len/2,life,maxLife:life,tickTimer:0,phase:0,color:0xb8a8ff,asterAttackId:id,asterDamage:damage,asterWidth:width});return true;
+  }
+  private asterConnect(f:FighterState):void{
+    const stars=this.asterSeeds(f);
+    if(hasMastery(f,2)&&f.fourHold2>=.45){
+      const star=stars.filter(z=>Math.hypot(z.x-f.x,z.z-f.z)<=12).sort((a,b)=>Math.hypot(a.x-f.x,a.z-f.z)-Math.hypot(b.x-f.x,b.z-f.z))[0];
+      if(!star){this.asterRefund(f,2);return;}
+      star.life=0;f.asterGuardHp=18;f.asterGuardTimer=2;this.asterPrune(f);return;
+    }
+    if(stars.length<2||f.asterWish<15){this.asterRefund(f,2);return;}
+    const id='aster_e_'+this.nextAttackId++;let count=0;
+    for(let i=0;i<(stars.length===2?1:stars.length);i++){const a=stars[i],b=stars[(i+1)%stars.length];if(this.asterLine(f,'aster_link',a.x,a.z,b.x,b.z,.36,id,18,hasSoul(f,'asterwidth')?1.5:1.2))count++;}
+    if(count)f.asterWish-=15;else this.asterRefund(f,2);
+  }
+  private asterUlt(f:FighterState):void{
+    const d=this.resolveCastDist(f,8,2,12),pt=this.findSafePoint(this.clampArena(f.x+f.facingX*d),this.clampArena(f.z+f.facingZ*d),.4);
+    const id='aster_r_'+this.nextAttackId++,mastered=hasMastery(f,3),angle=Math.atan2(f.facingZ,f.facingX);
+    for(let i=0;i<3;i++){const a=angle+i*Math.PI/3,dx=Math.cos(a)*5,dz=Math.sin(a)*5;this.asterLine(f,'aster_ult_line',pt.x-dx,pt.z-dz,pt.x+dx,pt.z+dz,.42+i*.5,id+'_'+i,mastered?10:14,1.7);}
+    if(mastered)this.zones.push({id:'zone_'+this.nextEntityId++,ownerId:f.id,kind:'aster_final',x:pt.x,z:pt.z,dirX:0,dirZ:1,radius:3.5,life:2,maxLife:2,tickTimer:0,phase:0,color:0xffcf66,asterAttackId:id+'_final',asterDamage:12});
+  }
+  private asterResolve(f:FighterState,z:ZoneEntity):void{
+    if(z.asterDamage===undefined||!z.asterAttackId)return;
+    const ult=z.kind!=='aster_link';
+    this.emit('reflect',{x:z.x,z:z.z,color:z.color});
+    for(const t of this.fighters){
+      if(!t.alive||t.team===f.team)continue;
+      const dx=t.x-z.x,dz=t.z-z.z,along=dx*z.dirX+dz*z.dirZ,perp=dx*z.dirZ-dz*z.dirX;
+      if(z.kind==='aster_final'?Math.hypot(dx,dz)>z.radius+t.radius:Math.abs(along)>z.radius+t.radius||Math.abs(perp)>(z.asterWidth??1.2)*.5+t.radius)continue;
+      if(this.pointHitsStaticObstacle(t.x,t.z,.15))continue;
+      const hit=this.applyDamage(t,f,z.asterDamage,0,0,z.color,false,{attackId:z.asterAttackId,noUltCharge:ult,hitStopTier:'light'});
+      if(hit&&!ult&&f.isPlayer&&this.mode!=='sandbox')f.masteryMatch.links=(f.masteryMatch.links??0)+1;
+    }
+  }
+  private collectorCap(f:FighterState):number{return (f.imaginationReleased?8:6)+(hasSoul(f,'collectstock')?1:0);}
+  private collectorShot(f:FighterState,charged:boolean,id:string,mult:number):void{
+    const spent=charged?Math.min(2,f.collectorCaps):0;f.collectorCaps-=spent;
+    const colors=[0xfbbf24,0x2dd4bf,0x60a5fa,0xf472b6,0xa3e635,0xfb923c];
+    const speed=charged?25:23,r=charged?.54+spent*.06:.33;
+    this.spawnProjectile(f,'collector_cap',f.facingX,f.facingZ,speed,r,Math.max(1,Math.round((charged?22+spent*3:12)*mult)),charged?7:3,(charged?16:14)/speed,false,true,colors[f.collectorCaps%colors.length],id,false,0,{deflectable:true});
+  }
+  private collectorToss(f:FighterState,id:string):void{
+    const coin=f.collectorCoin%3;f.collectorCoin=(coin+1)%3;
+    const speed=25*(hasSoul(f,'collectcoin')?1.2:1), colors=[0xe2e8f0,0xb8b6a6,0xfbbf24];
+    this.spawnProjectile(f,'collector_coin',f.facingX,f.facingZ,speed,.42,16,5,(16+(f.imaginationReleased?2:0))/speed,coin===1,true,colors[coin],id,false,0,coin===0?{bouncesLeft:1,wallBounceable:true}:{...coin===1?{maxPierceHits:2,pierceDmgDecay:.8}:{slowDuration:1.4,slowFactor:.8}});
+  }
+  private collectorCase(f:FighterState):void{
+    if(f.collectorCaps<2)return;
+    const x=this.clampArena(f.x+f.facingX*3.2),z=this.clampArena(f.z+f.facingZ*3.2);
+    const safe=this.findSafePoint(x,z,.9);
+    if(Math.hypot(safe.x-f.x,safe.z-f.z)<1.8){f.skill2Cooldown=0;f.imagination=Math.min(f.maxImagination,f.imagination+getEffectiveImagCost(f,WEAPONS.capcase.combat.skill2Imagination));return;}
+    f.collectorCaps-=2;
+    this.walls=this.walls.filter(w=>!(w.ownerId===f.id&&w.id.startsWith('collectcase_')));
+    const hp=hasSoul(f,'collectcase')?55:45;
+    this.walls.push({id:'collectcase_'+this.nextEntityId++,ownerId:f.id,x:safe.x,z:safe.z,angle:Math.atan2(f.facingX,f.facingZ),width:3.6,depth:.7,hp,maxHp:hp,life:5,maxLife:5,color:0xfbbf24});
+    this.emit('reflect',{x:safe.x,z:safe.z,color:0xfbbf24});
+  }
+  private collectorUlt(f:FighterState,id:string):void{
+    const damage=Math.min(42,26+f.collectorCaps*2);f.collectorCaps=0;
+    const count=hasSoul(f,'collectult')?9:7,a=Math.atan2(f.facingZ,f.facingX);
+    for(let i=0;i<count;i++){const q=a+(i-(count-1)/2)*.17;this.spawnProjectile(f,'collector_coin',Math.cos(q),Math.sin(q),24,.55,damage,9,18/24,false,true,[0xfbbf24,0xcbd5e1,0x2dd4bf][i%3],id,false,0,{noUltCharge:true,deflectable:true});}
+  }
+  private resonanceBugClean(f:FighterState,t:FighterState):void{
+    const source=this.fighters.find(v=>v.id===t.lastHitBy&&v.characterId==='bug'&&v.team!==f.team);
+    if(source)this.triggerSoulResonance(f,source,'counter',['その異常判定は俺の仕様だったんだ！','異常状態を解除。味方のデータは守ったよ。']);
+  }
+  private triggerSoulResonance(f:FighterState,t:FighterState,trigger:ResonanceTrigger,override?:[string,string]):boolean{
+    if(this.mode==='sandbox'||!f||!t||f.id===t.id||!(f.isPlayer||t.isPlayer))return false;
+    const pair=findSoulResonance(f.characterId,t.characterId);
+    if(!pair||(!override&&trigger==='counter'&&!pair.counter))return false;
+    if(trigger!=='counter'&&this.soulResonanceCooldown>0)return false;
+    const key=[f.id,t.id].sort().join('|')+'|'+trigger;
+    if(this.soulResonanceSeen.has(key))return false;
+    const a=f.characterId===pair.a?f:t,b=a===f?t:f, lines=override??pair[trigger];
+    if(!lines)return false;
+    this.soulResonanceSeen.add(key);this.soulResonanceCooldown=8;this.quoteCooldown=Math.max(this.quoteCooldown,4.2);
+    this.emit('soul_resonance',{fighterIds:[a.id,b.id],title:pair.title,trigger,x:(a.x+b.x)/2,z:(a.z+b.z)/2,color:parseInt(pair.color.slice(1),16),quote:{fighterId:a.id,dreamerName:CHARACTERS[a.characterId].name,dreamerLine:'「'+lines[0]+'」',soulName:CHARACTERS[b.characterId].name,soulLine:'「'+lines[1]+'」',text:lines[1],color:pair.color}});
+    return true;
+  }
+  private pollSoulResonance():void{
+    if(this.elapsed<3||this.soulResonanceCooldown>0)return;
+    for(let i=0;i<this.fighters.length;i++){const a=this.fighters[i];if(!a.alive)continue;
+      for(let j=i+1;j<this.fighters.length;j++){const b=this.fighters[j];if(!b.alive||Math.hypot(a.x-b.x,a.z-b.z)>8)continue;
+        if(this.triggerSoulResonance(a,b,a.team===b.team?'ally':'enemy'))return;
+      }
+    }
+  }
   private patchClean(t:FighterState,all:boolean):boolean{let n=0;const keys=['stunTimer','sealAttackTimer','sealSkillTimer','sealDashTimer','slimeStickyStacks','slowTimer','bugHitboxTimer','patchNerf'] as const;for(const k of keys){if(t[k]<=0)continue;t[k]=0;n++;if(k==='slimeStickyStacks')t.slimeStickyTimer=0;if(k==='slowTimer')t.slowFactor=1;if(!all)break;}return n>0;}
   private fourTarget(f:FighterState,range:number,front=false):FighterState|null{let best:FighterState|null=null,dist=range;for(const e of this.fighters){if(!e.alive||e.team===f.team)continue;const dx=e.x-f.x,dz=e.z-f.z,d=Math.hypot(dx,dz);if(d>dist||(front&&(dx*f.facingX+dz*f.facingZ)/(d||1)<.55))continue;let blocked=false;for(let t=.5;t<d;t+=.5)if(this.pointHitsStaticObstacle(f.x+dx*t/(d||1),f.z+dz*t/(d||1),.1)||this.pointHitsAnyEnemyWall(f.x+dx*t/(d||1),f.z+dz*t/(d||1),.1,f.id)){blocked=true;break;}if(!blocked){dist=d;best=e;}}return best;}
   private musicBeatCombo(f:FighterState,rating:MusicBeatRating):void{if(f.musicFever>0)return;if(rating==='PERFECT'||rating==='GOOD'){const goal=hasSoul(f,'musicrhythm')?16:20;f.musicCombo=Math.min(goal,f.musicCombo+1);if(f.musicCombo===goal){f.musicFever=hasSoul(f,'musicencore')?8:6;f.musicCombo=0;}}}
-  private broomClean(f:FighterState,r:number,cap:number):number{let n=0;const cleanable=new Set(['paint_puddle','chem_trace','chem_reaction','slime_trap','chalk_dust_cloud','road_line']);for(let i=this.zones.length-1;i>=0&&n<cap;i--){const z=this.zones[i];const owner=this.fighters.find(t=>t.id===z.ownerId);if(!owner||owner.team===f.team||z.life<=0||!cleanable.has(z.kind)||Math.hypot(z.x-f.x,z.z-f.z)>r)continue;this.zones.splice(i,1);n++;f.dustGauge=Math.min(100,f.dustGauge+(hasSoul(f,'broomdust')?20:15));if(hasSoul(f,'broomenergy'))f.imagination=Math.min(f.maxImagination,f.imagination+4);if(f.imaginationReleased)f.imagination=Math.min(f.maxImagination,f.imagination+6);this.newSpecialZone(f,'patch_scan',z.x,z.z,1,.25,0x34d399);}return n;}
+  private broomClean(f:FighterState,r:number,cap:number):number{let n=0;const cleanable=new Set(['paint_puddle','chem_trace','chem_reaction','slime_trap','chalk_dust_cloud','road_line']);for(let i=this.zones.length-1;i>=0&&n<cap;i--){const z=this.zones[i];const owner=this.fighters.find(t=>t.id===z.ownerId);if(!owner||owner.team===f.team||z.life<=0||!cleanable.has(z.kind)||Math.hypot(z.x-f.x,z.z-f.z)>r)continue;this.zones.splice(i,1);n++;this.triggerSoulResonance(f,owner,'counter');f.dustGauge=Math.min(100,f.dustGauge+(hasSoul(f,'broomdust')?20:15));if(hasSoul(f,'broomenergy'))f.imagination=Math.min(f.maxImagination,f.imagination+4);if(f.imaginationReleased)f.imagination=Math.min(f.maxImagination,f.imagination+6);this.newSpecialZone(f,'patch_scan',z.x,z.z,1,.25,0x34d399);}return n;}
   private updatePatchBroom(f:FighterState,dt:number):void{f.patchGuard=Math.max(0,f.patchGuard-dt);f.patchNerf=Math.max(0,f.patchNerf-dt);if(f.characterId==='broom'&&f.imaginationReleased)this.broomClean(f,2.5,1);if(f.characterId==='patch'){if(f.imaginationReleased)f.patchPoints=Math.min(100,f.patchPoints+4*dt);for(const t of this.fighters){if(!t.alive||t.team===f.team||Math.hypot(t.x-f.x,t.z-f.z)>(f.imaginationReleased?18:12)||(!this.patchStatus(t)&&t.skillGlowTimer<=0))continue;if((f.patchScanTimes[t.id]??-100)>this.elapsed-3)continue;f.patchScanTimes[t.id]=this.elapsed;f.patchPoints=Math.min(100,f.patchPoints+(hasSoul(f,'patchscan')?10:8));if(f.imaginationReleased)this.newSpecialZone(f,'patch_scan',t.x,t.z,2,.7,0x38bdf8);}}}
   private bugCap(f:FighterState):number {return f.imaginationReleased?150:100;}
   private bugSafe(f:FighterState,x:number,z:number):boolean {return this.clampArena(x)===x&&this.clampArena(z)===z&&!this.pointHitsStaticObstacle(x,z,f.radius+.04)&&!this.walls.some(w=>this.pointHitsWall(x,z,f.radius+.04,w));}
@@ -20483,7 +20688,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       if(entered>=0){crossed=true;entered=-1;}end={x,z};}
     return end;
   }
-  private bugClip(f:FighterState):void {if(f.renCrosstalkRootTimer>0)return;const sx=f.x,sz=f.z,end=this.bugClipPreview(f,f.facingX,f.facingZ);const dx=end.x-sx,dz=end.z-sz,d=Math.hypot(dx,dz);if(d<.12)return;f.bugGauge-=15;f.skill1Cooldown=7;const id='bugclip_'+this.nextAttackId++;for(const t of this.fighters){if(!t.alive||t.team===f.team)continue;const u=Math.max(0,Math.min(1,((t.x-sx)*dx+(t.z-sz)*dz)/(d*d)));if(Math.hypot(t.x-sx-u*dx,t.z-sz-u*dz)<=.8+t.radius)this.applyDamage(t,f,14,0,0,0xa855f7,false,{attackId:id,hitStopTier:'light'});}f.x=end.x;f.z=end.z;f.vx=0;f.vz=0;this.emit('dash',{fighterId:f.id,x:sx,z:sz,dirX:f.facingX,dirZ:f.facingZ,color:0xa855f7});if(f.isPlayer)this.emitBanter(f,'skill',false,0);}
+  private bugClip(f:FighterState):void {if(f.renCrosstalkRootTimer>0)return;const sx=f.x,sz=f.z,end=this.bugClipPreview(f,f.facingX,f.facingZ);const dx=end.x-sx,dz=end.z-sz,d=Math.hypot(dx,dz);if(d<.12)return;if(f.patchNerf>0){const patch=this.fighters.find(t=>t.characterId==='patch'&&t.team!==f.team&&Math.hypot(t.x-f.x,t.z-f.z)<=12);if(patch){f.patchNerf=Math.max(0,f.patchNerf-1);this.triggerSoulResonance(f,patch,'counter',['パッチの制限、少しだけ抜けたぞ！','一時的な回避ね。次の修正点に記録した。']);}}f.bugGauge-=15;f.skill1Cooldown=7;const id='bugclip_'+this.nextAttackId++;for(const t of this.fighters){if(!t.alive||t.team===f.team)continue;const u=Math.max(0,Math.min(1,((t.x-sx)*dx+(t.z-sz)*dz)/(d*d)));if(Math.hypot(t.x-sx-u*dx,t.z-sz-u*dz)<=.8+t.radius)this.applyDamage(t,f,14,0,0,0xa855f7,false,{attackId:id,hitStopTier:'light'});}f.x=end.x;f.z=end.z;f.vx=0;f.vz=0;this.emit('dash',{fighterId:f.id,x:sx,z:sz,dirX:f.facingX,dirZ:f.facingZ,color:0xa855f7});if(f.isPlayer)this.emitBanter(f,'skill',false,0);}
   private bugShot(f:FighterState,charged:boolean,id:string,fatigue:number):void {const ratio=charged?Math.max(.2,Math.min(1,f.chargeTimer/1.4)):1;const radius=charged?.36*(1+ratio*(f.imaginationReleased?2:1.5)):.36*(f.bugGauge>=50?1.2:1);const dmg=Math.max(1,Math.round((charged?12+16*ratio:12)*fatigue));const count=Math.max(1,Math.min((f.imaginationReleased?7:5)+(hasSoul(f,'bugcopy')?1:0),f.bugDup));f.bugDup=0;const angle=Math.atan2(f.facingZ,f.facingX);for(let i=0;i<count;i++){const offset=i===0?0:Math.ceil(i/2)*(i%2?1:-1)*.13;const a=angle+offset;this.spawnProjectile(f,charged?'digital_burst':'digital',Math.cos(a),Math.sin(a),24,radius,i===0?dmg:Math.max(1,Math.round(dmg*.45)),4,(charged?16:14)/24,false,true,i===0?0xa855f7:0xa3e635,i===0?id:id+'_copy',false,0,{bugPrimary:i===0,bugCharged:charged,bugEcho:!charged&&(f.bugGauge>=(hasSoul(f,'bugerror')?15:25)||f.imaginationReleased),deflectable:true});}}
   private bugZone(f:FighterState,kind:'bug_warning'|'bug_echo'|'bug_anchor',x:number,z:number,radius:number,life:number,phase:number):void{this.zones.push({id:'bugz_'+this.nextEntityId++,ownerId:f.id,kind,x,z,radius,life,maxLife:life,dirX:1,dirZ:0,tickTimer:0,phase,color:kind==='bug_warning'?0xe879f9:kind==='bug_anchor'?0x67e8f9:0xa3e635});}
   private updateBug(f:FighterState,dt:number):void{f.bugGauge=Math.min(this.bugCap(f),f.bugGauge+(f.imaginationReleased?5*dt:0));f.passiveReady=f.bugGauge>=100;f.bugAnchorTimer=f.imaginationReleased?Math.max(0,f.bugAnchorTimer-dt):0;if(f.bugAnchorTimer<=0&&this.zones.some(z=>z.ownerId===f.id&&z.kind==='bug_anchor'))this.zones=this.zones.filter(z=>z.ownerId!==f.id||z.kind!=='bug_anchor');if(f.bugUltTimer<=0)return;f.bugUltTimer=Math.max(0,f.bugUltTimer-dt);f.bugUltTick-=dt;if(f.bugUltTick<=0&&f.bugUltTimer>.49){f.bugUltTick+=1;const wave=Math.floor(6-f.bugUltTimer);const n=Math.min(9,f.bugUltCount);for(let i=0;i<n;i++){const a=(i*2.399963+wave*1.37+f.bugUltSerial*.71),r=i===0?0:Math.sqrt(i/n)*10.4;const x=this.clampArena(f.bugUltX+Math.cos(a)*r),z=this.clampArena(f.bugUltZ+Math.sin(a)*r);if(Math.hypot(x-f.bugUltX,z-f.bugUltZ)<=10.4&&!this.pointHitsStaticObstacle(x,z,.3))this.bugZone(f,'bug_warning',x,z,1.6,.5,f.bugUltSerial);}}}

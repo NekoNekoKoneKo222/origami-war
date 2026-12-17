@@ -108,6 +108,7 @@ export class BattleRenderer3D {
   private tex: AssetTextureBank;
   private highQuality: boolean;
   private qualityPreset: GameSettings['qualityPreset'];
+  private readonly touchHardware=/iPad|iPhone|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   private sunLight: THREE.DirectionalLight;
   private hemiLight!: THREE.HemisphereLight;
   private raycaster = new THREE.Raycaster();
@@ -134,6 +135,28 @@ export class BattleRenderer3D {
 
   private fighterVisuals = new Map<string, FighterVisual>();
   private projMeshes = new Map<string, THREE.Object3D>();
+  private projectilePool=new Map<string,THREE.Object3D[]>();
+  private projectilePoolSize=0;
+  private sharedResources=new WeakSet<object>();
+  private rememberShared(root:THREE.Object3D):void{
+    root.traverse(o=>{if(o instanceof THREE.Mesh){this.sharedResources.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])this.sharedResources.add(m);}});
+  }
+  private releaseOwned(root:THREE.Object3D):void{
+    const done=new Set<object>();root.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Line||o instanceof THREE.Points){const g=o.geometry;if(!this.sharedResources.has(g)&&!done.has(g)){done.add(g);g.dispose();}for(const m of Array.isArray(o.material)?o.material:[o.material])if(!this.sharedResources.has(m)&&!done.has(m)){done.add(m);m.dispose();}}});
+  }
+  private returnProjectile(mesh:THREE.Object3D):void{
+    this.scene.remove(mesh);const key=mesh.userData.poolKey as string|undefined;
+    if(!key||this.projectilePoolSize>=72){this.releaseOwned(mesh);return;}
+    const bucket=this.projectilePool.get(key)??[];
+    if(bucket.length>=8){this.releaseOwned(mesh);return;}
+    bucket.push(mesh);this.projectilePool.set(key,bucket);this.projectilePoolSize++;
+  }
+  private borrowProjectile(kind:string,radius:number,color:number,cracked=false):THREE.Object3D{
+    const key=kind+'|'+radius+'|'+color+'|'+(cracked?1:0);
+    const bucket=this.projectilePool.get(key);const pooled=bucket?.pop();
+    if(pooled){this.projectilePoolSize--;if(!bucket!.length)this.projectilePool.delete(key);return pooled;}
+    const mesh=this.createProjectileMesh(kind,radius,color,cracked);mesh.userData.poolKey=key;return mesh;
+  }
   private wallMeshes = new Map<string, THREE.Object3D>();
   private summonMeshes = new Map<string, THREE.Group>();
   private boxMeshes = new Map<string, THREE.Group>();
@@ -168,11 +191,11 @@ export class BattleRenderer3D {
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: this.qualityPreset !== 'low',
+      antialias: this.qualityPreset !== 'low'&&!this.touchHardware,
       powerPreference: 'high-performance',
     });
     const maxDpr = this.qualityPreset === 'low' ? 1.0 : this.qualityPreset === 'medium' ? 1.5 : 2.0;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr,this.touchHardware?1.25:2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.38;
@@ -355,7 +378,7 @@ export class BattleRenderer3D {
       flipphone,
       stellarlantern,
       powerbank,
-      glitchcart, usbdrive, broomstick,
+      glitchcart, usbdrive, broomstick, capcase, starchart,
       vending,
       trafficLight,
       planter,
@@ -391,7 +414,7 @@ export class BattleRenderer3D {
       loadModel(WEAPONS.stellarlantern.modelPath, false),
       loadModel(WEAPONS.powerbank.modelPath, false),
       loadModel(WEAPONS.glitchcart.modelPath, false),
-      loadModel(WEAPONS.usbdrive.modelPath,false),loadModel(WEAPONS.broomstick.modelPath,false),
+      loadModel(WEAPONS.usbdrive.modelPath,false),loadModel(WEAPONS.broomstick.modelPath,false),loadModel(WEAPONS.capcase.modelPath,false),loadModel(WEAPONS.starchart.modelPath,false),
       loadModel('assets/models/prop_vending.glb', false),
       loadModel('assets/models/prop_traffic_light.glb', false),
       loadModel('assets/models/prop_planter.glb', false),
@@ -433,7 +456,7 @@ export class BattleRenderer3D {
       ['flipphone', flipphone],
       ['stellarlantern', stellarlantern],
       ['powerbank', powerbank],
-      ['glitchcart', glitchcart], ['usbdrive',usbdrive],['broomstick',broomstick],
+      ['glitchcart', glitchcart], ['usbdrive',usbdrive],['broomstick',broomstick],['capcase',capcase],['starchart',starchart],
     ];
     for (const [id, obj] of wMap) {
       if (obj) this.weaponTemplates[id] = obj;
@@ -447,6 +470,7 @@ export class BattleRenderer3D {
     if (trainGiant) this.propTemplates.train_giant = trainGiant;
     if (demoArm) this.propTemplates.demo_arm = demoArm;
 
+    for(const root of [this.fighterTemplate,...Object.values(this.weaponTemplates),...Object.values(this.propTemplates)])if(root)this.rememberShared(root);
     // Populate upgraded GLB urban props into City Crossing
     this.rebuildCityProps();
   }
@@ -457,7 +481,7 @@ export class BattleRenderer3D {
     const isLow = this.qualityPreset === 'low';
     const maxDpr = isLow ? 1.0 : this.qualityPreset === 'medium' ? 1.5 : 2.0;
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr,this.touchHardware?1.25:2)*this.onlineScale);
     this.renderer.shadowMap.enabled = !isLow;
     this.sunLight.castShadow = !isLow;
     const targetShadowSize = this.highQuality ? 1024 : 512;
@@ -498,7 +522,7 @@ export class BattleRenderer3D {
   public setOnlineScale(scale:number): void {
     this.onlineScale=Math.max(.5,Math.min(1,scale));
     const maxDpr=this.qualityPreset==='low'?1:this.qualityPreset==='medium'?1.5:2;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,maxDpr)*this.onlineScale);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,maxDpr,this.touchHardware?1.25:2)*this.onlineScale);
     this.resize();
   }
   public resize(): void {
@@ -519,23 +543,26 @@ export class BattleRenderer3D {
   }
 
   public resetVisuals(): void {
-    for (const v of this.fighterVisuals.values()) this.scene.remove(v.root);
+    for (const v of this.fighterVisuals.values()) {this.scene.remove(v.root);this.releaseOwned(v.root);}
     this.fighterVisuals.clear();
-    for (const m of this.projMeshes.values()) this.scene.remove(m);
+    for (const m of this.projMeshes.values()) this.returnProjectile(m);
     this.projMeshes.clear();
-    for (const m of this.wallMeshes.values()) this.scene.remove(m);
+    for (const m of this.wallMeshes.values()) {this.scene.remove(m);this.releaseOwned(m);}
     this.wallMeshes.clear();
-    for (const m of this.summonMeshes.values()) this.scene.remove(m);
+    for (const m of this.summonMeshes.values()) {this.scene.remove(m);this.releaseOwned(m);}
     this.summonMeshes.clear();
-    for (const m of this.boxMeshes.values()) this.scene.remove(m);
+    for (const m of this.boxMeshes.values()) {this.scene.remove(m);this.releaseOwned(m);}
     this.boxMeshes.clear();
-    for (const m of this.padMeshes.values()) this.scene.remove(m);
+    for (const m of this.padMeshes.values()) {this.scene.remove(m);this.releaseOwned(m);}
     this.padMeshes.clear();
-    for (const m of this.trackMeshes.values()) this.scene.remove(m);
+    for (const m of this.trackMeshes.values()) {this.scene.remove(m);this.releaseOwned(m);}
     this.trackMeshes.clear();
-    for (const m of this.zoneMeshes.values()) this.scene.remove(m);
+    for (const m of this.zoneMeshes.values()) {this.scene.remove(m);this.releaseOwned(m);}
     this.zoneMeshes.clear();
     for (const p of this.particles) p.sprite.visible = false;
+    for(const v of this.timedVfx){this.scene.remove(v.mesh);(v.mesh.material as THREE.Material).dispose();}
+    this.timedVfx.length=0;
+    for(const m of this.deployedLanternVisuals.values()){this.scene.remove(m);this.releaseOwned(m);}this.deployedLanternVisuals.clear();
   }
 
   /**
@@ -551,8 +578,8 @@ export class BattleRenderer3D {
     weaponId?: WeaponId,
     tier: 'light' | 'heavy' | 'ult' = 'light'
   ): void {
-    const budget = this.highQuality ? count : Math.max(3, Math.ceil(count * 0.6));
-    const maxPool = this.highQuality ? MAX_PARTICLES : 100;
+    const budget = this.highQuality ? count : Math.max(1, Math.ceil(count * (this.qualityPreset==='low'?.35:.6)));
+    const maxPool = this.highQuality ? MAX_PARTICLES : this.qualityPreset==='low'?64:100;
 
     for (let i = 0; i < budget; i++) {
       const p = this.particles[this.particleCursor % maxPool];
@@ -752,7 +779,7 @@ export class BattleRenderer3D {
     }
     for (const [id, mesh] of this.deployedLanternVisuals) {
       if (!activeRecallIds.has(id)) {
-        this.scene.remove(mesh);
+        this.scene.remove(mesh);this.releaseOwned(mesh);
         this.deployedLanternVisuals.delete(id);
       }
     }
@@ -771,7 +798,7 @@ export class BattleRenderer3D {
     }
     for (const [id, vis] of this.fighterVisuals) {
       if (!activeFighterIds.has(id)) {
-        this.scene.remove(vis.root);
+        this.scene.remove(vis.root);this.releaseOwned(vis.root);
         this.fighterVisuals.delete(id);
       }
     }
@@ -785,7 +812,7 @@ export class BattleRenderer3D {
       activeProjIds.add(p.id);
       let mesh = this.projMeshes.get(p.id);
       if (!mesh) {
-        mesh = this.createProjectileMesh(p.kind, p.radius, p.color, p.cracked);
+        mesh = this.borrowProjectile(p.kind, p.radius, p.color, p.cracked);
         this.projMeshes.set(p.id, mesh);
         this.scene.add(mesh);
       }
@@ -794,7 +821,7 @@ export class BattleRenderer3D {
     }
     for (const [id, mesh] of this.projMeshes) {
       if (!activeProjIds.has(id)) {
-        this.scene.remove(mesh);
+        this.returnProjectile(mesh);
         this.projMeshes.delete(id);
       }
     }
@@ -905,7 +932,7 @@ export class BattleRenderer3D {
     }
     for (const [id, mesh] of this.wallMeshes) {
       if (!activeWallIds.has(id)) {
-        this.scene.remove(mesh);
+        this.scene.remove(mesh);this.releaseOwned(mesh);
         this.wallMeshes.delete(id);
       }
     }
@@ -1022,7 +1049,7 @@ export class BattleRenderer3D {
     }
     for (const [id, grp] of this.summonMeshes) {
       if (!activeSumIds.has(id)) {
-        this.scene.remove(grp);
+        this.scene.remove(grp);this.releaseOwned(grp);
         this.summonMeshes.delete(id);
       }
     }
@@ -1059,7 +1086,7 @@ export class BattleRenderer3D {
     }
     for (const [id, grp] of this.boxMeshes) {
       if (!activeBoxIds.has(id)) {
-        this.scene.remove(grp);
+        this.scene.remove(grp);this.releaseOwned(grp);
         this.boxMeshes.delete(id);
       }
     }
@@ -1106,7 +1133,7 @@ export class BattleRenderer3D {
     }
     for (const [id, grp] of this.padMeshes) {
       if (!activePadIds.has(id)) {
-        this.scene.remove(grp);
+        this.scene.remove(grp);this.releaseOwned(grp);
         this.padMeshes.delete(id);
       }
     }
@@ -1160,7 +1187,7 @@ export class BattleRenderer3D {
     }
     for (const [id, grp] of this.trackMeshes) {
       if (!activeTrackIds.has(id)) {
-        this.scene.remove(grp);
+        this.scene.remove(grp);this.releaseOwned(grp);
         this.trackMeshes.delete(id);
       }
     }
@@ -1171,7 +1198,7 @@ export class BattleRenderer3D {
       activeZoneIds.add(z.id);
       let grp = this.zoneMeshes.get(z.id);
       if (grp && z.kind === 'chem_trace' && grp.userData.chemLevel !== (z.chemLevel ?? 1)) {
-        this.scene.remove(grp);
+        this.scene.remove(grp);this.releaseOwned(grp);
         grp = undefined;
       }
       if (!grp) {
@@ -1180,7 +1207,7 @@ export class BattleRenderer3D {
         this.scene.add(grp);
       }
       grp.position.set(z.x, 0.07, z.z);
-      if (z.kind === 'road_line' || z.kind === 'click_select' || z.kind === 'editor_cut_zone' || z.kind === 'bowler_ult_lane' || z.kind === 'bowler_my_lane') {
+      if (z.kind==='aster_link'||z.kind==='aster_ult_line'||z.kind === 'road_line' || z.kind === 'click_select' || z.kind === 'editor_cut_zone' || z.kind === 'bowler_ult_lane' || z.kind === 'bowler_my_lane') {
         grp.rotation.y = Math.atan2(z.dirX, z.dirZ);
       } else if (z.kind === 'chronos_clock_break') {
         const hHand = grp.getObjectByName('ClockHourHand');
@@ -1275,7 +1302,7 @@ export class BattleRenderer3D {
     }
     for (const [id, grp] of this.zoneMeshes) {
       if (!activeZoneIds.has(id)) {
-        this.scene.remove(grp);
+        this.scene.remove(grp);this.releaseOwned(grp);
         this.zoneMeshes.delete(id);
       }
     }
@@ -2757,7 +2784,17 @@ export class BattleRenderer3D {
         gradientMap: this.tex.toonGradient,
       });
 
-    if(app.outfitStyle==='patch_coat'||app.outfitStyle==='broom_apron'){
+    if(app.outfitStyle==='aster_coat'){
+      const tg=new THREE.Group();tg.position.y=torsoOffY;
+      for(const side of [-1,1]){const lapel=new THREE.Mesh(new THREE.BoxGeometry(.095,.35,.045),toon(0x7b79bd));lapel.position.set(side*.12,.12,.25);lapel.rotation.z=side*.36;tg.add(lapel);}
+      const badge=new THREE.Mesh(new THREE.OctahedronGeometry(.10),toon(0xffcf66,0xffcf66,.6));badge.position.set(0,.18,.28);tg.add(badge);
+      const guard=new THREE.Mesh(new THREE.TorusGeometry(.76,.035,6,24),new THREE.MeshBasicMaterial({color:0xffcf66,transparent:true,opacity:.72}));guard.rotation.x=Math.PI/2;guard.name='AsterWishGuard';guard.visible=false;tg.add(guard);
+      torsoParent.add(tg);
+    }else if(app.outfitStyle==='collector_jacket'){
+      const tg=new THREE.Group();tg.position.y=torsoOffY;
+      const strap=new THREE.Mesh(new THREE.BoxGeometry(.075,.53,.045),toon(0xe2b84d));strap.position.set(.04,.1,.25);strap.rotation.z=-.5;tg.add(strap);
+      for(let i=0;i<3;i++){const badge=new THREE.Mesh(new THREE.CylinderGeometry(.063,.063,.03,12),toon([0xfbbf24,0x2dd4bf,0x60a5fa][i]));badge.rotation.x=Math.PI/2;badge.position.set(-.13,.23-i*.105,.265);tg.add(badge);}torsoParent.add(tg);
+    }else if(app.outfitStyle==='patch_coat'||app.outfitStyle==='broom_apron'){
       const patch=app.outfitStyle==='patch_coat';const hg=new THREE.Group();hg.position.y=headOffY;
       if(patch){for(const x of [-.13,.13]){const lens=new THREE.Mesh(new THREE.BoxGeometry(.16,.10,.035),toon(0x38bdf8,0x38bdf8,.3));lens.position.set(x,.06,.235);hg.add(lens);}const band=new THREE.Mesh(new THREE.BoxGeometry(.12,.025,.04),toon(0x203b50));band.position.set(0,.06,.24);hg.add(band);}else{const cap=new THREE.Mesh(new THREE.CylinderGeometry(.24,.26,.13,12),toon(0x6b492f));cap.position.y=.22;hg.add(cap);const brim=new THREE.Mesh(new THREE.BoxGeometry(.34,.035,.2),toon(0xeab308));brim.position.set(0,.17,.17);hg.add(brim);}headParent.add(hg);
       const tg=new THREE.Group();tg.position.y=torsoOffY;const bib=new THREE.Mesh(new THREE.BoxGeometry(.34,.38,.055),toon(patch?0x203b50:0xeab308));bib.position.set(0,.1,.24);tg.add(bib);for(let i=0;i<3;i++){const mark=new THREE.Mesh(new THREE.BoxGeometry(.19,.035,.025),toon(patch?0xa3e635:0x35594e,patch?0x38bdf8:0x34d399,.25));mark.position.set(0,.19-i*.105,.277);tg.add(mark);}torsoParent.add(tg);
@@ -4099,6 +4136,8 @@ export class BattleRenderer3D {
       );
       tip.position.set(0.18, 0.43, 0);
       grp.add(ring1, ring2, ant, tip);
+    } else if(wid==='starchart'){const core=new THREE.Mesh(new THREE.OctahedronGeometry(.27),new THREE.MeshBasicMaterial({color:0xffcf66}));const ring=new THREE.Mesh(new THREE.TorusGeometry(.36,.032,6,18),new THREE.MeshBasicMaterial({color:0xb8a8ff}));ring.rotation.x=.7;grp.add(core,ring);
+    } else if(wid==='capcase'){const coin=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.07,20),new THREE.MeshStandardMaterial({color:0xfbbf24,metalness:.5,roughness:.42}));coin.rotation.x=Math.PI/2;grp.add(coin);const rim=new THREE.Mesh(new THREE.TorusGeometry(.17,.019,6,20),new THREE.MeshBasicMaterial({color:0xffee99}));rim.position.z=.04;grp.add(rim);
     } else if(wid==='usbdrive'||wid==='broomstick'){
       const patch=wid==='usbdrive';const core=new THREE.Mesh(patch?new THREE.BoxGeometry(.23,.23,.23):new THREE.SphereGeometry(.17,10,8),new THREE.MeshBasicMaterial({color:patch?0x38bdf8:0xeab308}));grp.add(core);for(let i=0;i<4;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(.09,.045,.09),new THREE.MeshBasicMaterial({color:patch?0xa3e635:0x34d399}));m.position.set(Math.cos(i*Math.PI/2)*.27,.06,Math.sin(i*Math.PI/2)*.27);grp.add(m);}
     } else if (wid === 'glitchcart') {
@@ -4128,6 +4167,8 @@ export class BattleRenderer3D {
   private buildProceduralWeapon(wid: WeaponId): THREE.Object3D {
     const grp = new THREE.Group();
     const wDef = WEAPONS[wid];
+    if(wid==='starchart'){const disc=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.07,24),new THREE.MeshStandardMaterial({color:0x252646}));disc.rotation.x=Math.PI/2;grp.add(disc);const ring=new THREE.Mesh(new THREE.TorusGeometry(.27,.025,6,24),new THREE.MeshBasicMaterial({color:0xffcf66}));ring.position.z=.045;grp.add(ring);for(const [x,y] of [[-.13,.07],[.04,.15],[.14,-.06],[-.07,-.15]]){const star=new THREE.Mesh(new THREE.OctahedronGeometry(.035),new THREE.MeshBasicMaterial({color:0xb8a8ff}));star.position.set(x,y,.055);grp.add(star);}return grp;}
+    if(wid==='capcase'){const box=new THREE.Mesh(new THREE.BoxGeometry(.38,.45,.11),new THREE.MeshStandardMaterial({color:0x244047}));grp.add(box);for(let i=0;i<6;i++){const cap=new THREE.Mesh(new THREE.CylinderGeometry(.078,.078,.045,12),new THREE.MeshStandardMaterial({color:[0xfbbf24,0x2dd4bf,0x60a5fa,0xf472b6,0xa3e635,0xfb923c][i]}));cap.rotation.x=Math.PI/2;cap.position.set((i%2-.5)*.18,(1-Math.floor(i/2))*.134,.075);grp.add(cap);}return grp;}
     if(wid==='usbdrive'){const body=new THREE.Mesh(new THREE.BoxGeometry(.22,.44,.1),new THREE.MeshStandardMaterial({color:0x203b50}));grp.add(body);const port=new THREE.Mesh(new THREE.BoxGeometry(.15,.13,.075),new THREE.MeshStandardMaterial({color:0xcbd5e1}));port.position.y=.28;grp.add(port);return grp;}if(wid==='broomstick'){const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.035,.04,1.3,8),new THREE.MeshStandardMaterial({color:0x986331}));const head=new THREE.Mesh(new THREE.BoxGeometry(.38,.25,.2),new THREE.MeshStandardMaterial({color:0xeab308}));head.position.y=-.72;grp.add(shaft,head);return grp;}
     if (wid === 'glitchcart') {const shell=new THREE.Mesh(new THREE.BoxGeometry(.42,.48,.12),new THREE.MeshStandardMaterial({color:0x30283d}));grp.add(shell);const label=new THREE.Mesh(new THREE.BoxGeometry(.32,.23,.015),new THREE.MeshBasicMaterial({color:0xa855f7}));label.position.set(0,.065,.067);grp.add(label);return grp;}
     if (wid === 'powerbank') {
@@ -4723,6 +4764,7 @@ export class BattleRenderer3D {
         relGrp.rotation.y = animT * (f.imaginationReleased ? 6.5 : 4.5);
       }
     }
+    if(f.characterId==='aster'){const guard=vis.bodyGroup.getObjectByName('AsterWishGuard');if(guard)guard.visible=f.asterGuardTimer>0&&f.asterGuardHp>0;}
     if(f.characterId==='bug'){const cubes=vis.bodyGroup.getObjectByName('BugReleaseCubes');if(cubes){cubes.visible=f.imaginationReleased;cubes.rotation.y+=.025;}}
     if(f.characterId==='volt'){const pack=vis.bodyGroup.getObjectByName('VoltReleasePack');if(pack)pack.visible=f.imaginationReleased||f.voltOverdrive>0;const battery=vis.weaponMeshes['powerbank'];if(battery)battery.scale.setScalar(f.imaginationReleased?1.35:.92);}
     const hideWeaponHalo = f.characterId === 'null' || (f.characterId === 'unknown' && !isUnknownPossessed);
@@ -5737,6 +5779,14 @@ export class BattleRenderer3D {
   }
 
   private createProjectileMesh(kind: string, radius: number, color: number, cracked = false): THREE.Object3D {
+    if(kind.startsWith('aster_')){
+      const g=new THREE.Group();const star=new THREE.Mesh(new THREE.OctahedronGeometry(radius),new THREE.MeshBasicMaterial({color}));star.scale.y=1.4;g.add(star);
+      if(kind==='aster_charge'){const ring=new THREE.Mesh(new THREE.TorusGeometry(radius*.78,radius*.055,6,18),new THREE.MeshBasicMaterial({color:0xffcf66}));ring.rotation.y=.55;g.add(ring);}return g;
+    }
+    if(kind==='collector_cap'||kind==='collector_coin'){
+      const group=new THREE.Group();const coin=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,radius*.28,kind==='collector_cap'?12:20),new THREE.MeshStandardMaterial({color,metalness:kind==='collector_coin'?.45:.05,roughness:.43}));coin.rotation.x=Math.PI/2;group.add(coin);
+      const rim=new THREE.Mesh(new THREE.TorusGeometry(radius*.79,radius*.075,5,16),new THREE.MeshBasicMaterial({color:0xfff0b8}));rim.position.z=radius*.15;group.add(rim);return group;
+    }
     if (kind === 'aqua_shot' || kind === 'aqua_burst') {
       const grp = new THREE.Group();
       const sphere = new THREE.Mesh(
@@ -6321,6 +6371,16 @@ export class BattleRenderer3D {
   private createZoneMesh(z: ZoneEntity): THREE.Group {
     const { kind, radius, color } = z;
     const grp = new THREE.Group();
+    if(kind.startsWith('aster_')){
+      const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.32,depthWrite:false,side:THREE.DoubleSide});
+      if(kind==='aster_link'||kind==='aster_ult_line'){
+        const w=z.asterWidth??1.2;const plane=new THREE.Mesh(new THREE.PlaneGeometry(w,radius*2),mat);plane.rotation.x=-Math.PI/2;grp.add(plane);
+        for(const x of [-w/2,w/2]){const edge=new THREE.Mesh(new THREE.BoxGeometry(.07,.05,radius*2),new THREE.MeshBasicMaterial({color}));edge.position.set(x,.03,0);grp.add(edge);}
+      }else{
+        const floor=new THREE.Mesh(new THREE.CircleGeometry(radius,24),mat);floor.rotation.x=-Math.PI/2;const ring=new THREE.Mesh(new THREE.RingGeometry(radius*.88,radius,24),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.025;grp.add(floor,ring);
+        if(kind==='aster_seed'){const star=new THREE.Mesh(new THREE.OctahedronGeometry(.38),new THREE.MeshBasicMaterial({color:0xffcf66}));star.position.y=.75;star.scale.y=1.7;grp.add(star);}
+      }return grp;
+    }
     if(['broom_tornado','patch_scan','mt_warning','mousetrap_suction','mousetrap_wire','mousetrap_dummy'].includes(kind)){
       const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.28,side:THREE.DoubleSide,depthWrite:false});
       if(kind==='mousetrap_wire'){const wire=new THREE.Mesh(new THREE.BoxGeometry(.12,.08,radius*2),new THREE.MeshBasicMaterial({color:0xfb7185}));wire.rotation.y=-Math.atan2(z.dirZ,z.dirX);wire.position.y=.1;grp.add(wire);}

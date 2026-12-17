@@ -631,6 +631,7 @@ export class InputManager {
         else if (locked) sub.textContent = '🔒ロック';
         else if (active) sub.textContent = 'ACTIVE';
         else if (player.skill1Cooldown > 0) sub.textContent = `${player.skill1Cooldown.toFixed(1)}s`;
+        else if (player.characterId === 'aster' && (player.masteryMask&1)) sub.textContent = '長押し移動';
         else if (player.characterId === 'rei') sub.textContent = `${REI_GAME_APP_DEFS[player.reiActiveApp].icon}${REI_GAME_APP_DEFS[player.reiActiveApp].shortName}`;
         else sub.textContent = w.combat.skill1Name.slice(0, 5);
       }
@@ -662,6 +663,7 @@ export class InputManager {
         else if (striderNoWall) sub.textContent = '壁が必要';
         else if (wallKickGlow) sub.textContent = '壁蹴りOK!';
         else if (unknownPos) sub.textContent = '破壊突進';
+        else if (player.characterId === 'aster') sub.textContent = player.masteryMask&4?'長押し防御':player.asterStarCount<2?'星2個必要':player.asterWish<15?'願い15必要':'星座';
         else if (player.characterId === 'drinker') sub.textContent = `飲む(-${drinkerCost})`;
         else if (player.characterId === 'rei') {
           const item = player.reiInventory[player.reiSelectedItemSlot] ?? player.reiInventory[0];

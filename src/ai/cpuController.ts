@@ -183,11 +183,11 @@ export class CpuController {
     if (!isStationary) {
       let moveX = 0;
       let moveZ = 0;
-      if (lowHp && dist < 11) {
+      if (lowHp && dist < 11 && pref>5 && f.escapeTimer<8) {
         // Tactical retreat when low HP
         moveX -= dirX * 0.9;
         moveZ -= dirZ * 0.9;
-      } else if (dist > pref + 1.5) {
+      } else if (dist > pref + (pref<=5?.25:1.5)) {
         moveX += dirX;
         moveZ += dirZ;
       } else if (dist < pref - 2.4 && pref > 6) {
@@ -231,7 +231,25 @@ export class CpuController {
       if(sim.canUseUlt(f)&&(patch?(f.hp<f.maxHp*.6||sim.fighters.some(t=>t.alive&&t.team===f.team&&Math.hypot(t.x-f.x,t.z-f.z)<8&&(t.slowTimer>0||t.stunTimer>0))):dist<6&&f.dustGauge>=30)){out.ultPressed=true;return out;}
       if(sim.canUseSkill1(f)&&(patch||sim.zones.some(z=>['paint_puddle','chem_trace','chem_reaction','slime_trap','chalk_dust_cloud','road_line'].includes(z.kind)&&Math.hypot(z.x-f.x,z.z-f.z)<5&&sim.fighters.some(t=>t.id===z.ownerId&&t.team!==f.team)))){out.skill1Pressed=true;return out;}
       if(sim.canUseSkill2(f)&&(patch?dist<12:dist>3.5&&dist<7)){out.skill2Pressed=true;return out;}
-      if(patch?dist<14:dist<4){out.attackHeld=!f.wasAttackHeld&&f.attackCooldown<=0;}else if(!patch&&dist<13&&f.dustGauge>=15)out.attackHeld=true;return out;
+      if(patch?dist<14:dist<4.25){out.attackHeld=!f.wasAttackHeld&&f.attackCooldown<=0;}else if(!patch&&dist<13&&f.dustGauge>=15)out.attackHeld=true;return out;
+    }
+    if(f.characterId==='aster'){
+      if(f.isCharging){out.attackHeld=f.chargeTimer<1.26;return out;}
+      if(f.imagination>=95&&!f.imaginationReleased&&f.releaseCooldown<=0){out.releaseTogglePressed=true;return out;}
+      if(sim.canUseUlt(f)&&dist<12){out.aimTargetDist=Math.max(2,dist);out.ultPressed=true;return out;}
+      if(sim.canUseSkill2(f)&&dist<13){out.skill2Pressed=true;return out;}
+      if(sim.canUseSkill1(f)&&dist<12&&f.asterStarCount<3){const a=Math.atan2(dirZ,dirX)+(f.asterStarCount%2?.3:-.3);out.aimX=Math.cos(a);out.aimZ=Math.sin(a);out.aimTargetDist=Math.min(12,Math.max(3,dist));out.skill1Pressed=true;return out;}
+      if(dist<14&&f.attackCooldown<=0)out.attackHeld=!f.wasAttackHeld;
+      return out;
+    }
+    if(f.characterId==='collector'){
+      if(f.isCharging){out.attackHeld=f.chargeTimer<1.26;return out;}
+      if(f.imagination>=95&&!f.imaginationReleased&&f.releaseCooldown<=0){out.releaseTogglePressed=true;return out;}
+      if(sim.canUseUlt(f)&&dist<13){out.ultPressed=true;return out;}
+      if(sim.canUseSkill2(f)&&f.collectorCaps>=2&&dist>4&&dist<8&&f.hp<f.maxHp*.55){out.skill2Pressed=true;return out;}
+      if(sim.canUseSkill1(f)&&dist<15){out.skill1Pressed=true;return out;}
+      if(dist<14&&f.attackCooldown<=0)out.attackHeld=f.collectorCaps>=4||!f.wasAttackHeld;
+      return out;
     }
     if(f.characterId==='bug') {
       if(f.isCharging){out.attackHeld=f.chargeTimer<1.41;return out;}
