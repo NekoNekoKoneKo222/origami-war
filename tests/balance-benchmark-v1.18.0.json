@@ -1,0 +1,369 @@
+{
+  "duration": 35,
+  "num": 4,
+  "invalid": 0,
+  "maxEntities": 19,
+  "ms": 8360,
+  "stats": {
+    "rei": {
+      "wins": 1,
+      "losses": 7,
+      "draws": 0,
+      "dmg": 826,
+      "taken": 1313,
+      "kos": 1,
+      "deaths": 7,
+      "matches": 8
+    },
+    "shigure": {
+      "wins": 8,
+      "losses": 0,
+      "draws": 0,
+      "dmg": 2146,
+      "taken": 1815,
+      "kos": 13,
+      "deaths": 4,
+      "matches": 8
+    },
+    "signal": {
+      "wins": 4,
+      "losses": 3,
+      "draws": 1,
+      "dmg": 2449,
+      "taken": 2138,
+      "kos": 13,
+      "deaths": 10,
+      "matches": 8
+    },
+    "iroha": {
+      "wins": 5,
+      "losses": 3,
+      "draws": 0,
+      "dmg": 1930,
+      "taken": 1568,
+      "kos": 11,
+      "deaths": 9,
+      "matches": 8
+    },
+    "rail": {
+      "wins": 2,
+      "losses": 6,
+      "draws": 0,
+      "dmg": 907,
+      "taken": 1368,
+      "kos": 4,
+      "deaths": 9,
+      "matches": 8
+    },
+    "unknown": {
+      "wins": 5,
+      "losses": 3,
+      "draws": 0,
+      "dmg": 2621,
+      "taken": 1796,
+      "kos": 15,
+      "deaths": 9,
+      "matches": 8
+    },
+    "null": {
+      "wins": 2,
+      "losses": 6,
+      "draws": 0,
+      "dmg": 1364,
+      "taken": 2214,
+      "kos": 3,
+      "deaths": 12,
+      "matches": 8
+    },
+    "mirror": {
+      "wins": 1,
+      "losses": 7,
+      "draws": 0,
+      "dmg": 689,
+      "taken": 1109,
+      "kos": 2,
+      "deaths": 7,
+      "matches": 8
+    },
+    "click": {
+      "wins": 5,
+      "losses": 3,
+      "draws": 0,
+      "dmg": 1652,
+      "taken": 1367,
+      "kos": 8,
+      "deaths": 8,
+      "matches": 8
+    },
+    "programmer": {
+      "wins": 2,
+      "losses": 6,
+      "draws": 0,
+      "dmg": 776,
+      "taken": 1704,
+      "kos": 2,
+      "deaths": 11,
+      "matches": 8
+    },
+    "editor": {
+      "wins": 7,
+      "losses": 1,
+      "draws": 0,
+      "dmg": 2874,
+      "taken": 1898,
+      "kos": 20,
+      "deaths": 7,
+      "matches": 8
+    },
+    "cattia": {
+      "wins": 5,
+      "losses": 3,
+      "draws": 0,
+      "dmg": 2470,
+      "taken": 2101,
+      "kos": 14,
+      "deaths": 10,
+      "matches": 8
+    },
+    "animation": {
+      "wins": 5,
+      "losses": 3,
+      "draws": 0,
+      "dmg": 2333,
+      "taken": 1895,
+      "kos": 14,
+      "deaths": 8,
+      "matches": 8
+    },
+    "musician": {
+      "wins": 8,
+      "losses": 0,
+      "draws": 0,
+      "dmg": 2701,
+      "taken": 938,
+      "kos": 15,
+      "deaths": 3,
+      "matches": 8
+    },
+    "construction": {
+      "wins": 5,
+      "losses": 3,
+      "draws": 0,
+      "dmg": 1786,
+      "taken": 2325,
+      "kos": 10,
+      "deaths": 5,
+      "matches": 8
+    },
+    "bowler": {
+      "wins": 3,
+      "losses": 5,
+      "draws": 0,
+      "dmg": 1409,
+      "taken": 1543,
+      "kos": 4,
+      "deaths": 10,
+      "matches": 8
+    },
+    "chronos": {
+      "wins": 4,
+      "losses": 4,
+      "draws": 0,
+      "dmg": 2152,
+      "taken": 2164,
+      "kos": 11,
+      "deaths": 8,
+      "matches": 8
+    },
+    "aquarium": {
+      "wins": 4,
+      "losses": 4,
+      "draws": 0,
+      "dmg": 1950,
+      "taken": 1541,
+      "kos": 9,
+      "deaths": 7,
+      "matches": 8
+    },
+    "crusher": {
+      "wins": 5,
+      "losses": 3,
+      "draws": 0,
+      "dmg": 2284,
+      "taken": 1959,
+      "kos": 14,
+      "deaths": 9,
+      "matches": 8
+    },
+    "chemist": {
+      "wins": 6,
+      "losses": 2,
+      "draws": 0,
+      "dmg": 1868,
+      "taken": 1400,
+      "kos": 11,
+      "deaths": 7,
+      "matches": 8
+    },
+    "mousetrap": {
+      "wins": 6,
+      "losses": 2,
+      "draws": 0,
+      "dmg": 1663,
+      "taken": 1295,
+      "kos": 10,
+      "deaths": 5,
+      "matches": 8
+    },
+    "switch": {
+      "wins": 5,
+      "losses": 3,
+      "draws": 0,
+      "dmg": 1135,
+      "taken": 1035,
+      "kos": 4,
+      "deaths": 5,
+      "matches": 8
+    },
+    "slime": {
+      "wins": 3,
+      "losses": 5,
+      "draws": 0,
+      "dmg": 1801,
+      "taken": 2042,
+      "kos": 9,
+      "deaths": 9,
+      "matches": 8
+    },
+    "card_maker": {
+      "wins": 4,
+      "losses": 3,
+      "draws": 1,
+      "dmg": 2402,
+      "taken": 1325,
+      "kos": 12,
+      "deaths": 6,
+      "matches": 8
+    },
+    "duelist": {
+      "wins": 6,
+      "losses": 2,
+      "draws": 0,
+      "dmg": 2299,
+      "taken": 1513,
+      "kos": 14,
+      "deaths": 7,
+      "matches": 8
+    },
+    "strider": {
+      "wins": 5,
+      "losses": 3,
+      "draws": 0,
+      "dmg": 2426,
+      "taken": 2069,
+      "kos": 14,
+      "deaths": 10,
+      "matches": 8
+    },
+    "drinker": {
+      "wins": 4,
+      "losses": 4,
+      "draws": 0,
+      "dmg": 1437,
+      "taken": 1655,
+      "kos": 8,
+      "deaths": 6,
+      "matches": 8
+    },
+    "chalk": {
+      "wins": 5,
+      "losses": 3,
+      "draws": 0,
+      "dmg": 1910,
+      "taken": 1227,
+      "kos": 10,
+      "deaths": 5,
+      "matches": 8
+    },
+    "ren": {
+      "wins": 5,
+      "losses": 3,
+      "draws": 0,
+      "dmg": 1290,
+      "taken": 1066,
+      "kos": 4,
+      "deaths": 3,
+      "matches": 8
+    },
+    "lightbearer": {
+      "wins": 5,
+      "losses": 3,
+      "draws": 0,
+      "dmg": 1535,
+      "taken": 1347,
+      "kos": 7,
+      "deaths": 5,
+      "matches": 8
+    },
+    "volt": {
+      "wins": 2,
+      "losses": 6,
+      "draws": 0,
+      "dmg": 1783,
+      "taken": 2247,
+      "kos": 7,
+      "deaths": 13,
+      "matches": 8
+    },
+    "bug": {
+      "wins": 2,
+      "losses": 6,
+      "draws": 0,
+      "dmg": 1010,
+      "taken": 2094,
+      "kos": 3,
+      "deaths": 13,
+      "matches": 8
+    },
+    "patch": {
+      "wins": 1,
+      "losses": 7,
+      "draws": 0,
+      "dmg": 1161,
+      "taken": 2256,
+      "kos": 2,
+      "deaths": 15,
+      "matches": 8
+    },
+    "broom": {
+      "wins": 0,
+      "losses": 8,
+      "draws": 0,
+      "dmg": 890,
+      "taken": 3177,
+      "kos": 0,
+      "deaths": 22,
+      "matches": 8
+    },
+    "aster": {
+      "wins": 3,
+      "losses": 5,
+      "draws": 0,
+      "dmg": 1329,
+      "taken": 1793,
+      "kos": 5,
+      "deaths": 11,
+      "matches": 8
+    },
+    "collector": {
+      "wins": 0,
+      "losses": 8,
+      "draws": 0,
+      "dmg": 678,
+      "taken": 1639,
+      "kos": 1,
+      "deaths": 9,
+      "matches": 8
+    }
+  }
+}

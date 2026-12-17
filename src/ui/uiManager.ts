@@ -1,4 +1,5 @@
 import {balanceDamage} from '../data/performanceBalance';
+import { battleRole } from '../data/combatRoles';
 import { masteryQuests, MASTERY_GOALS, EMPTY_MASTERY, masteryCompleted, masteryMask } from '../data/mastery';
 import { SOUL_RESONANCE } from '../data/soulResonance';
 import { hasSoul, SOUL_CUSTOMIZE, SOUL_EFFECTS, sanitizeSoulSelection, battleScore, bellRequirement, ESCAPE_WARNING, ESCAPE_LIMIT } from '../data/soulCustomize';
@@ -781,7 +782,7 @@ export class UIManager {
       this.hudPassiveBadge.style.borderColor='#facc15';this.hudPassiveBadge.style.color='#fde047';
     } else if(p.characterId==='patch'||p.characterId==='broom'){const patch=p.characterId==='patch';const n=Math.floor(patch?p.patchPoints:p.dustGauge);this.hudPassiveBadge.textContent=`${patch?'修正':'ゴミ'} ${n}/100${p.patchGuard>0?' | 防御強化':''}`;this.hudPassiveBadge.classList.toggle('active',n>=20);this.hudPassiveBadge.style.color=patch?'#38bdf8':'#eab308';
     } else if(p.characterId==='aster'){
-      this.hudPassiveBadge.textContent=`願い ${Math.floor(p.asterWish)}/100 | 星 ${p.asterStarCount}/${p.imaginationReleased?5:3}${p.asterGuardTimer>0?' | GUARD '+Math.ceil(p.asterGuardHp):''} | MASTERY ${masteryCompleted(p.masteryMask??0)}/4`;
+      this.hudPassiveBadge.textContent=`願い ${Math.floor(p.asterWish)}/100 | Q ${p.asterOrbTimer>0?'再発動 '+p.asterOrbTimer.toFixed(1)+'s':'STAR SHOT'}${p.asterSlicerTimer>0?' | SLICER':''} | MASTERY ${masteryCompleted(p.masteryMask??0)}/4`;
     } else if(p.characterId==='collector'){
       const cap=(p.imaginationReleased?8:6)+(hasSoul(p,'collectstock')?1:0);this.hudPassiveBadge.textContent=`キャップ ${p.collectorCaps}/${cap} | 次：${['日本／反射','米国／貫通','欧州／減速'][p.collectorCoin%3]}`;this.hudPassiveBadge.classList.toggle('active',p.collectorCaps>=cap);this.hudPassiveBadge.style.color='#fde68a';this.hudPassiveBadge.style.borderColor='#fbbf24';
     } else if (p.characterId === 'bug') {
@@ -2155,6 +2156,7 @@ export class UIManager {
     const qChip = this.hudCdQ.parentElement!;
     const qLocked = unknownSep || editorNoGlasses;
     const qFeintRecast = sim.canRecastCattiaFeint(p);
+    const qStarRecast=sim.canRecastAsterOrb(p);
     const qActive = sim.isSkill1Active(p) || p.skill1PendingCd;
     const qCost = getEffectiveImagCost(p, wDef.combat.skill1Imagination);
     const qReady = sim.canUseSkill1(p);
@@ -2162,6 +2164,7 @@ export class UIManager {
       ? 'メガネ紛失'
       : unknownSep
         ? '🔒 ロック'
+        : qStarRecast ? '分裂 / 再発動'
         : qFeintRecast
           ? `飛びつく ${p.cattiaFeintRecastTimer.toFixed(1)}s`
           : qActive
@@ -3257,7 +3260,7 @@ export class UIManager {
           ${equippedTitle}
           <span class="strip-diff">${mapDef.name} / CPU: ${DIFF_LABELS[this.save.settings.difficulty]}</span>
         </div>
-        <div class="title-dreamer-role">${cDef.role} ／ ${isNull ? '純粋空想（クローン魂なし）' : `宿るクローン魂：<b>${wDef.soul.name}</b>（${wDef.soul.code}）`}</div>
+        <div class="title-dreamer-role">${battleRole(cDef.id).name} / ${cDef.role} ／ ${isNull ? '純粋空想（クローン魂なし）' : `宿るクローン魂：<b>${wDef.soul.name}</b>（${wDef.soul.code}）`}</div>
         <div class="title-banter-box" style="border-left-color:${cDef.color}">
           <div><b style="color:${cDef.color}">${cDef.name}</b> ${banter.dreamerLine}</div>
           ${banter.soulLine ? `<div><b class="banter-soul-tag">魂・${wDef.soul.name}</b> ${banter.soulLine}</div>` : ''}
@@ -3283,7 +3286,7 @@ export class UIManager {
               ${isSelected ? `<span class="wc-badge">選択中</span>` : ''}
             </div>
             <div class="wc-name">${c.name} <small>${c.jpName}</small></div>
-            <div class="wc-role">${c.role}</div>
+            <div class="wc-role">${battleRole(c.id).name} · ${c.role}</div>
             <div class="char-card-weapon" style="color:${c.color}">空想武器：${w.name} ／ ${cid === 'null' ? 'クローン魂なし' : `魂：${w.soul.name}`}</div>
           </div>
         </button>
@@ -3315,7 +3318,7 @@ export class UIManager {
         ${renderCharacterPortraitSVG(c.id, false)}
         <div class="portrait-caption">
           <div class="portrait-name" style="color:${c.color}">${c.name} <small>${c.jpName}</small></div>
-          <div class="portrait-role">${c.role}</div>
+          <div class="portrait-role">${battleRole(c.id).name} · HP ${battleRole(c.id).hp} — ${c.role}</div>
         </div>
       </div>
     `;

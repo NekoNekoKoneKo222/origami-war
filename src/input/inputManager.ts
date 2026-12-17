@@ -617,7 +617,8 @@ export class InputManager {
 
     if (this.btnS1) {
       const locked = unknownSep || editorNoGlasses;
-      const feintRecast = sim ? sim.canRecastCattiaFeint(player) : false;
+      const starRecast = !!sim?.canRecastAsterOrb(player);
+      const feintRecast = !!sim?.canRecastCattiaFeint(player)||starRecast;
       const active = sim ? sim.isSkill1Active(player) : player.skill1PendingCd;
       const ready = sim ? sim.canUseSkill1(player) : !locked && !active && player.skill1Cooldown <= 0;
       this.btnS1.classList.toggle('locked', locked && !feintRecast);
@@ -626,12 +627,13 @@ export class InputManager {
       this.btnS1.classList.toggle('on-cd', !ready && !active && !feintRecast);
       const sub = this.btnS1.querySelector('small');
       if (sub) {
-        if (feintRecast) sub.textContent = `飛びつく ${player.cattiaFeintRecastTimer.toFixed(1)}s`;
+        if(starRecast)sub.textContent='分裂 / 再発動';
+        else if (feintRecast) sub.textContent = `飛びつく ${player.cattiaFeintRecastTimer.toFixed(1)}s`;
         else if (editorNoGlasses) sub.textContent = 'メガネ紛失';
         else if (locked) sub.textContent = '🔒ロック';
         else if (active) sub.textContent = 'ACTIVE';
         else if (player.skill1Cooldown > 0) sub.textContent = `${player.skill1Cooldown.toFixed(1)}s`;
-        else if (player.characterId === 'aster' && (player.masteryMask&1)) sub.textContent = '長押し移動';
+        else if (player.characterId === 'aster' && (player.masteryMask&1)) sub.textContent = '長押しBLASTER';
         else if (player.characterId === 'rei') sub.textContent = `${REI_GAME_APP_DEFS[player.reiActiveApp].icon}${REI_GAME_APP_DEFS[player.reiActiveApp].shortName}`;
         else sub.textContent = w.combat.skill1Name.slice(0, 5);
       }
@@ -663,7 +665,7 @@ export class InputManager {
         else if (striderNoWall) sub.textContent = '壁が必要';
         else if (wallKickGlow) sub.textContent = '壁蹴りOK!';
         else if (unknownPos) sub.textContent = '破壊突進';
-        else if (player.characterId === 'aster') sub.textContent = player.masteryMask&4?'長押し防御':player.asterStarCount<2?'星2個必要':player.asterWish<15?'願い15必要':'星座';
+        else if (player.characterId === 'aster') sub.textContent = player.masteryMask&4?'長押しSLICER':'3連雷撃';
         else if (player.characterId === 'drinker') sub.textContent = `飲む(-${drinkerCost})`;
         else if (player.characterId === 'rei') {
           const item = player.reiInventory[player.reiSelectedItemSlot] ?? player.reiInventory[0];

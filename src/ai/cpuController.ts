@@ -237,8 +237,12 @@ export class CpuController {
       if(f.isCharging){out.attackHeld=f.chargeTimer<1.26;return out;}
       if(f.imagination>=95&&!f.imaginationReleased&&f.releaseCooldown<=0){out.releaseTogglePressed=true;return out;}
       if(sim.canUseUlt(f)&&dist<12){out.aimTargetDist=Math.max(2,dist);out.ultPressed=true;return out;}
-      if(sim.canUseSkill2(f)&&dist<13){out.skill2Pressed=true;return out;}
-      if(sim.canUseSkill1(f)&&dist<12&&f.asterStarCount<3){const a=Math.atan2(dirZ,dirX)+(f.asterStarCount%2?.3:-.3);out.aimX=Math.cos(a);out.aimZ=Math.sin(a);out.aimTargetDist=Math.min(12,Math.max(3,dist));out.skill1Pressed=true;return out;}
+      if(sim.canRecastAsterOrb(f)){
+        const orb=sim.projectiles.find(p=>p.id===f.asterOrbId);
+        if(orb&&Math.abs((target.x-orb.x)*dirX+(target.z-orb.z)*dirZ)<1.6){out.skill1Pressed=true;return out;}
+      }
+      if(sim.canUseSkill2(f)&&dist<11){out.skill2Pressed=true;return out;}
+      if(!f.asterOrbId&&sim.canUseSkill1(f)&&dist<14){out.skill1Pressed=true;return out;}
       if(dist<14&&f.attackCooldown<=0)out.attackHeld=!f.wasAttackHeld;
       return out;
     }

@@ -1132,9 +1132,9 @@ exports.EMPTY_MASTERY = [0, 0, 0, 0];
 function masterySlot(_c) { return 2; }
 function masteryQuests(c) {
     return c !== 'aster' ? [] : [
-        { name: 'STAR WALK', task: '星座の光線を敵に30回命中させる', reward: 'Q長押し：設置星に移動して消費' },
+        { name: 'STAR BLASTER', task: 'スターショット（球・分裂弾）を敵に30回命中させる', reward: 'Q長押し：3方向×4発×3波の星形弾と最後のビーム' },
         { name: 'ORBIT STAR', task: 'チャージ星弾を25回敵に命中させる', reward: 'チャージに3個の衛星星弾（単体威力上限維持）' },
-        { name: 'WISH GUARD', task: 'HP30%以下で敵を5回撃破', reward: 'E長押し：星を消費し2秒間・耐久18の飛び道具ガード' },
+        { name: 'SHOCK SLICER', task: 'HP30%以下で敵を5回撃破', reward: 'E長押し：剣の3連撃＋最後の突き' },
         { name: 'FINAL WISH', task: '必殺技で敵を10回撃破', reward: 'Rに最後の星の爆発を追加（合計基礎威力42を維持）' }
     ];
 }
@@ -4388,7 +4388,7 @@ exports.CHARACTERS = {
     },
     patch: { "id": "patch", "name": "PATCH", "jpName": "パッチ", "codename": "DREAMER-33", "role": "分析・状態異常解除・支援", "summary": "不具合を見つけるのが好きな少女。デバッグと一緒に空想の異常を修正する。", "personality": "冷静で几帳面。失敗を責めず、原因を探す。", "affinityNote": "ソフトの修正が好きだった人物のクローン魂。記憶はないが検証への情熱が残る。BUGとは議論する仲。", "color": "#38bdf8", "colorHex": 3718648, "accentHex": 10741301, "weapons": ["usbdrive"], "passive": { "name": "エラー検出", "shortTag": "エラー検出", "desc": "12m以内の敵の特殊効果・スキルを検出して修正ポイント+8（対象ごと3秒）。通常命中+3。最大100。" }, "normalDesc": "データブロック：射程14m、11ダメージ。", "chargeDesc": "修正データ弾：射程16m、25ダメージ。", "releaseDesc": "DEBUGGER：検出範囲18m、修正ポイント毎秒4回復。敵の能力発動位置を表示。", "appearance": { "coatColor": 2112336, "accentColor": 3718648, "secondaryColor": 10741301, "hairColor": 2640219, "scaleX": 1, "scaleY": 1, "scaleZ": 1, "outfitStyle": "patch_coat" }, "banter": { "lobby": [{ "dreamerLine": "「BUGの言う仕様って、仕様書に書いてないよね？」", "soulLine": "「まず再現手順から確認しよう。決めつけるのは禁物だ。」" }, { "dreamerLine": "「デバッグ、エラーを見つけたよ。」", "soulLine": "「修正ポイントを記録。何が起こったか、順番に追うぞ。」" }, { "dreamerLine": "「あれ、まだ直ってない？」", "soulLine": "「失敗のログも大切だ。次の修正に生かそう。」" }], "start": [{ "dreamerLine": "「BUGの言う仕様って、仕様書に書いてないよね？」", "soulLine": "「まず再現手順から確認しよう。決めつけるのは禁物だ。」" }, { "dreamerLine": "「デバッグ、エラーを見つけたよ。」", "soulLine": "「修正ポイントを記録。何が起こったか、順番に追うぞ。」" }], "skill": [{ "dreamerLine": "「この修正で味方が動けるようになるかな。」", "soulLine": "「HOTFIX。問題だけ直して、個性はそのままにしよう。」" }, { "dreamerLine": "「攻撃の出力が高すぎるね。」", "soulLine": "「PATCH NOTEを適用。効果は一時的だ、相手にも対抗手段は残す。」" }, { "dreamerLine": "「デバッグ、エラーを見つけたよ。」", "soulLine": "「修正ポイントを記録。何が起こったか、順番に追うぞ。」" }], "ult": [{ "dreamerLine": "「全部まとめて直すよ！」", "soulLine": "「SYSTEM RESTORE。守りを固めて、もう一度立て直そう。」" }], "release": [{ "dreamerLine": "「見えないところも調べてみよう。」", "soulLine": "「DEBUGGER起動。観測できる異常から一つずつ調べる。」" }], "ko": [{ "dreamerLine": "「直った！ これで大丈夫？」", "soulLine": "「テスト成功。次の試合でも再現しないか確認しよう。」" }], "defeated": [{ "dreamerLine": "「あれ、まだ直ってない？」", "soulLine": "「失敗のログも大切だ。次の修正に生かそう。」" }], "respawn": [{ "dreamerLine": "「また最初からだね。」", "soulLine": "「記録は残っている。二人で続きをやろう。」" }] } },
     broom: { "id": "broom", "name": "BROOM", "jpName": "ブルーム", "codename": "DREAMER-34", "role": "近接・掃除・地面効果対策", "summary": "掃除が好きな少年。ダストと一緒に戦場をきれいにし、集めたゴミを攻撃に使う。", "personality": "世話好きで少し口うるさい。散らかった場所を見ると放っておけない。", "affinityNote": "掃除が得意だった人物のクローン魂。記憶はないが片付けが好き。SLIMEたちが散らかした戦場を掃除する。", "color": "#eab308", "colorHex": 15381256, "accentHex": 3462041, "weapons": ["broomstick"], "passive": { "name": "お掃除", "shortTag": "お掃除", "desc": "敵の地面攻撃痕を掃除するとゴミ+15、ほうき命中+7。最大100。" }, "normalDesc": "ほうきの扇形攻撃：4.2m、基礎13ダメージ。足元の攻撃痕も掃除。", "chargeDesc": "ゴミ弾：ゴミ最大25消費、射程13m、12〜28ダメージ。", "releaseDesc": "PERFECT CLEANING：掃除範囲拡大、掃除ごと空想力+6。ゴミ最大100。", "appearance": { "coatColor": 3496270, "accentColor": 15381256, "secondaryColor": 3462041, "hairColor": 7031087, "scaleX": 1, "scaleY": 1, "scaleZ": 1, "outfitStyle": "broom_apron" }, "banter": { "lobby": [{ "dreamerLine": "「ダスト、今日も掃除日和だね。」", "soulLine": "「戦場がきれいになるまでは帰れないぞ！」" }, { "dreamerLine": "「メルトがまた床をべたべたに……。」", "soulLine": "「遊ぶのはいいが後片付けも教えてやらんとな。」" }, { "dreamerLine": "「うう、まだ掃除が終わってない……。」", "soulLine": "「休憩も掃除のうちだ。次は無理するなよ。」" }], "start": [{ "dreamerLine": "「ダスト、今日も掃除日和だね。」", "soulLine": "「戦場がきれいになるまでは帰れないぞ！」" }, { "dreamerLine": "「メルトがまた床をべたべたに……。」", "soulLine": "「遊ぶのはいいが後片付けも教えてやらんとな。」" }], "skill": [{ "dreamerLine": "「このほうき、ただの掃除道具じゃないよ！」", "soulLine": "「CLEAN UP！ 邪魔な薬品をまとめて片付けるぞ。」" }, { "dreamerLine": "「ほうきで飛んでみよう！」", "soulLine": "「BROOM RIDE！ 壁にはぶつかるなよ！」" }, { "dreamerLine": "「メルトがまた床をべたべたに……。」", "soulLine": "「遊ぶのはいいが後片付けも教えてやらんとな。」" }], "ult": [{ "dreamerLine": "「集めたゴミ、全部使っちゃう？」", "soulLine": "「DUST TORNADO！ 散らかすんじゃなくて、片付けるんだぞ！」" }], "release": [{ "dreamerLine": "「ここからは本気の大掃除！」", "soulLine": "「PERFECT CLEANING。ゴミも空想の力に変えてしまおう。」" }], "ko": [{ "dreamerLine": "「きれいになったね！」", "soulLine": "「よし、隅っこまで確認だ。」" }], "defeated": [{ "dreamerLine": "「うう、まだ掃除が終わってない……。」", "soulLine": "「休憩も掃除のうちだ。次は無理するなよ。」" }], "respawn": [{ "dreamerLine": "「ほうき、準備できた？」", "soulLine": "「もちろんだ。もう一度きれいにしよう！」" }] } },
-    aster: { "id": "aster", "name": "ASTER", "jpName": "アスター", "codename": "DREAMER-36", "role": "星座設置・中遠距離・連携", "summary": "星座早見盤を持つ少年。クローン魂コスモと星を配置し、願いを星座に変えて戦う。", "personality": "夢見がちで好奇心旺盛。失敗してもあきらめない。", "affinityNote": "星空が好きな少年と、消えた星の光を観測する魂。二人は新しい星座を探している。", "color": "#b8a8ff", "colorHex": 12101887, "accentHex": 16764774, "weapons": ["starchart"], "passive": { "name": "WISH", "shortTag": "願い", "desc": "敵への有効打で願い+6（最大100）。Qで置いた星をEで結べる。" }, "normalDesc": "小さな星弾。基礎11ダメージ、射程14m。", "chargeDesc": "弧を描く大型星弾。基礎24ダメージ、射程16m。", "releaseDesc": "WISH BEYOND THE SKY：設置できる星の上限3→5。", "appearance": { "coatColor": 2434630, "accentColor": 16764774, "secondaryColor": 8092093, "hairColor": 4273744, "scaleX": 0.94, "scaleY": 0.97, "scaleZ": 0.94, "outfitStyle": "aster_coat" }, "banter": { "lobby": [{ "dreamerLine": "「星って、もう消えているのに見えることがあるんだよね。」", "soulLine": "「そうだ。遠い光は旅をしている。今の君の願いも、いつか誰かに届くかもしれない。」" }, { "dreamerLine": "「僕にも星座を作れるかな？」", "soulLine": "「星座は線を結ぶ人が作るものだ。君なら、まだ名前のない空を描ける。」" }, { "dreamerLine": "「勝たないと、願いは届かないのかな。」", "soulLine": "「勝敗と願いは別だよ。自分の力を信じることから始めよう。」" }], "start": [{ "dreamerLine": "「コスモ、今日も星をつなごう！」", "soulLine": "「一つずつ確かめよう。急いで描いた星座は、すぐに崩れるぞ。」" }], "skill": [{ "dreamerLine": "「ここに僕の星を置くよ。」", "soulLine": "「位置を覚えておこう。次の星と結べば、光の道になる。」" }, { "dreamerLine": "「線がつながった！ これが新しい星座だね。」", "soulLine": "「そうだ。相手の動きを読んで、光を通すんだ。」" }], "ult": [{ "dreamerLine": "「この空を、僕たちの星座でいっぱいにしよう！」", "soulLine": "「ENDLESS SKY。光の道を三つ描こう。空にはまだ余白がある。」" }], "release": [{ "dreamerLine": "「まだ描ける星があるんだ。」", "soulLine": "「WISH BEYOND THE SKY。五つの星を結び、君だけの空を作れ。」" }], "ko": [{ "dreamerLine": "「届いた！ でも、これで終わりじゃないよね。」", "soulLine": "「次の星を探そう。勝つことだけが君の未来じゃない。」" }], "defeated": [{ "dreamerLine": "「せっかく結んだ星が、消えちゃった……。」", "soulLine": "「線が消えても、描き方は覚えている。次はもっと上手くできるさ。」" }], "respawn": [{ "dreamerLine": "「もう一度、最初の星から。」", "soulLine": "「そうだ。空は何度でも描き直せる。」" }] } },
+    aster: { "id": "aster", "name": "STAR DREAMER", "jpName": "スタードリーマー", "codename": "DREAMER-36", "role": "星弾・連続雷撃・中距離制圧", "summary": "星座早見盤を持つ少年。コスモと、星弾・雷撃・星の剣を操る。", "personality": "夢見がちで好奇心旺盛。失敗してもあきらめない。", "affinityNote": "星空が好きな少年と、消えた星の光を観測する魂。二人は新しい星座を探している。", "color": "#b8a8ff", "colorHex": 12101887, "accentHex": 16764774, "weapons": ["starchart"], "passive": { "name": "WISH", "shortTag": "願い", "desc": "敵への有効打で願い+6（最大100）。E短押し時に願い15消費で雷の範囲拡大。願いなしでも使用可能。" }, "normalDesc": "小さな星弾。基礎11ダメージ、射程14m。", "chargeDesc": "弧を描く大型星弾。基礎24ダメージ、射程16m。", "releaseDesc": "WISH BEYOND THE SKY：星の球の滞空時間+0.3秒・雷の半径+0.25m。星弾速度+10%。", "appearance": { "coatColor": 2434630, "accentColor": 16764774, "secondaryColor": 8092093, "hairColor": 4273744, "scaleX": 0.94, "scaleY": 0.97, "scaleZ": 0.94, "outfitStyle": "aster_coat" }, "banter": { "lobby": [{ "dreamerLine": "「星って、もう消えているのに見えることがあるんだよね。」", "soulLine": "「そうだ。遠い光は旅をしている。今の君の願いも、いつか誰かに届くかもしれない。」" }, { "dreamerLine": "「僕にも星座を作れるかな？」", "soulLine": "「星座は線を結ぶ人が作るものだ。君なら、まだ名前のない空を描ける。」" }, { "dreamerLine": "「勝たないと、願いは届かないのかな。」", "soulLine": "「勝敗と願いは別だよ。自分の力を信じることから始めよう。」" }], "start": [{ "dreamerLine": "「コスモ、今日も星をつなごう！」", "soulLine": "「一つずつ確かめよう。急いで描いた星座は、すぐに崩れるぞ。」" }], "skill": [{ "dreamerLine": "「コスモ、あの星を二つ……いや、八つに分けるよ！」", "soulLine": "「STAR SHOT。真横への光を読んで、逃げ道をふさぐんだ。」" }, { "dreamerLine": "「雷を三つ、順番に落とすよ！」", "soulLine": "「SHOCK BREAKER。光の間隔を保って。相手にも逃げ道はある。」" }], "ult": [{ "dreamerLine": "「この空を、僕たちの星座でいっぱいにしよう！」", "soulLine": "「ENDLESS SKY。光の道を三つ描こう。空にはまだ余白がある。」" }], "release": [{ "dreamerLine": "「星の光が、僕の手からあふれてる！」", "soulLine": "「WISH BEYOND THE SKY。光を使いこなそう、焦らずに。」" }], "ko": [{ "dreamerLine": "「届いた！ でも、これで終わりじゃないよね。」", "soulLine": "「次の星を探そう。勝つことだけが君の未来じゃない。」" }], "defeated": [{ "dreamerLine": "「せっかく結んだ星が、消えちゃった……。」", "soulLine": "「線が消えても、描き方は覚えている。次はもっと上手くできるさ。」" }], "respawn": [{ "dreamerLine": "「もう一度、最初の星から。」", "soulLine": "「そうだ。空は何度でも描き直せる。」" }] } },
     collector: { "id": "collector", "name": "COLLECTOR", "jpName": "コレクター", "codename": "DREAMER-35", "role": "収集・変則遠距離・防御", "summary": "ペットボトルのキャップを集める少年。世界のコインを収集するクローン魂「コイン」と、それぞれのコレクションを交換しながら戦う。", "personality": "好奇心旺盛。小さな違いにも気付く。相手の持ち物を勝手には取らない。", "affinityNote": "色違いのキャップを並べる少年と、国ごとのコインを分類する魂。何でも交換する仲良しの収集家。", "color": "#fbbf24", "colorHex": 16498468, "accentHex": 3003583, "weapons": ["capcase"], "passive": { "name": "CAP COLLECTION", "shortTag": "キャップ収集", "desc": "通常・チャージ弾を敵に当てるとキャップ1個を獲得（1.2秒に1回）。上限6個。解放中は上限8個。" }, "normalDesc": "ボトルキャップを1枚投げる（基礎12ダメージ、射程14m）。色は取得数に連動。", "chargeDesc": "キャップ最大2個を消費し、重ねたキャップを発射。22＋消費1個につき3ダメージ。", "releaseDesc": "GRAND COLLECTION：収集上限8個、獲得間隔0.9秒。コイン弾の射程+2m。", "appearance": { "coatColor": 3165009, "accentColor": 16498468, "secondaryColor": 3003583, "hairColor": 6043940, "scaleX": 0.92, "scaleY": 0.93, "scaleZ": 0.92, "outfitStyle": "collector_jacket" }, "banter": { "lobby": [{ "dreamerLine": "「今日は青いキャップを探してるんだ。」", "soulLine": "「こっちは外国の古いコインだ。見つかったら教えてくれ。」" }, { "dreamerLine": "「同じ色でもメーカーによって形が違うんだよ！」", "soulLine": "「なるほど。コインの縁にも違いがある。よく似てるな。」" }, { "dreamerLine": "「僕のキャップと君のコイン、どっちが多いかな？」", "soulLine": "「数より思い出だ。まあ、整理はしておけよ。」" }], "start": [{ "dreamerLine": "「取ったキャップ、なくさないようにね！」", "soulLine": "「コインケースの準備は万端だ。交換は正々堂々とな。」" }], "skill": [{ "dreamerLine": "「このコイン、どこの国の？」", "soulLine": "「順番に使おう。跳ねる、貫く、足を止める。」" }, { "dreamerLine": "「ここでケースを置いて守るよ！」", "soulLine": "「中身は無事だな。あとは自分を守るんだ。」" }], "release": [{ "dreamerLine": "「僕たちのコレクション、全部見せよう！」", "soulLine": "「GRAND COLLECTION。小さなものでも力になる。」" }], "ult": [{ "dreamerLine": "「世界中のまるい宝物、全員集合！」", "soulLine": "「WORLD COLLECTION。ひとりに何枚も当てる必要はないぞ。」" }], "ko": [{ "dreamerLine": "「勝った！ でも相手の物は取らないよ。」", "soulLine": "「いいぞ。コレクションは自分の力で増やそう。」" }], "defeated": [{ "dreamerLine": "「あっ、ケース落とした……。」", "soulLine": "「また集めればいい。最初の一枚を忘れるな。」" }], "respawn": [{ "dreamerLine": "「キャップを並べ直したよ！」", "soulLine": "「では、新しい冒険を始めよう。」" }] } },
 };
 function getCharacterPrimaryWeapon(charId) {
@@ -4544,8 +4544,8 @@ exports.SOUL_EFFECTS = {
     broomdust: '掃除1回のゴミ獲得量を15から20へ増加。',
     broomclean: 'CLEAN UPの範囲 +1m。',
     broomenergy: '地面効果を消すと空想力を追加で4回復。',
-    asterlife: '設置した星の寿命20→25秒。',
-    asterwidth: '星座線の幅1.2→1.5m。',
+    asterlife: '星の球の飛行時間1.5→1.8秒。',
+    asterwidth: 'SHOCK BREAKERの半径+0.25m。',
     asterspeed: '星弾速度+12%。',
     asterwish: '有効打の願い獲得+2。',
     collectstock: '通常のキャップ収集上限6→7、解放中8→9。',
@@ -4587,7 +4587,7 @@ exports.SOUL_CUSTOMIZE = {
     volt: [['高速蓄電', 'voltcharge'], ['省電力ダッシュ', 'voltdash'], ['低電圧リンク', 'voltlink'], ['緊急復電', 'voltlock']],
     bug: [['多重複製', 'bugcopy'], ['壁抜け強化', 'bugclip'], ['低閾値エコー', 'bugerror'], ['エラーログ回収', 'bugrepair']],
     patch: [['緊急修正', 'patchheal'], ['敵能力妨害', 'patchdebuff'], ['自動デバッグ', 'patchscan'], ['広域復元', 'patchcd']],
-    aster: [['長い星の旅', 'asterlife'], ['星座の筆幅', 'asterwidth'], ['流星加速', 'asterspeed'], ['願いの残光', 'asterwish']],
+    aster: [['長い星の旅', 'asterlife'], ['雷域拡張', 'asterwidth'], ['流星加速', 'asterspeed'], ['願いの残光', 'asterwish']],
     collector: [['収納拡張', 'collectstock'], ['コインスライダー', 'collectcoin'], ['強化展示ケース', 'collectcase'], ['大陸横断', 'collectult']],
     broom: [['巨大竜巻', 'broomtornado'], ['ゴミ圧縮', 'broomdust'], ['広域掃除', 'broomclean'], ['エネルギー再利用', 'broomenergy']],
 };
@@ -5077,6 +5077,7 @@ exports.getFighterCombatArchetype = getFighterCombatArchetype;
 exports.getCommonFatigueMultiplier = getCommonFatigueMultiplier;
 exports.getOptimalRangeMultiplier = getOptimalRangeMultiplier;
 exports.computeNormalAttackInterval = computeNormalAttackInterval;
+const combatRoles_1 = require("src/data/combatRoles.ts");
 const performanceBalance_1 = require("src/data/performanceBalance.ts");
 const mastery_1 = require("src/data/mastery.ts");
 const soulResonance_1 = require("src/data/soulResonance.ts");
@@ -5773,13 +5774,13 @@ class BattleSimulation extends eventemitter3_1.default {
         const cDef = characters_1.CHARACTERS[characterId];
         const weapons = [...cDef.weapons];
         const masteryMask = isPlayer && characterId === 'aster' ? this.playerMasteryMask & 15 : 0;
-        const baseMaxHp = (isMeleeArchetype(characterId) ? Math.round(120 * exports.MELEE_HP_MULT) : 120);
+        const baseMaxHp = (0, combatRoles_1.battleRole)(characterId).hp;
         return {
             id,
             name,
             characterId,
             masteryMask, masteryMatch: { skills: 0, otherSkills: 0, damage: 0, ults: 0 }, masteryProcTimer: 0,
-            asterWish: characterId === 'aster' ? 20 : 0, asterStarCount: 0, asterGuardTimer: 0, asterGuardHp: 0,
+            asterWish: characterId === 'aster' ? 20 : 0, asterOrbId: null, asterOrbTimer: 0, asterSlicerTimer: 0,
             collectorCaps: characterId === 'collector' ? 2 : 0, collectorCoin: 0, collectorCapTimer: 0,
             isPlayer,
             cpuBehavior,
@@ -6310,6 +6311,8 @@ class BattleSimulation extends eventemitter3_1.default {
             const dist = Math.hypot(dx, dz);
             if (dist <= 0.05 || dist > maxRange)
                 continue;
+            if (shooter.characterId === 'aster' && !this.voltVisible(shooter, other))
+                continue;
             if (shooter.characterId === 'lightbearer' && action === 'normal' && !this.voltVisible(shooter, other))
                 continue;
             if ((shooter.characterId === 'bug' || shooter.characterId === 'patch') && action !== 'skill1' && !this.voltVisible(shooter, other))
@@ -6345,6 +6348,8 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         // Also allow targeting hostile summons (unknown_soul gets normal priority; other summons slight penalty so fighters win ties)
         for (const s of this.summons) {
+            if (shooter.characterId === 'aster' && (action === 'skill2' || action === 'ult'))
+                break;
             // VOLT's connection and dash only hit fighters, never summons.
             if (shooter.characterId === 'volt' && (action === 'skill1' || action === 'skill2' || action === 'ult'))
                 break;
@@ -6407,7 +6412,7 @@ class BattleSimulation extends eventemitter3_1.default {
     getAutoAimRange(f, action) {
         const wid = f.weaponId;
         if (wid === 'starchart')
-            return action === 'normal' ? 14 : action === 'charge' ? 16 : 12;
+            return action === 'normal' ? 14 : action === 'charge' ? 16 : action === 'skill2' ? 10 : 12;
         if (wid === 'capcase')
             return action === 'normal' ? 14 : action === 'charge' ? 16 : action === 'skill1' ? (f.imaginationReleased ? 18 : 16) : action === 'skill2' ? 7 : 18;
         if (wid === 'headphones')
@@ -6567,15 +6572,12 @@ class BattleSimulation extends eventemitter3_1.default {
             const q = f.skill1Cooldown, e = f.skill2Cooldown, u = f.ultGauge, qp = f.skill1PendingCd, ep = f.skill2PendingCd;
             f.masteryProcTimer = Math.max(0, f.masteryProcTimer - dt);
             if (f.characterId === 'aster') {
-                f.asterGuardTimer = Math.max(0, f.asterGuardTimer - dt);
-                if (f.asterGuardTimer <= 0)
-                    f.asterGuardHp = 0;
+                f.asterSlicerTimer = Math.max(0, f.asterSlicerTimer - dt);
+                this.asterUpdateOrb(f);
             }
             if (f.characterId === 'collector')
                 f.collectorCapTimer = Math.max(0, f.collectorCapTimer - dt);
             this.updateFighter(f, inp, dt);
-            if (f.characterId === 'aster')
-                this.asterPrune(f);
             if (f.characterId === 'collector')
                 f.collectorCaps = Math.min(this.collectorCap(f), f.collectorCaps);
             if (f.characterId === 'aster' && f.isPlayer && this.mode !== 'sandbox' && f.alive) {
@@ -10987,6 +10989,10 @@ class BattleSimulation extends eventemitter3_1.default {
     executeSkill1(f) {
         if (!this.canUseSkill1(f))
             return;
+        if (f.characterId === 'aster' && this.canRecastAsterOrb(f)) {
+            this.asterSplit(f);
+            return;
+        }
         if (f.characterId === 'bug') {
             this.bugClip(f);
             return;
@@ -11057,7 +11063,7 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         switch (f.weaponId) {
             case 'starchart': {
-                this.asterSeed(f);
+                this.asterStarShot(f);
                 break;
             }
             case 'capcase': {
@@ -12101,7 +12107,7 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         switch (f.weaponId) {
             case 'starchart': {
-                this.asterConnect(f);
+                this.asterShock(f);
                 break;
             }
             case 'capcase': {
@@ -14399,16 +14405,6 @@ class BattleSimulation extends eventemitter3_1.default {
                         destroyed = true;
                         break;
                     }
-                    if (f.characterId === 'aster' && f.asterGuardTimer > 0 && f.asterGuardHp > 0 && owner && owner.team !== f.team) {
-                        const absorb = Math.min(projDmg, f.asterGuardHp);
-                        f.asterGuardHp -= absorb;
-                        projDmg -= absorb;
-                        this.emit('reflect', { x: f.x, z: f.z, color: 0xb8a8ff });
-                        if (projDmg <= 0) {
-                            destroyed = true;
-                            break;
-                        }
-                    }
                     const landed = this.applyDamage(f, owner, projDmg, (p.vx / vLen) * p.knockback, (p.vz / vLen) * p.knockback, p.color, isHeavy, {
                         attackId: p.attackId,
                         hitStopTier,
@@ -14419,6 +14415,8 @@ class BattleSimulation extends eventemitter3_1.default {
                         titanPartDmgMult: p.titanPartDmgMult,
                     });
                     if (landed) {
+                        if (owner?.alive && owner.characterId === 'aster' && owner.isPlayer && (p.kind === 'aster_orb' || p.kind === 'aster_split') && !p.isCopiedAttack && this.mode !== 'sandbox')
+                            owner.masteryMatch.links = (owner.masteryMatch.links ?? 0) + 1;
                         if (owner?.alive && owner.characterId === 'aster' && owner.isPlayer && p.kind === 'aster_charge' && !p.isCopiedAttack && this.mode !== 'sandbox')
                             owner.masteryMatch.charges = (owner.masteryMatch.charges ?? 0) + 1;
                         if (owner?.alive && owner.characterId === 'collector' && p.weaponId === 'capcase' && p.kind === 'collector_cap' && owner.collectorCapTimer <= 0 && !p.isCopiedAttack) {
@@ -15792,6 +15790,14 @@ class BattleSimulation extends eventemitter3_1.default {
             if (z.kind.startsWith('aster_')) {
                 z.life -= dt;
                 const own = this.fighters.find(t => t.id === z.ownerId);
+                if (own?.alive && z.kind === 'aster_slicer') {
+                    z.x = own.x;
+                    z.z = own.z;
+                }
+                if (own?.alive && z.kind === 'aster_beam') {
+                    z.x = own.x + z.dirX * z.radius;
+                    z.z = own.z + z.dirZ * z.radius;
+                }
                 if (!own?.alive || z.life <= 0) {
                     this.zones.splice(i, 1);
                     if (own?.alive && z.kind !== 'aster_seed')
@@ -18448,12 +18454,17 @@ class BattleSimulation extends eventemitter3_1.default {
         victim.clickDoubleClickCd = {};
         if (victim.characterId === 'aster') {
             victim.asterWish = 20;
-            victim.asterGuardHp = 0;
-            victim.asterGuardTimer = 0;
-            victim.asterStarCount = 0;
+            victim.asterOrbId = null;
+            victim.asterOrbTimer = 0;
+            victim.asterSlicerTimer = 0;
             for (const z of this.zones)
-                if (z.ownerId === victim.id && z.kind.startsWith('aster_'))
+                if (z.ownerId === victim.id && z.kind.startsWith('aster_')) {
                     z.life = 0;
+                    z.asterDamage = undefined;
+                }
+            for (const p of this.projectiles)
+                if (p.ownerId === victim.id && p.kind.startsWith('aster_'))
+                    p.life = 0;
         }
         victim.collectorCaps = victim.characterId === 'collector' ? 2 : 0;
         victim.collectorCoin = 0;
@@ -21752,7 +21763,7 @@ class BattleSimulation extends eventemitter3_1.default {
             return false;
         if (f.chronosTimeStopTimer > 0 || f.stunTimer > 0 || f.sealSkillTimer > 0 || f.universalParryRecoveryTimer > 0 || f.universalParryTimer > 0)
             return false;
-        if (this.canRecastCattiaFeint(f))
+        if (this.canRecastCattiaFeint(f) || this.canRecastAsterOrb(f))
             return true;
         // CLICK Skill 1 Context Menu / CHEMIST / CHALK draw mode / LIGHTBEARER lantern recall can be triggered anytime
         if (f.weaponId === 'mouse' && f.clickMenuTimer > 0)
@@ -21802,10 +21813,6 @@ class BattleSimulation extends eventemitter3_1.default {
         if (f.skill2PendingCd || this.isSkill2Active(f) || f.skill2Cooldown > 0)
             return false;
         if (f.characterId === 'lightbearer' && (f.lbLanternBroken || (!(this.sandboxInfinite && f.isPlayer) && f.lbLuminance < 20)))
-            return false;
-        if (f.characterId === 'aster' && f.asterStarCount < 1)
-            return false;
-        if (f.characterId === 'aster' && !(0, mastery_1.hasMastery)(f, 2) && (f.asterStarCount < 2 || f.asterWish < 15))
             return false;
         if (f.characterId === 'collector' && f.collectorCaps < 2)
             return false;
@@ -24774,131 +24781,148 @@ class BattleSimulation extends eventemitter3_1.default {
     patchStatus(t) { return t.slowTimer > 0 || t.stunTimer > 0 || t.slimeStickyStacks > 0 || t.sealAttackTimer > 0 || t.sealSkillTimer > 0 || t.sealDashTimer > 0 || t.bugHitboxTimer > 0 || t.patchNerf > 0; }
     patchAlly(f, r) { return this.fighters.filter(t => t.alive && t.team === f.team && Math.hypot(t.x - f.x, t.z - f.z) <= r && this.patchStatus(t)).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0]; }
     patchEnemy(f, r) { return this.fighters.filter(t => { const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz); return t.alive && t.team !== f.team && d <= r && (d < .1 || (dx * f.facingX + dz * f.facingZ) / d > .55) && this.voltVisible(f, t); }).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0]; }
-    asterSeeds(f) { return this.zones.filter(z => z.ownerId === f.id && z.kind === 'aster_seed' && z.life > 0); }
-    asterPrune(f) {
-        const stars = this.asterSeeds(f), cap = f.imaginationReleased ? 5 : 3;
-        while (stars.length > cap) {
-            const star = stars.shift();
-            star.life = 0;
-        }
-        f.asterStarCount = stars.length;
+    asterOrb(f) {
+        return f.characterId === 'aster' && f.asterOrbId ? this.projectiles.find(p => p.id === f.asterOrbId && p.ownerId === f.id && p.kind === 'aster_orb' && p.life > 0) : undefined;
     }
-    asterRefund(f, slot) {
-        if (slot === 1)
-            f.skill1Cooldown = .35;
-        else
-            f.skill2Cooldown = .35;
-        f.imagination = Math.min(f.maxImagination, f.imagination + getEffectiveImagCost(f, slot === 1 ? weapons_1.WEAPONS.starchart.combat.skill1Imagination : weapons_1.WEAPONS.starchart.combat.skill2Imagination));
+    canRecastAsterOrb(f) {
+        return !!(f.alive && f.characterId === 'aster' && f.chronosTimeStopTimer <= 0 && f.stunTimer <= 0 && f.sealSkillTimer <= 0 && f.universalParryRecoveryTimer <= 0 && f.universalParryTimer <= 0 && this.asterOrb(f));
     }
-    asterSeed(f) {
-        const stars = this.asterSeeds(f);
-        if ((0, mastery_1.hasMastery)(f, 0) && f.fourHold1 >= .45) {
-            const candidates = stars.filter(z => Math.hypot(z.x - f.x, z.z - f.z) <= 12 && !this.pointHitsStaticObstacle(z.x, z.z, f.radius) && !this.pointHitsAnyEnemyWall(z.x, z.z, f.radius, f.id));
-            const d = (z) => Math.hypot(z.x - f.x, z.z - f.z) - .7 * ((z.x - f.x) * f.facingX + (z.z - f.z) * f.facingZ);
-            candidates.sort((a, b) => d(a) - d(b));
-            const z = candidates[0];
-            if (!z || f.escapeTimer >= soulCustomize_1.ESCAPE_WARNING) {
-                this.asterRefund(f, 1);
-                return;
-            }
-            this.emit('reflect', { x: f.x, z: f.z, color: 0xb8a8ff });
-            f.x = z.x;
-            f.z = z.z;
-            f.vx = 0;
-            f.vz = 0;
-            z.life = 0;
-            this.resolveFighterCollisions(f, false);
-            this.asterPrune(f);
-            this.emit('reflect', { x: f.x, z: f.z, color: 0xffcf66 });
-            return;
-        }
-        const dist = this.resolveCastDist(f, 7, 2, 12);
-        const x = this.clampArena(f.x + f.facingX * dist), z = this.clampArena(f.z + f.facingZ * dist);
-        const pt = this.findSafePoint(x, z, .5);
-        if (Math.hypot(pt.x - f.x, pt.z - f.z) < 1.5 || this.pointHitsStaticObstacle(pt.x, pt.z, .5) || stars.some(t => Math.hypot(t.x - pt.x, t.z - pt.z) < 1.5)) {
-            this.asterRefund(f, 1);
-            return;
-        }
-        this.newSpecialZone(f, 'aster_seed', pt.x, pt.z, .7, (0, soulCustomize_1.hasSoul)(f, 'asterlife') ? 25 : 20, 0xffcf66);
-        this.asterPrune(f);
+    asterUpdateOrb(f) {
+        const orb = this.asterOrb(f);
+        f.asterOrbTimer = orb?.life ?? 0;
+        if (!orb)
+            f.asterOrbId = null;
     }
     asterShot(f, charged, id, mult) {
-        const speed = (charged ? 22 : 24) * ((0, soulCustomize_1.hasSoul)(f, 'asterspeed') ? 1.12 : 1), orbit = charged && (0, mastery_1.hasMastery)(f, 1);
-        this.spawnProjectile(f, charged ? 'aster_charge' : 'aster_star', f.facingX, f.facingZ, speed, charged ? .52 : .32, Math.round((charged ? (orbit ? 18 : 24) : 11) * mult), charged ? 6 : 3, (charged ? 16 : 14) / speed, false, true, 0xb8a8ff, id, false, 0, { deflectable: true, ...charged ? { curveAccel: .30 } : {} });
+        const speed = (charged ? 24 : 26) * ((0, soulCustomize_1.hasSoul)(f, 'asterspeed') ? 1.12 : 1) * (f.imaginationReleased ? 1.1 : 1), orbit = charged && (0, mastery_1.hasMastery)(f, 1);
+        this.spawnProjectile(f, charged ? 'aster_charge' : 'aster_star', f.facingX, f.facingZ, speed, charged ? .55 : .34, Math.round((charged ? (orbit ? 18 : 24) : 11) * mult), charged ? 6 : 3, (charged ? 16 : 14) / speed, false, true, 0xb8a8ff, id, false, 0, { deflectable: true, ...charged ? { curveAccel: .12 } : {} });
         if (orbit) {
             const angle = Math.atan2(f.facingZ, f.facingX);
             for (const offset of [-.15, 0, .15])
-                this.spawnProjectile(f, 'aster_orbit', Math.cos(angle + offset), Math.sin(angle + offset), speed * .94, .23, 6, 1, 16 / speed, false, true, 0xffcf66, id + '_satellite', false, 0, { deflectable: true, curveAccel: .30 });
+                this.spawnProjectile(f, 'aster_orbit', Math.cos(angle + offset), Math.sin(angle + offset), speed * .94, .23, 6, 1, 16 / speed, false, true, 0xffcf66, id + '_satellite', false, 0, { deflectable: true, curveAccel: .12 });
         }
+    }
+    asterZone(f, kind, x, z, dx, dz, radius, life, id, damage, width = 2.2, phase = 0, color = 0xb8a8ff) {
+        this.zones.push({ id: 'zone_' + this.nextEntityId++, ownerId: f.id, kind, x, z, dirX: dx, dirZ: dz, radius, life, maxLife: life, tickTimer: 0, phase, color, asterAttackId: id, asterDamage: damage, asterWidth: width });
+    }
+    asterStarShot(f) {
+        if ((0, mastery_1.hasMastery)(f, 0) && f.fourHold1 >= .45) {
+            f.skill1Cooldown = 9;
+            const id = 'aster_blaster_' + this.nextAttackId++;
+            for (let i = 0; i < 3; i++)
+                this.asterZone(f, 'aster_blaster_wave', f.x, f.z, f.facingX, f.facingZ, 1, .06 + i * .36, id + '_' + i, 5, 2.2, i);
+            this.asterZone(f, 'aster_beam', f.x + f.facingX * 7, f.z + f.facingZ * 7, f.facingX, f.facingZ, 7, 1.20, id + '_beam', 15, 2.4);
+            return;
+        }
+        const speed = 10.5 * (f.imaginationReleased ? 1.10 : 1);
+        const life = 1.5 + ((0, soulCustomize_1.hasSoul)(f, 'asterlife') ? .3 : 0) + (f.imaginationReleased ? .3 : 0);
+        this.spawnProjectile(f, 'aster_orb', f.facingX, f.facingZ, speed, .64, 10, 1, life, true, true, 0xffcf66, 'aster_q_' + this.nextAttackId++, false, 0, { deflectable: false });
+        const orb = this.projectiles[this.projectiles.length - 1];
+        f.asterOrbId = orb.id;
+        f.asterOrbTimer = orb.life;
+    }
+    asterSplit(f) {
+        const orb = this.asterOrb(f);
+        if (!orb)
+            return;
+        const angle = Math.atan2(orb.vz, orb.vx), id = orb.attackId + '_split', origin = { x: orb.x, z: orb.z };
+        this.projectiles = this.projectiles.filter(p => p.id !== orb.id);
+        f.asterOrbId = null;
+        f.asterOrbTimer = 0;
+        for (const side of [-1, 1])
+            for (let i = 0; i < 4; i++) {
+                const a = angle + side * (Math.PI / 2 + (i - 1.5) * .18);
+                this.spawnProjectile(f, 'aster_split', Math.cos(a), Math.sin(a), 24, .34, 8, 2, .50, false, true, 0xffcf66, id, false, 0, { deflectable: true }, origin);
+            }
+        this.emit('reflect', { x: origin.x, z: origin.z, color: 0xffcf66 });
+    }
+    asterShock(f) {
+        const id = 'aster_e_' + this.nextAttackId++;
+        if ((0, mastery_1.hasMastery)(f, 2) && f.fourHold2 >= .45) {
+            f.skill2Cooldown = 9;
+            f.asterSlicerTimer = 1.12;
+            for (let i = 0; i < 4; i++)
+                this.asterZone(f, 'aster_slicer', f.x, f.z, f.facingX, f.facingZ, i === 3 ? 5.5 : 4.1, .08 + i * .27, id + '_' + i, i === 3 ? 11 : 6, 2.2, i, 0xffcf66);
+            return;
+        }
+        const empowered = f.asterWish >= 15;
+        if (empowered)
+            f.asterWish -= 15;
+        const radius = 1.85 + (empowered ? .35 : 0) + ((0, soulCustomize_1.hasSoul)(f, 'asterwidth') ? .25 : 0) + (f.imaginationReleased ? .25 : 0);
+        // Three equally spaced points, each struck during each of the three waves.
+        const path = this.clipLightbearerPathPreview(f.x, f.z, [{ x: f.x + f.facingX * 9, z: f.z + f.facingZ * 9 }], 9, f.id);
+        const end = path.points[path.points.length - 1], maxDist = end ? Math.hypot(end.x - f.x, end.z - f.z) : 0;
+        for (let wave = 0; wave < 3; wave++)
+            for (let i = 1; i <= 3; i++) {
+                const d = i * 3;
+                if (d > maxDist + .15)
+                    continue;
+                this.asterZone(f, 'aster_lightning', f.x + f.facingX * d, f.z + f.facingZ * d, f.facingX, f.facingZ, radius, .18 + wave * .32, id + '_' + wave, 7, 2.2, i, 0xa6d8ff);
+            }
+        // Close-range fallback if a wall prevents all three distant strikes.
+        if (maxDist < 2.85)
+            this.asterZone(f, 'aster_lightning', f.x, f.z, f.facingX, f.facingZ, 1.8, .18, id + '_fallback', 7, 2.2, 0, 0xa6d8ff);
     }
     asterLine(f, kind, ax, az, bx, bz, life, id, damage, width) {
         const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
         if (len < 1 || len > 18)
             return false;
-        // Stars must be connected by an unobstructed line.
-        if (kind === 'aster_link')
-            for (let t = 0; t <= len; t += .45)
-                if (this.pointHitsStaticObstacle(ax + dx * t / len, az + dz * t / len, .1))
-                    return false;
-        this.zones.push({ id: 'zone_' + this.nextEntityId++, ownerId: f.id, kind, x: (ax + bx) / 2, z: (az + bz) / 2, dirX: dx / len, dirZ: dz / len, radius: len / 2, life, maxLife: life, tickTimer: 0, phase: 0, color: 0xb8a8ff, asterAttackId: id, asterDamage: damage, asterWidth: width });
+        this.asterZone(f, kind, (ax + bx) / 2, (az + bz) / 2, dx / len, dz / len, len / 2, life, id, damage, width);
         return true;
-    }
-    asterConnect(f) {
-        const stars = this.asterSeeds(f);
-        if ((0, mastery_1.hasMastery)(f, 2) && f.fourHold2 >= .45) {
-            const star = stars.filter(z => Math.hypot(z.x - f.x, z.z - f.z) <= 12).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0];
-            if (!star) {
-                this.asterRefund(f, 2);
-                return;
-            }
-            star.life = 0;
-            f.asterGuardHp = 18;
-            f.asterGuardTimer = 2;
-            this.asterPrune(f);
-            return;
-        }
-        if (stars.length < 2 || f.asterWish < 15) {
-            this.asterRefund(f, 2);
-            return;
-        }
-        const id = 'aster_e_' + this.nextAttackId++;
-        let count = 0;
-        for (let i = 0; i < (stars.length === 2 ? 1 : stars.length); i++) {
-            const a = stars[i], b = stars[(i + 1) % stars.length];
-            if (this.asterLine(f, 'aster_link', a.x, a.z, b.x, b.z, .36, id, 18, (0, soulCustomize_1.hasSoul)(f, 'asterwidth') ? 1.5 : 1.2))
-                count++;
-        }
-        if (count)
-            f.asterWish -= 15;
-        else
-            this.asterRefund(f, 2);
     }
     asterUlt(f) {
         const d = this.resolveCastDist(f, 8, 2, 12), pt = this.findSafePoint(this.clampArena(f.x + f.facingX * d), this.clampArena(f.z + f.facingZ * d), .4);
         const id = 'aster_r_' + this.nextAttackId++, mastered = (0, mastery_1.hasMastery)(f, 3), angle = Math.atan2(f.facingZ, f.facingX);
         for (let i = 0; i < 3; i++) {
             const a = angle + i * Math.PI / 3, dx = Math.cos(a) * 5, dz = Math.sin(a) * 5;
-            this.asterLine(f, 'aster_ult_line', pt.x - dx, pt.z - dz, pt.x + dx, pt.z + dz, .42 + i * .5, id + '_' + i, mastered ? 10 : 14, 1.7);
+            this.asterLine(f, 'aster_ult_line', pt.x - dx, pt.z - dz, pt.x + dx, pt.z + dz, .25 + i * .40, id + '_' + i, mastered ? 10 : 14, 2.5);
         }
         if (mastered)
-            this.zones.push({ id: 'zone_' + this.nextEntityId++, ownerId: f.id, kind: 'aster_final', x: pt.x, z: pt.z, dirX: 0, dirZ: 1, radius: 3.5, life: 2, maxLife: 2, tickTimer: 0, phase: 0, color: 0xffcf66, asterAttackId: id + '_final', asterDamage: 12 });
+            this.asterZone(f, 'aster_final', pt.x, pt.z, 0, 1, 3.5, 1.65, id + '_final', 12, 2.2, 0, 0xffcf66);
     }
     asterResolve(f, z) {
         if (z.asterDamage === undefined || !z.asterAttackId)
             return;
-        const ult = z.kind !== 'aster_link';
+        if (z.kind === 'aster_blaster_wave') {
+            const angle = Math.atan2(z.dirZ, z.dirX);
+            // 3 directions x 4 parallel projectiles. A shared ID caps a volley at one hit per enemy.
+            for (const lane of [-1, 0, 1])
+                for (let j = 0; j < 4; j++) {
+                    const a = angle + lane * .27, dx = Math.cos(a), dz = Math.sin(a), offset = (j - 1.5) * .23;
+                    this.spawnProjectile(f, 'aster_blaster', dx, dz, 23 + j * .8, .27, z.asterDamage, 0, .62, false, true, 0xb8a8ff, z.asterAttackId, false, 0, { deflectable: true }, { x: f.x - dz * offset, z: f.z + dx * offset });
+                }
+            this.emit('reflect', { x: f.x, z: f.z, color: z.color });
+            return;
+        }
+        if (z.kind === 'aster_slicer') {
+            const a = Math.atan2(z.dirZ, z.dirX) + (z.phase === 0 ? -.22 : z.phase === 1 ? .22 : 0), arc = z.phase === 3 ? .62 : 2.35;
+            const ux = Math.cos(a), uz = Math.sin(a);
+            f.attackAnimTimer = Math.max(f.attackAnimTimer, .18);
+            this.emit('slash', { x: f.x, z: f.z, angle: a, radius: z.radius, arc, color: z.color, weaponId: f.weaponId, isHeavy: z.phase === 3 });
+            for (const t of this.fighters) {
+                if (!t.alive || t.team === f.team)
+                    continue;
+                const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz);
+                if (d > z.radius + t.radius || d > .05 && (dx * ux + dz * uz) / d < Math.cos(arc / 2) || !this.voltVisible(f, t))
+                    continue;
+                const kb = z.phase === 3 ? 7 : 0;
+                this.applyDamage(t, f, z.asterDamage, ux * kb, uz * kb, z.color, z.phase === 3, { attackId: z.asterAttackId, isMelee: true, hitStopTier: 'light' });
+            }
+            return;
+        }
+        const ult = z.kind === 'aster_ult_line' || z.kind === 'aster_final', circle = z.kind === 'aster_final' || z.kind === 'aster_lightning';
         this.emit('reflect', { x: z.x, z: z.z, color: z.color });
+        if (z.kind === 'aster_beam')
+            this.emit('slash', { x: z.x - z.dirX * z.radius, z: z.z - z.dirZ * z.radius, angle: Math.atan2(z.dirZ, z.dirX), radius: z.radius * 2, arc: .17, color: z.color, weaponId: f.weaponId, isHeavy: true });
         for (const t of this.fighters) {
             if (!t.alive || t.team === f.team)
                 continue;
             const dx = t.x - z.x, dz = t.z - z.z, along = dx * z.dirX + dz * z.dirZ, perp = dx * z.dirZ - dz * z.dirX;
-            if (z.kind === 'aster_final' ? Math.hypot(dx, dz) > z.radius + t.radius : Math.abs(along) > z.radius + t.radius || Math.abs(perp) > (z.asterWidth ?? 1.2) * .5 + t.radius)
+            if (circle ? Math.hypot(dx, dz) > z.radius + t.radius : Math.abs(along) > z.radius + t.radius || Math.abs(perp) > (z.asterWidth ?? 2.2) * .5 + t.radius)
                 continue;
-            if (this.pointHitsStaticObstacle(t.x, t.z, .15))
+            if (this.pointHitsStaticObstacle(t.x, t.z, .15) || (z.kind === 'aster_beam' && !this.voltVisible(f, t)))
                 continue;
-            const hit = this.applyDamage(t, f, z.asterDamage, 0, 0, z.color, false, { attackId: z.asterAttackId, noUltCharge: ult, hitStopTier: 'light' });
-            if (hit && !ult && f.isPlayer && this.mode !== 'sandbox')
-                f.masteryMatch.links = (f.masteryMatch.links ?? 0) + 1;
+            this.applyDamage(t, f, z.asterDamage, 0, 0, z.color, false, { attackId: z.asterAttackId, noUltCharge: ult, hitStopTier: 'light' });
         }
     }
     collectorCap(f) { return (f.imaginationReleased ? 8 : 6) + ((0, soulCustomize_1.hasSoul)(f, 'collectstock') ? 1 : 0); }
@@ -25988,6 +26012,33 @@ class BattleSimulation extends eventemitter3_1.default {
 exports.BattleSimulation = BattleSimulation;
 
 },
+"src/data/combatRoles.ts":function(module,exports,require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.ROLE_INFO = exports.BATTLE_ROLES = void 0;
+exports.battleRole = battleRole;
+exports.BATTLE_ROLES = {
+    rei: 'specialist', shigure: 'tank', signal: 'tank', iroha: 'controller', rail: 'artillery', unknown: 'assassin',
+    null: 'fighter', mirror: 'marksman', click: 'specialist', programmer: 'artillery', editor: 'assassin',
+    cattia: 'assassin', animation: 'fighter', musician: 'support', construction: 'tank', bowler: 'marksman',
+    chronos: 'controller', aquarium: 'controller', crusher: 'tank', chemist: 'artillery', mousetrap: 'controller',
+    switch: 'controller', slime: 'tank', card_maker: 'specialist', duelist: 'specialist', strider: 'assassin',
+    drinker: 'fighter', chalk: 'controller', ren: 'support', lightbearer: 'support', volt: 'assassin',
+    bug: 'marksman', patch: 'support', broom: 'fighter', collector: 'specialist', aster: 'controller'
+};
+exports.ROLE_INFO = {
+    tank: { name: 'タンク', en: 'TANK', hp: 144, description: '高耐久で前線を維持する' },
+    fighter: { name: 'ファイター', en: 'FIGHTER', hp: 134, description: '近中距離での継続戦闘' },
+    assassin: { name: 'アサシン', en: 'ASSASSIN', hp: 128, description: '機動力と短い攻撃機会を活かす' },
+    controller: { name: 'コントローラー', en: 'CONTROLLER', hp: 120, description: '範囲攻撃や妨害で戦場を制御' },
+    marksman: { name: 'マークスマン', en: 'MARKSMAN', hp: 116, description: '射程と正確な遠距離攻撃' },
+    artillery: { name: 'アーティラリー', en: 'ARTILLERY', hp: 116, description: '遠方への範囲攻撃' },
+    support: { name: 'サポート', en: 'SUPPORT', hp: 124, description: '回復・防御・補助効果' },
+    specialist: { name: 'スペシャリスト', en: 'SPECIALIST', hp: 120, description: '独自メカニクスで戦術を変える' }
+};
+function battleRole(c) { return exports.ROLE_INFO[exports.BATTLE_ROLES[c]]; }
+
+},
 "src/data/performanceBalance.ts":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -25996,9 +26047,9 @@ exports.balanceDamage = balanceDamage;
 // Conservative first-pass tuning informed by seeded headless CPU bouts.
 // Preserve skill timings and unique mechanics; damage scalar affects hostile hits only.
 exports.DAMAGE_TUNING = {
-    iroha: .94, musician: .92, duelist: .94, chalk: .95, aquarium: .96,
-    rei: 1.07, construction: 1.07, bug: 1.08, broom: 1.10, collector: 1.05,
-    strider: 1.04, patch: 1.04, rail: 1.04, null: 1.04,
+    iroha: .91, musician: .87, duelist: .94, chalk: .92, aquarium: .96, editor: .91, card_maker: .94,
+    rei: 1.12, construction: 1.07, bug: 1.12, broom: 1.18, collector: 1.12, programmer: 1.07, mirror: 1.06,
+    strider: 1.04, patch: 1.10, rail: 1.08, null: 1.07, volt: 1.04,
 };
 function balanceDamage(c) { return exports.DAMAGE_TUNING[c] ?? 1; }
 
@@ -27602,7 +27653,7 @@ exports.WEAPONS = {
     usbdrive: { "id": "usbdrive", "name": "USBメモリ", "enName": "USB DRIVE", "role": "分析・状態異常解除・支援", "summary": "不具合を見つけるのが好きな少女。デバッグと一緒に空想の異常を修正する。", "color": "#38bdf8", "colorHex": 3718648, "accentHex": 10741301, "modelPath": "assets/models/weapon_usbdrive.glb", "soul": { "id": "soul_033", "code": "CLONE-033", "name": "デバッグ", "personality": "ソフトの修正が好きだった人物のクローン魂。記憶はないが検証への情熱が残る。BUGとは議論する仲。", "hobby": "検証と修正", "favorite": "問題解決", "dislike": "再現不能", "catchphrase": "「再現性のあるバグは修正できる。」", "quotes": { "start": ["「まず再現手順から確認しよう。決めつけるのは禁物だ。」", "「修正ポイントを記録。何が起こったか、順番に追うぞ。」"], "skill": ["「HOTFIX。問題だけ直して、個性はそのままにしよう。」", "「PATCH NOTEを適用。効果は一時的だ、相手にも対抗手段は残す。」", "「修正ポイントを記録。何が起こったか、順番に追うぞ。」"], "ult": ["「SYSTEM RESTORE。守りを固めて、もう一度立て直そう。」"], "release": ["「DEBUGGER起動。観測できる異常から一つずつ調べる。」"], "ko": ["「テスト成功。次の試合でも再現しないか確認しよう。」"], "defeated": ["「失敗のログも大切だ。次の修正に生かそう。」"], "revert": ["「通常状態に戻ろう。次の準備だ。」"] } }, "stats": { "range": 4, "power": 3, "mobility": 3, "control": 5 }, "combat": { "preferredRange": 9, "moveSpeedMult": 1.02, "normalCooldown": 0.55, "normalDamage": 11, "normalImagination": 3, "chargeTime": 1.2, "chargeDamage": 25, "chargeImagination": 8, "skill1Name": "HOTFIX", "skill1Desc": "8m以内の味方（自分含む）の状態異常1つを解除。15ポイント、CD7秒。", "skill1Cooldown": 7, "skill1Imagination": 8, "skill2Name": "PATCH NOTE", "skill2Desc": "照準方向12m以内の敵の攻撃力を20%、速度を25%低下（3秒）。20ポイント、CD9秒。", "skill2Cooldown": 9, "skill2Imagination": 12, "ultName": "SYSTEM RESTORE", "ultDesc": "半径8mの味方全員の対応状態異常を解除、5秒間被ダメージ20%軽減。CD40秒。", "ultCooldown": 40 } },
     broomstick: { "id": "broomstick", "name": "ほうき", "enName": "BROOM", "role": "近接・掃除・地面効果対策", "summary": "掃除が好きな少年。ダストと一緒に戦場をきれいにし、集めたゴミを攻撃に使う。", "color": "#eab308", "colorHex": 15381256, "accentHex": 3462041, "modelPath": "assets/models/weapon_broomstick.glb", "soul": { "id": "soul_034", "code": "CLONE-034", "name": "ダスト", "personality": "掃除が得意だった人物のクローン魂。記憶はないが片付けが好き。SLIMEたちが散らかした戦場を掃除する。", "hobby": "掃除", "favorite": "きれいな床", "dislike": "散らかった部屋", "catchphrase": "「誰だ！ また散らかしたのは！」", "quotes": { "start": ["「戦場がきれいになるまでは帰れないぞ！」", "「遊ぶのはいいが後片付けも教えてやらんとな。」"], "skill": ["「CLEAN UP！ 邪魔な薬品をまとめて片付けるぞ。」", "「BROOM RIDE！ 壁にはぶつかるなよ！」", "「遊ぶのはいいが後片付けも教えてやらんとな。」"], "ult": ["「DUST TORNADO！ 散らかすんじゃなくて、片付けるんだぞ！」"], "release": ["「PERFECT CLEANING。ゴミも空想の力に変えてしまおう。」"], "ko": ["「よし、隅っこまで確認だ。」"], "defeated": ["「休憩も掃除のうちだ。次は無理するなよ。」"], "revert": ["「通常状態に戻ろう。次の準備だ。」"] } }, "stats": { "range": 3, "power": 3, "mobility": 4, "control": 5 }, "combat": { "preferredRange": 3, "moveSpeedMult": 1.02, "normalCooldown": 0.6, "normalDamage": 13, "normalImagination": 3, "chargeTime": 1.2, "chargeDamage": 28, "chargeImagination": 8, "skill1Name": "CLEAN UP", "skill1Desc": "周囲5mの敵の粘着・薬品・インクなどの地面効果を最大4個除去。CD7秒。", "skill1Cooldown": 7, "skill1Imagination": 8, "skill2Name": "BROOM RIDE", "skill2Desc": "ほうきに乗って最大7m移動、通過した敵に14ダメージ。壁で停止。CD8秒。", "skill2Cooldown": 8, "skill2Imagination": 12, "ultName": "DUST TORNADO", "ultDesc": "ゴミ全消費で半径6mの竜巻を発生。5秒間、敵を吸引し最大3回ダメージ。CD40秒。", "ultCooldown": 40 } },
     capcase: { "id": "capcase", "name": "ペットボトルキャップのケース", "enName": "CAP & COIN CASE", "role": "収集・変則遠距離・防御", "summary": "ペットボトルのキャップを集める少年。世界のコインを収集するクローン魂「コイン」と、それぞれのコレクションを交換しながら戦う。", "color": "#fbbf24", "colorHex": 16498468, "accentHex": 3003583, "modelPath": "assets/models/weapon_capcase.glb", "soul": { "id": "soul_035", "code": "CLONE-035", "name": "コイン", "personality": "世界の硬貨を集めるのが好き。穏やかで博識。", "hobby": "各国のコインの収集・分類", "favorite": "見たことのないデザイン", "dislike": "乱暴な扱い、無理な交換", "catchphrase": "「小さな一枚にも、世界がある。」", "quotes": { "start": ["コインケースの準備は万端だ。交換は正々堂々とな。"], "skill": ["順番に使おう。跳ねる、貫く、足を止める。"], "release": ["GRAND COLLECTION。小さなものでも力になる。"], "ult": ["WORLD COLLECTION。ひとりに何枚も当てる必要はないぞ。"], "ko": ["いいぞ。コレクションは自分の力で増やそう。"], "defeated": ["また集めればいい。最初の一枚を忘れるな。"], "revert": ["「一枚ずつ、丁寧にしまおう。」"] } }, "stats": { "range": 4, "power": 3, "mobility": 3, "control": 4 }, "combat": { "preferredRange": 8.5, "moveSpeedMult": 1.0, "normalCooldown": 0.55, "normalDamage": 12, "normalImagination": 3, "chargeTime": 1.25, "chargeDamage": 22, "chargeImagination": 8, "skill1Name": "COIN TOSS", "skill1Desc": "日本・アメリカ・欧州をモチーフにした3種の空想コインを順番に発射。反射・2体貫通・短時間減速を切り替える。16ダメージ。CD7.5秒。", "skill1Cooldown": 7.5, "skill1Imagination": 12, "skill2Name": "DISPLAY CASE", "skill2Desc": "キャップ2個を使用して前方に耐久45・5秒の展示ケースを設置。最大1個。CD9秒。", "skill2Cooldown": 9, "skill2Imagination": 10, "ultName": "WORLD COLLECTION", "ultDesc": "キャップ全消費で7方向へコインを投げる。威力26+キャップ1個につき2（最大42）。1人に1回命中。CD40秒。", "ultCooldown": 40 } },
-    starchart: { "id": "starchart", "name": "星座早見盤", "enName": "STAR CHART", "role": "星座設置・中遠距離・連携", "summary": "星座早見盤を持つ少年。クローン魂コスモと星を配置し、願いを星座に変えて戦う。", "color": "#b8a8ff", "colorHex": 12101887, "accentHex": 16764774, "modelPath": "assets/models/weapon_starchart.glb", "soul": { "id": "soul_036", "code": "CLONE-036", "name": "コスモ", "personality": "穏やかで星空を観測することが好き。", "hobby": "星空観測", "favorite": "まだ名前のない星座", "dislike": "願いをあきらめること", "catchphrase": "「空は何度でも描き直せる。」", "quotes": { "start": ["「一つずつ確かめよう。急いで描いた星座は、すぐに崩れるぞ。」"], "skill": ["「位置を覚えておこう。次の星と結べば、光の道になる。」", "「そうだ。相手の動きを読んで、光を通すんだ。」"], "ult": ["「ENDLESS SKY。光の道を三つ描こう。空にはまだ余白がある。」"], "release": ["「WISH BEYOND THE SKY。五つの星を結び、君だけの空を作れ。」"], "ko": ["「次の星を探そう。勝つことだけが君の未来じゃない。」"], "defeated": ["「線が消えても、描き方は覚えている。次はもっと上手くできるさ。」"], "revert": ["「星を一つずつ数えよう。」"] } }, "stats": { "range": 4, "power": 3, "mobility": 3, "control": 5 }, "combat": { "preferredRange": 8.5, "moveSpeedMult": 1, "normalCooldown": 0.58, "normalDamage": 11, "normalImagination": 3, "chargeTime": 1.25, "chargeDamage": 24, "chargeImagination": 8, "skill1Name": "STAR SEED", "skill1Desc": "照準先2〜12mに星を設置（20秒・最大3個）。STAR WALK解放で長押し移動。CD4.5秒。", "skill1Cooldown": 4.5, "skill1Imagination": 8, "skill2Name": "CONSTELLATION", "skill2Desc": "願い15消費。星同士を線で結び、予告後に18ダメージ（1人1回）。WISH GUARD解放で長押し防御。CD8.5秒。", "skill2Cooldown": 8.5, "skill2Imagination": 15, "ultName": "ENDLESS SKY", "ultDesc": "照準先に3本の星座光線。各14ダメージ、合計最大42（基礎）。CD40秒。", "ultCooldown": 40 } },
+    starchart: { "id": "starchart", "name": "星座早見盤", "enName": "STAR CHART", "role": "星弾・雷撃・中距離制圧", "summary": "星の球を分裂させ、連続雷撃を落とす。熟練すると星形弾の連射と星の剣を使える。", "color": "#b8a8ff", "colorHex": 12101887, "accentHex": 16764774, "modelPath": "assets/models/weapon_starchart.glb", "soul": { "id": "soul_036", "code": "CLONE-036", "name": "コスモ", "personality": "穏やかで星空を観測することが好き。", "hobby": "星空観測", "favorite": "まだ名前のない星座", "dislike": "願いをあきらめること", "catchphrase": "「空は何度でも描き直せる。」", "quotes": { "start": ["「一つずつ確かめよう。急いで描いた星座は、すぐに崩れるぞ。」"], "skill": ["「STAR SHOT。星の光を八つに分けよう。」", "「SHOCK BREAKER。雷の間隔を保って！」"], "ult": ["「ENDLESS SKY。光の道を三つ描こう。空にはまだ余白がある。」"], "release": ["「WISH BEYOND THE SKY。光を使いこなそう。」"], "ko": ["「次の星を探そう。勝つことだけが君の未来じゃない。」"], "defeated": ["「線が消えても、描き方は覚えている。次はもっと上手くできるさ。」"], "revert": ["「星を一つずつ数えよう。」"] } }, "stats": { "range": 4, "power": 3, "mobility": 3, "control": 5 }, "combat": { "preferredRange": 8.5, "moveSpeedMult": 1, "normalCooldown": 0.58, "normalDamage": 11, "normalImagination": 3, "chargeTime": 1.25, "chargeDamage": 24, "chargeImagination": 8, "skill1Name": "STAR SHOT", "skill1Desc": "星の球を発射（10ダメージ）。飛行中にQ再入力で真横に8発分裂（単体最大8追加）。マスタリー解放後は長押しでSTAR BLASTER。CD5秒。", "skill1Cooldown": 5, "skill1Imagination": 10, "skill2Name": "SHOCK BREAKER", "skill2Desc": "前方3・6・9mの3地点に3波の雷撃（各7、単体最大21）。願い15で半径拡大。マスタリー解放後は長押しでSHOCK SLICER。CD7秒。", "skill2Cooldown": 7, "skill2Imagination": 12, "ultName": "ENDLESS SKY", "ultDesc": "照準先に3本の星座光線。各14ダメージ、合計最大42（基礎）。CD40秒。", "ultCooldown": 40 } },
 };
 
 },
@@ -30010,15 +30061,18 @@ class CpuController {
                 out.ultPressed = true;
                 return out;
             }
-            if (sim.canUseSkill2(f) && dist < 13) {
+            if (sim.canRecastAsterOrb(f)) {
+                const orb = sim.projectiles.find(p => p.id === f.asterOrbId);
+                if (orb && Math.abs((target.x - orb.x) * dirX + (target.z - orb.z) * dirZ) < 1.6) {
+                    out.skill1Pressed = true;
+                    return out;
+                }
+            }
+            if (sim.canUseSkill2(f) && dist < 11) {
                 out.skill2Pressed = true;
                 return out;
             }
-            if (sim.canUseSkill1(f) && dist < 12 && f.asterStarCount < 3) {
-                const a = Math.atan2(dirZ, dirX) + (f.asterStarCount % 2 ? .3 : -.3);
-                out.aimX = Math.cos(a);
-                out.aimZ = Math.sin(a);
-                out.aimTargetDist = Math.min(12, Math.max(3, dist));
+            if (!f.asterOrbId && sim.canUseSkill1(f) && dist < 14) {
                 out.skill1Pressed = true;
                 return out;
             }
@@ -31890,7 +31944,8 @@ class InputManager {
         }
         if (this.btnS1) {
             const locked = unknownSep || editorNoGlasses;
-            const feintRecast = sim ? sim.canRecastCattiaFeint(player) : false;
+            const starRecast = !!sim?.canRecastAsterOrb(player);
+            const feintRecast = !!sim?.canRecastCattiaFeint(player) || starRecast;
             const active = sim ? sim.isSkill1Active(player) : player.skill1PendingCd;
             const ready = sim ? sim.canUseSkill1(player) : !locked && !active && player.skill1Cooldown <= 0;
             this.btnS1.classList.toggle('locked', locked && !feintRecast);
@@ -31899,7 +31954,9 @@ class InputManager {
             this.btnS1.classList.toggle('on-cd', !ready && !active && !feintRecast);
             const sub = this.btnS1.querySelector('small');
             if (sub) {
-                if (feintRecast)
+                if (starRecast)
+                    sub.textContent = '分裂 / 再発動';
+                else if (feintRecast)
                     sub.textContent = `飛びつく ${player.cattiaFeintRecastTimer.toFixed(1)}s`;
                 else if (editorNoGlasses)
                     sub.textContent = 'メガネ紛失';
@@ -31910,7 +31967,7 @@ class InputManager {
                 else if (player.skill1Cooldown > 0)
                     sub.textContent = `${player.skill1Cooldown.toFixed(1)}s`;
                 else if (player.characterId === 'aster' && (player.masteryMask & 1))
-                    sub.textContent = '長押し移動';
+                    sub.textContent = '長押しBLASTER';
                 else if (player.characterId === 'rei')
                     sub.textContent = `${reiGames_1.REI_GAME_APP_DEFS[player.reiActiveApp].icon}${reiGames_1.REI_GAME_APP_DEFS[player.reiActiveApp].shortName}`;
                 else
@@ -31956,7 +32013,7 @@ class InputManager {
                 else if (unknownPos)
                     sub.textContent = '破壊突進';
                 else if (player.characterId === 'aster')
-                    sub.textContent = player.masteryMask & 4 ? '長押し防御' : player.asterStarCount < 2 ? '星2個必要' : player.asterWish < 15 ? '願い15必要' : '星座';
+                    sub.textContent = player.masteryMask & 4 ? '長押しSLICER' : '3連雷撃';
                 else if (player.characterId === 'drinker')
                     sub.textContent = `飲む(-${drinkerCost})`;
                 else if (player.characterId === 'rei') {
@@ -34250,7 +34307,12 @@ class BattleRenderer3D {
                 this.scene.add(grp);
             }
             grp.position.set(z.x, 0.07, z.z);
-            if (z.kind === 'aster_link' || z.kind === 'aster_ult_line' || z.kind === 'road_line' || z.kind === 'click_select' || z.kind === 'editor_cut_zone' || z.kind === 'bowler_ult_lane' || z.kind === 'bowler_my_lane') {
+            if (z.kind === 'aster_lightning') {
+                const bolt = grp.getObjectByName('StarLightning');
+                if (bolt)
+                    bolt.visible = z.life <= .12;
+            }
+            if (z.kind === 'aster_beam' || z.kind === 'aster_link' || z.kind === 'aster_ult_line' || z.kind === 'road_line' || z.kind === 'click_select' || z.kind === 'editor_cut_zone' || z.kind === 'bowler_ult_lane' || z.kind === 'bowler_my_lane') {
                 grp.rotation.y = Math.atan2(z.dirX, z.dirZ);
             }
             else if (z.kind === 'chronos_clock_break') {
@@ -35132,7 +35194,26 @@ class BattleRenderer3D {
         const weaponReleaseGroups = {};
         for (const wid of weapons_1.WEAPON_LIST) {
             const tmpl = this.weaponTemplates[wid];
-            const obj = tmpl ? tmpl.clone(true) : this.buildProceduralWeapon(wid);
+            let obj = tmpl ? tmpl.clone(true) : this.buildProceduralWeapon(wid);
+            if (wid === 'starchart' && f.characterId === 'aster') {
+                const group = new THREE.Group();
+                obj.name = 'StarChartOriginal';
+                group.add(obj);
+                const sword = new THREE.Group();
+                sword.name = 'ShockSlicerSword';
+                sword.visible = false;
+                const blade = new THREE.Mesh(new THREE.BoxGeometry(.12, 1.02, .08), new THREE.MeshBasicMaterial({ color: 0xd6e6ff }));
+                blade.position.y = .62;
+                const edge = new THREE.Mesh(new THREE.BoxGeometry(.045, 1.06, .095), new THREE.MeshBasicMaterial({ color: 0xb8a8ff }));
+                edge.position.set(.055, .64, 0);
+                const hilt = new THREE.Mesh(new THREE.BoxGeometry(.35, .065, .11), new THREE.MeshBasicMaterial({ color: 0xffcf66 }));
+                hilt.position.y = .08;
+                const grip = new THREE.Mesh(new THREE.BoxGeometry(.09, .23, .08), new THREE.MeshStandardMaterial({ color: 0x252646 }));
+                grip.position.y = -.04;
+                sword.add(blade, edge, hilt, grip);
+                group.add(sword);
+                obj = group;
+            }
             obj.visible = wid === f.weaponId;
             obj.scale.setScalar(wid === 'stellarlantern' ? 1.18 : wid === 'phone' ? 0.95 : wid === 'railway' ? 1.08 : wid === 'laptop' ? 1.05 : 0.92);
             const rel = obj.getObjectByName('ReleaseGroup');
@@ -35682,11 +35763,6 @@ class BattleRenderer3D {
             const badge = new THREE.Mesh(new THREE.OctahedronGeometry(.10), toon(0xffcf66, 0xffcf66, .6));
             badge.position.set(0, .18, .28);
             tg.add(badge);
-            const guard = new THREE.Mesh(new THREE.TorusGeometry(.76, .035, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffcf66, transparent: true, opacity: .72 }));
-            guard.rotation.x = Math.PI / 2;
-            guard.name = 'AsterWishGuard';
-            guard.visible = false;
-            tg.add(guard);
             torsoParent.add(tg);
         }
         else if (app.outfitStyle === 'collector_jacket') {
@@ -37577,9 +37653,12 @@ class BattleRenderer3D {
             }
         }
         if (f.characterId === 'aster') {
-            const guard = vis.bodyGroup.getObjectByName('AsterWishGuard');
-            if (guard)
-                guard.visible = f.asterGuardTimer > 0 && f.asterGuardHp > 0;
+            const sword = vis.weaponMeshes.starchart?.getObjectByName('ShockSlicerSword');
+            const disc = vis.weaponMeshes.starchart?.getObjectByName('StarChartOriginal');
+            if (sword)
+                sword.visible = f.asterSlicerTimer > 0;
+            if (disc)
+                disc.visible = f.asterSlicerTimer <= 0;
         }
         if (f.characterId === 'bug') {
             const cubes = vis.bodyGroup.getObjectByName('BugReleaseCubes');
@@ -38469,9 +38548,27 @@ class BattleRenderer3D {
     createProjectileMesh(kind, radius, color, cracked = false) {
         if (kind.startsWith('aster_')) {
             const g = new THREE.Group();
-            const star = new THREE.Mesh(new THREE.OctahedronGeometry(radius), new THREE.MeshBasicMaterial({ color }));
-            star.scale.y = 1.4;
+            if (kind === 'aster_orb') {
+                const orb = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffcf66 }));
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.08, .04, 5, 18), new THREE.MeshBasicMaterial({ color: 0xb8a8ff }));
+                ring.rotation.x = .7;
+                g.add(orb, ring);
+                return g;
+            }
+            const shape = new THREE.Shape();
+            for (let i = 0; i < 10; i++) {
+                const a = Math.PI / 2 + i * Math.PI / 5, r = radius * (i % 2 ? .42 : 1), x = Math.cos(a) * r, y = Math.sin(a) * r;
+                if (i === 0)
+                    shape.moveTo(x, y);
+                else
+                    shape.lineTo(x, y);
+            }
+            shape.closePath();
+            const star = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
             g.add(star);
+            const cross = star.clone();
+            cross.rotation.y = Math.PI / 2;
+            g.add(cross);
             if (kind === 'aster_charge') {
                 const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * .78, radius * .055, 6, 18), new THREE.MeshBasicMaterial({ color: 0xffcf66 }));
                 ring.rotation.y = .55;
@@ -38903,7 +39000,7 @@ class BattleRenderer3D {
         const grp = new THREE.Group();
         if (kind.startsWith('aster_')) {
             const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .32, depthWrite: false, side: THREE.DoubleSide });
-            if (kind === 'aster_link' || kind === 'aster_ult_line') {
+            if (kind === 'aster_link' || kind === 'aster_ult_line' || kind === 'aster_beam') {
                 const w = z.asterWidth ?? 1.2;
                 const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, radius * 2), mat);
                 plane.rotation.x = -Math.PI / 2;
@@ -38921,6 +39018,12 @@ class BattleRenderer3D {
                 ring.rotation.x = -Math.PI / 2;
                 ring.position.y = .025;
                 grp.add(floor, ring);
+                if (kind === 'aster_lightning') {
+                    const pts = [new THREE.Vector3(0, .02, 0), new THREE.Vector3(.22, 1.2, .1), new THREE.Vector3(-.24, 2.4, -.12), new THREE.Vector3(.20, 3.7, .1), new THREE.Vector3(0, 5.4, 0)];
+                    const bolt = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xc7e5ff, transparent: true, opacity: .65 }));
+                    bolt.name = 'StarLightning';
+                    grp.add(bolt);
+                }
                 if (kind === 'aster_seed') {
                     const star = new THREE.Mesh(new THREE.OctahedronGeometry(.38), new THREE.MeshBasicMaterial({ color: 0xffcf66 }));
                     star.position.y = .75;
@@ -42235,31 +42338,35 @@ class PredictiveAimReticle {
                 break;
             }
             case 'starchart': {
-                const stars = sim.zones.filter(z => z.ownerId === p.id && z.kind === 'aster_seed' && z.life > 0);
-                if (action === 'skill1' || action === 'ult') {
-                    const d = p.autoAimTargetDist !== null ? Math.max(2, Math.min(12, p.autoAimTargetDist)) : (action === 'ult' ? 8 : 7);
-                    const x = this.clampArena(p.x + dirX * d), z = this.clampArena(p.z + dirZ * d);
-                    if (action === 'skill1' && (p.masteryMask & 1) && p.fourHold1 >= .45) {
-                        const score = (a) => Math.hypot(a.x - p.x, a.z - p.z) - .7 * ((a.x - p.x) * dirX + (a.z - p.z) * dirZ);
-                        const star = stars.filter(a => Math.hypot(a.x - p.x, a.z - p.z) <= 12).sort((a, b) => score(a) - score(b))[0];
-                        if (star)
-                            this.showCircle(star.x, star.z, 1, colorHex, opacity, elapsed, true);
+                if (action === 'skill1') {
+                    const orb = sim.projectiles.find(q => q.id === p.asterOrbId && q.ownerId === p.id && q.kind === 'aster_orb' && q.life > 0);
+                    if (orb) {
+                        this.showCircle(orb.x, orb.z, 1.2, colorHex, opacity, elapsed, true);
+                        const a = Math.atan2(orb.vz, orb.vx);
+                        for (const side of [-1, 1])
+                            this.showLane(side === -1 ? 0 : 1, sim, { id: p.id, x: orb.x, z: orb.z, radius: 0 }, Math.cos(a + side * Math.PI / 2), Math.sin(a + side * Math.PI / 2), 12, 1.9, .34, false, false, colorHex, opacity, elapsed, 0);
+                    }
+                    else if ((p.masteryMask & 1) && p.fourHold1 >= .45) {
+                        for (let i = 0; i < 3; i++) {
+                            const a = Math.atan2(dirZ, dirX) + (i - 1) * .27;
+                            this.showLane(i, sim, p, Math.cos(a), Math.sin(a), 14, 1.4, .27, false, false, colorHex, opacity, elapsed);
+                        }
                     }
                     else
-                        this.showCircle(x, z, action === 'ult' ? 5 : .7, colorHex, opacity, elapsed, false);
+                        this.showLane(0, sim, p, dirX, dirZ, 15.75 + ((0, soulCustomize_1.hasSoul)(p, 'asterlife') ? 3.15 : 0) + (p.imaginationReleased ? 4.5 : 0), 1.28, .64, false, false, colorHex, opacity, elapsed);
                 }
                 else if (action === 'skill2') {
                     if ((p.masteryMask & 4) && p.fourHold2 >= .45)
-                        this.showCircle(p.x, p.z, 1, colorHex, opacity, elapsed, false);
-                    else if (stars.length >= 2)
-                        for (let i = 0; i < (stars.length === 2 ? 1 : stars.length); i++) {
-                            const a = stars[i], b = stars[(i + 1) % stars.length], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz);
-                            if (l > 1 && l <= 18)
-                                this.showLane(i, sim, { id: p.id, x: a.x, z: a.z, radius: 0 }, dx / l, dz / l, l, (0, soulCustomize_1.hasSoul)(p, 'asterwidth') ? 1.5 : 1.2, .1, false, true, colorHex, opacity, elapsed, 0);
-                        }
+                        this.showArc(p.x, p.z, aimYaw, 5.5, 2.35, colorHex, opacity);
+                    else
+                        this.showLane(0, sim, p, dirX, dirZ, 9 + (p.asterWish >= 15 ? 2.2 : 1.85), 2 * (1.85 + (p.asterWish >= 15 ? .35 : 0) + ((0, soulCustomize_1.hasSoul)(p, 'asterwidth') ? .25 : 0) + (p.imaginationReleased ? .25 : 0)), .1, false, false, colorHex, opacity, elapsed, 0);
+                }
+                else if (action === 'ult') {
+                    const d = p.autoAimTargetDist !== null ? Math.max(2, Math.min(12, p.autoAimTargetDist)) : 8;
+                    this.showCircle(this.clampArena(p.x + dirX * d), this.clampArena(p.z + dirZ * d), 5, colorHex, opacity, elapsed, false);
                 }
                 else
-                    this.showLane(0, sim, p, dirX, dirZ, action === 'charge' ? 16 : 14, action === 'charge' ? 1.1 : .7, action === 'charge' ? .52 : .32, false, false, colorHex, opacity, elapsed);
+                    this.showLane(0, sim, p, dirX, dirZ, action === 'charge' ? 16 : 14, action === 'charge' ? 1.1 : .7, action === 'charge' ? .55 : .34, false, false, colorHex, opacity, elapsed);
                 break;
             }
             case 'capcase': {
@@ -43386,6 +43493,7 @@ function tOrNow(now) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.UIManager = void 0;
 const performanceBalance_1 = require("src/data/performanceBalance.ts");
+const combatRoles_1 = require("src/data/combatRoles.ts");
 const mastery_1 = require("src/data/mastery.ts");
 const soulResonance_1 = require("src/data/soulResonance.ts");
 const soulCustomize_1 = require("src/data/soulCustomize.ts");
@@ -44042,7 +44150,7 @@ class UIManager {
             this.hudPassiveBadge.style.color = patch ? '#38bdf8' : '#eab308';
         }
         else if (p.characterId === 'aster') {
-            this.hudPassiveBadge.textContent = `願い ${Math.floor(p.asterWish)}/100 | 星 ${p.asterStarCount}/${p.imaginationReleased ? 5 : 3}${p.asterGuardTimer > 0 ? ' | GUARD ' + Math.ceil(p.asterGuardHp) : ''} | MASTERY ${(0, mastery_1.masteryCompleted)(p.masteryMask ?? 0)}/4`;
+            this.hudPassiveBadge.textContent = `願い ${Math.floor(p.asterWish)}/100 | Q ${p.asterOrbTimer > 0 ? '再発動 ' + p.asterOrbTimer.toFixed(1) + 's' : 'STAR SHOT'}${p.asterSlicerTimer > 0 ? ' | SLICER' : ''} | MASTERY ${(0, mastery_1.masteryCompleted)(p.masteryMask ?? 0)}/4`;
         }
         else if (p.characterId === 'collector') {
             const cap = (p.imaginationReleased ? 8 : 6) + ((0, soulCustomize_1.hasSoul)(p, 'collectstock') ? 1 : 0);
@@ -45418,6 +45526,7 @@ class UIManager {
         const qChip = this.hudCdQ.parentElement;
         const qLocked = unknownSep || editorNoGlasses;
         const qFeintRecast = sim.canRecastCattiaFeint(p);
+        const qStarRecast = sim.canRecastAsterOrb(p);
         const qActive = sim.isSkill1Active(p) || p.skill1PendingCd;
         const qCost = (0, simulation_1.getEffectiveImagCost)(p, wDef.combat.skill1Imagination);
         const qReady = sim.canUseSkill1(p);
@@ -45425,15 +45534,16 @@ class UIManager {
             ? 'メガネ紛失'
             : unknownSep
                 ? '🔒 ロック'
-                : qFeintRecast
-                    ? `飛びつく ${p.cattiaFeintRecastTimer.toFixed(1)}s`
-                    : qActive
-                        ? 'ACTIVE'
-                        : p.skill1Cooldown > 0
-                            ? `${p.skill1Cooldown.toFixed(1)}s`
-                            : p.characterId === 'drinker'
-                                ? '切替/長押し'
-                                : `空想${qCost}`;
+                : qStarRecast ? '分裂 / 再発動'
+                    : qFeintRecast
+                        ? `飛びつく ${p.cattiaFeintRecastTimer.toFixed(1)}s`
+                        : qActive
+                            ? 'ACTIVE'
+                            : p.skill1Cooldown > 0
+                                ? `${p.skill1Cooldown.toFixed(1)}s`
+                                : p.characterId === 'drinker'
+                                    ? '切替/長押し'
+                                    : `空想${qCost}`;
         qChip.classList.toggle('locked', qLocked);
         qChip.classList.toggle('skill-active', qActive || (p.characterId === 'drinker' && p.drinkerWheelOpen));
         qChip.classList.toggle('on-cd', !qActive && !qReady);
@@ -46511,7 +46621,7 @@ class UIManager {
           ${equippedTitle}
           <span class="strip-diff">${mapDef.name} / CPU: ${DIFF_LABELS[this.save.settings.difficulty]}</span>
         </div>
-        <div class="title-dreamer-role">${cDef.role} ／ ${isNull ? '純粋空想（クローン魂なし）' : `宿るクローン魂：<b>${wDef.soul.name}</b>（${wDef.soul.code}）`}</div>
+        <div class="title-dreamer-role">${(0, combatRoles_1.battleRole)(cDef.id).name} / ${cDef.role} ／ ${isNull ? '純粋空想（クローン魂なし）' : `宿るクローン魂：<b>${wDef.soul.name}</b>（${wDef.soul.code}）`}</div>
         <div class="title-banter-box" style="border-left-color:${cDef.color}">
           <div><b style="color:${cDef.color}">${cDef.name}</b> ${banter.dreamerLine}</div>
           ${banter.soulLine ? `<div><b class="banter-soul-tag">魂・${wDef.soul.name}</b> ${banter.soulLine}</div>` : ''}
@@ -46536,7 +46646,7 @@ class UIManager {
               ${isSelected ? `<span class="wc-badge">選択中</span>` : ''}
             </div>
             <div class="wc-name">${c.name} <small>${c.jpName}</small></div>
-            <div class="wc-role">${c.role}</div>
+            <div class="wc-role">${(0, combatRoles_1.battleRole)(c.id).name} · ${c.role}</div>
             <div class="char-card-weapon" style="color:${c.color}">空想武器：${w.name} ／ ${cid === 'null' ? 'クローン魂なし' : `魂：${w.soul.name}`}</div>
           </div>
         </button>
@@ -46565,7 +46675,7 @@ class UIManager {
         ${(0, portraits_1.renderCharacterPortraitSVG)(c.id, false)}
         <div class="portrait-caption">
           <div class="portrait-name" style="color:${c.color}">${c.name} <small>${c.jpName}</small></div>
-          <div class="portrait-role">${c.role}</div>
+          <div class="portrait-role">${(0, combatRoles_1.battleRole)(c.id).name} · HP ${(0, combatRoles_1.battleRole)(c.id).hp} — ${c.role}</div>
         </div>
       </div>
     `;

@@ -8,9 +8,9 @@ export const EMPTY_MASTERY:MasteryProgress=[0,0,0,0];
 export function masterySlot(_c:CharacterId):1|2{return 2;}
 export function masteryQuests(c:CharacterId) {
  return c!=='aster'?[]:[
- {name:'STAR WALK',task:'星座の光線を敵に30回命中させる',reward:'Q長押し：設置星に移動して消費'},
+ {name:'STAR BLASTER',task:'スターショット（球・分裂弾）を敵に30回命中させる',reward:'Q長押し：3方向×4発×3波の星形弾と最後のビーム'},
  {name:'ORBIT STAR',task:'チャージ星弾を25回敵に命中させる',reward:'チャージに3個の衛星星弾（単体威力上限維持）'},
- {name:'WISH GUARD',task:'HP30%以下で敵を5回撃破',reward:'E長押し：星を消費し2秒間・耐久18の飛び道具ガード'},
+ {name:'SHOCK SLICER',task:'HP30%以下で敵を5回撃破',reward:'E長押し：剣の3連撃＋最後の突き'},
  {name:'FINAL WISH',task:'必殺技で敵を10回撃破',reward:'Rに最後の星の爆発を追加（合計基礎威力42を維持）'}
  ];
 }

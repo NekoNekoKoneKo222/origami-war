@@ -9,7 +9,7 @@ let [s,f,e]=setup('chalk');e.x=8;assert(s.executeChalkInstantLine(f));assert.equ
 [s,f,e]=setup('chalk');f.fourHoldUlt=.6;s.executeUltimate(f);assert.equal(f.chalkDrawMode,'ult');console.log('PASS CHALK manual ultimate retained');
 [s,f,e]=setup('musician');assert.equal(WEAPONS.headphones.combat.normalDamage,18);s.executeNormalAttack(f);assert(s.projectiles[0].damage>=18);f.nextAttackAllowedTime=0;s.executeChargeAttack(f);assert(s.projectiles.some(p=>p.pierce&&p.damage>=32));console.log('PASS MUSICIAN normal and piercing charged');
 [s,f,e]=setup('musician');f.musicGenre=0;s.executeSkill2(f);assert(e.hp<e.maxHp);assert.equal(f.skill2Cooldown,8);console.log('PASS ROCK');
-[s,f,e]=setup('musician');f.musicGenre=1;f.musicBpm=150;s.executeSkill2(f);assert.equal(s.zones.filter(z=>z.fourMusicDamage===12).length,3);step(s,f,e,100);assert.equal(e.maxHp-e.hp,33);console.log('PASS EDM three hits');
+[s,f,e]=setup('musician');f.musicGenre=1;f.musicBpm=150;s.executeSkill2(f);assert.equal(s.zones.filter(z=>z.fourMusicDamage===12).length,3);step(s,f,e,100);assert.equal(e.maxHp-e.hp,30);console.log('PASS EDM three hits');
 [s,f,e]=setup('musician');f.musicGenre=2;s.executeSkill2(f);assert.equal(s.projectiles.length,5);assert(s.projectiles.every(p=>p.homing));console.log('PASS CLASSICAL');
 [s,f,e]=setup('musician');f.musicGenre=3;e.x=3;s.executeSkill2(f);assert(e.hp<e.maxHp);f.musicCombo=19;s.musicBeatCombo(f,'PERFECT');assert.equal(f.musicFever,6);console.log('PASS JAZZ and fever');
 [s,f,e]=setup('musician');e.x=10;s.executeUltimate(f);step(s,f,e,780);assert(e.hp<e.maxHp);assert(f.musicUltHits[e.id]<=80);console.log('PASS distant CLIMAX, capped');

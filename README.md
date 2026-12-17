@@ -1,3 +1,7 @@
+# 最新版 v1.18.0 — STAR DREAMER & BATTLE ROLES
+
+ASTERをSTAR DREAMER（スタードリーマー）に改名。星の設置不要のQ・E、マスタリーの長押し技2種、全36キャラの8戦闘タイプと役割別HPを導入。詳細は `UPDATE_v1.18.0_JP.txt`。旧セーブ・オンラインマスタリー署名の互換性維持のため内部IDはasterのまま。
+
 # 最新版 v1.17.0 — ASTER / WISH MASTERY
 
 新キャラASTER（36人目）・専用マスタリー4種。他キャラのマスタリーは進行と効果を一時停止し、保存された進捗は維持します。詳細は `UPDATE_v1.17.0_JP.txt`。

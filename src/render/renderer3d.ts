@@ -1207,7 +1207,8 @@ export class BattleRenderer3D {
         this.scene.add(grp);
       }
       grp.position.set(z.x, 0.07, z.z);
-      if (z.kind==='aster_link'||z.kind==='aster_ult_line'||z.kind === 'road_line' || z.kind === 'click_select' || z.kind === 'editor_cut_zone' || z.kind === 'bowler_ult_lane' || z.kind === 'bowler_my_lane') {
+      if(z.kind==='aster_lightning'){const bolt=grp.getObjectByName('StarLightning');if(bolt)bolt.visible=z.life<=.12;}
+      if (z.kind==='aster_beam'||z.kind==='aster_link'||z.kind==='aster_ult_line'||z.kind === 'road_line' || z.kind === 'click_select' || z.kind === 'editor_cut_zone' || z.kind === 'bowler_ult_lane' || z.kind === 'bowler_my_lane') {
         grp.rotation.y = Math.atan2(z.dirX, z.dirZ);
       } else if (z.kind === 'chronos_clock_break') {
         const hHand = grp.getObjectByName('ClockHourHand');
@@ -2118,7 +2119,16 @@ export class BattleRenderer3D {
     const weaponReleaseGroups: Partial<Record<WeaponId, THREE.Object3D>> = {};
     for (const wid of WEAPON_LIST) {
       const tmpl = this.weaponTemplates[wid];
-      const obj = tmpl ? tmpl.clone(true) : this.buildProceduralWeapon(wid);
+      let obj = tmpl ? tmpl.clone(true) : this.buildProceduralWeapon(wid);
+      if(wid==='starchart'&&f.characterId==='aster'){
+        const group=new THREE.Group();obj.name='StarChartOriginal';group.add(obj);
+        const sword=new THREE.Group();sword.name='ShockSlicerSword';sword.visible=false;
+        const blade=new THREE.Mesh(new THREE.BoxGeometry(.12,1.02,.08),new THREE.MeshBasicMaterial({color:0xd6e6ff}));
+        blade.position.y=.62;const edge=new THREE.Mesh(new THREE.BoxGeometry(.045,1.06,.095),new THREE.MeshBasicMaterial({color:0xb8a8ff}));edge.position.set(.055,.64,0);
+        const hilt=new THREE.Mesh(new THREE.BoxGeometry(.35,.065,.11),new THREE.MeshBasicMaterial({color:0xffcf66}));hilt.position.y=.08;
+        const grip=new THREE.Mesh(new THREE.BoxGeometry(.09,.23,.08),new THREE.MeshStandardMaterial({color:0x252646}));grip.position.y=-.04;
+        sword.add(blade,edge,hilt,grip);group.add(sword);obj=group;
+      }
       obj.visible = wid === f.weaponId;
       obj.scale.setScalar(wid === 'stellarlantern' ? 1.18 : wid === 'phone' ? 0.95 : wid === 'railway' ? 1.08 : wid === 'laptop' ? 1.05 : 0.92);
       const rel = obj.getObjectByName('ReleaseGroup');
@@ -2788,7 +2798,7 @@ export class BattleRenderer3D {
       const tg=new THREE.Group();tg.position.y=torsoOffY;
       for(const side of [-1,1]){const lapel=new THREE.Mesh(new THREE.BoxGeometry(.095,.35,.045),toon(0x7b79bd));lapel.position.set(side*.12,.12,.25);lapel.rotation.z=side*.36;tg.add(lapel);}
       const badge=new THREE.Mesh(new THREE.OctahedronGeometry(.10),toon(0xffcf66,0xffcf66,.6));badge.position.set(0,.18,.28);tg.add(badge);
-      const guard=new THREE.Mesh(new THREE.TorusGeometry(.76,.035,6,24),new THREE.MeshBasicMaterial({color:0xffcf66,transparent:true,opacity:.72}));guard.rotation.x=Math.PI/2;guard.name='AsterWishGuard';guard.visible=false;tg.add(guard);
+
       torsoParent.add(tg);
     }else if(app.outfitStyle==='collector_jacket'){
       const tg=new THREE.Group();tg.position.y=torsoOffY;
@@ -4764,7 +4774,7 @@ export class BattleRenderer3D {
         relGrp.rotation.y = animT * (f.imaginationReleased ? 6.5 : 4.5);
       }
     }
-    if(f.characterId==='aster'){const guard=vis.bodyGroup.getObjectByName('AsterWishGuard');if(guard)guard.visible=f.asterGuardTimer>0&&f.asterGuardHp>0;}
+    if(f.characterId==='aster'){const sword=vis.weaponMeshes.starchart?.getObjectByName('ShockSlicerSword');const disc=vis.weaponMeshes.starchart?.getObjectByName('StarChartOriginal');if(sword)sword.visible=f.asterSlicerTimer>0;if(disc)disc.visible=f.asterSlicerTimer<=0;}
     if(f.characterId==='bug'){const cubes=vis.bodyGroup.getObjectByName('BugReleaseCubes');if(cubes){cubes.visible=f.imaginationReleased;cubes.rotation.y+=.025;}}
     if(f.characterId==='volt'){const pack=vis.bodyGroup.getObjectByName('VoltReleasePack');if(pack)pack.visible=f.imaginationReleased||f.voltOverdrive>0;const battery=vis.weaponMeshes['powerbank'];if(battery)battery.scale.setScalar(f.imaginationReleased?1.35:.92);}
     const hideWeaponHalo = f.characterId === 'null' || (f.characterId === 'unknown' && !isUnknownPossessed);
@@ -5780,7 +5790,12 @@ export class BattleRenderer3D {
 
   private createProjectileMesh(kind: string, radius: number, color: number, cracked = false): THREE.Object3D {
     if(kind.startsWith('aster_')){
-      const g=new THREE.Group();const star=new THREE.Mesh(new THREE.OctahedronGeometry(radius),new THREE.MeshBasicMaterial({color}));star.scale.y=1.4;g.add(star);
+      const g=new THREE.Group();
+      if(kind==='aster_orb'){
+        const orb=new THREE.Mesh(new THREE.SphereGeometry(radius,12,8),new THREE.MeshBasicMaterial({color:0xffcf66}));const ring=new THREE.Mesh(new THREE.TorusGeometry(radius*1.08,.04,5,18),new THREE.MeshBasicMaterial({color:0xb8a8ff}));ring.rotation.x=.7;g.add(orb,ring);return g;
+      }
+      const shape=new THREE.Shape();for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,r=radius*(i%2?.42:1),x=Math.cos(a)*r,y=Math.sin(a)*r;if(i===0)shape.moveTo(x,y);else shape.lineTo(x,y);}shape.closePath();
+      const star=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}));g.add(star);const cross=star.clone();cross.rotation.y=Math.PI/2;g.add(cross);
       if(kind==='aster_charge'){const ring=new THREE.Mesh(new THREE.TorusGeometry(radius*.78,radius*.055,6,18),new THREE.MeshBasicMaterial({color:0xffcf66}));ring.rotation.y=.55;g.add(ring);}return g;
     }
     if(kind==='collector_cap'||kind==='collector_coin'){
@@ -6373,11 +6388,12 @@ export class BattleRenderer3D {
     const grp = new THREE.Group();
     if(kind.startsWith('aster_')){
       const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.32,depthWrite:false,side:THREE.DoubleSide});
-      if(kind==='aster_link'||kind==='aster_ult_line'){
+      if(kind==='aster_link'||kind==='aster_ult_line'||kind==='aster_beam'){
         const w=z.asterWidth??1.2;const plane=new THREE.Mesh(new THREE.PlaneGeometry(w,radius*2),mat);plane.rotation.x=-Math.PI/2;grp.add(plane);
         for(const x of [-w/2,w/2]){const edge=new THREE.Mesh(new THREE.BoxGeometry(.07,.05,radius*2),new THREE.MeshBasicMaterial({color}));edge.position.set(x,.03,0);grp.add(edge);}
       }else{
         const floor=new THREE.Mesh(new THREE.CircleGeometry(radius,24),mat);floor.rotation.x=-Math.PI/2;const ring=new THREE.Mesh(new THREE.RingGeometry(radius*.88,radius,24),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.025;grp.add(floor,ring);
+        if(kind==='aster_lightning'){const pts=[new THREE.Vector3(0,.02,0),new THREE.Vector3(.22,1.2,.1),new THREE.Vector3(-.24,2.4,-.12),new THREE.Vector3(.20,3.7,.1),new THREE.Vector3(0,5.4,0)];const bolt=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xc7e5ff,transparent:true,opacity:.65}));bolt.name='StarLightning';grp.add(bolt);}
         if(kind==='aster_seed'){const star=new THREE.Mesh(new THREE.OctahedronGeometry(.38),new THREE.MeshBasicMaterial({color:0xffcf66}));star.position.y=.75;star.scale.y=1.7;grp.add(star);}
       }return grp;
     }

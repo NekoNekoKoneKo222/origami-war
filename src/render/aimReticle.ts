@@ -1115,19 +1115,17 @@ export class PredictiveAimReticle {
         else if(action==='skill2')this.showLane(0,sim,p,dirX,dirZ,12,1.4,.5,false,false,colorHex,opacity,elapsed);else this.showCircle(p.x,p.z,hasSoul(p,'patchcd')?10:8,colorHex,opacity,elapsed,false);break;
       }
       case 'starchart': {
-        const stars=sim.zones.filter(z=>z.ownerId===p.id&&z.kind==='aster_seed'&&z.life>0);
-        if(action==='skill1'||action==='ult'){
-          const d=p.autoAimTargetDist!==null?Math.max(2,Math.min(12,p.autoAimTargetDist)):(action==='ult'?8:7);
-          const x=this.clampArena(p.x+dirX*d),z=this.clampArena(p.z+dirZ*d);
-          if(action==='skill1'&&(p.masteryMask&1)&&p.fourHold1>=.45){
-            const score=(a:typeof stars[number])=>Math.hypot(a.x-p.x,a.z-p.z)-.7*((a.x-p.x)*dirX+(a.z-p.z)*dirZ);
-            const star=stars.filter(a=>Math.hypot(a.x-p.x,a.z-p.z)<=12).sort((a,b)=>score(a)-score(b))[0];
-            if(star)this.showCircle(star.x,star.z,1,colorHex,opacity,elapsed,true);
-          }else this.showCircle(x,z,action==='ult'?5:.7,colorHex,opacity,elapsed,false);
+        if(action==='skill1'){
+          const orb=sim.projectiles.find(q=>q.id===p.asterOrbId&&q.ownerId===p.id&&q.kind==='aster_orb'&&q.life>0);
+          if(orb){this.showCircle(orb.x,orb.z,1.2,colorHex,opacity,elapsed,true);const a=Math.atan2(orb.vz,orb.vx);for(const side of [-1,1])this.showLane(side===-1?0:1,sim,{id:p.id,x:orb.x,z:orb.z,radius:0},Math.cos(a+side*Math.PI/2),Math.sin(a+side*Math.PI/2),12,1.9,.34,false,false,colorHex,opacity,elapsed,0);}
+          else if((p.masteryMask&1)&&p.fourHold1>=.45){for(let i=0;i<3;i++){const a=Math.atan2(dirZ,dirX)+(i-1)*.27;this.showLane(i,sim,p,Math.cos(a),Math.sin(a),14,1.4,.27,false,false,colorHex,opacity,elapsed);} }
+          else this.showLane(0,sim,p,dirX,dirZ,15.75+(hasSoul(p,'asterlife')?3.15:0)+(p.imaginationReleased?4.5:0),1.28,.64,false,false,colorHex,opacity,elapsed);
         }else if(action==='skill2'){
-          if((p.masteryMask&4)&&p.fourHold2>=.45)this.showCircle(p.x,p.z,1,colorHex,opacity,elapsed,false);
-          else if(stars.length>=2)for(let i=0;i<(stars.length===2?1:stars.length);i++){const a=stars[i],b=stars[(i+1)%stars.length],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);if(l>1&&l<=18)this.showLane(i,sim,{id:p.id,x:a.x,z:a.z,radius:0},dx/l,dz/l,l,hasSoul(p,'asterwidth')?1.5:1.2,.1,false,true,colorHex,opacity,elapsed,0);}
-        }else this.showLane(0,sim,p,dirX,dirZ,action==='charge'?16:14,action==='charge'?1.1:.7,action==='charge'?.52:.32,false,false,colorHex,opacity,elapsed);
+          if((p.masteryMask&4)&&p.fourHold2>=.45)this.showArc(p.x,p.z,aimYaw,5.5,2.35,colorHex,opacity);
+          else this.showLane(0,sim,p,dirX,dirZ,9+(p.asterWish>=15?2.2:1.85),2*(1.85+(p.asterWish>=15?.35:0)+(hasSoul(p,'asterwidth')?.25:0)+(p.imaginationReleased?.25:0)),.1,false,false,colorHex,opacity,elapsed,0);
+        }else if(action==='ult'){
+          const d=p.autoAimTargetDist!==null?Math.max(2,Math.min(12,p.autoAimTargetDist)):8;this.showCircle(this.clampArena(p.x+dirX*d),this.clampArena(p.z+dirZ*d),5,colorHex,opacity,elapsed,false);
+        }else this.showLane(0,sim,p,dirX,dirZ,action==='charge'?16:14,action==='charge'?1.1:.7,action==='charge'?.55:.34,false,false,colorHex,opacity,elapsed);
         break;
       }
       case 'capcase': {
