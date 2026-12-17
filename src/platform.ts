@@ -1,4 +1,3 @@
-import {SOULVERSE_ROSTER,SOULVERSE_MAPS} from './data/soulverseRoster';
 import { sanitizeMasteryProfile } from './data/mastery';
 import { sanitizeSoulLoadouts } from './data/soulCustomize';
 import { MAP_DEFINITIONS } from './data/mapCityCrossing';
@@ -8,13 +7,13 @@ import { createDefaultDuelistDeck, sanitizeDuelistDeck, validateAndNormalizeCard
 import { createDefaultChalkNotebook, sanitizeChalkNotebook } from './sim/chalkShapes';
 import { createDefaultLittleLightProgress, sanitizeLittleLightProgress } from './data/littleLightEvent';
 
-const STORAGE_KEY = 'soulverse_battle_save_v1';
-const VALID_CHARACTERS: Set<CharacterId> = new Set(SOULVERSE_ROSTER);
+const STORAGE_KEY = 'phantom_vessel_save_v2';
+const VALID_CHARACTERS: Set<CharacterId> = new Set(CHARACTER_LIST);
 
 export const DEFAULT_SETTINGS: GameSettings = {
-  qualityPreset: 'medium',
+  qualityPreset: 'high',
   fps30Mode: false,
-  highQuality: false,
+  highQuality: true,
   difficulty: 'normal',
   bgmVolume: 0.45,
   sfxVolume: 0.65,
@@ -25,10 +24,10 @@ export const DEFAULT_SETTINGS: GameSettings = {
 
 export const DEFAULT_SAVE: SaveData = {
   schemaVersion: 2,
-  selectedCharacter: 'aster',
+  selectedCharacter: 'rei',
   soulLoadouts: {},
   mastery:{},onlineMastery:{},onlineMasteryToken:'',
-  selectedMap: 'training_grid',
+  selectedMap: 'city_crossing',
   mode: 'soul_battle',
   settings: { ...DEFAULT_SETTINGS },
   records: {
@@ -51,14 +50,14 @@ function sanitizeSave(raw: unknown): SaveData {
     return structuredClone(DEFAULT_SAVE);
   }
   const obj = raw as Partial<SaveData>;
-  let selectedCharacter: CharacterId = 'aster';
+  let selectedCharacter: CharacterId = 'rei';
   if (obj.selectedCharacter && VALID_CHARACTERS.has(obj.selectedCharacter)) {
     selectedCharacter = obj.selectedCharacter;
   } else if (Array.isArray(obj.loadout) && obj.loadout[0] && obj.loadout[0] in WEAPON_TO_CHARACTER) {
-    const legacy=WEAPON_TO_CHARACTER[obj.loadout[0] as WeaponId];if(VALID_CHARACTERS.has(legacy))selectedCharacter=legacy;
+    selectedCharacter = WEAPON_TO_CHARACTER[obj.loadout[0] as WeaponId];
   }
   const selectedMap: MapId =
-    obj.selectedMap && SOULVERSE_MAPS.includes(obj.selectedMap) ? obj.selectedMap : 'training_grid';
+    obj.selectedMap && Object.prototype.hasOwnProperty.call(MAP_DEFINITIONS, obj.selectedMap) ? obj.selectedMap : 'city_crossing';
 
   const rawSettings = (obj.settings && typeof obj.settings === 'object' ? obj.settings : {}) as Partial<GameSettings>;
   const inferredPreset: GameSettings['qualityPreset'] = ['low', 'medium', 'high'].includes(String(rawSettings.qualityPreset))

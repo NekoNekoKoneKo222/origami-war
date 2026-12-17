@@ -1,4 +1,3 @@
-import {SOUL_MODES,soulverseProfile} from '../data/soulverseRoster';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BattleSimulation } from '../sim/simulation';
@@ -56,7 +55,6 @@ interface FighterVisual {
   aimArrow: THREE.Mesh | null;
   activeWeaponId: WeaponId;
   koTimer: number;
-  soulShiftRing?: THREE.Mesh;
   lastDashTrail: number;
   unknownLeakTimer: number;
   animTime: number;
@@ -4474,11 +4472,6 @@ export class BattleRenderer3D {
     const isUnknownPossessed = f.characterId === 'unknown' && f.unknownPossessedTimer > 0;
     const isUnknownSeparated = f.characterId === 'unknown' && f.unknownSeparatedTimer > 0;
 
-    const profile=soulverseProfile(f.characterId);
-    if(profile&&f.soulShiftTimer>0){
-      if(!vis.soulShiftRing){const ring=new THREE.Mesh(new THREE.RingGeometry(1.05,1.14,24),new THREE.MeshBasicMaterial({color:SOUL_MODES[profile.mode].color,side:THREE.DoubleSide,transparent:true,opacity:.8,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.08;vis.root.add(ring);vis.soulShiftRing=ring;}
-      vis.soulShiftRing.visible=true;vis.soulShiftRing.rotation.z=elapsed*1.8;vis.soulShiftRing.scale.setScalar(1+.12*Math.sin(elapsed*6));
-    }else if(vis.soulShiftRing)vis.soulShiftRing.visible=false;
     // Weapon switch & Clone Soul accent sync
     const wDef = WEAPONS[f.weaponId];
     if (vis.activeWeaponId !== f.weaponId) {

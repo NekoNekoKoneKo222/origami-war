@@ -17,7 +17,7 @@ const uiManager_1 = require("src/ui/uiManager.ts");
 const platform_1 = require("src/platform.ts");
 const weapons_1 = require("src/data/weapons.ts");
 const littleLightEvent_1 = require("src/data/littleLightEvent.ts");
-class SoulverseApp {
+class PhantomVesselApp {
     sim = new simulation_1.BattleSimulation();
     cpu = new cpuController_1.CpuController();
     renderer3d;
@@ -1111,14 +1111,13 @@ class SoulverseApp {
         }));
     }
 }
-new SoulverseApp();
+new PhantomVesselApp();
 
 },
 "src/data/mastery.ts":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.EMPTY_MASTERY = exports.MASTERY_GOALS = void 0;
-exports.masteryGoals = masteryGoals;
 exports.masterySlot = masterySlot;
 exports.masteryQuests = masteryQuests;
 exports.sanitizeMasteryProfile = sanitizeMasteryProfile;
@@ -1127,27 +1126,12 @@ exports.hasMastery = hasMastery;
 exports.masteryCompleted = masteryCompleted;
 exports.recordMasteryMatch = recordMasteryMatch;
 const characters_1 = require("src/data/characters.ts");
-const soulverseRoster_1 = require("src/data/soulverseRoster.ts");
 exports.MASTERY_GOALS = [30, 25, 5, 10];
 const LEGACY_GOALS = [2, 15, 300, 6];
-const SHIFT_GOALS = [20, 300, 5, 10];
-function masteryGoals(c) { return c === 'aster' ? exports.MASTERY_GOALS : (0, soulverseRoster_1.soulverseProfile)(c) ? SHIFT_GOALS : LEGACY_GOALS; }
 exports.EMPTY_MASTERY = [0, 0, 0, 0];
 function masterySlot(_c) { return 2; }
 function masteryQuests(c) {
-    if (c !== 'aster') {
-        const p = (0, soulverseRoster_1.soulverseProfile)(c);
-        if (!p)
-            return [];
-        const rewards = { flare: 'SOUL SHIFTの攻撃補正+10%→+12%', shell: 'SOUL SHIFTの防御補正18%→20%', drift: '加速期間3秒→3.4秒', anchor: '減速範囲6m→6.5m', mend: '自身と味方の回復量+2', sync: 'Q・Eの短縮量2秒→2.5秒', charge: '必殺技ゲージ12→15' };
-        return [
-            { name: 'SOUL EXPERT', task: 'SOUL SHIFTを20回有効発動', reward: rewards[p.mode] },
-            { name: 'RESONANT FORCE', task: '敵に累計300HPのダメージ', reward: 'SOUL SHIFTのCT 18→17秒' },
-            { name: 'AFTERGLOW', task: '敵を5人撃破', reward: '効果表示・持続系SOUL SHIFTを0.5秒延長' },
-            { name: 'LAST ECHO', task: '必殺技を10回使用', reward: 'HP30%以下でSOUL SHIFT発動時に追加5HP回復' }
-        ];
-    }
-    return [
+    return c !== 'aster' ? [] : [
         { name: 'STAR BLASTER', task: 'スターショット（球・分裂弾）を敵に30回命中させる', reward: 'Q長押し：3方向×4発×3波の星形弾と最後のビーム' },
         { name: 'ORBIT STAR', task: 'チャージ星弾を25回敵に命中させる', reward: 'チャージに3個の衛星星弾（単体威力上限維持）' },
         { name: 'SHOCK SLICER', task: 'HP30%以下で敵を5回撃破', reward: 'E長押し：剣の3連撃＋最後の突き' },
@@ -1162,27 +1146,27 @@ function sanitizeMasteryProfile(raw) {
         const p = raw[c];
         if (!Array.isArray(p))
             continue;
-        out[c] = masteryGoals(c).map((goal, i) => Number.isFinite(p[i]) ? Math.max(0, Math.min(goal, Math.floor(p[i]))) : 0);
+        out[c] = (c === 'aster' ? exports.MASTERY_GOALS : LEGACY_GOALS).map((goal, i) => Number.isFinite(p[i]) ? Math.max(0, Math.min(goal, Math.floor(p[i]))) : 0);
     }
     return out;
 }
 function masteryMask(profile, c) {
-    if (c !== 'aster' && !(0, soulverseRoster_1.soulverseProfile)(c))
+    if (c !== 'aster')
         return 0;
     const p = profile[c] ?? exports.EMPTY_MASTERY;
-    return masteryGoals(c).reduce((m, goal, i) => p[i] >= goal ? m | (1 << i) : m, 0);
+    return exports.MASTERY_GOALS.reduce((m, goal, i) => p[i] >= goal ? m | (1 << i) : m, 0);
 }
 function hasMastery(f, quest) { return f.characterId === 'aster' && !!((f.masteryMask ?? 0) & (1 << quest)); }
 function masteryCompleted(mask) { return [0, 1, 2, 3].filter(i => mask & (1 << i)).length; }
 function recordMasteryMatch(profile, f, mode, finished) {
-    if ((f.characterId !== 'aster' && !(0, soulverseRoster_1.soulverseProfile)(f.characterId)) || !finished || mode === 'sandbox')
+    if (f.characterId !== 'aster' || !finished || mode === 'sandbox')
         return profile;
     const m = f.masteryMatch;
     if (!m)
         return profile;
-    const c = f.characterId, gain = c === 'aster' ? [m.links ?? 0, m.charges ?? 0, m.clutch ?? 0, m.ultKOs ?? 0] : [m.shifts ?? 0, m.damage ?? 0, f.kos ?? 0, m.ults ?? 0];
-    const old = profile[c] ?? exports.EMPTY_MASTERY;
-    return { ...profile, [c]: masteryGoals(c).map((goal, i) => Math.min(goal, old[i] + Math.max(0, Math.floor(gain[i])))) };
+    const gain = [m.links ?? 0, m.charges ?? 0, m.clutch ?? 0, m.ultKOs ?? 0];
+    const old = profile.aster ?? exports.EMPTY_MASTERY;
+    return { ...profile, aster: exports.MASTERY_GOALS.map((goal, i) => Math.min(goal, old[i] + Math.max(0, Math.floor(gain[i])))) };
 }
 
 },
@@ -1191,7 +1175,6 @@ function recordMasteryMatch(profile, f, mode, finished) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CHARACTERS = exports.WEAPON_TO_CHARACTER = exports.CHARACTER_LIST = void 0;
 exports.getCharacterPrimaryWeapon = getCharacterPrimaryWeapon;
-const soulverseRoster_1 = require("src/data/soulverseRoster.ts");
 exports.CHARACTER_LIST = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer', 'volt', 'bug', 'patch', 'broom', 'collector', 'aster'];
 exports.WEAPON_TO_CHARACTER = {
     phone: 'rei',
@@ -4408,73 +4391,9 @@ exports.CHARACTERS = {
     aster: { "id": "aster", "name": "STAR DREAMER", "jpName": "スタードリーマー", "codename": "DREAMER-36", "role": "星弾・連続雷撃・中距離制圧", "summary": "星座早見盤を持つ少年。コスモと、星弾・雷撃・星の剣を操る。", "personality": "夢見がちで好奇心旺盛。失敗してもあきらめない。", "affinityNote": "星空が好きな少年と、消えた星の光を観測する魂。二人は新しい星座を探している。", "color": "#b8a8ff", "colorHex": 12101887, "accentHex": 16764774, "weapons": ["starchart"], "passive": { "name": "WISH", "shortTag": "願い", "desc": "敵への有効打で願い+6（最大100）。E短押し時に願い15消費で雷の範囲拡大。願いなしでも使用可能。" }, "normalDesc": "小さな星弾。基礎11ダメージ、射程14m。", "chargeDesc": "弧を描く大型星弾。基礎24ダメージ、射程16m。", "releaseDesc": "WISH BEYOND THE SKY：星の球の滞空時間+0.3秒・雷の半径+0.25m。星弾速度+10%。", "appearance": { "coatColor": 2434630, "accentColor": 16764774, "secondaryColor": 8092093, "hairColor": 4273744, "scaleX": 0.94, "scaleY": 0.97, "scaleZ": 0.94, "outfitStyle": "aster_coat" }, "banter": { "lobby": [{ "dreamerLine": "「星って、もう消えているのに見えることがあるんだよね。」", "soulLine": "「そうだ。遠い光は旅をしている。今の君の願いも、いつか誰かに届くかもしれない。」" }, { "dreamerLine": "「僕にも星座を作れるかな？」", "soulLine": "「星座は線を結ぶ人が作るものだ。君なら、まだ名前のない空を描ける。」" }, { "dreamerLine": "「勝たないと、願いは届かないのかな。」", "soulLine": "「勝敗と願いは別だよ。自分の力を信じることから始めよう。」" }], "start": [{ "dreamerLine": "「コスモ、今日も星をつなごう！」", "soulLine": "「一つずつ確かめよう。急いで描いた星座は、すぐに崩れるぞ。」" }], "skill": [{ "dreamerLine": "「コスモ、あの星を二つ……いや、八つに分けるよ！」", "soulLine": "「STAR SHOT。真横への光を読んで、逃げ道をふさぐんだ。」" }, { "dreamerLine": "「雷を三つ、順番に落とすよ！」", "soulLine": "「SHOCK BREAKER。光の間隔を保って。相手にも逃げ道はある。」" }], "ult": [{ "dreamerLine": "「この空を、僕たちの星座でいっぱいにしよう！」", "soulLine": "「ENDLESS SKY。光の道を三つ描こう。空にはまだ余白がある。」" }], "release": [{ "dreamerLine": "「星の光が、僕の手からあふれてる！」", "soulLine": "「WISH BEYOND THE SKY。光を使いこなそう、焦らずに。」" }], "ko": [{ "dreamerLine": "「届いた！ でも、これで終わりじゃないよね。」", "soulLine": "「次の星を探そう。勝つことだけが君の未来じゃない。」" }], "defeated": [{ "dreamerLine": "「せっかく結んだ星が、消えちゃった……。」", "soulLine": "「線が消えても、描き方は覚えている。次はもっと上手くできるさ。」" }], "respawn": [{ "dreamerLine": "「もう一度、最初の星から。」", "soulLine": "「そうだ。空は何度でも描き直せる。」" }] } },
     collector: { "id": "collector", "name": "COLLECTOR", "jpName": "コレクター", "codename": "DREAMER-35", "role": "収集・変則遠距離・防御", "summary": "ペットボトルのキャップを集める少年。世界のコインを収集するクローン魂「コイン」と、それぞれのコレクションを交換しながら戦う。", "personality": "好奇心旺盛。小さな違いにも気付く。相手の持ち物を勝手には取らない。", "affinityNote": "色違いのキャップを並べる少年と、国ごとのコインを分類する魂。何でも交換する仲良しの収集家。", "color": "#fbbf24", "colorHex": 16498468, "accentHex": 3003583, "weapons": ["capcase"], "passive": { "name": "CAP COLLECTION", "shortTag": "キャップ収集", "desc": "通常・チャージ弾を敵に当てるとキャップ1個を獲得（1.2秒に1回）。上限6個。解放中は上限8個。" }, "normalDesc": "ボトルキャップを1枚投げる（基礎12ダメージ、射程14m）。色は取得数に連動。", "chargeDesc": "キャップ最大2個を消費し、重ねたキャップを発射。22＋消費1個につき3ダメージ。", "releaseDesc": "GRAND COLLECTION：収集上限8個、獲得間隔0.9秒。コイン弾の射程+2m。", "appearance": { "coatColor": 3165009, "accentColor": 16498468, "secondaryColor": 3003583, "hairColor": 6043940, "scaleX": 0.92, "scaleY": 0.93, "scaleZ": 0.92, "outfitStyle": "collector_jacket" }, "banter": { "lobby": [{ "dreamerLine": "「今日は青いキャップを探してるんだ。」", "soulLine": "「こっちは外国の古いコインだ。見つかったら教えてくれ。」" }, { "dreamerLine": "「同じ色でもメーカーによって形が違うんだよ！」", "soulLine": "「なるほど。コインの縁にも違いがある。よく似てるな。」" }, { "dreamerLine": "「僕のキャップと君のコイン、どっちが多いかな？」", "soulLine": "「数より思い出だ。まあ、整理はしておけよ。」" }], "start": [{ "dreamerLine": "「取ったキャップ、なくさないようにね！」", "soulLine": "「コインケースの準備は万端だ。交換は正々堂々とな。」" }], "skill": [{ "dreamerLine": "「このコイン、どこの国の？」", "soulLine": "「順番に使おう。跳ねる、貫く、足を止める。」" }, { "dreamerLine": "「ここでケースを置いて守るよ！」", "soulLine": "「中身は無事だな。あとは自分を守るんだ。」" }], "release": [{ "dreamerLine": "「僕たちのコレクション、全部見せよう！」", "soulLine": "「GRAND COLLECTION。小さなものでも力になる。」" }], "ult": [{ "dreamerLine": "「世界中のまるい宝物、全員集合！」", "soulLine": "「WORLD COLLECTION。ひとりに何枚も当てる必要はないぞ。」" }], "ko": [{ "dreamerLine": "「勝った！ でも相手の物は取らないよ。」", "soulLine": "「いいぞ。コレクションは自分の力で増やそう。」" }], "defeated": [{ "dreamerLine": "「あっ、ケース落とした……。」", "soulLine": "「また集めればいい。最初の一枚を忘れるな。」" }], "respawn": [{ "dreamerLine": "「キャップを並べ直したよ！」", "soulLine": "「では、新しい冒険を始めよう。」" }] } },
 };
-// Explicitly authored alternate-world profiles. The original engine IDs keep
-// their tested weapons and mechanics; selectable cast has new identities.
-for (const p of soulverseRoster_1.SOULVERSE_PROFILES) {
-    const c = exports.CHARACTERS[p.templateId];
-    c.name = p.name;
-    c.jpName = p.jpName;
-    c.codename = p.timeline;
-    c.summary = p.story;
-    c.color = '#' + p.color.toString(16).padStart(6, '0');
-    c.colorHex = p.color;
-    c.accentHex = p.color;
-    c.appearance = { ...c.appearance, coatColor: p.coat, accentColor: p.color };
-    c.banter = { ...c.banter, lobby: [{ dreamerLine: p.line, soulLine: p.reply }], start: [{ dreamerLine: p.line, soulLine: p.reply }] };
-}
 function getCharacterPrimaryWeapon(charId) {
     return exports.CHARACTERS[charId].weapons[0];
 }
-
-},
-"src/data/soulverseRoster.ts":function(module,exports,require){
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.SOUL_SHIFT_CD = exports.SOULVERSE_MAPS = exports.SOULVERSE_STAGES = exports.SOULVERSE_ROSTER = exports.SOULVERSE_PROFILES = exports.TIMELINES = exports.SOUL_MODES = void 0;
-exports.soulverseProfile = soulverseProfile;
-exports.SOUL_MODES = {
-    flare: { name: 'FLARE', jp: '閃光', color: 0xfbbf24, description: '4秒間、敵へのHP攻撃ダメージ+10%' },
-    shell: { name: 'SHELL', jp: '結晶', color: 0x8dd5e4, description: '4秒間、受けるHP攻撃ダメージ-18%' },
-    drift: { name: 'DRIFT', jp: '疾風', color: 0x7ce2b3, description: '3秒間、移動速度を強化' },
-    anchor: { name: 'ANCHOR', jp: '重錨', color: 0xeda77d, description: '近くの敵最大3人を2.5秒間25%減速' },
-    mend: { name: 'MEND', jp: '修復', color: 0xf3a6c8, description: '自身を7、近くの味方最大3人を各9HP回復' },
-    sync: { name: 'SYNC', jp: '同調', color: 0xb9a6ff, description: '使用済みQ・Eのクールダウンを各2秒短縮' },
-    charge: { name: 'CHARGE', jp: '蓄響', color: 0x88bbff, description: '必殺技ゲージを12回復（最大100）' },
-};
-exports.TIMELINES = {
-    NEXUS: { jp: '交差世界', desc: '異なる次元の旅人が交差する場所。' },
-    LUMEN: { jp: '黄昏の開拓世界', desc: '灯りの庭園と乾いた砂漠を越え、旅人が暮らす開拓世界。' },
-    ARCHIVE: { jp: '記録世界', desc: '記憶の断片を書き換える巨大な記録庫。' },
-    FRACTURE: { jp: '裂界', desc: '壊れた現実を巡り、異常を利用する者と直す者が競う。' },
-    CHRONAL: { jp: '時環世界', desc: '何度も時間が巻き戻る機械の世界。' },
-};
-exports.SOULVERSE_PROFILES = [
-    { templateId: 'aster', name: 'STAR DREAMER', jpName: 'スタードリーマー', timeline: 'NEXUS', mode: 'flare', color: 0xffcf82, coat: 0x372949, story: '消えた星の地図を持つ旅人。星弾を分裂させ、雷と光の軌道を組み合わせる。', line: '「まだ誰も見ていない空へ行こう。」', reply: '「光の軌道を信じて。君の地図はここから始まる。」' },
-    { templateId: 'null', name: 'EDGE', jpName: 'エッジ', timeline: 'NEXUS', mode: 'drift', color: 0xd6f0ed, coat: 0x394b58, story: '世界の境目を歩く無名の剣士。攻撃と防御を切り替え、近距離で反撃の機会を待つ。', line: '「この先に何があるんだろう。」', reply: '' },
-    { templateId: 'strider', name: 'GALE', jpName: 'ゲイル', timeline: 'NEXUS', mode: 'drift', color: 0x7ce2b3, coat: 0x1c4a45, story: '次元の配送人。加速する靴で戦場を駆け抜け、近距離から連撃する。', line: '「次の世界への道、見つけた！」', reply: '「道は走って確かめよう。壁には気をつけて。」' },
-    { templateId: 'lightbearer', name: 'LUMA', jpName: 'ルーマ', timeline: 'LUMEN', mode: 'mend', color: 0xf3a6c8, coat: 0x503147, story: '消えない灯りを集める案内人。光の道を描き、味方と自分の足場を守る。', line: '「迷っても、この灯りが目印になるよ。」', reply: '「誰かの帰る道を照らし続けよう。」' },
-    { templateId: 'collector', name: 'BRASS RANGER', jpName: 'ブラスレンジャー', timeline: 'LUMEN', mode: 'charge', color: 0xf5c078, coat: 0x59432e, story: '黄昏の開拓地で旅人を守る射手。金属コインを曲げ、跳ねさせ、遠距離から道を切り開く。', line: '「真っすぐだけが道じゃない。」', reply: '「角度と間合いを測ろう。弾は大事にな。」' },
-    { templateId: 'crusher', name: 'BASALT', jpName: 'バサルト', timeline: 'LUMEN', mode: 'shell', color: 0x8dd5e4, coat: 0x243d50, story: '光庭の門を守る重装の守衛。重量のある工具で敵を押し返す。', line: '「ここから先は、私の守る場所だ。」', reply: '「先に倒れるのは地面のほうさ。」' },
-    { templateId: 'mirror', name: 'VITRA', jpName: 'ヴィトラ', timeline: 'ARCHIVE', mode: 'shell', color: 0xc4b5fd, coat: 0x393152, story: '鏡に閉じ込められた風景を修復する職人。鏡像と反射で読み合う。', line: '「映ったものが、真実とは限らない。」', reply: '「なら角度を変えよう。答えは一つじゃない。」' },
-    { templateId: 'duelist', name: 'MARGINALIA', jpName: 'マージナリア', timeline: 'ARCHIVE', mode: 'sync', color: 0xb9a6ff, coat: 0x413857, story: '記録庫の余白に新しい物語を書き込むカード使い。手札の組み合わせで戦う。', line: '「まだ、このページには余白がある。」', reply: '「選んだ手札で、続きを書いていこう。」' },
-    { templateId: 'bug', name: 'RIFT', jpName: 'リフト', timeline: 'FRACTURE', mode: 'flare', color: 0xffa0c6, coat: 0x472b42, story: '裂界の壊れた道を利用する渡り人。複製と抜け道で攻撃位置を変える。', line: '「道がなければ、隙間を探せばいい。」', reply: '「出口は確認してから入ろうね。」' },
-    { templateId: 'patch', name: 'MENDER', jpName: 'メンダー', timeline: 'FRACTURE', mode: 'sync', color: 0x85ded9, coat: 0x25464a, story: '裂界を修繕する技師。不安定な能力を解除し、仲間を支援する。', line: '「壊れていても、終わりじゃない。」', reply: '「少しずつ、つながる場所を直そう。」' },
-    { templateId: 'chronos', name: 'EPOCH', jpName: 'エポック', timeline: 'CHRONAL', mode: 'anchor', color: 0xeda77d, coat: 0x503e33, story: '壊れた時計塔の管理人。時間の流れを読み、巻き戻しと停止で戦術を作る。', line: '「一秒は、意外と長いんだ。」', reply: '「その一秒をどう使うかが大事だ。」' },
-    { templateId: 'signal', name: 'BEACON', jpName: 'ビーコン', timeline: 'CHRONAL', mode: 'charge', color: 0x88bbff, coat: 0x35446a, story: '時環の交通を管制する監督官。標識と停止区域で進路を制御する。', line: '「次元の交差点でも、順番は守って。」', reply: '「了解。安全な進路を確保します。」' },
-];
-exports.SOULVERSE_ROSTER = exports.SOULVERSE_PROFILES.map(p => p.templateId);
-const PROFILE_INDEX = new Map(exports.SOULVERSE_PROFILES.map(p => [p.templateId, p]));
-function soulverseProfile(id) { return PROFILE_INDEX.get(id); }
-exports.SOULVERSE_STAGES = {
-    training_grid: { name: 'NEXUS ATRIUM', jpName: '交差世界の広間', desc: '五つの世界をつなぐ闘技場。' },
-    desert_ruins: { name: 'BRASS FRONTIER', jpName: '黄昏の開拓地', desc: '金属の弾が飛び交う砂漠の遺跡。' },
-    glowing_valley: { name: 'LUMEN GARDEN', jpName: '光庭', desc: '灯りを集める静かな庭園。' },
-    library_hall: { name: 'ECHO ARCHIVE', jpName: '残響記録庫', desc: '記憶の棚が道を隔てる記録世界。' },
-    neon_rooftop: { name: 'RIFT TERMINAL', jpName: '裂界端末', desc: '壊れた設備の残る次元の狭間。' },
-    clockwork_station: { name: 'CHRONAL DOCK', jpName: '時環停留所', desc: '時間の歯車が動く交換駅。' },
-};
-exports.SOULVERSE_MAPS = Object.keys(exports.SOULVERSE_STAGES);
-exports.SOUL_SHIFT_CD = 18;
 
 },
 "src/data/soulCustomize.ts":function(module,exports,require){
@@ -4716,7 +4635,7 @@ exports.PVOnline = void 0;
 const soulCustomize_1 = require("src/data/soulCustomize.ts");
 // Online presentation only; the authoritative battle runs on the Node server.
 const PV_ARRAYS = ['fighters', 'projectiles', 'walls', 'summons', 'itemBoxes', 'jumpPads', 'tracks', 'zones', 'killFeed'];
-const PV_EDGES = ['dashPressed', 'skill1Pressed', 'skill2Pressed', 'ultPressed', 'releaseTogglePressed', 'parryPressed', 'soulShiftPressed', 'cardCraftNow', 'duelistFusePressed', 'duelistEvolvePressed', 'drinkerClearMix', 'chalkCancelDraw', 'reiToggleAppMenu', 'reiToggleInvMenu', 'reiCloseMenus'];
+const PV_EDGES = ['dashPressed', 'skill1Pressed', 'skill2Pressed', 'ultPressed', 'releaseTogglePressed', 'parryPressed', 'cardCraftNow', 'duelistFusePressed', 'duelistEvolvePressed', 'drinkerClearMix', 'chalkCancelDraw', 'reiToggleAppMenu', 'reiToggleInvMenu', 'reiCloseMenus'];
 const PV_OPTIONS = ['chemMixChoice', 'clickMenuChoice', 'clickTaskChoice', 'clickDesktopApp', 'aquariumCreatureChoice', 'constBuildChoice', 'switchSlot', 'clickClipboardSelect', 'mousetrapTrapChoice', 'mousetrapGimmickChoice', 'switchDeviceChoice', 'switchLogicGateChoice', 'switchWirePair', 'cardCycleField', 'cardDraftPatch', 'cardLoadSaved', 'cardSelectIdx', 'duelistSelectHandIdx', 'drinkerSelectDrink', 'drinkerSelectMix', 'chalkCommitLine', 'chalkCommitShape', 'chalkQuickShape', 'chalkSelectSlot', 'chalkInstantSlot', 'chalkUpdateNotebook', 'chalkUltCommit', 'renSelectTargetId', 'renSendTargetId', 'renCrosstalkTargetIds', 'reiSelectApp', 'reiSelectSubApp', 'reiSelectItemSlot', 'reiUseItemSlot', 'reiDiscardItemSlot', 'reiPuzzleSwap', 'lbGuidingLightPath', 'lightbearerUltChoice'];
 class PVOnline {
     app;
@@ -4769,7 +4688,7 @@ class PVOnline {
         this.panel = document.createElement('div');
         this.panel.id = 'pv-online-panel';
         this.panel.hidden = true;
-        this.panel.innerHTML = `<div class="pv-online-card"><h2>SOULVERSE LINK</h2><p id="pv-status">ルームを作成、または参加</p><div id="pv-join"><button id="pv-create">ルーム作成</button><button id="pv-quick">クイック参加</button><input id="pv-code" maxlength="6" inputmode="numeric" placeholder="6桁のルームコード"><button id="pv-enter">参加</button></div><div id="pv-lobby" hidden><h3 id="pv-room"></h3><p id="pv-members"></p><label><input type="checkbox" id="pv-cpu"> 空き枠をCPUで補充</label><button id="pv-start">試合開始</button></div><label><input type="checkbox" id="pv-lite"> 軽量通信・自動解像度</label><button id="pv-close">閉じる / 退出</button></div>`;
+        this.panel.innerHTML = `<div class="pv-online-card"><h2>ONLINE BATTLE</h2><p id="pv-status">ルームを作成、または参加</p><div id="pv-join"><button id="pv-create">ルーム作成</button><button id="pv-quick">クイック参加</button><input id="pv-code" maxlength="6" inputmode="numeric" placeholder="6桁のルームコード"><button id="pv-enter">参加</button></div><div id="pv-lobby" hidden><h3 id="pv-room"></h3><p id="pv-members"></p><label><input type="checkbox" id="pv-cpu"> 空き枠をCPUで補充</label><button id="pv-start">試合開始</button></div><label><input type="checkbox" id="pv-lite"> 軽量通信・自動解像度</label><button id="pv-close">閉じる / 退出</button></div>`;
         document.body.append(this.panel);
         this.hud = document.createElement('div');
         this.hud.id = 'pv-net-hud';
@@ -4777,7 +4696,7 @@ class PVOnline {
         document.body.append(this.hud);
         const button = document.createElement('button');
         button.className = 'btn-secondary';
-        button.textContent = 'オンライン対戦 / LINK';
+        button.textContent = 'オンライン対戦 / ONLINE';
         button.id = 'pv-open';
         document.querySelector('.title-actions')?.append(button);
         button.onclick = () => { this.panel.hidden = false; this.$('pv-join').hidden = false; this.$('pv-lobby').hidden = true; this.status('ルームを作成、または参加'); };
@@ -4832,7 +4751,7 @@ class PVOnline {
     else
         this.pending = null; }
     connect() { if (!this.wants || this.socket)
-        return; clearTimeout(this.retry); const u = new URL('sv-ws', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; if (this.token)
+        return; clearTimeout(this.retry); const u = new URL('ws', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; if (this.token)
         u.searchParams.set('resume', this.token); const s = new WebSocket(u); this.socket = s; let connectTimeout = setTimeout(() => { if (s.readyState === 0)
         s.close(); }, 15000); s.onmessage = e => { if (this.socket !== s)
         return; this.lastRecv = performance.now(); try {
@@ -5199,7 +5118,6 @@ exports.getFighterCombatArchetype = getFighterCombatArchetype;
 exports.getCommonFatigueMultiplier = getCommonFatigueMultiplier;
 exports.getOptimalRangeMultiplier = getOptimalRangeMultiplier;
 exports.computeNormalAttackInterval = computeNormalAttackInterval;
-const soulverseRoster_1 = require("src/data/soulverseRoster.ts");
 const combatRoles_1 = require("src/data/combatRoles.ts");
 const performanceBalance_1 = require("src/data/performanceBalance.ts");
 const mastery_1 = require("src/data/mastery.ts");
@@ -5642,7 +5560,7 @@ class BattleSimulation extends eventemitter3_1.default {
     nextFeedId = 1;
     quoteCooldown = 0;
     reiBatchDamage = new Map();
-    reset(mode, playerCharId = 'aster', mapId) {
+    reset(mode, playerCharId = 'rei', mapId) {
         this.mode = mode;
         if (mapId)
             this.mapId = mapId;
@@ -5679,18 +5597,16 @@ class BattleSimulation extends eventemitter3_1.default {
         this.fighters.push(this.createFighter('player', pDef.name, playerCharId, true, pSpawn.x, pSpawn.z, 0, 'mobile_attack'));
         // Pair resonance-compatible allies on Team 0 in TEAM BATTLE & SANDBOX
         const resonanceDefaultPartner = {
-            aster: 'chronos', chronos: 'aster', strider: 'signal', signal: 'strider', lightbearer: 'crusher', crusher: 'lightbearer', mirror: 'duelist', duelist: 'mirror', null: 'collector',
             programmer: 'editor',
             editor: 'programmer',
             animation: 'musician',
             musician: 'animation',
             construction: 'cattia',
             cattia: 'construction',
-            collector: 'null', drinker: 'collector', bug: 'patch', patch: 'bug', volt: 'rei',
+            collector: 'drinker', drinker: 'collector', bug: 'patch', patch: 'bug', volt: 'rei',
         };
-        const proposedPartner = resonanceDefaultPartner[playerCharId];
-        const partnerChar = (isTeamMode || mode === 'sandbox') && proposedPartner && soulverseRoster_1.SOULVERSE_ROSTER.includes(proposedPartner) ? proposedPartner : null;
-        const otherChars = soulverseRoster_1.SOULVERSE_ROSTER.filter((id) => id !== playerCharId && id !== partnerChar);
+        const partnerChar = isTeamMode || mode === 'sandbox' ? (resonanceDefaultPartner[playerCharId] ?? null) : null;
+        const otherChars = characters_1.CHARACTER_LIST.filter((id) => id !== playerCharId && id !== partnerChar);
         if (mode === 'sandbox') {
             // Spawn 1 of each sandbox CPU role by default (Passive Dummy, Stationary Attacker, Mobile Attacker)
             const defaultRoles = [
@@ -5836,7 +5752,7 @@ class BattleSimulation extends eventemitter3_1.default {
         if (this.getSandboxCpuCount() >= exports.MAX_SANDBOX_CPUS)
             return null;
         const cid = charChoice === 'random'
-            ? soulverseRoster_1.SOULVERSE_ROSTER[Math.floor(Math.random() * soulverseRoster_1.SOULVERSE_ROSTER.length)]
+            ? characters_1.CHARACTER_LIST[Math.floor(Math.random() * characters_1.CHARACTER_LIST.length)]
             : charChoice;
         const cDef = characters_1.CHARACTERS[cid];
         const pos = this.findSandboxSpawnPos();
@@ -5898,13 +5814,12 @@ class BattleSimulation extends eventemitter3_1.default {
     createFighter(id, name, characterId, isPlayer, x, z, teamOverride, cpuBehavior = 'mobile_attack') {
         const cDef = characters_1.CHARACTERS[characterId];
         const weapons = [...cDef.weapons];
-        const masteryMask = isPlayer && (0, soulverseRoster_1.soulverseProfile)(characterId) ? this.playerMasteryMask & 15 : 0;
+        const masteryMask = isPlayer && characterId === 'aster' ? this.playerMasteryMask & 15 : 0;
         const baseMaxHp = (0, combatRoles_1.battleRole)(characterId).hp;
         return {
             id,
             name,
             characterId,
-            soulShiftCooldown: 4, soulShiftTimer: 0,
             masteryMask, masteryMatch: { skills: 0, otherSkills: 0, damage: 0, ults: 0 }, masteryProcTimer: 0,
             asterWish: characterId === 'aster' ? 20 : 0, asterOrbId: null, asterOrbTimer: 0, asterSlicerTimer: 0,
             collectorCaps: characterId === 'collector' ? 2 : 0, collectorCoin: 0, collectorCapTimer: 0,
@@ -6695,10 +6610,6 @@ class BattleSimulation extends eventemitter3_1.default {
         // Update fighters
         for (const f of this.fighters) {
             const inp = inputs.get(f.id) ?? this.emptyInput(f);
-            f.soulShiftCooldown = Math.max(0, f.soulShiftCooldown - dt);
-            f.soulShiftTimer = f.alive ? Math.max(0, f.soulShiftTimer - dt) : 0;
-            if (inp.soulShiftPressed)
-                this.trySoulShift(f);
             const q = f.skill1Cooldown, e = f.skill2Cooldown, u = f.ultGauge, qp = f.skill1PendingCd, ep = f.skill2PendingCd;
             f.masteryProcTimer = Math.max(0, f.masteryProcTimer - dt);
             if (f.characterId === 'aster') {
@@ -6710,7 +6621,7 @@ class BattleSimulation extends eventemitter3_1.default {
             this.updateFighter(f, inp, dt);
             if (f.characterId === 'collector')
                 f.collectorCaps = Math.min(this.collectorCap(f), f.collectorCaps);
-            if ((0, soulverseRoster_1.soulverseProfile)(f.characterId) && f.isPlayer && this.mode !== 'sandbox' && f.alive) {
+            if (f.characterId === 'aster' && f.isPlayer && this.mode !== 'sandbox' && f.alive) {
                 const qUsed = !qp && (f.skill1PendingCd || f.skill1Cooldown > 1 && f.skill1Cooldown > q + 1);
                 const eUsed = !ep && (f.skill2PendingCd || f.skill2Cooldown > 1 && f.skill2Cooldown > e + 1);
                 const slot = (0, mastery_1.masterySlot)(f.characterId);
@@ -6758,54 +6669,6 @@ class BattleSimulation extends eventemitter3_1.default {
         }
         // Trim old kill feed entries (> 6s)
         this.killFeed = this.killFeed.filter((k) => this.elapsed - k.time < 6.5);
-    }
-    // All Shift effects run on the authoritative sim; the client sends only a button edge.
-    canSoulShift(f) {
-        return !!(0, soulverseRoster_1.soulverseProfile)(f.characterId) && f.alive && f.soulShiftCooldown <= 0 && f.stunTimer <= 0 && f.hitStopTimer <= 0 && f.chronosTimeStopTimer <= 0 && f.escapeTimer < soulCustomize_1.ESCAPE_WARNING && (this.mode === 'sandbox' || this.fighters.some(t => t.alive && t.team !== f.team && Math.hypot(t.x - f.x, t.z - f.z) <= 10));
-    }
-    trySoulShift(f) {
-        const profile = (0, soulverseRoster_1.soulverseProfile)(f.characterId);
-        if (!profile || !this.canSoulShift(f))
-            return false;
-        const enemies = this.fighters.filter(t => t.alive && t.team !== f.team && Math.hypot(t.x - f.x, t.z - f.z) <= 10);
-        // A Shift is a combat action, not free resource farming outside the fight.
-        if (!enemies.length && this.mode !== 'sandbox')
-            return false;
-        const mode = profile.mode;
-        const upgrade = f.characterId === 'aster' ? 0 : f.masteryMask;
-        const boost = !!(upgrade & 1), extend = upgrade & 4 ? .5 : 0;
-        f.soulShiftCooldown = soulverseRoster_1.SOUL_SHIFT_CD - (upgrade & 2 ? 1 : 0);
-        f.soulShiftTimer = 4 + extend;
-        if (f.isPlayer && this.mode !== 'sandbox')
-            f.masteryMatch.shifts = (f.masteryMatch.shifts ?? 0) + 1;
-        if ((upgrade & 8) && f.hp <= f.maxHp * .3)
-            f.hp = Math.min(f.maxHp, f.hp + 5);
-        if (mode === 'drift') {
-            f.speedBuffTimer = Math.max(f.speedBuffTimer, 3 + (boost ? .4 : 0) + extend);
-        }
-        else if (mode === 'anchor') {
-            for (const t of enemies.filter(t => Math.hypot(t.x - f.x, t.z - f.z) <= 6 + (boost ? .5 : 0) && t.invulnTimer <= 0).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z)).slice(0, 3)) {
-                if (t.slowTimer <= 0 || t.slowFactor > .75)
-                    t.slowFactor = .75;
-                t.slowTimer = Math.max(t.slowTimer, 2.5 + extend);
-            }
-        }
-        else if (mode === 'mend') {
-            f.hp = Math.min(f.maxHp, f.hp + 7 + (boost ? 2 : 0));
-            for (const ally of this.fighters.filter(t => t.alive && t.id !== f.id && t.team === f.team && Math.hypot(t.x - f.x, t.z - f.z) <= 6).slice(0, 3))
-                ally.hp = Math.min(ally.maxHp, ally.hp + 9 + (boost ? 2 : 0));
-        }
-        else if (mode === 'sync') {
-            if (!f.skill1PendingCd)
-                f.skill1Cooldown = Math.max(0, f.skill1Cooldown - 2 - (boost ? .5 : 0));
-            if (!f.skill2PendingCd)
-                f.skill2Cooldown = Math.max(0, f.skill2Cooldown - 2 - (boost ? .5 : 0));
-        }
-        else if (mode === 'charge') {
-            f.ultGauge = Math.min(100, f.ultGauge + 12 + (boost ? 3 : 0));
-        }
-        this.emit('slash', { x: f.x, z: f.z, angle: 0, radius: mode === 'anchor' || mode === 'mend' ? 6 : 2.3, arc: Math.PI * 2, color: soulverseRoster_1.SOUL_MODES[mode].color, weaponId: f.weaponId, isHeavy: false });
-        return true;
     }
     emptyInput(f) {
         return {
@@ -18330,9 +18193,7 @@ class BattleSimulation extends eventemitter3_1.default {
         const craftPowerBonus = attacker && attacker.characterId === 'card_maker'
             ? Math.round((Math.max(0, Math.min(100, attacker.cardCraftPoints)) / 100) * 8)
             : 0;
-        const soulAttack = attacker?.alive && attacker.team !== target.team && attacker.soulShiftTimer > 0 && (0, soulverseRoster_1.soulverseProfile)(attacker.characterId)?.mode === 'flare' ? (attacker.characterId !== 'aster' && (attacker.masteryMask & 1) ? 1.12 : 1.1) : 1;
-        const soulDefense = target.soulShiftTimer > 0 && (0, soulverseRoster_1.soulverseProfile)(target.characterId)?.mode === 'shell' ? (target.masteryMask & 1 ? .80 : .82) : 1;
-        const finalDamage = Math.max(1, Math.round(soulAttack * soulDefense * (damage + craftPowerBonus) * drinkerAtkMult * effectiveDr * vulnMult * crusherBonusMult * (attacker && attacker.team !== target.team ? ((0, performanceBalance_1.balanceDamage)(attacker.characterId) <= 1 || attackId.startsWith('atk_') || attackId.startsWith('chg_') ? (0, performanceBalance_1.balanceDamage)(attacker.characterId) : 1) : 1)));
+        const finalDamage = Math.max(1, Math.round((damage + craftPowerBonus) * drinkerAtkMult * effectiveDr * vulnMult * crusherBonusMult * (attacker && attacker.team !== target.team ? ((0, performanceBalance_1.balanceDamage)(attacker.characterId) <= 1 || attackId.startsWith('atk_') || attackId.startsWith('chg_') ? (0, performanceBalance_1.balanceDamage)(attacker.characterId) : 1) : 1)));
         target.recentHitAttackIds.set(attackId, this.elapsed);
         const oldHp = target.hp, oldShield = target.reiShieldHp || 0, oldTitan = target.constTitanHp || 0;
         // CARD MAKER Passive 「制作力」: taking damage reduces Craft Pt!
@@ -18984,8 +18845,6 @@ class BattleSimulation extends eventemitter3_1.default {
             spawnZ = bestSpawn.z;
         }
         f.alive = true;
-        f.soulShiftTimer = 0;
-        f.soulShiftCooldown = Math.max(4, f.soulShiftCooldown);
         f.x = spawnX;
         f.y = 0;
         f.z = spawnZ;
@@ -26242,11 +26101,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.SOUL_RESONANCE = void 0;
 exports.findSoulResonance = findSoulResonance;
 exports.SOUL_RESONANCE = [
-    { a: 'null', b: 'collector', title: '旅路の分岐点', color: '#f5c078', enemy: ['剣と弾、どちらが先に届くだろう。', '距離次第だ。勝負で確かめよう。'], ally: ['近くの敵は任せて。', '遠くの進路は私が守る。'] },
-    { a: 'aster', b: 'chronos', title: '遠い光、短い秒針', color: '#fbc98a', enemy: ['遠い星は、過去の光なんだよ。', 'なら今の一秒を大切にしよう。'], ally: ['星の軌道、合わせてくれる？', '一秒ずつ、ぴったり合わせよう。'] },
-    { a: 'strider', b: 'signal', title: '交差点の約束', color: '#83d6db', enemy: ['通り抜けてもいい？', 'ここは戦場だ。まず信号を読め。'], ally: ['先に行って待ってる！', '進路を確保した。そこから加速してくれ。'] },
-    { a: 'lightbearer', b: 'crusher', title: '庭園の守り手', color: '#f1b7d6', enemy: ['灯りを持って帰りたいんだ。', 'その灯りを失わないように、勝負だ。'], ally: ['道を照らすよ。', '私は出口を守る。安心して進め。'] },
-    { a: 'mirror', b: 'duelist', title: '記憶の余白', color: '#c5b5f7', enemy: ['鏡の中には書かれていないページがある。', 'じゃあ、そのページを私にくれないか？'], ally: ['別の角度から見えるはずだ。', '見つけた。次の一手を書こう。'] },
     { a: 'aster', b: 'lightbearer', title: '夜空の道標', color: '#b8a8ff', enemy: ['その光、遠くの星にも届くのかな？', '近くの誰かに届けば、まずはそれで十分だ。'], ally: ['星の位置が見えた！', '道は照らすよ。君が星座を描くんだ。'] },
     { a: 'aster', b: 'collector', title: '見つけた小さな宇宙', color: '#ffcf66', enemy: ['丸いキャップで星座を作れそうだね！', 'じゃあ勝負のあとで、一緒に並べてみよう。'], ally: ['何個あれば星座になるかな？', '全部に意味をつけよう。名前も考えようね。'] },
     { a: 'bug', b: 'patch', title: '仕様か、不具合か', color: '#a855f7', enemy: ['それ、仕様だから！', '仕様書に書いてないけど？ 今から再現する。'], ally: ['エラーは俺が起こす。面白い仕様になるといいな！', 'なら私は壊れないようにする。ログを残してね。'], counter: ['ちょっ、せっかく複製したのに！', '再現できた。不具合を一件修正、完了。'] },
@@ -29205,7 +29059,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.EXTRA_MAP_THEMES = exports.MAP_DEFINITIONS = exports.GLOWING_VALLEY_OBSTACLES = exports.GLOWING_VALLEY_SPAWNS = exports.CITY_CROSSING_OBSTACLES = exports.CITY_CROSSING_SPAWNS = exports.ARENA_HALF_SIZE = void 0;
 exports.getMapObstacles = getMapObstacles;
 exports.getMapSpawns = getMapSpawns;
-const soulverseRoster_1 = require("src/data/soulverseRoster.ts");
 exports.ARENA_HALF_SIZE = 30; // 60x60 playable urban intersection
 /**
  * CITY CROSSING — Stylized modern Japanese urban intersection
@@ -29317,9 +29170,6 @@ exports.MAP_DEFINITIONS = {
         obstacles: exports.GLOWING_VALLEY_OBSTACLES,
     },
 };
-for (const [id, profile] of Object.entries(soulverseRoster_1.SOULVERSE_STAGES)) {
-    Object.assign(exports.MAP_DEFINITIONS[id], profile);
-}
 function getMapObstacles(mapId) {
     return (exports.MAP_DEFINITIONS[mapId] ?? exports.MAP_DEFINITIONS.city_crossing).obstacles;
 }
@@ -30042,8 +29892,6 @@ class CpuController {
             return out;
         if (f.cpuBehavior === 'passive')
             return out;
-        if (sim.canSoulShift(f) && sim.fighters.some(t => t.alive && t.team !== f.team && Math.hypot(t.x - f.x, t.z - f.z) < (f.characterId === 'chronos' ? 6 : 9)))
-            out.soulShiftPressed = true;
         const isStationary = f.cpuBehavior === 'stationary_attack';
         let mem = this.memory.get(f.id);
         if (!mem) {
@@ -31602,7 +31450,6 @@ exports.CpuController = CpuController;
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.InputManager = void 0;
-const soulverseRoster_1 = require("src/data/soulverseRoster.ts");
 const weapons_1 = require("src/data/weapons.ts");
 const reiGames_1 = require("src/data/reiGames.ts");
 const TOUCH_DRAG_THRESHOLD_PX = 14;
@@ -31630,7 +31477,6 @@ class InputManager {
     ultQueued = false;
     releaseToggleQueued = false;
     parryQueued = false;
-    soulShiftQueued = false;
     switchSlotQueued = -1;
     clickMenuChoiceQueued = null;
     clickMenuDigitQueued = -1;
@@ -31751,7 +31597,6 @@ class InputManager {
     btnDash = null;
     btnRelease = null;
     btnParry = null;
-    btnSoulShift = null;
     constructor(canvas, aimResolver, onPauseToggle, onUserGesture, autoAimResolver) {
         this.canvas = canvas;
         this.aimResolver = aimResolver;
@@ -32130,17 +31975,6 @@ class InputManager {
         if (!player || !this.isTouchVisible())
             return;
         const w = weapons_1.WEAPONS[player.weaponId];
-        if (this.btnSoulShift) {
-            const profile = (0, soulverseRoster_1.soulverseProfile)(player.characterId), mode = profile ? soulverseRoster_1.SOUL_MODES[profile.mode] : null;
-            this.btnSoulShift.hidden = !mode;
-            if (mode) {
-                this.btnSoulShift.style.borderColor = '#' + mode.color.toString(16).padStart(6, '0');
-                this.btnSoulShift.classList.toggle('on-cd', player.soulShiftCooldown > 0);
-                const sub = this.btnSoulShift.querySelector('small');
-                if (sub)
-                    sub.textContent = player.soulShiftTimer > 0 ? 'ACTIVE' : player.soulShiftCooldown > 0 ? Math.ceil(player.soulShiftCooldown) + 's' : sim?.canSoulShift(player) === false ? '接近' : mode.jp;
-            }
-        }
         const unknownSep = player.characterId === 'unknown' && player.unknownSeparatedTimer > 0;
         const unknownPos = player.characterId === 'unknown' && player.unknownPossessedTimer > 0;
         const editorNoGlasses = player.characterId === 'editor' && player.editorGlassesLostTimer > 0;
@@ -32579,7 +32413,6 @@ class InputManager {
             ultHeld: this.keys.has('KeyR') || (this.skillPointerId !== null && this.activeSkillAim === 'ult'),
             releaseTogglePressed: this.releaseToggleQueued,
             parryPressed: this.parryQueued,
-            soulShiftPressed: this.soulShiftQueued,
             switchSlot: this.switchSlotQueued,
             clickMenuChoice: resolvedClickMenu,
             clickTaskChoice: resolvedClickTask,
@@ -32645,7 +32478,6 @@ class InputManager {
         this.ultQueued = false;
         this.releaseToggleQueued = false;
         this.parryQueued = false;
-        this.soulShiftQueued = false;
         this.switchSlotQueued = -1;
         this.clickMenuChoiceQueued = null;
         this.clickMenuDigitQueued = -1;
@@ -32735,7 +32567,6 @@ class InputManager {
         this.ultQueued = false;
         this.releaseToggleQueued = false;
         this.parryQueued = false;
-        this.soulShiftQueued = false;
         this.switchSlotQueued = -1;
         this.clickMenuChoiceQueued = null;
         this.clickMenuDigitQueued = -1;
@@ -32944,8 +32775,6 @@ class InputManager {
                     this.ultQueued = true;
                 if (e.code === 'KeyF')
                     this.releaseToggleQueued = true;
-                if (e.code === 'KeyG')
-                    this.soulShiftQueued = true;
                 if (e.code === 'Digit1') {
                     this.clickMenuDigitQueued = 0;
                     this.constBuildChoiceQueued = 'turret';
@@ -33064,7 +32893,6 @@ class InputManager {
         </div>
         <div class="touch-bottom-row">
           <div class="touch-utility-col">
-            <button type="button" class="tc-btn tc-btn-shift" data-act="soulShift"><span>魂</span><small>SHIFT</small></button>
             <button type="button" class="tc-btn tc-btn-parry" data-act="parry"><span>パリィ</span><small>READY</small></button>
             <button type="button" class="tc-btn tc-btn-dash" data-act="dash"><span>回避</span><small>DASH</small></button>
           </div>
@@ -33086,7 +32914,6 @@ class InputManager {
         this.btnDash = layer.querySelector('.tc-btn-dash');
         this.btnRelease = layer.querySelector('.tc-btn-release');
         this.btnParry = layer.querySelector('.tc-btn-parry');
-        this.btnSoulShift = layer.querySelector('.tc-btn-shift');
         const leftZone = layer.querySelector('#tc-left');
         const rightZone = layer.querySelector('#tc-right');
         const maxR = 46;
@@ -33135,10 +32962,6 @@ class InputManager {
                     this.isTouchDevice = true;
                 this.onUserGesture();
                 const act = btn.dataset.act;
-                if (act === 'soulShift') {
-                    this.soulShiftQueued = true;
-                    return;
-                }
                 if (act === 'dash') {
                     this.dashQueued = true;
                     return;
@@ -33423,7 +33246,6 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.WeaponPreview3D = exports.BattleRenderer3D = void 0;
-const soulverseRoster_1 = require("src/data/soulverseRoster.ts");
 const THREE = __importStar(require("three"));
 const GLTFLoader_js_1 = require("three/addons/loaders/GLTFLoader.js");
 const weapons_1 = require("src/data/weapons.ts");
@@ -37584,21 +37406,6 @@ class BattleRenderer3D {
         vis.bodyGroup.rotation.y = faceAngle;
         const isUnknownPossessed = f.characterId === 'unknown' && f.unknownPossessedTimer > 0;
         const isUnknownSeparated = f.characterId === 'unknown' && f.unknownSeparatedTimer > 0;
-        const profile = (0, soulverseRoster_1.soulverseProfile)(f.characterId);
-        if (profile && f.soulShiftTimer > 0) {
-            if (!vis.soulShiftRing) {
-                const ring = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.14, 24), new THREE.MeshBasicMaterial({ color: soulverseRoster_1.SOUL_MODES[profile.mode].color, side: THREE.DoubleSide, transparent: true, opacity: .8, depthWrite: false }));
-                ring.rotation.x = -Math.PI / 2;
-                ring.position.y = .08;
-                vis.root.add(ring);
-                vis.soulShiftRing = ring;
-            }
-            vis.soulShiftRing.visible = true;
-            vis.soulShiftRing.rotation.z = elapsed * 1.8;
-            vis.soulShiftRing.scale.setScalar(1 + .12 * Math.sin(elapsed * 6));
-        }
-        else if (vis.soulShiftRing)
-            vis.soulShiftRing.visible = false;
         // Weapon switch & Clone Soul accent sync
         const wDef = weapons_1.WEAPONS[f.weaponId];
         if (vis.activeWeaponId !== f.weaponId) {
@@ -43751,7 +43558,6 @@ function tOrNow(now) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.UIManager = void 0;
-const soulverseRoster_1 = require("src/data/soulverseRoster.ts");
 const performanceBalance_1 = require("src/data/performanceBalance.ts");
 const combatRoles_1 = require("src/data/combatRoles.ts");
 const mastery_1 = require("src/data/mastery.ts");
@@ -44132,13 +43938,6 @@ class UIManager {
             this.hudFeedEl.innerHTML = feedMarkup;
         }
         const cDef = characters_1.CHARACTERS[p.characterId];
-        const shift = this.root.querySelector('#sv-hud-shift'), profile = (0, soulverseRoster_1.soulverseProfile)(p.characterId);
-        if (shift && profile) {
-            const m = soulverseRoster_1.SOUL_MODES[profile.mode];
-            shift.style.setProperty('--shift-color', '#' + m.color.toString(16).padStart(6, '0'));
-            shift.querySelector('b').textContent = 'G · ' + m.name;
-            shift.querySelector('span').textContent = p.soulShiftTimer > 0 ? 'ACTIVE ' + p.soulShiftTimer.toFixed(1) + 's' : p.soulShiftCooldown > 0 ? Math.ceil(p.soulShiftCooldown) + 's' : sim.canSoulShift(p) ? 'READY' : '敵に接近';
-        }
         const wDef = weapons_1.WEAPONS[p.weaponId];
         const unknownSep = p.characterId === 'unknown' && p.unknownSeparatedTimer > 0;
         const unknownPos = p.characterId === 'unknown' && p.unknownPossessedTimer > 0;
@@ -45924,9 +45723,9 @@ class UIManager {
       <!-- TITLE SCREEN -->
       <section id="screen-title" class="screen-overlay screen-title">
         <div class="title-frame">
-          <div class="lab-badge">FIVE TIMELINES · ONE ARENA</div>
-          <h1 class="game-title">SOULVERSE BATTLE</h1>
-          <div class="game-subtitle">魂の交差世界 · 3D対戦アクション</div>
+          <div class="lab-badge">DREAM WEAPON LAB // STAGE 01</div>
+          <h1 class="game-title">PHANTOM VESSEL</h1>
+          <div class="game-subtitle">空想武器（DREAM WEAPON）× DREAMER 3Dアクションバトル</div>
 
           <div class="mode-selector" id="title-modes">
             <button class="mode-pill" data-mode="soul_battle">
@@ -45946,15 +45745,15 @@ class UIManager {
           <p id="title-escape-rule" class="title-escape-rule">単独リード中、交戦から離れた時間が25秒で1PT減点（12秒で警告）。</p>
           <div class="map-selector-bar" id="title-maps">
             <span class="map-selector-label">STAGE:</span>
-            <div class="map-grid">${soulverseRoster_1.SOULVERSE_MAPS.map(id => mapCityCrossing_1.MAP_DEFINITIONS[id]).map((map, i) => `<button type="button" class="map-pill" data-map="${map.id}"><span>MAP ${String(i + 1).padStart(2, '0')}</span> ${map.name}<span>${map.jpName}</span></button>`).join('')}</div>
-            <button type="button" id="btn-little-light-event" class="event-pill" style="display:none">✦ THE LITTLE LIGHT<span>記念イベント</span></button>
+            <div class="map-grid">${Object.values(mapCityCrossing_1.MAP_DEFINITIONS).map((map, i) => `<button type="button" class="map-pill" data-map="${map.id}"><span>MAP ${String(i + 1).padStart(2, '0')}</span> ${map.name}<span>${map.jpName}</span></button>`).join('')}</div>
+            <button type="button" id="btn-little-light-event" class="event-pill">✦ THE LITTLE LIGHT<span>記念イベント</span></button>
           </div>
 
           <div class="title-dreamer-card" id="title-loadout-strip"></div>
 
           <div class="title-actions">
             <button id="btn-start" class="btn-primary" aria-label="Start" data-testid="start-button">バトル開始 / START</button>
-            <button id="btn-loadout" class="btn-secondary">キャラクター選択 / ROSTER</button>
+            <button id="btn-loadout" class="btn-secondary">キャラクター選択 / DREAMER</button>
             <button id="btn-settings" class="btn-secondary">設定</button>
           </div>
 
@@ -45962,7 +45761,7 @@ class UIManager {
             <span><b>WASD</b> 移動</span>
             <span><b>左クリック</b> 攻撃(長押しチャージ)</span>
             <span><b>右クリック</b> パリィ</span>
-            <span><b>F</b> 魂解放</span><span><b>G</b> SOUL SHIFT</span>
+            <span><b>F</b> 空想解放</span>
             <span><b>Space</b> 回避</span>
             <span><b>Q / E</b> スキル</span>
             <span><b>R</b> 必殺技</span>
@@ -45976,8 +45775,8 @@ class UIManager {
         <div class="loadout-panel char-select-panel">
           <div class="panel-header">
             <div>
-              <div class="lab-badge">FIVE TIMELINES // キャラクター選択</div>
-              <h2>SOULVERSE ROSTER — 世界の旅人</h2>
+              <div class="lab-badge">DREAMER ROSTER // キャラクター選択</div>
+              <h2>DREAMER SELECT — 空想武器と魂の共鳴</h2>
             </div>
             <button id="btn-loadout-back" class="btn-secondary">タイトルへ戻る</button>
           </div>
@@ -46037,7 +45836,7 @@ class UIManager {
                   <div class="sb-section-label">CPU召喚（何でもあり）</div>
                   <select id="sb-char-select" class="sb-char-select">
                     <option value="random">キャラ：ランダム</option>
-                    ${soulverseRoster_1.SOULVERSE_ROSTER.map((cid) => `<option value="${cid}">${characters_1.CHARACTERS[cid].name}（${characters_1.CHARACTERS[cid].jpName}）</option>`).join('')}
+                    ${characters_1.CHARACTER_LIST.map((cid) => `<option value="${cid}">${characters_1.CHARACTERS[cid].name}（${characters_1.CHARACTERS[cid].jpName}）</option>`).join('')}
                   </select>
                   <div class="sb-spawn-col">
                     <button type="button" class="sb-btn sb-btn-passive" data-spawn="passive">
@@ -46117,7 +45916,6 @@ class UIManager {
               <span id="hud-soul-label" class="hud-soul-label">REI</span>
               <span id="hud-passive-badge" class="hud-passive-badge">P: コンボクロック</span>
             </div>
-            <div class="sv-hud-shift" id="sv-hud-shift"><b>G · SOUL SHIFT</b><span>READY</span></div>
             <div class="bar-row">
               <span class="bar-tag">HP</span>
               <div class="bar-track"><div id="hud-hp-fill" class="bar-fill bar-hp"></div></div>
@@ -46889,7 +46687,7 @@ class UIManager {
           ${equippedTitle}
           <span class="strip-diff">${mapDef.name} / CPU: ${DIFF_LABELS[this.save.settings.difficulty]}</span>
         </div>
-        <div class="title-dreamer-role">${(0, soulverseRoster_1.soulverseProfile)(cDef.id)?.timeline ?? ""} · ${(0, combatRoles_1.battleRole)(cDef.id).name} / ${cDef.role} ／ ${isNull ? '純粋空想（クローン魂なし）' : `宿るクローン魂：<b>${wDef.soul.name}</b>（${wDef.soul.code}）`}</div>
+        <div class="title-dreamer-role">${(0, combatRoles_1.battleRole)(cDef.id).name} / ${cDef.role} ／ ${isNull ? '純粋空想（クローン魂なし）' : `宿るクローン魂：<b>${wDef.soul.name}</b>（${wDef.soul.code}）`}</div>
         <div class="title-banter-box" style="border-left-color:${cDef.color}">
           <div><b style="color:${cDef.color}">${cDef.name}</b> ${banter.dreamerLine}</div>
           ${banter.soulLine ? `<div><b class="banter-soul-tag">魂・${wDef.soul.name}</b> ${banter.soulLine}</div>` : ''}
@@ -46899,7 +46697,7 @@ class UIManager {
     }
     refreshCharacterSelectUI() {
         const cards = this.root.querySelector('#weapon-cards');
-        cards.innerHTML = soulverseRoster_1.SOULVERSE_ROSTER.map((cid) => {
+        cards.innerHTML = characters_1.CHARACTER_LIST.map((cid) => {
             const c = characters_1.CHARACTERS[cid];
             const w = weapons_1.WEAPONS[c.weapons[0]];
             const isSelected = cid === this.previewCharId;
@@ -46954,22 +46752,20 @@ class UIManager {
         <div>
           <div class="insp-title" style="color:${c.color}">${c.name}（${c.jpName}） <small>空想武器：${w.name} [${w.enName}]</small></div>
           <div class="insp-summary">${c.summary}</div>
-          ${(0, soulverseRoster_1.soulverseProfile)(c.id) ? `<div class="sv-world">${soulverseRoster_1.TIMELINES[(0, soulverseRoster_1.soulverseProfile)(c.id).timeline].jp} · ${soulverseRoster_1.TIMELINES[(0, soulverseRoster_1.soulverseProfile)(c.id).timeline].desc}</div>` : ""}
         </div>
       </div>
 
-      ${(0, soulverseRoster_1.soulverseProfile)(c.id) ? `<section class="sv-mode-card"><strong>SOUL SHIFT · ${soulverseRoster_1.SOUL_MODES[(0, soulverseRoster_1.soulverseProfile)(c.id).mode].name}</strong><span>${soulverseRoster_1.SOUL_MODES[(0, soulverseRoster_1.soulverseProfile)(c.id).mode].description}</span><small>G / 魂ボタン · 18秒CT · 敵が10m以内のとき発動</small></section>` : ""}
       <section class="soul-customize" aria-label="追加能力選択">
         <div class="soul-custom-head"><strong>SOUL CUSTOMIZE / 追加能力</strong><span>2 / 2 装備</span></div>
         <p>4種から自由に2種装備。装備中を押して入替枠を指定し、未装備を押して交換できます。</p>
         <div class="soul-custom-grid" id="soul-custom-options"></div>
       </section>
-      ${(0, soulverseRoster_1.soulverseProfile)(c.id) ? `<section class="soul-customize mastery-panel" aria-label="マスタリー">
+      ${c.id === 'aster' ? `<section class="soul-customize mastery-panel" aria-label="マスタリー">
         <div class="soul-custom-head"><strong>MASTERY / 武器の修練</strong><span>CPU ${(0, mastery_1.masteryCompleted)((0, mastery_1.masteryMask)(this.save.mastery, c.id))}/4 · ONLINE ${(0, mastery_1.masteryCompleted)((0, mastery_1.masteryMask)(this.save.onlineMastery, c.id))}/4</span></div>
         <p>完走した通常対戦で進行。解放済み能力は次の試合から適用。CPU対戦とオンライン対戦の進捗は別々です。</p>
-        <div class="mastery-grid">${(0, mastery_1.masteryQuests)(c.id).map((q, i) => { const local = (this.save.mastery[c.id] ?? mastery_1.EMPTY_MASTERY)[i], online = (this.save.onlineMastery[c.id] ?? mastery_1.EMPTY_MASTERY)[i], goal = (0, mastery_1.masteryGoals)(c.id)[i]; return `<article class="mastery-quest"><b>${q.name}</b><span>${q.task}</span><strong>${q.reward}</strong><div>CPU <progress max="${goal}" value="${local}"></progress> ${local}/${goal}</div><div>ONLINE <progress max="${goal}" value="${online}"></progress> ${online}/${goal}</div></article>`; }).join('')}</div>
+        <div class="mastery-grid">${(0, mastery_1.masteryQuests)(c.id).map((q, i) => { const local = (this.save.mastery[c.id] ?? mastery_1.EMPTY_MASTERY)[i], online = (this.save.onlineMastery[c.id] ?? mastery_1.EMPTY_MASTERY)[i], goal = mastery_1.MASTERY_GOALS[i]; return `<article class="mastery-quest"><b>${q.name}</b><span>${q.task}</span><strong>${q.reward}</strong><div>CPU <progress max="${goal}" value="${local}"></progress> ${local}/${goal}</div><div>ONLINE <progress max="${goal}" value="${online}"></progress> ${online}/${goal}</div></article>`; }).join('')}</div>
       </section>` : ''}
-      ${soulResonance_1.SOUL_RESONANCE.some(p => (p.a === c.id || p.b === c.id) && soulverseRoster_1.SOULVERSE_ROSTER.includes(p.a) && soulverseRoster_1.SOULVERSE_ROSTER.includes(p.b)) ? `<section class="soul-customize"><div class="soul-custom-head"><strong>SOUL RESONANCE / 魂の共鳴</strong></div><p>関連キャラとの実戦で特別な会話・演出を解放。</p><div class="resonance-partners">${soulResonance_1.SOUL_RESONANCE.filter(p => (p.a === c.id || p.b === c.id) && soulverseRoster_1.SOULVERSE_ROSTER.includes(p.a) && soulverseRoster_1.SOULVERSE_ROSTER.includes(p.b)).map(p => `<span style="border-color:${p.color}">${characters_1.CHARACTERS[p.a === c.id ? p.b : p.a].name} · ${p.title}</span>`).join('')}</div></section>` : ''}
+      ${soulResonance_1.SOUL_RESONANCE.some(p => p.a === c.id || p.b === c.id) ? `<section class="soul-customize"><div class="soul-custom-head"><strong>SOUL RESONANCE / 魂の共鳴</strong></div><p>関連キャラとの実戦で特別な会話・演出を解放。</p><div class="resonance-partners">${soulResonance_1.SOUL_RESONANCE.filter(p => p.a === c.id || p.b === c.id).map(p => `<span style="border-color:${p.color}">${characters_1.CHARACTERS[p.a === c.id ? p.b : p.a].name} · ${p.title}</span>`).join('')}</div></section>` : ''}
       <div class="insp-banter" style="border-left-color:${c.color}">
         <div class="insp-banter-head">
           <span>${isNull ? 'DREAMER セリフ' : 'DREAMER × クローン魂 掛け合い'}</span>
@@ -50053,19 +49849,19 @@ exports.DEFAULT_SAVE = exports.DEFAULT_SETTINGS = void 0;
 exports.loadSaveData = loadSaveData;
 exports.persistSaveData = persistSaveData;
 exports.registerAutoSave = registerAutoSave;
-const soulverseRoster_1 = require("src/data/soulverseRoster.ts");
 const mastery_1 = require("src/data/mastery.ts");
 const soulCustomize_1 = require("src/data/soulCustomize.ts");
+const mapCityCrossing_1 = require("src/data/mapCityCrossing.ts");
 const characters_1 = require("src/data/characters.ts");
 const cardAndDeckSystem_1 = require("src/data/cardAndDeckSystem.ts");
 const chalkShapes_1 = require("src/sim/chalkShapes.ts");
 const littleLightEvent_1 = require("src/data/littleLightEvent.ts");
-const STORAGE_KEY = 'soulverse_battle_save_v1';
-const VALID_CHARACTERS = new Set(soulverseRoster_1.SOULVERSE_ROSTER);
+const STORAGE_KEY = 'phantom_vessel_save_v2';
+const VALID_CHARACTERS = new Set(characters_1.CHARACTER_LIST);
 exports.DEFAULT_SETTINGS = {
-    qualityPreset: 'medium',
+    qualityPreset: 'high',
     fps30Mode: false,
-    highQuality: false,
+    highQuality: true,
     difficulty: 'normal',
     bgmVolume: 0.45,
     sfxVolume: 0.65,
@@ -50075,10 +49871,10 @@ exports.DEFAULT_SETTINGS = {
 };
 exports.DEFAULT_SAVE = {
     schemaVersion: 2,
-    selectedCharacter: 'aster',
+    selectedCharacter: 'rei',
     soulLoadouts: {},
     mastery: {}, onlineMastery: {}, onlineMasteryToken: '',
-    selectedMap: 'training_grid',
+    selectedMap: 'city_crossing',
     mode: 'soul_battle',
     settings: { ...exports.DEFAULT_SETTINGS },
     records: {
@@ -50099,16 +49895,14 @@ function sanitizeSave(raw) {
         return structuredClone(exports.DEFAULT_SAVE);
     }
     const obj = raw;
-    let selectedCharacter = 'aster';
+    let selectedCharacter = 'rei';
     if (obj.selectedCharacter && VALID_CHARACTERS.has(obj.selectedCharacter)) {
         selectedCharacter = obj.selectedCharacter;
     }
     else if (Array.isArray(obj.loadout) && obj.loadout[0] && obj.loadout[0] in characters_1.WEAPON_TO_CHARACTER) {
-        const legacy = characters_1.WEAPON_TO_CHARACTER[obj.loadout[0]];
-        if (VALID_CHARACTERS.has(legacy))
-            selectedCharacter = legacy;
+        selectedCharacter = characters_1.WEAPON_TO_CHARACTER[obj.loadout[0]];
     }
-    const selectedMap = obj.selectedMap && soulverseRoster_1.SOULVERSE_MAPS.includes(obj.selectedMap) ? obj.selectedMap : 'training_grid';
+    const selectedMap = obj.selectedMap && Object.prototype.hasOwnProperty.call(mapCityCrossing_1.MAP_DEFINITIONS, obj.selectedMap) ? obj.selectedMap : 'city_crossing';
     const rawSettings = (obj.settings && typeof obj.settings === 'object' ? obj.settings : {});
     const inferredPreset = ['low', 'medium', 'high'].includes(String(rawSettings.qualityPreset))
         ? rawSettings.qualityPreset

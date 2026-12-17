@@ -1,4 +1,3 @@
-import {SOUL_MODES,soulverseProfile} from '../data/soulverseRoster';
 import { AimActionKind, AimPreviewState, AquariumCreatureKind, AutoAimTarget, CardEffectKind, CardElementKind, CardMethodKind, CardTriggerKind, ChalkCompositeKind, ChalkNotebookEntry, ChalkShapeKind, ChalkUltQueuedShape, ChemReagentKind, ClickDesktopAppKind, ClickMenuOption, ClickTaskOption, ConstBuildOption, CraftedCardDef, DrinkKind, FighterInput, FighterState, LightbearerUltChoice, MousetrapGimmickKind, MousetrapTrapKind, ReiGameApp, SwitchDeviceKind, SwitchLogicGate } from '../types';
 import { WEAPONS } from '../data/weapons';
 import { REI_GAME_APPS, REI_GAME_APP_DEFS, REI_INVENTORY_ITEM_DEFS } from '../data/reiGames';
@@ -34,7 +33,6 @@ export class InputManager {
   private ultQueued = false;
   private releaseToggleQueued = false;
   private parryQueued = false;
-  private soulShiftQueued=false;
   private switchSlotQueued = -1;
   private clickMenuChoiceQueued: ClickMenuOption | null = null;
   private clickMenuDigitQueued = -1;
@@ -177,7 +175,6 @@ export class InputManager {
   private btnDash: HTMLButtonElement | null = null;
   private btnRelease: HTMLButtonElement | null = null;
   private btnParry: HTMLButtonElement | null = null;
-  private btnSoulShift:HTMLButtonElement|null=null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -608,16 +605,6 @@ export class InputManager {
   public updateTouchHUD(player: FighterState | undefined, sim?: BattleSimulation): void {
     if (!player || !this.isTouchVisible()) return;
     const w = WEAPONS[player.weaponId];
-    if(this.btnSoulShift){
-      const profile=soulverseProfile(player.characterId),mode=profile?SOUL_MODES[profile.mode]:null;
-      this.btnSoulShift.hidden=!mode;
-      if(mode){
-        this.btnSoulShift.style.borderColor='#'+mode.color.toString(16).padStart(6,'0');
-        this.btnSoulShift.classList.toggle('on-cd',player.soulShiftCooldown>0);
-        const sub=this.btnSoulShift.querySelector('small');
-        if(sub)sub.textContent=player.soulShiftTimer>0?'ACTIVE':player.soulShiftCooldown>0?Math.ceil(player.soulShiftCooldown)+'s':sim?.canSoulShift(player)===false?'接近':mode.jp;
-      }
-    }
     const unknownSep = player.characterId === 'unknown' && player.unknownSeparatedTimer > 0;
     const unknownPos = player.characterId === 'unknown' && player.unknownPossessedTimer > 0;
     const editorNoGlasses = player.characterId === 'editor' && player.editorGlassesLostTimer > 0;
@@ -1010,7 +997,6 @@ export class InputManager {
       ultHeld: this.keys.has('KeyR') || (this.skillPointerId !== null && this.activeSkillAim === 'ult'),
       releaseTogglePressed: this.releaseToggleQueued,
       parryPressed: this.parryQueued,
-      soulShiftPressed:this.soulShiftQueued,
       switchSlot: this.switchSlotQueued,
       clickMenuChoice: resolvedClickMenu,
       clickTaskChoice: resolvedClickTask,
@@ -1078,7 +1064,6 @@ export class InputManager {
     this.ultQueued = false;
     this.releaseToggleQueued = false;
     this.parryQueued = false;
-    this.soulShiftQueued=false;
     this.switchSlotQueued = -1;
     this.clickMenuChoiceQueued = null;
     this.clickMenuDigitQueued = -1;
@@ -1168,7 +1153,6 @@ export class InputManager {
     this.ultQueued = false;
     this.releaseToggleQueued = false;
     this.parryQueued = false;
-    this.soulShiftQueued=false;
     this.switchSlotQueued = -1;
     this.clickMenuChoiceQueued = null;
     this.clickMenuDigitQueued = -1;
@@ -1429,7 +1413,6 @@ export class InputManager {
         }
         if (e.code === 'KeyR') this.ultQueued = true;
         if (e.code === 'KeyF') this.releaseToggleQueued = true;
-        if(e.code==='KeyG')this.soulShiftQueued=true;
         if (e.code === 'Digit1') {
           this.clickMenuDigitQueued = 0;
           this.constBuildChoiceQueued = 'turret';
@@ -1562,7 +1545,6 @@ export class InputManager {
         </div>
         <div class="touch-bottom-row">
           <div class="touch-utility-col">
-            <button type="button" class="tc-btn tc-btn-shift" data-act="soulShift"><span>魂</span><small>SHIFT</small></button>
             <button type="button" class="tc-btn tc-btn-parry" data-act="parry"><span>パリィ</span><small>READY</small></button>
             <button type="button" class="tc-btn tc-btn-dash" data-act="dash"><span>回避</span><small>DASH</small></button>
           </div>
@@ -1584,7 +1566,6 @@ export class InputManager {
     this.btnDash = layer.querySelector('.tc-btn-dash');
     this.btnRelease = layer.querySelector('.tc-btn-release');
     this.btnParry = layer.querySelector('.tc-btn-parry');
-    this.btnSoulShift=layer.querySelector('.tc-btn-shift');
 
     const leftZone = layer.querySelector('#tc-left') as HTMLElement;
     const rightZone = layer.querySelector('#tc-right') as HTMLElement;
@@ -1633,7 +1614,6 @@ export class InputManager {
         if (e.pointerType === 'touch') this.isTouchDevice = true;
         this.onUserGesture();
         const act = btn.dataset.act;
-        if(act==='soulShift'){this.soulShiftQueued=true;return;}
         if (act === 'dash') {
           this.dashQueued = true;
           return;

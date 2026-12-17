@@ -13,8 +13,6 @@ export { sanitizeSoulSelection, SOUL_CUSTOMIZE, battleScore } from '../src/data/
 
 export { enemyDirectionMarker } from '../src/render/enemyDirection';
 export { SOUL_EFFECTS, hasSoul } from '../src/data/soulCustomize';
-export { sanitizeMasteryProfile, masteryMask, recordMasteryMatch, masteryQuests, masterySlot, masteryGoals, MASTERY_GOALS } from '../src/data/mastery';
+export { sanitizeMasteryProfile, masteryMask, recordMasteryMatch, masteryQuests, masterySlot, MASTERY_GOALS } from '../src/data/mastery';
 export { SOUL_RESONANCE } from '../src/data/soulResonance';
 export { BATTLE_ROLES, ROLE_INFO, battleRole } from '../src/data/combatRoles';
-
-export {SOULVERSE_ROSTER,SOULVERSE_MAPS,SOULVERSE_PROFILES,SOUL_MODES,soulverseProfile} from '../src/data/soulverseRoster';

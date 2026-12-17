@@ -12,7 +12,7 @@ import { CharacterId, CpuBehavior, FighterInput, GameMode, GameSettings, MapId, 
 import { WEAPONS } from './data/weapons';
 import { LIGHTBEARER_META_LINES } from './data/littleLightEvent';
 
-class SoulverseApp {
+class PhantomVesselApp {
   private sim = new BattleSimulation();
   private cpu = new CpuController();
   private renderer3d: BattleRenderer3D;
@@ -1122,4 +1122,4 @@ class SoulverseApp {
   }
 }
 
-new SoulverseApp();
+new PhantomVesselApp();

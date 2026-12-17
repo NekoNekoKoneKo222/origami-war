@@ -1,14 +1,14 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {BattleSimulation,CHARACTERS,WEAPONS,CpuController,SOUL_RESONANCE,SOULVERSE_ROSTER,masteryMask,masterySlot,masteryQuests,recordMasteryMatch,sanitizeMasteryProfile}=require('../server/engine.cjs');
+const {BattleSimulation,CHARACTERS,WEAPONS,CpuController,SOUL_RESONANCE,masteryMask,masterySlot,masteryQuests,recordMasteryMatch,sanitizeMasteryProfile}=require('../server/engine.cjs');
 const {signMasteryProfile,decodeMasteryToken}=require('../server/mastery-profile.cjs');
 function setup(a='collector',b='rei',mask=0,mode='duel'){
  const s=new BattleSimulation();s.soulCustomizeEnabled=true;s.playerMasteryMask=mask;s.playerSoulSelection=[1,2];s.reset(mode,a,'training_grid');
  const f=s.getPlayer(),old=s.fighters[1];const e=s.createFighter(old.id,CHARACTERS[b].name,b,false,5,0,1,'mobile_attack');s.fighters[1]=e;s.getStaticObstacles=()=>[];
  Object.assign(f,{x:0,z:0,facingX:1,facingZ:0,invulnTimer:0,imagination:100,ultGauge:100});Object.assign(e,{x:5,z:0,invulnTimer:0,hp:e.maxHp});s.elapsed=10;return [s,f,e];
 }
-assert.equal(Object.keys(CHARACTERS).length,36);assert.equal(WEAPONS.capcase.soul.name,'コイン');assert.equal(SOUL_RESONANCE.length,25);
-for(const c of Object.keys(CHARACTERS)){assert.equal(masteryQuests(c).length,SOULVERSE_ROSTER.includes(c)?4:0);assert([1,2].includes(masterySlot(c)));}
+assert.equal(Object.keys(CHARACTERS).length,36);assert.equal(WEAPONS.capcase.soul.name,'コイン');assert.equal(SOUL_RESONANCE.length,20);
+for(const c of Object.keys(CHARACTERS)){assert.equal(masteryQuests(c).length,c==='aster'?4:0);assert([1,2].includes(masterySlot(c)));}
 {
  const [s,f,e]=setup();const hp=e.hp;assert.equal(f.collectorCaps,2);s.executeNormalAttack(f);
  assert.equal(s.projectiles[0].kind,'collector_cap');assert(s.projectiles[0].damage<=12);
@@ -31,9 +31,9 @@ for(const c of Object.keys(CHARACTERS)){assert.equal(masteryQuests(c).length,SOU
  assert(e.maxHp-e.hp<=42,'single enemy ultimate cap');assert.equal(f.collectorCaps,0);console.log('PASS collector ultimate shared hit cap');
 }
 {
- const [s,f,e]=setup('collector','rei',15);assert.equal(f.maxHp,120);assert.equal(f.masteryMask,15);assert.equal(e.masteryMask,0);
- const p=sanitizeMasteryProfile({collector:[2,15,0,6],aster:[30,25,5,10]});assert.equal(masteryMask(p,'collector'),0);assert.equal(masteryMask(p,'aster'),15);
- assert.deepEqual(recordMasteryMatch(p,f,'duel',true),p);assert.deepEqual(decodeMasteryToken(signMasteryProfile(p)),p);assert.deepEqual(decodeMasteryToken(signMasteryProfile(p)+'x'),{});console.log('PASS Soulverse collector mastery and signed progress preservation');
+ const [s,f,e]=setup('collector','rei',15);assert.equal(f.maxHp,120);assert.equal(f.masteryMask,0);assert.equal(e.masteryMask,0);
+ const p=sanitizeMasteryProfile({collector:[2,15,300,6],aster:[30,25,5,10]});assert.equal(masteryMask(p,'collector'),0);assert.equal(masteryMask(p,'aster'),15);
+ assert.deepEqual(recordMasteryMatch(p,f,'duel',true),p);assert.deepEqual(decodeMasteryToken(signMasteryProfile(p)),p);assert.deepEqual(decodeMasteryToken(signMasteryProfile(p)+'x'),{});console.log('PASS ASTER-only mastery and legacy progress preservation');
 }
 {
  const [s,f,e]=setup('patch','bug');f.patchPoints=80;e.bugDup=3;const ev=[];s.on('soul_resonance',x=>ev.push(x));s.executeSkill2(f);assert.equal(e.bugDup,0);assert(ev.some(x=>x.trigger==='counter'&&x.fighterIds.includes(f.id)));

@@ -1,11 +1,11 @@
 services:
   - type: web
-    name: soulverse-battle
+    name: phantom-vessel
     runtime: node
     plan: free
     buildCommand: npm run prepare:host
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
-      - key: SV_MASTERY_SECRET
+      - key: PV_MASTERY_SECRET
         generateValue: true

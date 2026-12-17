@@ -50,7 +50,6 @@ export class CpuController {
 
     if (!f.alive) return out;
     if (f.cpuBehavior === 'passive') return out;
-    if(sim.canSoulShift(f)&&sim.fighters.some(t=>t.alive&&t.team!==f.team&&Math.hypot(t.x-f.x,t.z-f.z)<(f.characterId==='chronos'?6:9)))out.soulShiftPressed=true;
 
     const isStationary = f.cpuBehavior === 'stationary_attack';
 

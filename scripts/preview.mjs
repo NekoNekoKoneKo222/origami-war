@@ -9,7 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 const distDir = path.join(rootDir, 'dist');
-const port = Number(process.env.PORT || 4180);
+const port = Number(process.env.PORT || 4173);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -34,7 +34,7 @@ const MIME_TYPES = {
 
 // Precompress the large browser bundle once at boot, not during a battle.
 const compressed = new Map();
-for (const name of ['bundle.js','styles.css','index.html','assets/vendor/three/build/three.module.js','assets/vendor/three/build/three.core.js','assets/vendor/three/examples/jsm/loaders/GLTFLoader.js','assets/vendor/three/examples/jsm/utils/BufferGeometryUtils.js','assets/vendor/three/examples/jsm/utils/SkeletonUtils.js']) {
+for (const name of ['bundle.js','styles.css','index.html']) {
   const file=path.join(distDir,name);
   if(fs.existsSync(file))compressed.set(file,gzipSync(fs.readFileSync(file),{level:6}));
 }
@@ -72,5 +72,5 @@ const server = http.createServer((req, res) => {
 
 online.attach(server);
 server.listen(port, '0.0.0.0', () => {
-  console.log(`SOULVERSE BATTLE preview running at http://localhost:${port}`);
+  console.log(`PHANTOM VESSEL preview running at http://localhost:${port}`);
 });
