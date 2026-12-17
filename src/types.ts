@@ -293,6 +293,7 @@ export interface FighterInput {
   ultHeld?: boolean;
   releaseTogglePressed: boolean;
   parryPressed: boolean;
+  soulShiftPressed?: boolean;
   switchSlot: number; // -1 = no switch, 0..N = switch for future multi-weapon characters
   clickMenuChoice?: ClickMenuOption | null;
   clickTaskChoice?: ClickTaskOption | null;
@@ -391,7 +392,8 @@ export interface FighterState {
   name: string;
   characterId: CharacterId;
   masteryMask:number;
-  masteryMatch:{skills:number;otherSkills:number;damage:number;ults:number;links?:number;charges?:number;clutch?:number;ultKOs?:number};
+  soulShiftCooldown:number; soulShiftTimer:number;
+  masteryMatch:{skills:number;otherSkills:number;damage:number;ults:number;links?:number;charges?:number;clutch?:number;ultKOs?:number;shifts?:number};
   asterWish:number; asterOrbId:string|null; asterOrbTimer:number; asterSlicerTimer:number;
   masteryProcTimer:number;
   collectorCaps:number;

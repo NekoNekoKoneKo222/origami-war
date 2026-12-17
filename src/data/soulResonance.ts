@@ -2,6 +2,12 @@ import type { CharacterId } from '../types';
 export type ResonanceTrigger='enemy'|'ally'|'counter';
 type Pair={a:CharacterId;b:CharacterId;title:string;color:string;enemy:[string,string];ally:[string,string];counter?:[string,string]};
 export const SOUL_RESONANCE:Pair[]=[
+ {a:'null',b:'collector',title:'旅路の分岐点',color:'#f5c078',enemy:['剣と弾、どちらが先に届くだろう。','距離次第だ。勝負で確かめよう。'],ally:['近くの敵は任せて。','遠くの進路は私が守る。']},
+ {a:'aster',b:'chronos',title:'遠い光、短い秒針',color:'#fbc98a',enemy:['遠い星は、過去の光なんだよ。','なら今の一秒を大切にしよう。'],ally:['星の軌道、合わせてくれる？','一秒ずつ、ぴったり合わせよう。']},
+ {a:'strider',b:'signal',title:'交差点の約束',color:'#83d6db',enemy:['通り抜けてもいい？','ここは戦場だ。まず信号を読め。'],ally:['先に行って待ってる！','進路を確保した。そこから加速してくれ。']},
+ {a:'lightbearer',b:'crusher',title:'庭園の守り手',color:'#f1b7d6',enemy:['灯りを持って帰りたいんだ。','その灯りを失わないように、勝負だ。'],ally:['道を照らすよ。','私は出口を守る。安心して進め。']},
+ {a:'mirror',b:'duelist',title:'記憶の余白',color:'#c5b5f7',enemy:['鏡の中には書かれていないページがある。','じゃあ、そのページを私にくれないか？'],ally:['別の角度から見えるはずだ。','見つけた。次の一手を書こう。']},
+
  {a:'aster',b:'lightbearer',title:'夜空の道標',color:'#b8a8ff',enemy:['その光、遠くの星にも届くのかな？','近くの誰かに届けば、まずはそれで十分だ。'],ally:['星の位置が見えた！','道は照らすよ。君が星座を描くんだ。']},
  {a:'aster',b:'collector',title:'見つけた小さな宇宙',color:'#ffcf66',enemy:['丸いキャップで星座を作れそうだね！','じゃあ勝負のあとで、一緒に並べてみよう。'],ally:['何個あれば星座になるかな？','全部に意味をつけよう。名前も考えようね。']},
  {a:'bug',b:'patch',title:'仕様か、不具合か',color:'#a855f7',enemy:['それ、仕様だから！','仕様書に書いてないけど？ 今から再現する。'],ally:['エラーは俺が起こす。面白い仕様になるといいな！','なら私は壊れないようにする。ログを残してね。'],counter:['ちょっ、せっかく複製したのに！','再現できた。不具合を一件修正、完了。']},

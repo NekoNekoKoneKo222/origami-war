@@ -1,6 +1,7 @@
+import {SOULVERSE_ROSTER,SOULVERSE_MAPS,SOUL_MODES,TIMELINES,soulverseProfile} from '../data/soulverseRoster';
 import {balanceDamage} from '../data/performanceBalance';
 import { battleRole } from '../data/combatRoles';
-import { masteryQuests, MASTERY_GOALS, EMPTY_MASTERY, masteryCompleted, masteryMask } from '../data/mastery';
+import { masteryQuests, masteryGoals, EMPTY_MASTERY, masteryCompleted, masteryMask } from '../data/mastery';
 import { SOUL_RESONANCE } from '../data/soulResonance';
 import { hasSoul, SOUL_CUSTOMIZE, SOUL_EFFECTS, sanitizeSoulSelection, battleScore, bellRequirement, ESCAPE_WARNING, ESCAPE_LIMIT } from '../data/soulCustomize';
 import {
@@ -535,6 +536,8 @@ export class UIManager {
     if(feedMarkup!==this.feedMarkup){this.feedMarkup=feedMarkup;this.hudFeedEl.innerHTML=feedMarkup;}
 
     const cDef = CHARACTERS[p.characterId];
+    const shift=this.root.querySelector<HTMLElement>('#sv-hud-shift'),profile=soulverseProfile(p.characterId);
+    if(shift&&profile){const m=SOUL_MODES[profile.mode];shift.style.setProperty('--shift-color','#'+m.color.toString(16).padStart(6,'0'));shift.querySelector('b')!.textContent='G · '+m.name;shift.querySelector('span')!.textContent=p.soulShiftTimer>0?'ACTIVE '+p.soulShiftTimer.toFixed(1)+'s':p.soulShiftCooldown>0?Math.ceil(p.soulShiftCooldown)+'s':sim.canSoulShift(p)?'READY':'敵に接近';}
     const wDef = WEAPONS[p.weaponId];
     const unknownSep = p.characterId === 'unknown' && p.unknownSeparatedTimer > 0;
     const unknownPos = p.characterId === 'unknown' && p.unknownPossessedTimer > 0;
@@ -2293,9 +2296,9 @@ export class UIManager {
       <!-- TITLE SCREEN -->
       <section id="screen-title" class="screen-overlay screen-title">
         <div class="title-frame">
-          <div class="lab-badge">DREAM WEAPON LAB // STAGE 01</div>
-          <h1 class="game-title">PHANTOM VESSEL</h1>
-          <div class="game-subtitle">空想武器（DREAM WEAPON）× DREAMER 3Dアクションバトル</div>
+          <div class="lab-badge">FIVE TIMELINES · ONE ARENA</div>
+          <h1 class="game-title">SOULVERSE BATTLE</h1>
+          <div class="game-subtitle">魂の交差世界 · 3D対戦アクション</div>
 
           <div class="mode-selector" id="title-modes">
             <button class="mode-pill" data-mode="soul_battle">
@@ -2315,15 +2318,15 @@ export class UIManager {
           <p id="title-escape-rule" class="title-escape-rule">単独リード中、交戦から離れた時間が25秒で1PT減点（12秒で警告）。</p>
           <div class="map-selector-bar" id="title-maps">
             <span class="map-selector-label">STAGE:</span>
-            <div class="map-grid">${Object.values(MAP_DEFINITIONS).map((map, i) => `<button type="button" class="map-pill" data-map="${map.id}"><span>MAP ${String(i+1).padStart(2,'0')}</span> ${map.name}<span>${map.jpName}</span></button>`).join('')}</div>
-            <button type="button" id="btn-little-light-event" class="event-pill">✦ THE LITTLE LIGHT<span>記念イベント</span></button>
+            <div class="map-grid">${SOULVERSE_MAPS.map(id=>MAP_DEFINITIONS[id]).map((map, i) => `<button type="button" class="map-pill" data-map="${map.id}"><span>MAP ${String(i+1).padStart(2,'0')}</span> ${map.name}<span>${map.jpName}</span></button>`).join('')}</div>
+            <button type="button" id="btn-little-light-event" class="event-pill" style="display:none">✦ THE LITTLE LIGHT<span>記念イベント</span></button>
           </div>
 
           <div class="title-dreamer-card" id="title-loadout-strip"></div>
 
           <div class="title-actions">
             <button id="btn-start" class="btn-primary" aria-label="Start" data-testid="start-button">バトル開始 / START</button>
-            <button id="btn-loadout" class="btn-secondary">キャラクター選択 / DREAMER</button>
+            <button id="btn-loadout" class="btn-secondary">キャラクター選択 / ROSTER</button>
             <button id="btn-settings" class="btn-secondary">設定</button>
           </div>
 
@@ -2331,7 +2334,7 @@ export class UIManager {
             <span><b>WASD</b> 移動</span>
             <span><b>左クリック</b> 攻撃(長押しチャージ)</span>
             <span><b>右クリック</b> パリィ</span>
-            <span><b>F</b> 空想解放</span>
+            <span><b>F</b> 魂解放</span><span><b>G</b> SOUL SHIFT</span>
             <span><b>Space</b> 回避</span>
             <span><b>Q / E</b> スキル</span>
             <span><b>R</b> 必殺技</span>
@@ -2345,8 +2348,8 @@ export class UIManager {
         <div class="loadout-panel char-select-panel">
           <div class="panel-header">
             <div>
-              <div class="lab-badge">DREAMER ROSTER // キャラクター選択</div>
-              <h2>DREAMER SELECT — 空想武器と魂の共鳴</h2>
+              <div class="lab-badge">FIVE TIMELINES // キャラクター選択</div>
+              <h2>SOULVERSE ROSTER — 世界の旅人</h2>
             </div>
             <button id="btn-loadout-back" class="btn-secondary">タイトルへ戻る</button>
           </div>
@@ -2406,7 +2409,7 @@ export class UIManager {
                   <div class="sb-section-label">CPU召喚（何でもあり）</div>
                   <select id="sb-char-select" class="sb-char-select">
                     <option value="random">キャラ：ランダム</option>
-                    ${CHARACTER_LIST.map((cid) => `<option value="${cid}">${CHARACTERS[cid].name}（${CHARACTERS[cid].jpName}）</option>`).join('')}
+                    ${SOULVERSE_ROSTER.map((cid) => `<option value="${cid}">${CHARACTERS[cid].name}（${CHARACTERS[cid].jpName}）</option>`).join('')}
                   </select>
                   <div class="sb-spawn-col">
                     <button type="button" class="sb-btn sb-btn-passive" data-spawn="passive">
@@ -2486,6 +2489,7 @@ export class UIManager {
               <span id="hud-soul-label" class="hud-soul-label">REI</span>
               <span id="hud-passive-badge" class="hud-passive-badge">P: コンボクロック</span>
             </div>
+            <div class="sv-hud-shift" id="sv-hud-shift"><b>G · SOUL SHIFT</b><span>READY</span></div>
             <div class="bar-row">
               <span class="bar-tag">HP</span>
               <div class="bar-track"><div id="hud-hp-fill" class="bar-fill bar-hp"></div></div>
@@ -3260,7 +3264,7 @@ export class UIManager {
           ${equippedTitle}
           <span class="strip-diff">${mapDef.name} / CPU: ${DIFF_LABELS[this.save.settings.difficulty]}</span>
         </div>
-        <div class="title-dreamer-role">${battleRole(cDef.id).name} / ${cDef.role} ／ ${isNull ? '純粋空想（クローン魂なし）' : `宿るクローン魂：<b>${wDef.soul.name}</b>（${wDef.soul.code}）`}</div>
+        <div class="title-dreamer-role">${soulverseProfile(cDef.id)?.timeline??""} · ${battleRole(cDef.id).name} / ${cDef.role} ／ ${isNull ? '純粋空想（クローン魂なし）' : `宿るクローン魂：<b>${wDef.soul.name}</b>（${wDef.soul.code}）`}</div>
         <div class="title-banter-box" style="border-left-color:${cDef.color}">
           <div><b style="color:${cDef.color}">${cDef.name}</b> ${banter.dreamerLine}</div>
           ${banter.soulLine ? `<div><b class="banter-soul-tag">魂・${wDef.soul.name}</b> ${banter.soulLine}</div>` : ''}
@@ -3271,7 +3275,7 @@ export class UIManager {
 
   private refreshCharacterSelectUI(): void {
     const cards = this.root.querySelector('#weapon-cards')!;
-    cards.innerHTML = CHARACTER_LIST.map((cid) => {
+    cards.innerHTML = SOULVERSE_ROSTER.map((cid) => {
       const c = CHARACTERS[cid];
       const w = WEAPONS[c.weapons[0]];
       const isSelected = cid === this.previewCharId;
@@ -3330,20 +3334,22 @@ export class UIManager {
         <div>
           <div class="insp-title" style="color:${c.color}">${c.name}（${c.jpName}） <small>空想武器：${w.name} [${w.enName}]</small></div>
           <div class="insp-summary">${c.summary}</div>
+          ${soulverseProfile(c.id)?`<div class="sv-world">${TIMELINES[soulverseProfile(c.id)!.timeline].jp} · ${TIMELINES[soulverseProfile(c.id)!.timeline].desc}</div>`:""}
         </div>
       </div>
 
+      ${soulverseProfile(c.id)?`<section class="sv-mode-card"><strong>SOUL SHIFT · ${SOUL_MODES[soulverseProfile(c.id)!.mode].name}</strong><span>${SOUL_MODES[soulverseProfile(c.id)!.mode].description}</span><small>G / 魂ボタン · 18秒CT · 敵が10m以内のとき発動</small></section>`:""}
       <section class="soul-customize" aria-label="追加能力選択">
         <div class="soul-custom-head"><strong>SOUL CUSTOMIZE / 追加能力</strong><span>2 / 2 装備</span></div>
         <p>4種から自由に2種装備。装備中を押して入替枠を指定し、未装備を押して交換できます。</p>
         <div class="soul-custom-grid" id="soul-custom-options"></div>
       </section>
-      ${c.id==='aster'?`<section class="soul-customize mastery-panel" aria-label="マスタリー">
+      ${soulverseProfile(c.id)?`<section class="soul-customize mastery-panel" aria-label="マスタリー">
         <div class="soul-custom-head"><strong>MASTERY / 武器の修練</strong><span>CPU ${masteryCompleted(masteryMask(this.save.mastery,c.id))}/4 · ONLINE ${masteryCompleted(masteryMask(this.save.onlineMastery,c.id))}/4</span></div>
         <p>完走した通常対戦で進行。解放済み能力は次の試合から適用。CPU対戦とオンライン対戦の進捗は別々です。</p>
-        <div class="mastery-grid">${masteryQuests(c.id).map((q,i)=>{const local=(this.save.mastery[c.id]??EMPTY_MASTERY)[i],online=(this.save.onlineMastery[c.id]??EMPTY_MASTERY)[i],goal=MASTERY_GOALS[i];return `<article class="mastery-quest"><b>${q.name}</b><span>${q.task}</span><strong>${q.reward}</strong><div>CPU <progress max="${goal}" value="${local}"></progress> ${local}/${goal}</div><div>ONLINE <progress max="${goal}" value="${online}"></progress> ${online}/${goal}</div></article>`;}).join('')}</div>
+        <div class="mastery-grid">${masteryQuests(c.id).map((q,i)=>{const local=(this.save.mastery[c.id]??EMPTY_MASTERY)[i],online=(this.save.onlineMastery[c.id]??EMPTY_MASTERY)[i],goal=masteryGoals(c.id)[i];return `<article class="mastery-quest"><b>${q.name}</b><span>${q.task}</span><strong>${q.reward}</strong><div>CPU <progress max="${goal}" value="${local}"></progress> ${local}/${goal}</div><div>ONLINE <progress max="${goal}" value="${online}"></progress> ${online}/${goal}</div></article>`;}).join('')}</div>
       </section>`:''}
-      ${SOUL_RESONANCE.some(p=>p.a===c.id||p.b===c.id)?`<section class="soul-customize"><div class="soul-custom-head"><strong>SOUL RESONANCE / 魂の共鳴</strong></div><p>関連キャラとの実戦で特別な会話・演出を解放。</p><div class="resonance-partners">${SOUL_RESONANCE.filter(p=>p.a===c.id||p.b===c.id).map(p=>`<span style="border-color:${p.color}">${CHARACTERS[p.a===c.id?p.b:p.a].name} · ${p.title}</span>`).join('')}</div></section>`:''}
+      ${SOUL_RESONANCE.some(p=>(p.a===c.id||p.b===c.id)&&SOULVERSE_ROSTER.includes(p.a)&&SOULVERSE_ROSTER.includes(p.b))?`<section class="soul-customize"><div class="soul-custom-head"><strong>SOUL RESONANCE / 魂の共鳴</strong></div><p>関連キャラとの実戦で特別な会話・演出を解放。</p><div class="resonance-partners">${SOUL_RESONANCE.filter(p=>(p.a===c.id||p.b===c.id)&&SOULVERSE_ROSTER.includes(p.a)&&SOULVERSE_ROSTER.includes(p.b)).map(p=>`<span style="border-color:${p.color}">${CHARACTERS[p.a===c.id?p.b:p.a].name} · ${p.title}</span>`).join('')}</div></section>`:''}
       <div class="insp-banter" style="border-left-color:${c.color}">
         <div class="insp-banter-head">
           <span>${isNull ? 'DREAMER セリフ' : 'DREAMER × クローン魂 掛け合い'}</span>

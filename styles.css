@@ -3051,3 +3051,14 @@ html, body {
 .enemy-direction-marker[data-extra]:not([data-extra=""])::after { content:attr(data-extra); position:absolute; right:-10px; top:0; font:bold 10px system-ui; background:#401725; border:1px solid #fb526d; border-radius:5px; padding:2px 3px; }
 /* v1.16 – independent CPU/online mastery progress */
 .mastery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px}.mastery-quest{display:flex;flex-direction:column;gap:5px;padding:9px;border:1px solid #334155;border-radius:8px;background:#0b1726;color:#cbd5e1;font-size:12px}.mastery-quest b{color:#e2e8f0}.mastery-quest strong{color:#fde68a;font-size:12px}.mastery-quest div{display:flex;align-items:center;gap:5px;font-size:10px}.mastery-quest progress{min-width:28px;width:50%;height:6px;accent-color:#2dd4bf}.resonance-partners{display:flex;flex-wrap:wrap;gap:6px}.resonance-partners span{font-size:11px;padding:5px 7px;border:1px solid;border-radius:6px}
+
+/* SOULVERSE: independent project theme, legible on school iPads. */
+.screen-title .title-frame{border-color:rgba(196,181,253,.5);background:linear-gradient(155deg,rgba(19,17,40,.97),rgba(9,25,39,.94));box-shadow:0 0 70px rgba(109,90,214,.16);}
+.screen-title .game-title{color:#f1efff;background:linear-gradient(95deg,#e5d6ff 0%,#95dcf5 55%,#f3c98c 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:.06em;}
+.sv-world{font-size:.78rem;color:#c4b5fd;margin-top:7px;}
+.sv-mode-card{border:1px solid #8e7ce1;border-radius:10px;padding:11px 12px;display:grid;gap:5px;background:rgba(66,54,119,.25);color:#eae6ff;margin-block:10px;}
+.sv-mode-card small{color:#b9bdd6;font-size:.74rem}
+.sv-hud-shift{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--shift-color,#b9a6ff);padding:4px 6px;margin-bottom:3px;border:1px solid var(--shift-color,#b9a6ff);border-radius:6px;background:rgba(12,14,31,.8);}
+.tc-btn-shift{border-color:#b9a6ff;background:rgba(55,38,102,.88);height:48px;width:48px;font-size:12px}
+.touch-utility-col{display:flex;flex-wrap:wrap;max-width:140px;justify-content:center;align-items:center}
+@media(max-width:600px){.tc-btn-shift{height:42px;width:42px}.touch-utility-col{max-width:112px;gap:4px}.touch-utility-col .tc-btn-parry,.touch-utility-col .tc-btn-dash{width:50px;height:50px}.screen-title .game-title{font-size:clamp(1.4rem,6vw,2.5rem)}}

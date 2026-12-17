@@ -1,31 +1,29 @@
-PHANTOM VESSEL v1.18.0 — STAR DREAMER & BATTLE ROLES / GitHub更新対応版
+SOULVERSE BATTLE v1.0.0 — GitHub上書き対応版
 
-対象: https://github.com/NekoNekoKoneKo222/origami-war (main)
-1. ZIPをすべて展開します。
-2. WindowsにGitとNode.js 22以上をインストールし、GitHubへの書き込み権限のあるアカウントでGitにログインします。
-3. UPDATE_GITHUB.batを実行します。GitHubログインが求められた場合は通常のGit認証を行います。
-   必要なら初回だけ git config --global user.name と user.email を設定してください。
-4. 更新前のmainをbackup/pv-before-v1.18.0-...ブランチに保存してから、新規コミットを通常のpushで反映します。
-   強制pushはしません。エラー時は停止します。
-5. Render Web Serviceの設定:
-   Build Command: npm run prepare:host
-   Start Command: npm start
-   Health Check Path: /healthz
-   Root Directory: 空欄（リポジトリのルート）
-   Auto-Deploy: 必要に応じて有効化
-   既存のStatic Siteの場合、WebSocketを動かすにはNodeのWeb Serviceが必要です。
+対象: https://github.com/NekoNekoKoneKo222/origami-war
+ブランチ: main
 
-ローカル起動: START_HOST.bat → http://localhost:4173
-オンライン: タイトル画面のONLINEから、ホストがマップとモードを選んでルーム作成。
-相手は6桁のルームコードで参加。最小2人、CPU補充は任意。
+1. ZIPをすべて展開。
+2. WindowsにGitとNode.js 22以上をインストール。
+3. GitHubの書き込み権限のあるアカウントでGit認証。
+4. UPDATE_GITHUB.batを実行。内容を確認し YES と入力。
+5. 構文・オンライン・タッチ操作のテストに成功したら、最新mainを一時フォルダにclone。
+6. 対象プロジェクトのファイルだけを上書きし、更新前mainをbackup/sv-before-v1.0.0-... ブランチとしてpush。
+7. 新規コミットをmainに通常push。force pushは行わない。
+   無関係な既存ディレクトリの削除は行わない。ただし同じプロジェクトパスのファイルは更新される。
+   GitHubの認証や競合等で失敗した場合、途中で停止。
 
-動作確認: 詳細は UPDATE_v1.18.0_JP.txt を参照。
-ブラウザのWebGL描画・iPad実機・Render上の実行・Windows BAT・GitHub実pushは未確認。
-ビルド済みクライアント/サーバーを同梱。prepare:hostにnpm installは不要。
-ブラウザの3Dライブラリは既存のCDNを使用します。
-今回の追加: BUG、VOLT会話とHUD修正、下部GUI連打ズーム防止。npm run test:bug / node tests/check-volt-hud.cjs / npm run test:touch。
-今回のv1.12.0: PATCH、BROOM、MOUSETRAP強化。npm run test:patch-broom-traps。全9本の単体/回帰テストと新キャラの2人オンラインテストを実行済み。詳細はUPDATE_v1.12.0_JP.txt。
+元のPHANTOM VESSELは更新前のバックアップブランチに残ります。
+公開中のmainはSOULVERSE BATTLEへ切り替わります。
 
-今回: CHALK・MUSICIAN・CHRONOS・AQUARIUM強化。npm run test:four。
+Render:
+Build Command: npm run prepare:host
+Start Command: npm start
+Health Check Path: /healthz
+Root Directory: 空欄
+SV_MASTERY_SECRET: 32文字以上のランダムな値（同じ値を維持）
+Auto-Deployが有効ならmain更新後に自動デプロイされます。
+既存のRenderサービス名やURLを維持する場合は、既存サービスの設定を更新してください。
 
-オンラインマスタリーの維持：RenderのEnvironmentにPV_MASTERY_SECRET（32文字以上のランダムな秘密値）を設定し、以後変更しないでください。
+Windows以外: node scripts/update-github.cjs
+（このコマンドは確認プロンプトを経由せず、上記の対象mainを更新します。）

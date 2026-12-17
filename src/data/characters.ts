@@ -1,3 +1,4 @@
+import {SOULVERSE_PROFILES} from './soulverseRoster';
 import { CharacterDef, CharacterId, WeaponId } from '../types';
 
 export const CHARACTER_LIST: CharacterId[] = ['rei', 'shigure', 'signal', 'iroha', 'rail', 'unknown', 'null', 'mirror', 'click', 'programmer', 'editor', 'cattia', 'animation', 'musician', 'construction', 'bowler', 'chronos', 'aquarium', 'crusher', 'chemist', 'mousetrap', 'switch', 'slime', 'card_maker', 'duelist', 'strider', 'drinker', 'chalk', 'ren', 'lightbearer', 'volt', 'bug', 'patch', 'broom', 'collector', 'aster'];
@@ -3248,6 +3249,15 @@ aster:{"id":"aster","name":"STAR DREAMER","jpName":"スタードリーマー","c
 collector:{"id":"collector","name":"COLLECTOR","jpName":"コレクター","codename":"DREAMER-35","role":"収集・変則遠距離・防御","summary":"ペットボトルのキャップを集める少年。世界のコインを収集するクローン魂「コイン」と、それぞれのコレクションを交換しながら戦う。","personality":"好奇心旺盛。小さな違いにも気付く。相手の持ち物を勝手には取らない。","affinityNote":"色違いのキャップを並べる少年と、国ごとのコインを分類する魂。何でも交換する仲良しの収集家。","color":"#fbbf24","colorHex":16498468,"accentHex":3003583,"weapons":["capcase"],"passive":{"name":"CAP COLLECTION","shortTag":"キャップ収集","desc":"通常・チャージ弾を敵に当てるとキャップ1個を獲得（1.2秒に1回）。上限6個。解放中は上限8個。"},"normalDesc":"ボトルキャップを1枚投げる（基礎12ダメージ、射程14m）。色は取得数に連動。","chargeDesc":"キャップ最大2個を消費し、重ねたキャップを発射。22＋消費1個につき3ダメージ。","releaseDesc":"GRAND COLLECTION：収集上限8個、獲得間隔0.9秒。コイン弾の射程+2m。","appearance":{"coatColor":3165009,"accentColor":16498468,"secondaryColor":3003583,"hairColor":6043940,"scaleX":0.92,"scaleY":0.93,"scaleZ":0.92,"outfitStyle":"collector_jacket"},"banter":{"lobby":[{"dreamerLine":"「今日は青いキャップを探してるんだ。」","soulLine":"「こっちは外国の古いコインだ。見つかったら教えてくれ。」"},{"dreamerLine":"「同じ色でもメーカーによって形が違うんだよ！」","soulLine":"「なるほど。コインの縁にも違いがある。よく似てるな。」"},{"dreamerLine":"「僕のキャップと君のコイン、どっちが多いかな？」","soulLine":"「数より思い出だ。まあ、整理はしておけよ。」"}],"start":[{"dreamerLine":"「取ったキャップ、なくさないようにね！」","soulLine":"「コインケースの準備は万端だ。交換は正々堂々とな。」"}],"skill":[{"dreamerLine":"「このコイン、どこの国の？」","soulLine":"「順番に使おう。跳ねる、貫く、足を止める。」"},{"dreamerLine":"「ここでケースを置いて守るよ！」","soulLine":"「中身は無事だな。あとは自分を守るんだ。」"}],"release":[{"dreamerLine":"「僕たちのコレクション、全部見せよう！」","soulLine":"「GRAND COLLECTION。小さなものでも力になる。」"}],"ult":[{"dreamerLine":"「世界中のまるい宝物、全員集合！」","soulLine":"「WORLD COLLECTION。ひとりに何枚も当てる必要はないぞ。」"}],"ko":[{"dreamerLine":"「勝った！ でも相手の物は取らないよ。」","soulLine":"「いいぞ。コレクションは自分の力で増やそう。」"}],"defeated":[{"dreamerLine":"「あっ、ケース落とした……。」","soulLine":"「また集めればいい。最初の一枚を忘れるな。」"}],"respawn":[{"dreamerLine":"「キャップを並べ直したよ！」","soulLine":"「では、新しい冒険を始めよう。」"}]}},
 };
 
+// Explicitly authored alternate-world profiles. The original engine IDs keep
+// their tested weapons and mechanics; selectable cast has new identities.
+for(const p of SOULVERSE_PROFILES){
+ const c=CHARACTERS[p.templateId];
+ c.name=p.name;c.jpName=p.jpName;c.codename=p.timeline;c.summary=p.story;
+ c.color='#'+p.color.toString(16).padStart(6,'0');c.colorHex=p.color;c.accentHex=p.color;
+ c.appearance={...c.appearance,coatColor:p.coat,accentColor:p.color};
+ c.banter={...c.banter,lobby:[{dreamerLine:p.line,soulLine:p.reply}],start:[{dreamerLine:p.line,soulLine:p.reply}]};
+}
 export function getCharacterPrimaryWeapon(charId: CharacterId): WeaponId {
   return CHARACTERS[charId].weapons[0];
 }

@@ -24,4 +24,33 @@ function packState(state){
  const rows=fighters.map(f=>{const row={};for(const k of Object.keys(f))if(!Object.hasOwn(defaults,k))row[k]=f[k];return row;});
  return {compactState:{...state,fighters:rows},fighterDefaults:defaults};
 }
-module.exports={equal,packState};
+// V3 repeated field names are transmitted once per entity collection.
+// Choose a dictionary only when it saves bytes without dropping any values.
+function packDelta(delta){
+ const out={...delta};
+ for(const k of Object.keys(delta)){
+  const patch=delta[k];if(!patch||!Array.isArray(patch.patches)||patch.patches.length<4)continue;
+  const fields=[],index=new Map(),rows=[];let savings=0;
+  for(const [id,p] of patch.patches){
+   const row=[id];
+   for(const key of Object.keys(p)){
+    let i=index.get(key);
+    if(i===undefined){i=fields.length;fields.push(key);index.set(key,i);savings-=key.length+3;}
+    savings+=key.length+2-String(i).length;row.push(i,p[key]);
+   }
+   rows.push(row);
+  }
+  if(savings<64)continue;
+  const candidate={...(patch.ids?{ids:patch.ids}:{}),fields,rows};
+  if(JSON.stringify(candidate).length<JSON.stringify(patch).length)out[k]=candidate;
+ }
+ return out;
+}
+function unpackRows(patch){
+ if(!patch.rows)return patch.patches;
+ return patch.rows.map(row=>{
+  const p={};for(let i=1;i<row.length;i+=2)p[patch.fields[row[i]]]=row[i+1];
+  return [row[0],p];
+ });
+}
+module.exports={equal,packState,packDelta,unpackRows};

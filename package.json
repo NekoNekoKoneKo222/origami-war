@@ -1,15 +1,15 @@
 {
-  "name": "phantom-vessel",
-  "version": "1.18.0",
+  "name": "soulverse-battle",
+  "version": "1.0.0",
   "private": true,
-  "description": "PHANTOM VESSEL — 3D action battle web game",
+  "description": "SOULVERSE BATTLE — five timelines, 3D online action battle",
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "preview": "node scripts/preview.mjs",
     "start": "node scripts/preview.mjs",
     "prepare:host": "node scripts/prepare-host.cjs",
-    "test:online": "node server/test-online.cjs",
+    "test:online": "node tests/check-soulverse-online.cjs",
     "test:maps": "node tests/check-maps-and-guiding-light.cjs",
     "test:volt": "node tests/check-volt.cjs",
     "test:volt-aim": "node tests/check-volt-aim.cjs",
@@ -25,7 +25,9 @@
     "test:mastery": "node tests/check-mastery-resonance-collector.cjs",
     "test:mastery-online": "node tests/check-online-mastery-finish.cjs",
     "test:performance": "node tests/check-performance-balance.cjs",
-    "benchmark:balance": "node tests/benchmark-balance.cjs"
+    "benchmark:balance": "node tests/benchmark-balance.cjs",
+    "test:soulverse": "node tests/check-soulverse.cjs",
+    "test": "node tests/check-soulverse.cjs && node tests/check-soulverse-online.cjs && node tests/check-star-dreamer-online.cjs && node tests/check-online-mastery-finish.cjs && node tests/check-touch-zoom.cjs && node tests/check-low-latency.cjs"
   },
   "dependencies": {
     "eventemitter3": "^5.0.4"

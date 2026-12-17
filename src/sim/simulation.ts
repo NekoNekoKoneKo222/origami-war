@@ -1,3 +1,4 @@
+import {SOULVERSE_ROSTER,SOUL_MODES,SOUL_SHIFT_CD,soulverseProfile} from '../data/soulverseRoster';
 import { battleRole } from '../data/combatRoles';
 import { balanceDamage } from '../data/performanceBalance';
 import { hasMastery, masterySlot } from '../data/mastery';
@@ -626,7 +627,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   private quoteCooldown = 0;
   private reiBatchDamage = new Map<string, number>();
 
-  public reset(mode: GameMode, playerCharId: CharacterId = 'rei', mapId?: MapId): void {
+  public reset(mode: GameMode, playerCharId: CharacterId = 'aster', mapId?: MapId): void {
     this.mode = mode;
     if (mapId) this.mapId = mapId;
     this.reiBatchDamage.clear();
@@ -665,18 +666,19 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     // Pair resonance-compatible allies on Team 0 in TEAM BATTLE & SANDBOX
     const resonanceDefaultPartner: Partial<Record<CharacterId, CharacterId>> = {
+      aster:'chronos',chronos:'aster',strider:'signal',signal:'strider',lightbearer:'crusher',crusher:'lightbearer',mirror:'duelist',duelist:'mirror',null:'collector',
       programmer: 'editor',
       editor: 'programmer',
       animation: 'musician',
       musician: 'animation',
       construction: 'cattia',
       cattia: 'construction',
-      collector:'drinker',drinker:'collector',bug:'patch',patch:'bug',volt:'rei',
+      collector:'null',drinker:'collector',bug:'patch',patch:'bug',volt:'rei',
     };
-    const partnerChar: CharacterId | null =
-      isTeamMode || mode === 'sandbox' ? (resonanceDefaultPartner[playerCharId] ?? null) : null;
+    const proposedPartner=resonanceDefaultPartner[playerCharId];
+    const partnerChar:CharacterId|null=(isTeamMode||mode==='sandbox')&&proposedPartner&&SOULVERSE_ROSTER.includes(proposedPartner)?proposedPartner:null;
 
-    const otherChars = CHARACTER_LIST.filter((id) => id !== playerCharId && id !== partnerChar);
+    const otherChars = SOULVERSE_ROSTER.filter((id) => id !== playerCharId && id !== partnerChar);
 
     if (mode === 'sandbox') {
       // Spawn 1 of each sandbox CPU role by default (Passive Dummy, Stationary Attacker, Mobile Attacker)
@@ -843,7 +845,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     const cid: CharacterId =
       charChoice === 'random'
-        ? CHARACTER_LIST[Math.floor(Math.random() * CHARACTER_LIST.length)]
+        ? SOULVERSE_ROSTER[Math.floor(Math.random() * SOULVERSE_ROSTER.length)]
         : charChoice;
     const cDef = CHARACTERS[cid];
     const pos = this.findSandboxSpawnPos();
@@ -914,12 +916,13 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
   ): FighterState {
     const cDef = CHARACTERS[characterId];
     const weapons = [...cDef.weapons];
-    const masteryMask=isPlayer&&characterId==='aster'?this.playerMasteryMask&15:0;
+    const masteryMask=isPlayer&&soulverseProfile(characterId)?this.playerMasteryMask&15:0;
     const baseMaxHp = battleRole(characterId).hp;
     return {
       id,
       name,
       characterId,
+      soulShiftCooldown:4,soulShiftTimer:0,
       masteryMask,masteryMatch:{skills:0,otherSkills:0,damage:0,ults:0},masteryProcTimer:0,
       asterWish:characterId==='aster'?20:0,asterOrbId:null,asterOrbTimer:0,asterSlicerTimer:0,
       collectorCaps:characterId==='collector'?2:0,collectorCoin:0,collectorCapTimer:0,
@@ -1666,13 +1669,16 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     // Update fighters
     for (const f of this.fighters) {
       const inp = inputs.get(f.id) ?? this.emptyInput(f);
+      f.soulShiftCooldown=Math.max(0,f.soulShiftCooldown-dt);
+      f.soulShiftTimer=f.alive?Math.max(0,f.soulShiftTimer-dt):0;
+      if(inp.soulShiftPressed)this.trySoulShift(f);
       const q=f.skill1Cooldown,e=f.skill2Cooldown,u=f.ultGauge, qp=f.skill1PendingCd,ep=f.skill2PendingCd;
       f.masteryProcTimer=Math.max(0,f.masteryProcTimer-dt);
       if(f.characterId==='aster'){f.asterSlicerTimer=Math.max(0,f.asterSlicerTimer-dt);this.asterUpdateOrb(f);}
       if(f.characterId==='collector')f.collectorCapTimer=Math.max(0,f.collectorCapTimer-dt);
       this.updateFighter(f, inp, dt);
       if(f.characterId==='collector')f.collectorCaps=Math.min(this.collectorCap(f),f.collectorCaps);
-      if(f.characterId==='aster'&&f.isPlayer&&this.mode!=='sandbox'&&f.alive){
+      if(soulverseProfile(f.characterId)&&f.isPlayer&&this.mode!=='sandbox'&&f.alive){
         const qUsed=!qp&&(f.skill1PendingCd||f.skill1Cooldown>1&&f.skill1Cooldown>q+1);
         const eUsed=!ep&&(f.skill2PendingCd||f.skill2Cooldown>1&&f.skill2Cooldown>e+1);
         const slot=masterySlot(f.characterId);
@@ -1717,6 +1723,39 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
 
     // Trim old kill feed entries (> 6s)
     this.killFeed = this.killFeed.filter((k) => this.elapsed - k.time < 6.5);
+  }
+
+  // All Shift effects run on the authoritative sim; the client sends only a button edge.
+  public canSoulShift(f:FighterState):boolean{
+    return !!soulverseProfile(f.characterId)&&f.alive&&f.soulShiftCooldown<=0&&f.stunTimer<=0&&f.hitStopTimer<=0&&f.chronosTimeStopTimer<=0&&f.escapeTimer<ESCAPE_WARNING&&(this.mode==='sandbox'||this.fighters.some(t=>t.alive&&t.team!==f.team&&Math.hypot(t.x-f.x,t.z-f.z)<=10));
+  }
+  public trySoulShift(f:FighterState):boolean{
+    const profile=soulverseProfile(f.characterId);
+    if(!profile||!this.canSoulShift(f))return false;
+    const enemies=this.fighters.filter(t=>t.alive&&t.team!==f.team&&Math.hypot(t.x-f.x,t.z-f.z)<=10);
+    // A Shift is a combat action, not free resource farming outside the fight.
+    if(!enemies.length&&this.mode!=='sandbox')return false;
+    const mode=profile.mode;
+    const upgrade=f.characterId==='aster'?0:f.masteryMask;
+    const boost=!!(upgrade&1),extend=upgrade&4?.5:0;
+    f.soulShiftCooldown=SOUL_SHIFT_CD-(upgrade&2?1:0);f.soulShiftTimer=4+extend;
+    if(f.isPlayer&&this.mode!=='sandbox')f.masteryMatch.shifts=(f.masteryMatch.shifts??0)+1;
+    if((upgrade&8)&&f.hp<=f.maxHp*.3)f.hp=Math.min(f.maxHp,f.hp+5);
+    if(mode==='drift'){f.speedBuffTimer=Math.max(f.speedBuffTimer,3+(boost?.4:0)+extend);}
+    else if(mode==='anchor'){
+      for(const t of enemies.filter(t=>Math.hypot(t.x-f.x,t.z-f.z)<=6+(boost?.5:0)&&t.invulnTimer<=0).sort((a,b)=>Math.hypot(a.x-f.x,a.z-f.z)-Math.hypot(b.x-f.x,b.z-f.z)).slice(0,3)){
+        if(t.slowTimer<=0||t.slowFactor>.75)t.slowFactor=.75;
+        t.slowTimer=Math.max(t.slowTimer,2.5+extend);
+      }
+    }else if(mode==='mend'){
+      f.hp=Math.min(f.maxHp,f.hp+7+(boost?2:0));
+      for(const ally of this.fighters.filter(t=>t.alive&&t.id!==f.id&&t.team===f.team&&Math.hypot(t.x-f.x,t.z-f.z)<=6).slice(0,3))ally.hp=Math.min(ally.maxHp,ally.hp+9+(boost?2:0));
+    }else if(mode==='sync'){
+      if(!f.skill1PendingCd)f.skill1Cooldown=Math.max(0,f.skill1Cooldown-2-(boost?.5:0));
+      if(!f.skill2PendingCd)f.skill2Cooldown=Math.max(0,f.skill2Cooldown-2-(boost?.5:0));
+    }else if(mode==='charge'){f.ultGauge=Math.min(100,f.ultGauge+12+(boost?3:0));}
+    this.emit('slash',{x:f.x,z:f.z,angle:0,radius:mode==='anchor'||mode==='mend'?6:2.3,arc:Math.PI*2,color:SOUL_MODES[mode].color,weaponId:f.weaponId,isHeavy:false});
+    return true;
   }
 
   private emptyInput(f: FighterState): FighterInput {
@@ -13599,7 +13638,9 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
       attacker && attacker.characterId === 'card_maker'
         ? Math.round((Math.max(0, Math.min(100, attacker.cardCraftPoints)) / 100) * 8)
         : 0;
-    const finalDamage = Math.max(1, Math.round((damage + craftPowerBonus) * drinkerAtkMult * effectiveDr * vulnMult * crusherBonusMult * (attacker&&attacker.team!==target.team?(balanceDamage(attacker.characterId)<=1||attackId.startsWith('atk_')||attackId.startsWith('chg_')?balanceDamage(attacker.characterId):1):1)));
+    const soulAttack=attacker?.alive&&attacker.team!==target.team&&attacker.soulShiftTimer>0&&soulverseProfile(attacker.characterId)?.mode==='flare'?(attacker.characterId!=='aster'&&(attacker.masteryMask&1)?1.12:1.1):1;
+    const soulDefense=target.soulShiftTimer>0&&soulverseProfile(target.characterId)?.mode==='shell'?(target.masteryMask&1?.80:.82):1;
+    const finalDamage = Math.max(1, Math.round(soulAttack*soulDefense*(damage + craftPowerBonus) * drinkerAtkMult * effectiveDr * vulnMult * crusherBonusMult * (attacker&&attacker.team!==target.team?(balanceDamage(attacker.characterId)<=1||attackId.startsWith('atk_')||attackId.startsWith('chg_')?balanceDamage(attacker.characterId):1):1)));
 
     target.recentHitAttackIds.set(attackId, this.elapsed);
     const oldHp=target.hp,oldShield=target.reiShieldHp||0,oldTitan=target.constTitanHp||0;
@@ -14220,6 +14261,7 @@ export class BattleSimulation extends EventEmitter<SimEvents> {
     }
 
     f.alive = true;
+    f.soulShiftTimer=0;f.soulShiftCooldown=Math.max(4,f.soulShiftCooldown);
     f.x = spawnX;
     f.y = 0;
     f.z = spawnZ;

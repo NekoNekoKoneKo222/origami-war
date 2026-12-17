@@ -1,3 +1,4 @@
+import {SOULVERSE_STAGES} from './soulverseRoster';
 import { StaticObstacle } from '../types';
 
 export const ARENA_HALF_SIZE = 30; // 60x60 playable urban intersection
@@ -137,6 +138,10 @@ export const MAP_DEFINITIONS: Record<import('../types').MapId, MapDef> = {
     obstacles: GLOWING_VALLEY_OBSTACLES,
   },
 };
+
+for(const [id,profile] of Object.entries(SOULVERSE_STAGES)){
+  Object.assign(MAP_DEFINITIONS[id as import('../types').MapId],profile);
+}
 
 export function getMapObstacles(mapId: import('../types').MapId): StaticObstacle[] {
   return (MAP_DEFINITIONS[mapId] ?? MAP_DEFINITIONS.city_crossing).obstacles;

@@ -1,3 +1,4 @@
+import {SOUL_MODES,soulverseProfile} from '../data/soulverseRoster';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BattleSimulation } from '../sim/simulation';
@@ -12,7 +13,7 @@ import {
   WeaponId,
   ZoneEntity,
 } from '../types';
-import { WEAPON_LIST, WEAPONS } from '../data/weapons';
+import { WEAPONS } from '../data/weapons';
 import { CHARACTERS } from '../data/characters';
 import { ARENA_HALF_SIZE, CITY_CROSSING_OBSTACLES, GLOWING_VALLEY_OBSTACLES, MAP_DEFINITIONS, EXTRA_MAP_THEMES } from '../data/mapCityCrossing';
 import { AssetTextureBank, SoulMood } from './assetTextures';
@@ -55,6 +56,7 @@ interface FighterVisual {
   aimArrow: THREE.Mesh | null;
   activeWeaponId: WeaponId;
   koTimer: number;
+  soulShiftRing?: THREE.Mesh;
   lastDashTrail: number;
   unknownLeakTimer: number;
   animTime: number;
@@ -137,6 +139,7 @@ export class BattleRenderer3D {
   private projMeshes = new Map<string, THREE.Object3D>();
   private projectilePool=new Map<string,THREE.Object3D[]>();
   private projectilePoolSize=0;
+  private starProjectileTemplates=new Map<string,THREE.Object3D>();
   private sharedResources=new WeakSet<object>();
   private rememberShared(root:THREE.Object3D):void{
     root.traverse(o=>{if(o instanceof THREE.Mesh){this.sharedResources.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])this.sharedResources.add(m);}});
@@ -155,7 +158,14 @@ export class BattleRenderer3D {
     const key=kind+'|'+radius+'|'+color+'|'+(cracked?1:0);
     const bucket=this.projectilePool.get(key);const pooled=bucket?.pop();
     if(pooled){this.projectilePoolSize--;if(!bucket!.length)this.projectilePool.delete(key);return pooled;}
-    const mesh=this.createProjectileMesh(kind,radius,color,cracked);mesh.userData.poolKey=key;return mesh;
+    let mesh:THREE.Object3D;
+    if(kind.startsWith('aster_')){
+      let template=this.starProjectileTemplates.get(key);
+      // Capped cache; other rare variants use the normal allocation path.
+      if(!template&&this.starProjectileTemplates.size<32){template=this.createProjectileMesh(kind,radius,color,cracked);this.rememberShared(template);this.starProjectileTemplates.set(key,template);}
+      mesh=template?template.clone(true):this.createProjectileMesh(kind,radius,color,cracked);
+    }else mesh=this.createProjectileMesh(kind,radius,color,cracked);
+    mesh.userData.poolKey=key;return mesh;
   }
   private wallMeshes = new Map<string, THREE.Object3D>();
   private summonMeshes = new Map<string, THREE.Group>();
@@ -520,7 +530,9 @@ export class BattleRenderer3D {
 
   private onlineScale=1;
   public setOnlineScale(scale:number): void {
-    this.onlineScale=Math.max(.5,Math.min(1,scale));
+    const next=Math.max(.5,Math.min(1,scale));
+    if(Math.abs(next-this.onlineScale)<.001)return;
+    this.onlineScale=next;
     const maxDpr=this.qualityPreset==='low'?1:this.qualityPreset==='medium'?1.5:2;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,maxDpr,this.touchHardware?1.25:2)*this.onlineScale);
     this.resize();
@@ -2026,6 +2038,33 @@ export class BattleRenderer3D {
     }
   }
 
+  // Only instantiate the weapon the fighter actually equips. Other equipment is
+  // allocated on demand (including any future mid-match weapon switches).
+  private ensureWeaponVisual(wid:WeaponId,characterId:FighterState['characterId'],weaponPivot:THREE.Object3D,weaponMeshes:FighterVisual['weaponMeshes'],weaponReleaseGroups:FighterVisual['weaponReleaseGroups']): THREE.Object3D {
+    const existing=weaponMeshes[wid];if(existing)return existing;
+      const tmpl = this.weaponTemplates[wid];
+      let obj = tmpl ? tmpl.clone(true) : this.buildProceduralWeapon(wid);
+      if(wid==='starchart'&&characterId==='aster'){
+        const group=new THREE.Group();obj.name='StarChartOriginal';group.add(obj);
+        const sword=new THREE.Group();sword.name='ShockSlicerSword';sword.visible=false;
+        const blade=new THREE.Mesh(new THREE.BoxGeometry(.12,1.02,.08),new THREE.MeshBasicMaterial({color:0xd6e6ff}));
+        blade.position.y=.62;const edge=new THREE.Mesh(new THREE.BoxGeometry(.045,1.06,.095),new THREE.MeshBasicMaterial({color:0xb8a8ff}));edge.position.set(.055,.64,0);
+        const hilt=new THREE.Mesh(new THREE.BoxGeometry(.35,.065,.11),new THREE.MeshBasicMaterial({color:0xffcf66}));hilt.position.y=.08;
+        const grip=new THREE.Mesh(new THREE.BoxGeometry(.09,.23,.08),new THREE.MeshStandardMaterial({color:0x252646}));grip.position.y=-.04;
+        sword.add(blade,edge,hilt,grip);group.add(sword);obj=group;
+      }
+      obj.visible = true;
+      obj.scale.setScalar(wid === 'stellarlantern' ? 1.18 : wid === 'phone' ? 0.95 : wid === 'railway' ? 1.08 : wid === 'laptop' ? 1.05 : 0.92);
+      const rel = obj.getObjectByName('ReleaseGroup');
+      if (rel) {
+        rel.visible = false;
+        weaponReleaseGroups[wid] = rel;
+      }
+      weaponPivot.add(obj);
+      weaponMeshes[wid] = obj;
+    return obj;
+  }
+
   private createFighterVisual(f: FighterState): FighterVisual {
     const root = new THREE.Group();
     const bodyGroup = new THREE.Group();
@@ -2117,28 +2156,7 @@ export class BattleRenderer3D {
 
     const weaponMeshes: Partial<Record<WeaponId, THREE.Object3D>> = {};
     const weaponReleaseGroups: Partial<Record<WeaponId, THREE.Object3D>> = {};
-    for (const wid of WEAPON_LIST) {
-      const tmpl = this.weaponTemplates[wid];
-      let obj = tmpl ? tmpl.clone(true) : this.buildProceduralWeapon(wid);
-      if(wid==='starchart'&&f.characterId==='aster'){
-        const group=new THREE.Group();obj.name='StarChartOriginal';group.add(obj);
-        const sword=new THREE.Group();sword.name='ShockSlicerSword';sword.visible=false;
-        const blade=new THREE.Mesh(new THREE.BoxGeometry(.12,1.02,.08),new THREE.MeshBasicMaterial({color:0xd6e6ff}));
-        blade.position.y=.62;const edge=new THREE.Mesh(new THREE.BoxGeometry(.045,1.06,.095),new THREE.MeshBasicMaterial({color:0xb8a8ff}));edge.position.set(.055,.64,0);
-        const hilt=new THREE.Mesh(new THREE.BoxGeometry(.35,.065,.11),new THREE.MeshBasicMaterial({color:0xffcf66}));hilt.position.y=.08;
-        const grip=new THREE.Mesh(new THREE.BoxGeometry(.09,.23,.08),new THREE.MeshStandardMaterial({color:0x252646}));grip.position.y=-.04;
-        sword.add(blade,edge,hilt,grip);group.add(sword);obj=group;
-      }
-      obj.visible = wid === f.weaponId;
-      obj.scale.setScalar(wid === 'stellarlantern' ? 1.18 : wid === 'phone' ? 0.95 : wid === 'railway' ? 1.08 : wid === 'laptop' ? 1.05 : 0.92);
-      const rel = obj.getObjectByName('ReleaseGroup');
-      if (rel) {
-        rel.visible = false;
-        weaponReleaseGroups[wid] = rel;
-      }
-      weaponPivot.add(obj);
-      weaponMeshes[wid] = obj;
-    }
+    this.ensureWeaponVisual(f.weaponId,f.characterId,weaponPivot,weaponMeshes,weaponReleaseGroups);
 
     if (f.characterId === 'rei') {
       const morphGrp = new THREE.Group();
@@ -2289,12 +2307,9 @@ export class BattleRenderer3D {
 
     // Weapon-specific hobby accessories for each Clone Soul
     const soulAccessories: Partial<Record<WeaponId, THREE.Group>> = {};
-    for (const wid of WEAPON_LIST) {
-      const acc = this.buildSoulAccessory(wid);
-      acc.visible = wid === f.weaponId;
-      soulAccessories[wid] = acc;
-      soulOrb.add(acc);
-    }
+    const acc = this.buildSoulAccessory(f.weaponId);
+    soulAccessories[f.weaponId] = acc;
+    soulOrb.add(acc);
 
     soulOrb.add(soulBody, soulAura, soulFace);
     soulOrb.position.set(-0.85, 1.95, -0.35);
@@ -2340,12 +2355,7 @@ export class BattleRenderer3D {
 
     // Weapon-specific Imagination Release (空想解放) transformation auras
     const releaseAuraGroups: Partial<Record<WeaponId, THREE.Group>> = {};
-    for (const wid of WEAPON_LIST) {
-      const aura = this.buildReleaseAura(wid);
-      aura.visible = false;
-      releaseAuraGroups[wid] = aura;
-      root.add(aura);
-    }
+    // Release effects are created only when the ability is first activated.
 
     // --- Dynamic character-specific attachments (UNKNOWN / NULL / CLICK) ---
     let unknownCannon: THREE.Group | undefined;
@@ -4464,17 +4474,23 @@ export class BattleRenderer3D {
     const isUnknownPossessed = f.characterId === 'unknown' && f.unknownPossessedTimer > 0;
     const isUnknownSeparated = f.characterId === 'unknown' && f.unknownSeparatedTimer > 0;
 
+    const profile=soulverseProfile(f.characterId);
+    if(profile&&f.soulShiftTimer>0){
+      if(!vis.soulShiftRing){const ring=new THREE.Mesh(new THREE.RingGeometry(1.05,1.14,24),new THREE.MeshBasicMaterial({color:SOUL_MODES[profile.mode].color,side:THREE.DoubleSide,transparent:true,opacity:.8,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.08;vis.root.add(ring);vis.soulShiftRing=ring;}
+      vis.soulShiftRing.visible=true;vis.soulShiftRing.rotation.z=elapsed*1.8;vis.soulShiftRing.scale.setScalar(1+.12*Math.sin(elapsed*6));
+    }else if(vis.soulShiftRing)vis.soulShiftRing.visible=false;
     // Weapon switch & Clone Soul accent sync
     const wDef = WEAPONS[f.weaponId];
     if (vis.activeWeaponId !== f.weaponId) {
       const oldW = vis.weaponMeshes[vis.activeWeaponId];
       if (oldW) oldW.visible = false;
-      const newW = vis.weaponMeshes[f.weaponId];
+      const newW = this.ensureWeaponVisual(f.weaponId,f.characterId,vis.weaponPivot,vis.weaponMeshes,vis.weaponReleaseGroups);
       if (newW) newW.visible = true;
 
       const oldAcc = vis.soulAccessories[vis.activeWeaponId];
       if (oldAcc) oldAcc.visible = false;
-      const newAcc = vis.soulAccessories[f.weaponId];
+      let newAcc = vis.soulAccessories[f.weaponId];
+      if(!newAcc){newAcc=this.buildSoulAccessory(f.weaponId);vis.soulAccessories[f.weaponId]=newAcc;vis.soulOrb.add(newAcc);}
       if (newAcc) newAcc.visible = true;
 
       vis.activeWeaponId = f.weaponId;
@@ -4791,7 +4807,10 @@ export class BattleRenderer3D {
     }
 
     // Weapon-specific persistent Imagination Release 3D transformation aura
-    for (const wid of WEAPON_LIST) {
+    if(f.imaginationReleased&&!vis.releaseAuraGroups[f.weaponId]){
+      const aura=this.buildReleaseAura(f.weaponId);vis.releaseAuraGroups[f.weaponId]=aura;vis.root.add(aura);
+    }
+    for (const wid of Object.keys(vis.releaseAuraGroups) as WeaponId[]) {
       const aura = vis.releaseAuraGroups[wid];
       if (!aura) continue;
       const show = f.imaginationReleased && wid === f.weaponId;

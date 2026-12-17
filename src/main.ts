@@ -12,7 +12,7 @@ import { CharacterId, CpuBehavior, FighterInput, GameMode, GameSettings, MapId, 
 import { WEAPONS } from './data/weapons';
 import { LIGHTBEARER_META_LINES } from './data/littleLightEvent';
 
-class PhantomVesselApp {
+class SoulverseApp {
   private sim = new BattleSimulation();
   private cpu = new CpuController();
   private renderer3d: BattleRenderer3D;
@@ -715,7 +715,7 @@ class PhantomVesselApp {
     }
 
     // 2. Render throttling for 30FPS lightweight mode / LOW preset (simulation already ran above!)
-    const cap30 = this.screen!=='playing' || !this.online.active && (this.save.settings.fps30Mode || this.save.settings.qualityPreset === 'low') || this.online.active && !this.online.lite && this.save.settings.fps30Mode;
+    const cap30 = this.screen!=='playing' || !this.online.active && (this.save.settings.fps30Mode || this.save.settings.qualityPreset === 'low') || this.online.active && (this.save.settings.fps30Mode || this.online.lowFpsCap);
     this.renderAccum += dt;
     const frameInterval=cap30?1/30:1/60;
     this.renderBudget=Math.min(frameInterval*2,this.renderBudget+dt);
@@ -1122,4 +1122,4 @@ class PhantomVesselApp {
   }
 }
 
-new PhantomVesselApp();
+new SoulverseApp();
